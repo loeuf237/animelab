@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://getanimelab.pages.dev/sitemap.xml
