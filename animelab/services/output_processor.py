@@ -638,27 +638,38 @@ class OutputProcessor:
                     audio_codec = 'copy' if audio[0].codec == 'aac' else 'aac'
                     encode_timeout = max(300, min(86400, duration * 12 + 120))
                     kwargs = {} if native_status else dict(cwd=work)
-                    use_hw_encoder = bool(
-                        native_status
-                        and native_status.get('hardwareEncoderAvailable') is True
-                        and native_status.get('hardwareEncoderCodec') == 'h264_mediacodec'
-                        and media_tools.hardware_acceleration_enabled()
-                    )
+                    hw_encoder: str | None = None
+                    if media_tools.hardware_acceleration_enabled():
+                        if (
+                            native_status
+                            and native_status.get('hardwareEncoderAvailable') is True
+                            and native_status.get('hardwareEncoderCodec') == 'h264_mediacodec'
+                        ):
+                            hw_encoder = 'h264_mediacodec'
+                        elif not native_status:
+                            hw_encoder = media_tools.desktop_hardware_encoder()
 
-                    def build_encode_args(hardware: bool) -> list[str]:
+                    def build_encode_args(encoder: str | None) -> list[str]:
+                        hardware = encoder is not None
+                        pre_args = ['-vaapi_device', '/dev/dri/renderD128'] if encoder == 'h264_vaapi' else []
                         effective_vf = (
                             f'scale=trunc(iw/2)*2:trunc(ih/2)*2,{vf}'
                             if hardware and (width % 2 or height % 2)
                             else vf
                         )
-                        codec_args = (
-                            ['-c:v', 'h264_mediacodec', '-b:v', _mediacodec_video_bitrate(width, height)]
-                            if hardware
-                            else ['-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast']
-                        )
+                        if encoder == 'h264_vaapi':
+                            effective_vf = f'{effective_vf},format=nv12,hwupload'
+                            codec_args = ['-c:v', 'h264_vaapi', '-b:v', _mediacodec_video_bitrate(width, height)]
+                            pix_fmt_args: list[str] = []
+                        elif encoder:
+                            codec_args = ['-c:v', encoder, '-b:v', _mediacodec_video_bitrate(width, height)]
+                            pix_fmt_args = ['-pix_fmt', 'yuv420p']
+                        else:
+                            codec_args = ['-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast']
+                            pix_fmt_args = ['-pix_fmt', 'yuv420p']
                         encode_args = [
-                            *args, '-vf', effective_vf, '-xerror',
-                            *codec_args, '-pix_fmt', 'yuv420p',
+                            *pre_args, *args, '-vf', effective_vf, '-xerror',
+                            *codec_args, *pix_fmt_args,
                             '-c:a', audio_codec, '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart',
                             '-threads', str(threads), '-filter_threads', str(filter_threads),
                         ]
@@ -667,21 +678,21 @@ class OutputProcessor:
                         encode_args += [str(staging)]
                         return encode_args
 
-                    if use_hw_encoder:
+                    if hw_encoder:
                         try:
-                            self.run(task, build_encode_args(True), timeout=encode_timeout, **kwargs)
+                            self.run(task, build_encode_args(hw_encoder), timeout=encode_timeout, **kwargs)
                             self.verify_output(task, staging, selected, data, profile.mode)
                             verified = True
                         except OutputError as hw_exc:
                             if task.paused or task.cancelled:
                                 raise MediaInterrupted('Traitement média interrompu') from hw_exc
-                            logger.warning('Hardware MediaCodec hardsub failed (%s); falling back to libx264', hw_exc)
+                            logger.warning('Hardware %s hardsub failed (%s); falling back to libx264', hw_encoder, hw_exc)
                             staging.unlink(missing_ok=True)
                             warnings.append(
                                 'Encodage matériel indisponible pour cette vidéo : bascule automatique sur le processeur (libx264)'
                             )
                     if not verified:
-                        self.run(task, build_encode_args(False), timeout=encode_timeout, **kwargs)
+                        self.run(task, build_encode_args(None), timeout=encode_timeout, **kwargs)
                     if not font_paths:
                         warnings.append('Aucune police n’est jointe : le rendu utilise une police du système')
                 if not verified:

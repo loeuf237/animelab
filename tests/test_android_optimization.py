@@ -21,6 +21,8 @@ def test_dedup_only_removes_identical_public_copies(tmp_path):
         "animelab/static/img/changed.png": b"old",
         "frontend/dist/manifest.json": b"{}",
         "animelab/static/manifest.json": b"{}",
+        "frontend/dist/favicon.ico": b"icon-bytes",
+        "animelab/static/favicon.ico": b"icon-bytes",
         "frontend/dist/assets/player.js": b"same",
         "frontend/dist/index.html": b"same",
     }
@@ -29,7 +31,11 @@ def test_dedup_only_removes_identical_public_copies(tmp_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
     removed = deduplicate_sources(tmp_path)
-    assert sorted(removed) == ["frontend/dist/img/logo.png", "frontend/dist/manifest.json"]
+    assert sorted(removed) == [
+        "frontend/dist/favicon.ico",
+        "frontend/dist/img/logo.png",
+        "frontend/dist/manifest.json",
+    ]
     for name, content in paths.items():
         if name not in removed:
             assert (tmp_path / name).read_bytes() == content
@@ -96,3 +102,46 @@ def test_corrupt_strip_output_never_replaces_archive(native_archive, tmp_path, m
     with pytest.raises(ValueError, match="runtime ELF"):
         optimize_requirements(root, tmp_path / "audit", strip)
     assert archive.read_bytes() == original
+
+
+def test_optimize_requirements_prunes_unused_dialects_tests_and_stubs_preserving_sqlite_and_licenses(
+    native_archive, tmp_path
+):
+    root, archive, raw, strip = native_archive
+    with ZipFile(archive, "w", compression=ZIP_DEFLATED) as package:
+        package.writestr("package/libtest.so", raw)
+        package.writestr("SQLAlchemy-2.0.dist-info/LICENSE", "MIT")
+        package.writestr("SQLAlchemy-2.0.dist-info/METADATA", "Name: SQLAlchemy")
+        package.writestr("sqlalchemy/dialects/sqlite/pysqlite.pyc", b"sqlite-ok")
+        package.writestr("sqlalchemy/dialects/postgresql/base.pyc", b"pg-unused" * 50)
+        package.writestr("sqlalchemy/dialects/mysql/base.pyc", b"mysql-unused" * 50)
+        package.writestr("sqlalchemy/dialects/oracle/base.pyc", b"oracle-unused" * 50)
+        package.writestr("sqlalchemy/dialects/mssql/base.pyc", b"mssql-unused" * 50)
+        package.writestr("sqlalchemy/testing/fixtures.pyc", b"testing-unused" * 50)
+        package.writestr("greenlet/tests/test_greenlet.py", b"test-unused" * 50)
+        package.writestr("greenlet/greenlet.h", b"/* header */" * 20)
+        package.writestr("pkg/module.pyi", b"def foo() -> None: ..." * 20)
+        package.writestr("pkg/runtime.pyc", b"runtime-bytecode")
+
+    output = tmp_path / "audit-pruned"
+    report = optimize_requirements(root, output, strip)
+    assert report["pruned"]["files"] == 8
+    assert report["pruned"]["categories"]["sqlalchemy_unused_dialects"]["files"] == 4
+    assert report["pruned"]["categories"]["sqlalchemy_testing"]["files"] == 1
+    assert report["pruned"]["categories"]["package_tests"]["files"] == 1
+    assert report["pruned"]["categories"]["build_sources_and_stubs"]["files"] == 2
+
+    with ZipFile(archive) as package:
+        names = set(package.namelist())
+        assert "sqlalchemy/dialects/sqlite/pysqlite.pyc" in names
+        assert "SQLAlchemy-2.0.dist-info/LICENSE" in names
+        assert "SQLAlchemy-2.0.dist-info/METADATA" in names
+        assert "pkg/runtime.pyc" in names
+        assert not any("postgresql" in n or "mysql" in n or "oracle" in n or "mssql" in n for n in names)
+        assert not any(n.startswith("sqlalchemy/testing/") or n.startswith("greenlet/tests/") for n in names)
+        assert "greenlet/greenlet.h" not in names and "pkg/module.pyi" not in names
+
+        import ctypes
+        target = tmp_path / "stripped-pruned.so"
+        target.write_bytes(package.read("package/libtest.so"))
+        assert ctypes.CDLL(str(target)).exposed_function(3) == 45

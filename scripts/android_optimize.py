@@ -12,12 +12,41 @@ import shutil
 import struct
 import subprocess
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 try:
     from scripts.android_apk_size import elf_sections
 except ModuleNotFoundError:
     from android_apk_size import elf_sections
+
+
+_PRUNABLE_DIALECT_PREFIXES = (
+    "sqlalchemy/dialects/mysql/",
+    "sqlalchemy/dialects/postgresql/",
+    "sqlalchemy/dialects/oracle/",
+    "sqlalchemy/dialects/mssql/",
+)
+_PRUNABLE_TEST_PREFIXES = (
+    "greenlet/tests/",
+    "certifi/tests/",
+)
+_PRUNABLE_SOURCE_EXTENSIONS = (".pyi", ".c", ".h", ".hpp", ".cpp", ".pyx", ".pxd")
+
+
+def prunable_requirement_category(filename: str) -> str | None:
+    """Return cleanup category for non-runtime files inside requirements archives."""
+    parts = filename.split("/")
+    if any(part.endswith((".dist-info", ".egg-info")) for part in parts):
+        return None
+    if filename.startswith(_PRUNABLE_DIALECT_PREFIXES):
+        return "sqlalchemy_unused_dialects"
+    if filename.startswith("sqlalchemy/testing/"):
+        return "sqlalchemy_testing"
+    if filename.startswith(_PRUNABLE_TEST_PREFIXES):
+        return "package_tests"
+    if filename.startswith("greenlet/platform/") or filename.endswith(_PRUNABLE_SOURCE_EXTENSIONS):
+        return "build_sources_and_stubs"
+    return None
 
 
 def sha256(data):
@@ -55,16 +84,30 @@ def optimize_requirements(root, output, strip_tool):
     if "llvm" not in tool_version.lower():
         raise ValueError("Use LLVM strip, not the host-only GNU strip")
     output.mkdir(parents=True, exist_ok=True)
+    pruned_categories: dict[str, dict[str, int]] = {}
+    pruned = {"files": 0, "compressed_bytes": 0, "uncompressed_bytes": 0, "categories": pruned_categories}
     report = {"tool": tool_version, "flag": "--strip-unneeded", "libraries": [],
-              "archives": [], "runtime_tested": False}
+              "archives": [], "pruned": pruned, "runtime_tested": False}
     with tempfile.TemporaryDirectory(prefix="animan-strip-", dir=output) as temp:
         workspace = Path(temp)
         pending = []
         for index, archive in enumerate(archives):
             replacement = workspace / f"{index}.imy"
-            with ZipFile(archive) as original, ZipFile(replacement, "w") as optimized:
+            with ZipFile(archive) as original, ZipFile(replacement, "w", compression=ZIP_DEFLATED, compresslevel=9) as optimized:
                 optimized.comment = original.comment
                 for entry in original.infolist():
+                    category = prunable_requirement_category(entry.filename)
+                    if category is not None:
+                        pruned["files"] = int(pruned["files"]) + 1
+                        pruned["compressed_bytes"] = int(pruned["compressed_bytes"]) + entry.compress_size
+                        pruned["uncompressed_bytes"] = int(pruned["uncompressed_bytes"]) + entry.file_size
+                        bucket = pruned_categories.setdefault(
+                            category, {"files": 0, "compressed_bytes": 0, "uncompressed_bytes": 0}
+                        )
+                        bucket["files"] += 1
+                        bucket["compressed_bytes"] += entry.compress_size
+                        bucket["uncompressed_bytes"] += entry.file_size
+                        continue
                     data = original.read(entry)
                     if entry.filename.endswith(".so") and data.startswith(b"\x7fELF"):
                         sections = elf_sections(data)
@@ -118,7 +161,7 @@ def deduplicate_sources(root):
     """Only remove public copies whose URLs run.py serves from animelab/static."""
     static = root / "animelab/static"
     frontend = root / "frontend/dist"
-    candidates = list((frontend / "img").rglob("*")) + [frontend / "manifest.json"]
+    candidates = list((frontend / "img").rglob("*")) + [frontend / "manifest.json", frontend / "favicon.ico"]
     removed = []
     for item in sorted(candidates):
         if not item.is_file():

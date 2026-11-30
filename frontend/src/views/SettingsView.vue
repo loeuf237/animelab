@@ -340,13 +340,21 @@
                   class="setting-title-pro"
                   style="display: block; cursor: pointer"
                 >
-                  {{ tx('Accélération matérielle GPU (MediaCodec)') }}
+                  {{
+                    isAndroidRuntime
+                      ? tx('Accélération matérielle GPU (MediaCodec)')
+                      : tx('Accélération matérielle GPU')
+                  }}
                 </label>
                 <div class="setting-desc-pro">
                   {{
-                    tx(
-                      'Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.',
-                    )
+                    isAndroidRuntime
+                      ? tx(
+                          'Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.',
+                        )
+                      : tx(
+                          'Utilise l’encodeur matériel du GPU (NVENC, VAAPI, QuickSync, VideoToolbox ou AMF) pour incruster les sous-titres plus vite avec moins de charge CPU. Bascule automatiquement sur le processeur si nécessaire.',
+                        )
                   }}
                 </div>
               </div>
@@ -1074,6 +1082,7 @@ const platformLabel = computed(() => {
   const parts = [startupStore.snapshot?.runtime, startupStore.snapshot?.os].filter(Boolean)
   return parts.length ? parts.join(' · ') : 'web'
 })
+const isAndroidRuntime = computed(() => startupStore.snapshot?.runtime === 'android')
 const activeSourceTab = ref<'voir-anime' | 'animepahe' | 'french-manga' | 'french-stream'>(
   'voir-anime',
 )

@@ -23,14 +23,15 @@ def inspect_apk(path, require_optimized=False):
                 if item.filename.endswith((".so", ".imy", ".zip")):
                     content = archive.read(item)
                     if content.startswith(b"\x7fELF"):
-                        if require_optimized and "requirements-" in name:
+                        if require_optimized and ("requirements-" in name or name.startswith("lib/")):
                             try:
                                 from scripts.android_apk_size import elf_sections
                             except ModuleNotFoundError:
                                 from android_apk_size import elf_sections
                             if any(n.startswith((".debug", ".zdebug")) or n == ".symtab"
                                    for n in elf_sections(content)):
-                                raise ValueError("Unstripped Python native library: " + name)
+                                label = "Unstripped Python native library: " if "requirements-" in name else "Unstripped native library: "
+                                raise ValueError(label + name)
                         if content[4:6] != b"\x02\x01" or struct.unpack_from("<H", content, 18)[0] != 183:
                             raise ValueError("Non-ARM64 native library: " + name)
                         ph_offset = struct.unpack_from("<Q", content, 32)[0]

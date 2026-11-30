@@ -52,3 +52,65 @@ def test_rejects_archive_changed_after_chaquopy_hashing(tmp_path):
         }))
     with pytest.raises(ValueError, match="asset hash mismatch"):
         inspect_apk(apk)
+
+
+def _arm64_elf_with_sections(section_names: list[str]) -> bytes:
+    shstrtab = b"\x00" + b"".join(name.encode() + b"\x00" for name in section_names)
+    entries = [("", 0, 0)]
+    pos = 1
+    for name in section_names:
+        entries.append((name, pos, 1))
+        pos += len(name) + 1
+    shoff = 64 + 56
+    buf = bytearray(shoff + len(entries) * 64 + len(shstrtab))
+    buf[:6] = b"\x7fELF\x02\x01"
+    struct.pack_into("<H", buf, 18, 183)
+    struct.pack_into("<Q", buf, 32, 64)
+    struct.pack_into("<Q", buf, 40, shoff)
+    struct.pack_into("<HHH", buf, 54, 56, 1, 64)
+    struct.pack_into("<HH", buf, 60, len(entries), 1)
+    struct.pack_into("<IIQQQQQQ", buf, 64, 1, 0, 0, 0, 0, 0x1000, 0x1000, 16384)
+    strtab_offset = shoff + len(entries) * 64
+    buf[strtab_offset:strtab_offset + len(shstrtab)] = shstrtab
+    for idx, (_name, name_off, stype) in enumerate(entries):
+        off = shoff + idx * 64
+        if idx == 0:
+            struct.pack_into("<IIQQQQIIQQ", buf, off, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        elif idx == 1:
+            struct.pack_into("<IIQQQQIIQQ", buf, off, name_off, 3, 0, 0, strtab_offset, len(shstrtab), 0, 0, 1, 0)
+        else:
+            struct.pack_into("<IIQQQQIIQQ", buf, off, name_off, stype, 0, 0, 0, 16, 0, 0, 1, 0)
+    return bytes(buf)
+
+
+def test_rejects_unstripped_top_level_native_library_when_optimized(tmp_path):
+    apk = tmp_path / "optimized-check.apk"
+    dex = b"".join(
+        f"Lcom/animan/app/{bridge};".encode()
+        for bridge in ("MediaBridge", "CryptoBridge", "NativeHooks", "VerificationBridge", "StorageAccess")
+    )
+    req_data = b"ok"
+    req_sha1 = hashlib.sha1(req_data).hexdigest()
+
+    def build(extra_elf: bytes) -> None:
+        with zipfile.ZipFile(apk, "w") as archive:
+            for marker in [
+                "frontend/dist/index.html",
+                "android_runtime.py",
+                "animelab/services/download_manager.py",
+                "curl_cffi/_wrapper.py",
+                "pydantic_core/_pydantic_core.py",
+            ]:
+                archive.writestr(marker, "")
+            archive.writestr("classes.dex", dex)
+            archive.writestr("assets/chaquopy/requirements-common.imy", req_data)
+            archive.writestr("assets/chaquopy/build.json", json.dumps({"assets": {"requirements-common.imy": req_sha1}}))
+            archive.writestr("lib/arm64-v8a/libffmpegkit.so", _arm64_elf_with_sections([".shstrtab", ".text"]))
+            archive.writestr("lib/arm64-v8a/libquickjs.so", extra_elf)
+
+    build(_arm64_elf_with_sections([".shstrtab", ".text", ".debug_info"]))
+    with pytest.raises(ValueError, match="Unstripped native library: lib/arm64-v8a/libquickjs.so"):
+        inspect_apk(apk, require_optimized=True)
+
+    build(_arm64_elf_with_sections([".shstrtab", ".text"]))
+    assert inspect_apk(apk, require_optimized=True)["a11_optimized_packaging_checked"] is True

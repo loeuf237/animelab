@@ -8,6 +8,8 @@ on:
       - 'android_runtime.py'
       - 'scripts/prepare_quickjs.py'
       - 'scripts/android_release.py'
+      - 'scripts/android_optimize.py'
+      - 'scripts/android_apk_size.py'
       - 'animelab/migrations.py'
       - 'animelab/api_errors.py'
       - 'animelab/routers/extensions.py'
@@ -26,6 +28,8 @@ on:
       - 'android_runtime.py'
       - 'scripts/prepare_quickjs.py'
       - 'scripts/android_release.py'
+      - 'scripts/android_optimize.py'
+      - 'scripts/android_apk_size.py'
       - 'animelab/migrations.py'
       - 'animelab/api_errors.py'
       - 'animelab/routers/extensions.py'
@@ -93,6 +97,8 @@ jobs:
           cp android/app/build/outputs/apk/validation/app-validation.apk android-validation/AnimeLab-Android-under-test.apk
           cp android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk android-validation/AnimeLab-instrumentation.apk
           python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --validation --optimized
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-under-test.apk
+          python scripts/android_apk_size.py android-validation/AnimeLab-Android-under-test.apk --output android-validation/size
       - uses: actions/upload-artifact@v4
         with:
           name: extension-animelab-integration-arm64

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 DEFAULT_CPU_ALLOCATION_PERCENT = 80
 MIN_CPU_ALLOCATION_PERCENT = 40
@@ -15,6 +16,7 @@ MAX_CPU_ALLOCATION_PERCENT = 100
 
 _native_media = None
 _native_aes = None
+_desktop_hw_encoder_cache: dict[str, str | None] = {}
 
 
 def cpu_allocation_percent() -> int:
@@ -148,6 +150,55 @@ def capabilities():
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         result['error'] = 'Impossible de détecter les capacités des outils média'
     return result
+
+
+def desktop_hardware_encoder() -> str | None:
+    """Probe and cache a working desktop GPU H.264 encoder for FFmpeg."""
+    if is_native():
+        return None
+    ffmpeg = which('ffmpeg')
+    if not ffmpeg:
+        return None
+    if ffmpeg in _desktop_hw_encoder_cache:
+        return _desktop_hw_encoder_cache[ffmpeg]
+    if sys.platform == 'darwin':
+        candidates: tuple[str, ...] = ('h264_videotoolbox',)
+    elif sys.platform == 'win32':
+        candidates = ('h264_nvenc', 'h264_qsv', 'h264_amf')
+    else:
+        candidates = ('h264_nvenc', 'h264_vaapi', 'h264_qsv')
+    available = set(capabilities().get('encoders') or ())
+    for candidate in candidates:
+        if candidate not in available:
+            continue
+        if candidate == 'h264_vaapi':
+            if not Path('/dev/dri/renderD128').exists():
+                continue
+            cmd = [
+                ffmpeg, '-hide_banner', '-v', 'error',
+                '-vaapi_device', '/dev/dri/renderD128',
+                '-f', 'lavfi', '-i', 'color=c=black:s=320x192:d=0.2',
+                '-vf', 'format=nv12,hwupload',
+                '-c:v', 'h264_vaapi', '-b:v', '1500k',
+                '-f', 'null', '-',
+            ]
+        else:
+            cmd = [
+                ffmpeg, '-hide_banner', '-v', 'error',
+                '-f', 'lavfi', '-i', 'color=c=black:s=320x192:d=0.2',
+                '-pix_fmt', 'yuv420p',
+                '-c:v', candidate, '-b:v', '1500k',
+                '-f', 'null', '-',
+            ]
+        try:
+            probe = run(cmd, timeout=5, check=False)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0:
+            _desktop_hw_encoder_cache[ffmpeg] = candidate
+            return candidate
+    _desktop_hw_encoder_cache[ffmpeg] = None
+    return None
 
 
 def decrypt_aes_cbc(data, key, iv, *, unpad=False):
