@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 import asyncio
 import hashlib
 import json
+import logging
 import os
 from pathlib import Path
 import shutil
@@ -28,6 +29,17 @@ from animelab.services.source_http import VerificationRequired, RateLimited
 
 TEXT_CODECS = {'ass': '.ass', 'ssa': '.ass', 'subrip': '.srt', 'srt': '.srt',
                'webvtt': '.vtt', 'mov_text': '.srt', 'text': '.srt'}
+
+logger = logging.getLogger('animelab.output')
+
+
+def _mediacodec_video_bitrate(width: int, height: int) -> str:
+    pixels = max(1, int(width) * int(height))
+    if pixels >= 1_800_000:
+        return '4500k'
+    if pixels >= 800_000:
+        return '2500k'
+    return '1500k'
 
 
 class OutputError(SubtitleError):
@@ -574,6 +586,7 @@ class OutputProcessor:
                     args += [f'-metadata:s:a:{index}', 'language=' + subtitle_language(track.lang),
                              f'-metadata:s:a:{index}', 'title=' + track.label,
                              f'-disposition:a:{index}', '+'.join(flag for flag, active in [('default', track.default), ('forced', track.forced)] if active) or '0']
+                verified = False
                 if profile.mode == 'MKV_SOFT':
                     # FFmpeg 4.4 defaults to inferring FlagDefault for the first
                     # track of each kind, even after an explicit disposition=0.
@@ -593,17 +606,19 @@ class OutputProcessor:
                     self.run(task, args)
                 else:
                     native_status = None
+                    video_stream = next((s for s in data['streams'] if s.get('index') == video.index), {})
                     if media_tools.is_native():
                         native_status = media_tools.native_hardsub_status()
                         if not native_status['available']:
                             raise OutputError(native_status['reason'])
-                        video_stream = next(s for s in data['streams'] if s.get('index') == video.index)
                         if (not video_stream.get('width') or not video_stream.get('height') or
                                 max(video_stream['width'], video_stream['height']) > 1920 or
                                 min(video_stream['width'], video_stream['height']) > 1080 or
                                 not float(data.get('format', {}).get('duration') or 0) or
                                 float(data['format']['duration']) > 10800):
                             raise OutputError('Hardsub Android limité à 1080p et trois heures avec durée connue')
+                    width = int(video_stream.get('width') or 0)
+                    height = int(video_stream.get('height') or 0)
                     burn_path = work / ('burn' + subs[0][1].suffix)
                     shutil.copyfile(subs[0][1], burn_path)
                     duration = float(data.get('format', {}).get('duration') or 0)
@@ -619,20 +634,58 @@ class OutputProcessor:
                         vf = subtitle_filter(burn_path, fonts)
                     else:
                         vf = f'subtitles=filename={burn_path.name}:fontsdir=fonts'
-                    args += ['-vf', vf,
-                             '-xerror',
-                             '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-                             '-c:a', 'copy' if audio[0].codec == 'aac' else 'aac', '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart']
                     threads, filter_threads, _ = media_tools.media_thread_budget()
-                    args += ['-threads', str(threads), '-filter_threads', str(filter_threads)]
-                    if duration > 0:
-                        args += ['-t', str(duration)]
-                    args += [str(staging)]
+                    audio_codec = 'copy' if audio[0].codec == 'aac' else 'aac'
+                    encode_timeout = max(300, min(86400, duration * 12 + 120))
                     kwargs = {} if native_status else dict(cwd=work)
-                    self.run(task, args, timeout=max(300, min(86400, duration * 12 + 120)), **kwargs)
+                    use_hw_encoder = bool(
+                        native_status
+                        and native_status.get('hardwareEncoderAvailable') is True
+                        and native_status.get('hardwareEncoderCodec') == 'h264_mediacodec'
+                        and media_tools.hardware_acceleration_enabled()
+                    )
+
+                    def build_encode_args(hardware: bool) -> list[str]:
+                        effective_vf = (
+                            f'scale=trunc(iw/2)*2:trunc(ih/2)*2,{vf}'
+                            if hardware and (width % 2 or height % 2)
+                            else vf
+                        )
+                        codec_args = (
+                            ['-c:v', 'h264_mediacodec', '-b:v', _mediacodec_video_bitrate(width, height)]
+                            if hardware
+                            else ['-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast']
+                        )
+                        encode_args = [
+                            *args, '-vf', effective_vf, '-xerror',
+                            *codec_args, '-pix_fmt', 'yuv420p',
+                            '-c:a', audio_codec, '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart',
+                            '-threads', str(threads), '-filter_threads', str(filter_threads),
+                        ]
+                        if duration > 0:
+                            encode_args += ['-t', str(duration)]
+                        encode_args += [str(staging)]
+                        return encode_args
+
+                    if use_hw_encoder:
+                        try:
+                            self.run(task, build_encode_args(True), timeout=encode_timeout, **kwargs)
+                            self.verify_output(task, staging, selected, data, profile.mode)
+                            verified = True
+                        except OutputError as hw_exc:
+                            if task.paused or task.cancelled:
+                                raise MediaInterrupted('Traitement média interrompu') from hw_exc
+                            logger.warning('Hardware MediaCodec hardsub failed (%s); falling back to libx264', hw_exc)
+                            staging.unlink(missing_ok=True)
+                            warnings.append(
+                                'Encodage matériel indisponible pour cette vidéo : bascule automatique sur le processeur (libx264)'
+                            )
+                    if not verified:
+                        self.run(task, build_encode_args(False), timeout=encode_timeout, **kwargs)
                     if not font_paths:
                         warnings.append('Aucune police n’est jointe : le rendu utilise une police du système')
-                self.verify_output(task, staging, selected, data, profile.mode)
+                if not verified:
+                    self.verify_output(task, staging, selected, data, profile.mode)
                 outputs = [(staging, target)]
             if task.paused or task.cancelled:
                 raise MediaInterrupted('Publication interrompue')

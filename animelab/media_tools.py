@@ -26,6 +26,14 @@ def cpu_allocation_percent() -> int:
         return DEFAULT_CPU_ALLOCATION_PERCENT
 
 
+def hardware_acceleration_enabled() -> bool:
+    try:
+        from animelab.services import app_preferences
+        return bool(app_preferences.load().get('hardwareAcceleration', True))
+    except Exception:
+        return True
+
+
 def media_thread_budget(percent: int | None = None, *, cores: int | None = None) -> tuple[int, int, int]:
     raw_pct = cpu_allocation_percent() if percent is None else percent
     pct = max(MIN_CPU_ALLOCATION_PERCENT, min(MAX_CPU_ALLOCATION_PERCENT, int(raw_pct)))
@@ -58,7 +66,13 @@ def is_native():
 
 def native_hardsub_status():
     """Only a successful JNI render probe can enable Android hardsub."""
-    unavailable = dict(available=False, reason='Le hardsub Android reste à valider : pont JNI ou libass/libx264 indisponible')
+    unavailable = dict(
+        available=False,
+        reason='Le hardsub Android reste à valider : pont JNI ou libass/libx264 indisponible',
+        hardwareEncoderAvailable=False,
+        hardwareEncoderName='',
+        hardwareEncoderCodec='',
+    )
     if not is_native() or not hasattr(_native_media, 'probeHardsub'):
         return unavailable
     import tempfile
@@ -68,8 +82,25 @@ def native_hardsub_status():
         if status.get('available') is True and status.get('renderVerified') is True:
             font = Path(status.get('fontPath', ''))
             if font.is_file() and font.is_absolute():
-                return dict(available=True, reason='', fontPath=str(font))
-        return dict(available=False, reason='Le hardsub Android reste à valider : essai JNI de rendu non réussi')
+                hw_available = (
+                    status.get('hardwareEncoderAvailable') is True
+                    and status.get('hardwareEncoderCodec') == 'h264_mediacodec'
+                )
+                return dict(
+                    available=True,
+                    reason='',
+                    fontPath=str(font),
+                    hardwareEncoderAvailable=hw_available,
+                    hardwareEncoderName=str(status.get('hardwareEncoderName') or '') if hw_available else '',
+                    hardwareEncoderCodec='h264_mediacodec' if hw_available else '',
+                )
+        return dict(
+            available=False,
+            reason='Le hardsub Android reste à valider : essai JNI de rendu non réussi',
+            hardwareEncoderAvailable=False,
+            hardwareEncoderName='',
+            hardwareEncoderCodec='',
+        )
     except (OSError, ValueError, RuntimeError, TypeError):
         return unavailable
 

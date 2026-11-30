@@ -632,7 +632,18 @@ async def test_cpu_allocation_preference_defaults_validates_and_syncs_native_pri
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://test') as client:
         startup = (await client.get('/api/app/startup')).json()
         assert startup['preferences']['cpuAllocationPercent'] == 80
+        assert startup['preferences']['hardwareAcceleration'] is True
         assert isinstance(startup['cpuCores'], int) and startup['cpuCores'] >= 1
+
+        hw_off = await client.patch('/api/app/preferences', json={'hardwareAcceleration': False})
+        assert hw_off.status_code == 200
+        assert hw_off.json()['hardwareAcceleration'] is False
+        assert app_preferences.load()['hardwareAcceleration'] is False
+
+        hw_on = await client.patch('/api/app/preferences', json={'hardwareAcceleration': True})
+        assert hw_on.status_code == 200
+        assert hw_on.json()['hardwareAcceleration'] is True
+        assert app_preferences.load()['hardwareAcceleration'] is True
 
         for bad in (39, 101):
             assert (await client.patch('/api/app/preferences', json={'cpuAllocationPercent': bad})).status_code == 422

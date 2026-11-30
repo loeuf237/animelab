@@ -1406,5 +1406,8 @@
   "Le moteur local démarre en arrière-plan…": "The local engine is starting in the background…",
   "Allocation CPU maximale": "Maximum CPU allocation",
   "Limite la part du processeur utilisée pour le traitement vidéo et les sous-titres (40% à 100%, défaut : 80%) afin de garder l’appareil fluide.": "Limits the share of CPU capacity used for video and subtitle processing (40% to 100%, default: 80%) to keep your device responsive.",
-  "threads": "threads"
+  "threads": "threads",
+  "Accélération matérielle GPU (MediaCodec)": "GPU hardware acceleration (MediaCodec)",
+  "Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.": "Uses the Android hardware encoder (h264_mediacodec) to burn subtitles faster with less heat. Automatically falls back to CPU if needed.",
+  "Encodage matériel indisponible pour cette vidéo : bascule automatique sur le processeur (libx264)": "Hardware encoding unavailable for this video: automatically fell back to CPU (libx264)"
 }
