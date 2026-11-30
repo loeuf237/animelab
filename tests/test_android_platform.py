@@ -94,8 +94,54 @@ def test_aes_platforms_match_nist_vector(monkeypatch):
             return base64.b64encode(plaintext).decode()
     monkeypatch.setattr(media_tools, "_native_aes", AES)
     assert media_tools.decrypt_aes_cbc(ciphertext, key, iv) == plaintext
+
+    class FastBytesAES:
+        @staticmethod
+        def decryptBytes(data, raw_key, raw_iv, unpad):
+            assert data == ciphertext
+            assert raw_key == key
+            assert raw_iv == iv
+            assert not unpad
+            return plaintext
+
+    monkeypatch.setattr(media_tools, "_native_aes", FastBytesAES)
+    assert media_tools.decrypt_aes_cbc(ciphertext, key, iv) == plaintext
+
+    # Chaquopy jarray(jbyte) can iterate signed ints (-128..127)
+    signed_bytes = [b - 256 if b > 127 else b for b in plaintext]
+    class SignedJByteAES:
+        @staticmethod
+        def decryptBytes(data, raw_key, raw_iv, unpad):
+            return signed_bytes
+
+    monkeypatch.setattr(media_tools, "_native_aes", SignedJByteAES)
+    assert media_tools.decrypt_aes_cbc(ciphertext, key, iv) == plaintext
     with pytest.raises(ValueError):
         media_tools.decrypt_aes_cbc(b"short", key, iv)
+
+
+def test_media_thread_budget_and_native_priority_sync(monkeypatch):
+    assert media_tools.media_thread_budget(40, cores=1) == (1, 1, 16)
+    assert media_tools.media_thread_budget(50, cores=4) == (2, 1, 16)
+    assert media_tools.media_thread_budget(80, cores=4) == (3, 1, 10)
+    assert media_tools.media_thread_budget(100, cores=4) == (4, 2, 0)
+    assert media_tools.media_thread_budget(80, cores=8) == (6, 2, 10)
+    assert media_tools.media_thread_budget(100, cores=8) == (8, 2, 0)
+
+    recorded = []
+    class MediaBridgeMock:
+        @staticmethod
+        def setWorkerPriority(priority):
+            recorded.append(priority)
+
+    monkeypatch.setattr(media_tools, "cpu_allocation_percent", lambda: 80)
+    monkeypatch.setattr(media_tools, "_native_media", MediaBridgeMock())
+    monkeypatch.setattr(media_tools, "_native_aes", None)
+    media_tools.configure_android(MediaBridgeMock(), None)
+    assert recorded == [10]
+    assert media_tools.sync_native_worker_priority(40) == 16
+    assert media_tools.sync_native_worker_priority(100) == 0
+    assert recorded == [10, 16, 0]
 
 
 @pytest.mark.asyncio

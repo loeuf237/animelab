@@ -4,7 +4,8 @@ import sqlite3
 from animelab.sqlite_conn import sqlite_connection
 
 DEFAULTS = {'onboardingCompleted': False, 'theme': None, 'palette': None,
-            'checkUpdates': True, 'updateChannel': 'beta', 'downloadDirectory': None, 'lastSeenVersion': None}
+            'checkUpdates': True, 'updateChannel': 'beta', 'downloadDirectory': None, 'lastSeenVersion': None,
+            'cpuAllocationPercent': 80}
 
 
 def _read_startup_row():

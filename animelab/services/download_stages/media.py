@@ -82,6 +82,7 @@ class MediaPipeline:
 
         profile = json.loads(task.outputProfileJson)
         modern_output = profile.get('strict') and profile['mode'] != 'ORIGINAL'
+        skip_decode = False
         if modern_output:
             verification = None
             try:
@@ -96,6 +97,8 @@ class MediaPipeline:
                     ctx.broadcast_update(task)
                     library_service.save_task(task)
                     await self.budget.run(task, self.jobs, self.output_processor.process, task)
+                    if profile['mode'] in ('MKV_SOFT', 'SIDECAR'):
+                        skip_decode = True
             except (VerificationRequired, RateLimited):
                 raise
             except Exception as exc:
@@ -128,6 +131,7 @@ class MediaPipeline:
             library_service.save_task(task)
             try:
                 await self.budget.run(task, self.jobs, ctx._mux_subtitles_with_ffmpeg, task)
+                skip_decode = True
             except Exception as exc:
                 if task.paused or task.cancelled:
                     task.status = DownloadStatus.CANCELLED if task.cancelled else DownloadStatus.PAUSED
@@ -150,12 +154,17 @@ class MediaPipeline:
         ctx.broadcast_update(task)
 
         # Vérification d'intégrité automatique du fichier téléchargé
+        verify_kwargs: dict[str, object] = {
+            "file_path_str": task.savePath,
+            "anime_name": task.animeName,
+            "file_name": task.fileName,
+            "expected_size": task.totalBytes,
+        }
+        if skip_decode:
+            verify_kwargs["skip_decode"] = True
         verif = verification or await self.budget.run(
             task, self.jobs, verification_service.verify_file,
-            file_path_str=task.savePath,
-            anime_name=task.animeName,
-            file_name=task.fileName,
-            expected_size=task.totalBytes
+            **verify_kwargs,
         )
 
         if verif.relocatedPath and verif.relocatedPath != task.savePath:
@@ -508,7 +517,7 @@ class MediaPipeline:
             result = self._run_media(task, cmd)
             if result.returncode:
                 raise RuntimeError(result.stderr.strip()[-1000:] or "FFmpeg a échoué")
-            verification = verification_service.verify_file(str(staging))
+            verification = verification_service.verify_file(str(staging), skip_decode=True)
             if not verification.valid:
                 raise ValueError(f"Vidéo fusionnée invalide : {verification.error}")
             subtitles = [s for s in probe(staging) if s.get("codec_type") == "subtitle"]

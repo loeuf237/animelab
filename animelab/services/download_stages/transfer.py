@@ -7,6 +7,7 @@ if TYPE_CHECKING:
 from animelab.services.download_stages.state import transition
 from animelab.services.source_http import VerificationRequired, RateLimited
 import asyncio
+import hashlib
 import json
 import logging
 import math
@@ -640,7 +641,7 @@ class TransferWorker:
                     chunk_downloaded = 0
 
                     with open(part_file, "wb") as f:
-                        async for chunk in resp.aiter_bytes(chunk_size=16384):
+                        async for chunk in resp.aiter_bytes(chunk_size=65536):
                             if task.cancelled:
                                 transition(task, DownloadStatus.CANCELLED)
                                 task.reset_speed()
@@ -820,6 +821,7 @@ class TransferWorker:
                     if task.cancelled or task.paused:
                         break
                     seg_bytes_this_attempt = 0
+                    seg_hasher = hashlib.sha256()
                     try:
                         if hasattr(client, "stream"):
                             async with client.stream("GET", seg_url) as seg_resp:
@@ -829,10 +831,11 @@ class TransferWorker:
                                     raise ConnectionError(f"HTTP {seg_resp.status_code} on segment {idx}")
 
                                 with open(seg_tmp, "wb") as f_seg:
-                                    async for chunk_data in seg_resp.aiter_bytes(chunk_size=16384):
+                                    async for chunk_data in seg_resp.aiter_bytes(chunk_size=65536):
                                         if task.cancelled or task.paused:
                                             break
                                         f_seg.write(chunk_data)
+                                        seg_hasher.update(chunk_data)
                                         chunk_len = len(chunk_data)
                                         seg_bytes_this_attempt += chunk_len
                                         downloaded += chunk_len
@@ -857,6 +860,7 @@ class TransferWorker:
                             chunk_data = seg_resp.content
                             with open(seg_tmp, "wb") as f_seg:
                                 f_seg.write(chunk_data)
+                            seg_hasher.update(chunk_data)
                             chunk_len = len(chunk_data)
                             seg_bytes_this_attempt += chunk_len
                             downloaded += chunk_len
@@ -881,6 +885,7 @@ class TransferWorker:
                             return
 
                         if seg_tmp.exists() and seg_tmp.stat().st_size > 0:
+                            digest_info: dict[str, str | int] | None
                             if encryption[idx]:
                                 key_url, iv = encryption[idx]
                                 if key_url not in keys:
@@ -892,7 +897,18 @@ class TransferWorker:
                                 plaintext = media_tools.decrypt_aes_cbc(
                                     seg_tmp.read_bytes(), keys[key_url], iv, unpad=True)
                                 seg_tmp.write_bytes(plaintext)
-                            commit_segment(seg_tmp, seg_file)
+                                digest_info = {
+                                    "size": len(plaintext),
+                                    "sha256": hashlib.sha256(plaintext).hexdigest(),
+                                }
+                            elif seg_bytes_this_attempt == seg_tmp.stat().st_size:
+                                digest_info = {
+                                    "size": seg_bytes_this_attempt,
+                                    "sha256": seg_hasher.hexdigest(),
+                                }
+                            else:
+                                digest_info = None
+                            commit_segment(seg_tmp, seg_file, digest_info=digest_info)
                             completed_indices.add(idx)
                             seg_success = True
                             break
