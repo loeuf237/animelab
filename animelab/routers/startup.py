@@ -28,6 +28,7 @@ class Preferences(BaseModel):
     updateChannel: Literal['stable', 'beta'] | None = None
     lastSeenVersion: str | None = Field(default=None, max_length=64)
     cpuAllocationPercent: int | None = Field(default=None, ge=40, le=100)
+    hardwareAcceleration: bool | None = None
 
 
 class Directory(BaseModel):

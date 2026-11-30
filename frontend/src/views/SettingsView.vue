@@ -331,6 +331,36 @@
                 </div>
               </div>
             </div>
+
+            <!-- Accélération matérielle GPU -->
+            <div class="setting-row-pro">
+              <div class="setting-meta-pro">
+                <label
+                  for="hardware-acceleration-toggle"
+                  class="setting-title-pro"
+                  style="display: block; cursor: pointer"
+                >
+                  {{ tx('Accélération matérielle GPU (MediaCodec)') }}
+                </label>
+                <div class="setting-desc-pro">
+                  {{
+                    tx(
+                      'Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.',
+                    )
+                  }}
+                </div>
+              </div>
+              <div class="setting-ctrl-pro">
+                <label class="toggle-switch">
+                  <input
+                    id="hardware-acceleration-toggle"
+                    v-model="hardwareAcceleration"
+                    type="checkbox"
+                  />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1055,6 +1085,7 @@ const plexOrganization = ref(false)
 const maxConcurrentDownloads = ref(3)
 const globalSpeedKb = ref(0)
 const cpuAllocationPercent = ref(80)
+const hardwareAcceleration = ref(true)
 const voiranimeDefaultServer = ref('auto')
 const ffmpegAvailable = ref(true)
 
@@ -1171,6 +1202,7 @@ async function loadSettings() {
       if (typeof savedCpu === 'number' && Number.isFinite(savedCpu)) {
         cpuAllocationPercent.value = Math.max(40, Math.min(100, Math.round(savedCpu)))
       }
+      hardwareAcceleration.value = startup.preferences?.hardwareAcceleration !== false
     }
   } catch (e) {
     console.debug('Failed to load startup cpu preferences:', e)
@@ -1244,7 +1276,10 @@ async function saveAll() {
       voiranimeDefaultServer: voiranimeDefaultServer.value,
     })
 
-    await startupStore.save({ cpuAllocationPercent: cpuAllocationPercent.value })
+    await startupStore.save({
+      cpuAllocationPercent: cpuAllocationPercent.value,
+      hardwareAcceleration: hardwareAcceleration.value,
+    })
 
     await api.saveProxySettings(proxySettings.value)
 
