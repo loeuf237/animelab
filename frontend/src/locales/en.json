@@ -1409,5 +1409,7 @@
   "threads": "threads",
   "Accélération matérielle GPU (MediaCodec)": "GPU hardware acceleration (MediaCodec)",
   "Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.": "Uses the Android hardware encoder (h264_mediacodec) to burn subtitles faster with less heat. Automatically falls back to CPU if needed.",
+  "Accélération matérielle GPU": "GPU hardware acceleration",
+  "Utilise l’encodeur matériel du GPU (NVENC, VAAPI, QuickSync, VideoToolbox ou AMF) pour incruster les sous-titres plus vite avec moins de charge CPU. Bascule automatiquement sur le processeur si nécessaire.": "Uses your GPU hardware encoder (NVENC, VAAPI, QuickSync, VideoToolbox, or AMF) to burn subtitles faster with lower CPU usage. Automatically falls back to CPU if needed.",
   "Encodage matériel indisponible pour cette vidéo : bascule automatique sur le processeur (libx264)": "Hardware encoding unavailable for this video: automatically fell back to CPU (libx264)"
 }
