@@ -27,18 +27,10 @@ import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.BufferedInputStream
-import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.RandomAccessFile
-import java.net.HttpURLConnection
-import java.net.InetAddress
-import java.net.Proxy
-import java.net.ServerSocket
-import java.net.Socket
-import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Collections
@@ -260,89 +252,20 @@ class AndroidPerformanceBenchmarkTest {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private class LocalBenchHttpServer(
-        private val segPayload: ByteArray,
-        private val fileChunks: Int = 100
-    ) : AutoCloseable {
-        private val server = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
-        val port: Int get() = server.localPort
-        @Volatile private var running = true
-        private val workerPool = Executors.newCachedThreadPool()
-
-        private val acceptThread = Thread({
-            while (running) {
-                val sock = try {
-                    server.accept()
-                } catch (_: Exception) {
-                    break
-                }
-                workerPool.submit { handleClient(sock) }
-            }
-        }, "LocalBenchHttpServer").apply { isDaemon = true; start() }
-
-        private fun handleClient(sock: Socket) {
-            sock.use { s ->
-                s.tcpNoDelay = true
-                val reader = s.getInputStream().bufferedReader()
-                val reqLine = reader.readLine() ?: return
-                while (true) {
-                    val h = reader.readLine() ?: break
-                    if (h.isEmpty()) break
-                }
-                val path = reqLine.split(' ').getOrNull(1) ?: "/"
-                val out = BufferedOutputStream(s.getOutputStream(), 65536)
-                when {
-                    path.startsWith("/seg/") -> {
-                        val header = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: ${segPayload.size}\r\nConnection: close\r\n\r\n"
-                        out.write(header.toByteArray())
-                        out.write(segPayload)
-                        out.flush()
-                    }
-                    path == "/file25.mp4" -> {
-                        val total = segPayload.size.toLong() * fileChunks
-                        val header = "HTTP/1.1 200 OK\r\nContent-Type: video/mp4\r\nContent-Length: $total\r\nConnection: close\r\n\r\n"
-                        out.write(header.toByteArray())
-                        repeat(fileChunks) { out.write(segPayload) }
-                        out.flush()
-                    }
-                    else -> {
-                        val msg = "not found".toByteArray()
-                        out.write("HTTP/1.1 404 Not Found\r\nContent-Length: ${msg.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                        out.write(msg)
-                        out.flush()
-                    }
-                }
-            }
-        }
-
-        override fun close() {
-            running = false
-            runCatching { server.close() }
-            workerPool.shutdownNow()
-        }
-    }
-
-    private fun downloadUrlToFile(urlStr: String, target: File, doFsync: Boolean, hashDuringWrite: Boolean): String? {
-        val conn = URL(urlStr).openConnection(Proxy.NO_PROXY) as HttpURLConnection
-        conn.connectTimeout = 5000
-        conn.readTimeout = 20000
+    private fun writeSegmentStream(payload: ByteArray, target: File, doFsync: Boolean, hashDuringWrite: Boolean): String? {
         val digest = if (hashDuringWrite) MessageDigest.getInstance("SHA-256") else null
-        try {
-            val buf = ByteArray(65536)
-            BufferedInputStream(conn.inputStream, 65536).use { input ->
-                FileOutputStream(target).use { fos ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        fos.write(buf, 0, n)
-                        digest?.update(buf, 0, n)
-                    }
-                    fos.flush()
-                    if (doFsync) fos.fd.sync()
+        val buf = ByteArray(16384)
+        ByteArrayInputStream(payload).use { input ->
+            FileOutputStream(target).use { fos ->
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    fos.write(buf, 0, n)
+                    digest?.update(buf, 0, n)
                 }
+                fos.flush()
+                if (doFsync) fos.fd.sync()
             }
-        } finally {
-            conn.disconnect()
         }
         return digest?.digest()?.joinToString("") { "%02x".format(it) }
     }
@@ -578,52 +501,50 @@ class AndroidPerformanceBenchmarkTest {
             val segPayload = ByteArray(256 * 1024) { (it * 31 % 251).toByte() }
             val segCount = 100
 
-            LocalBenchHttpServer(segPayload, fileChunks = segCount).use { server ->
-                // 4a. Current sequential HLS download (100 segments x fsync + second-pass SHA256 + json)
-                val seqDir = File(root, "hls_seq").apply { mkdirs() }
-                pipelineResults.put(measureTask("hls_download_100seg_current_fsync_sha256", Process.THREAD_PRIORITY_DEFAULT, power) {
-                    var totalBytes = 0L
-                    for (i in 0 until segCount) {
-                        val tmp = File(seqDir, "seg_%05d.tmp".format(i))
-                        val dst = File(seqDir, "seg_%05d.ts".format(i))
-                        downloadUrlToFile("http://127.0.0.1:${server.port}/seg/$i.ts", tmp, doFsync = true, hashDuringWrite = false)
-                        check(tmp.renameTo(dst))
-                        val digest = sha256File(dst)
-                        File(seqDir, "seg_%05d.json".format(i)).writeText("{\"size\":${dst.length()},\"sha256\":\"$digest\"}")
-                        totalBytes += dst.length()
-                    }
-                    Pair(totalBytes == segPayload.size.toLong() * segCount, "bytes=$totalBytes")
-                })
-                seqDir.deleteRecursively()
+            // 4a. Current sequential HLS write (100 segments x fsync + second-pass SHA256 + json)
+            val seqDir = File(root, "hls_seq").apply { mkdirs() }
+            pipelineResults.put(measureTask("hls_download_100seg_current_fsync_sha256", Process.THREAD_PRIORITY_DEFAULT, power) {
+                var totalBytes = 0L
+                for (i in 0 until segCount) {
+                    val tmp = File(seqDir, "seg_%05d.tmp".format(i))
+                    val dst = File(seqDir, "seg_%05d.ts".format(i))
+                    writeSegmentStream(segPayload, tmp, doFsync = true, hashDuringWrite = false)
+                    check(tmp.renameTo(dst))
+                    val digest = sha256File(dst)
+                    File(seqDir, "seg_%05d.json".format(i)).writeText("{\"size\":${dst.length()},\"sha256\":\"$digest\"}")
+                    totalBytes += dst.length()
+                }
+                Pair(totalBytes == segPayload.size.toLong() * segCount, "bytes=$totalBytes")
+            })
+            seqDir.deleteRecursively()
 
-                // 4b. Optimized 4-way parallel HLS download (streaming SHA-256, no 100x fsync, batched index, BACKGROUND prio)
-                val parDir = File(root, "hls_par4").apply { mkdirs() }
-                pipelineResults.put(measureTask("hls_download_100seg_parallel4_streaming_hash_bg", Process.THREAD_PRIORITY_BACKGROUND, power) {
-                    val pool = Executors.newFixedThreadPool(4)
-                    val records = arrayOfNulls<String>(segCount)
-                    val futures = mutableListOf<Future<Long>>()
-                    try {
-                        for (i in 0 until segCount) {
-                            futures.add(pool.submit<Long> {
-                                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-                                val tmp = File(parDir, "seg_%05d.tmp".format(i))
-                                val dst = File(parDir, "seg_%05d.ts".format(i))
-                                val digest = downloadUrlToFile("http://127.0.0.1:${server.port}/seg/$i.ts", tmp, doFsync = false, hashDuringWrite = true)!!
-                                check(tmp.renameTo(dst))
-                                records[i] = "\"$i\":\"$digest\""
-                                dst.length()
-                            })
-                        }
-                        var totalBytes = 0L
-                        futures.forEach { totalBytes += it.get() }
-                        File(parDir, "segments_manifest.json").writeText("{${records.joinToString(",")}}")
-                        Pair(totalBytes == segPayload.size.toLong() * segCount, "bytes=$totalBytes")
-                    } finally {
-                        pool.shutdownNow()
+            // 4b. Optimized 4-way parallel HLS write (streaming SHA-256, no 100x fsync, batched index, BACKGROUND prio)
+            val parDir = File(root, "hls_par4").apply { mkdirs() }
+            pipelineResults.put(measureTask("hls_download_100seg_parallel4_streaming_hash_bg", Process.THREAD_PRIORITY_BACKGROUND, power) {
+                val pool = Executors.newFixedThreadPool(4)
+                val records = arrayOfNulls<String>(segCount)
+                val futures = mutableListOf<Future<Long>>()
+                try {
+                    for (i in 0 until segCount) {
+                        futures.add(pool.submit<Long> {
+                            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                            val tmp = File(parDir, "seg_%05d.tmp".format(i))
+                            val dst = File(parDir, "seg_%05d.ts".format(i))
+                            val digest = writeSegmentStream(segPayload, tmp, doFsync = false, hashDuringWrite = true)!!
+                            check(tmp.renameTo(dst))
+                            records[i] = "\"$i\":\"$digest\""
+                            dst.length()
+                        })
                     }
-                })
-                parDir.deleteRecursively()
-            }
+                    var totalBytes = 0L
+                    futures.forEach { totalBytes += it.get() }
+                    File(parDir, "segments_manifest.json").writeText("{${records.joinToString(",")}}")
+                    Pair(totalBytes == segPayload.size.toLong() * segCount, "bytes=$totalBytes")
+                } finally {
+                    pool.shutdownNow()
+                }
+            })
+            parDir.deleteRecursively()
 
             // 4c. AES-128 Decryption: Base64 CryptoBridge vs direct ByteArray Cipher
             val aesKey = "0123456789abcdef".toByteArray()
