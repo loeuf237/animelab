@@ -28,6 +28,8 @@ def elf_sections(data):
     endian = "<" if data[5] == 1 else ">"
     header = struct.unpack_from(endian + "HHIQQQIHHHHHH", data, 16)
     offset, stride, count, names_index = header[5], header[10], header[11], header[12]
+    if count == 0:
+        return {}
     table = [struct.unpack_from(endian + "IIQQQQIIQQ", data, offset + n * stride)
              for n in range(count)]
     names_section = table[names_index]

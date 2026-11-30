@@ -12,6 +12,7 @@ val packagingPython = System.getenv("ANIMAN_BUILD_PYTHON") ?: "python3"
 val optimizer = rootProject.file("../scripts/android_optimize.py")
 val isolatedValidation = providers.gradleProperty("animelab.isolatedValidation").orNull == "true"
 val experimentalApkRuntime = providers.gradleProperty("animelab.experimentalApkRuntime").orNull != "false"
+val compressNativeLibs = providers.gradleProperty("animelab.compressNativeLibs").orNull == "true"
 val nativeTestFixture = tasks.register<Copy>("stageNativeTestFixture") {
     dependsOn(":extension-fixture:assembleApi17Debug")
     from(rootProject.file("extension-fixture/build/outputs/apk/api17/debug")) { include("*.apk") }
@@ -24,6 +25,7 @@ tasks.configureEach {
 android {
     namespace = "com.animan.app"
     compileSdk = 36
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.animan.app"
@@ -96,6 +98,15 @@ android {
     lint {
         checkReleaseBuilds = false
         abortOnError = false
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = compressNativeLibs
+        }
+        dex {
+            useLegacyPackaging = compressNativeLibs
+        }
     }
 }
 
