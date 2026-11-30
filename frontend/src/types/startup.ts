@@ -9,6 +9,7 @@ export interface AppPreferences {
   updateChannel: 'stable' | 'beta'
   lastSeenVersion?: string | null
   cpuAllocationPercent?: number
+  hardwareAcceleration?: boolean
 }
 export interface StartupSnapshot {
   preferences: AppPreferences
