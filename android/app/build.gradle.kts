@@ -12,7 +12,7 @@ val packagingPython = System.getenv("ANIMAN_BUILD_PYTHON") ?: "python3"
 val optimizer = rootProject.file("../scripts/android_optimize.py")
 val isolatedValidation = providers.gradleProperty("animelab.isolatedValidation").orNull == "true"
 val experimentalApkRuntime = providers.gradleProperty("animelab.experimentalApkRuntime").orNull != "false"
-val compressNativeLibs = providers.gradleProperty("animelab.compressNativeLibs").orNull == "true"
+val compressNativeLibs = providers.gradleProperty("animelab.compressNativeLibs").orNull != "false"
 val nativeTestFixture = tasks.register<Copy>("stageNativeTestFixture") {
     dependsOn(":extension-fixture:assembleApi17Debug")
     from(rootProject.file("extension-fixture/build/outputs/apk/api17/debug")) { include("*.apk") }
@@ -34,6 +34,7 @@ android {
         versionCode = 230
         versionName = "0.3.2"
         buildConfigField("String", "RELEASE_VERSION", "\"${System.getenv("RELEASE_TAG")?.removePrefix("android-v")?.removePrefix("v") ?: versionName}\"")
+        buildConfigField("boolean", "COMPRESS_NATIVE_LIBS", compressNativeLibs.toString())
         manifestPlaceholders["appLabel"] = "@string/app_name"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -157,6 +158,7 @@ val syncPythonSource by tasks.registering(Sync::class) {
         exclude("animelab/Artefacts/**")
         exclude("animelab/ressources/**")
         exclude("animelab/desktop/**")
+        exclude("animelab/static/vendor/**")
     }
     into("${projectDir}/src/main/python")
     if (optimizeApk) {

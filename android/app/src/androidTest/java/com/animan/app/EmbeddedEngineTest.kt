@@ -193,7 +193,7 @@ class EmbeddedEngineTest {
                 .put("data_bytes_including_cache", stats.dataBytes)
                 .put("cache_bytes", stats.cacheBytes)
                 .put("installed_total_bytes", stats.appBytes + stats.dataBytes)
-                .put("native_library_packaging", "direct_load_uncompressed")
+                .put("native_library_packaging", if (BuildConfig.COMPRESS_NATIVE_LIBS) "compressed_extracted" else "direct_load_uncompressed")
             File(requireNotNull(context.getExternalFilesDir(null)), "footprint.json")
                 .writeText(footprint.toString(2))
             println("ANIMAN_ANDROID_FOOTPRINT=$footprint")
