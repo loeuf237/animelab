@@ -77,13 +77,22 @@ def valid_cached_segment(path: Path) -> bool:
     return path.is_file() and path.stat().st_size > 0 and metadata == segment_digest(path)
 
 
-def commit_segment(staging: Path, destination: Path) -> None:
-    # Persist bytes before the identity record. A crash in between results in a
-    # safe re-download, never reuse of an uncommitted partial segment.
-    with staging.open('rb') as source:
-        os.fsync(source.fileno())
+def commit_segment(
+    staging: Path,
+    destination: Path,
+    *,
+    digest_info: Mapping[str, str | int] | None = None,
+    sync: bool = False,
+) -> None:
+    # Atomically publish segment bytes before the identity metadata file.
+    # On resume, valid_cached_segment re-hashes disk bytes against .json, so
+    # any uncommitted/truncated segment after a crash is safely re-downloaded.
+    if sync:
+        with staging.open('rb') as source:
+            os.fsync(source.fileno())
     staging.replace(destination)
-    write_metadata(destination.with_suffix('.json'), segment_digest(destination))
+    metadata = dict(digest_info) if digest_info is not None else segment_digest(destination)
+    write_metadata(destination.with_suffix('.json'), metadata)
 
 
 def publish_file(staging: Path, destination: Path) -> None:

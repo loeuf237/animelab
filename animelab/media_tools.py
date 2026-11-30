@@ -4,17 +4,52 @@ Android executes FFmpeg through JNI, never an executable extracted into writable
 app storage. Desktop retains subprocesses and cryptography.
 """
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+
+DEFAULT_CPU_ALLOCATION_PERCENT = 80
+MIN_CPU_ALLOCATION_PERCENT = 40
+MAX_CPU_ALLOCATION_PERCENT = 100
 
 _native_media = None
 _native_aes = None
 
 
+def cpu_allocation_percent() -> int:
+    try:
+        from animelab.services import app_preferences
+        value = app_preferences.load().get('cpuAllocationPercent', DEFAULT_CPU_ALLOCATION_PERCENT)
+        return max(MIN_CPU_ALLOCATION_PERCENT, min(MAX_CPU_ALLOCATION_PERCENT, int(value)))
+    except Exception:
+        return DEFAULT_CPU_ALLOCATION_PERCENT
+
+
+def media_thread_budget(percent: int | None = None, *, cores: int | None = None) -> tuple[int, int, int]:
+    raw_pct = cpu_allocation_percent() if percent is None else percent
+    pct = max(MIN_CPU_ALLOCATION_PERCENT, min(MAX_CPU_ALLOCATION_PERCENT, int(raw_pct)))
+    cpu_cores = max(1, int((os.cpu_count() or 1) if cores is None else cores))
+    threads = max(1, min(cpu_cores, int(cpu_cores * pct / 100.0 + 0.5)))
+    filter_threads = 1 if threads <= 2 else min(2, threads // 2)
+    nice = 0 if pct >= 95 else (10 if pct >= 70 else 16)
+    return threads, filter_threads, nice
+
+
+def sync_native_worker_priority(percent: int | None = None) -> int:
+    _, _, nice = media_thread_budget(percent)
+    if _native_media is not None and hasattr(_native_media, 'setWorkerPriority'):
+        try:
+            _native_media.setWorkerPriority(int(nice))
+        except Exception:
+            pass
+    return nice
+
+
 def configure_android(media, aes):
     global _native_media, _native_aes
     _native_media, _native_aes = media, aes
+    sync_native_worker_priority()
 
 
 def is_native():
@@ -88,6 +123,14 @@ def decrypt_aes_cbc(data, key, iv, *, unpad=False):
     if len(key) != 16 or len(iv) != 16 or not data or len(data) % 16:
         raise ValueError("Invalid AES-128-CBC key, IV or ciphertext length")
     if _native_aes is not None:
+        if hasattr(_native_aes, 'decryptBytes'):
+            result = _native_aes.decryptBytes(data, key, iv, bool(unpad))
+            if isinstance(result, (bytes, bytearray, memoryview)):
+                return bytes(result)
+            try:
+                return bytes(result)
+            except ValueError:
+                return bytes(value & 0xFF for value in result)
         import base64
         result = _native_aes.decrypt(base64.b64encode(data).decode(), base64.b64encode(key).decode(),
                                      base64.b64encode(iv).decode(), bool(unpad))

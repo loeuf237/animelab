@@ -614,3 +614,32 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
         assert len(confirm_calls) == 1
         assert confirm_calls[0][0] == 'op-31'
         assert confirm_calls[0][1].endswith('AnimeLab-v0.3.1-Android-arm64.apk')
+
+
+@pytest.mark.asyncio
+async def test_cpu_allocation_preference_defaults_validates_and_syncs_native_priority(installation, monkeypatch):
+    from animelab import media_tools
+
+    synced = []
+
+    class PriorityBridge:
+        @staticmethod
+        def setWorkerPriority(priority):
+            synced.append(priority)
+
+    monkeypatch.setattr(media_tools, '_native_media', PriorityBridge())
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://test') as client:
+        startup = (await client.get('/api/app/startup')).json()
+        assert startup['preferences']['cpuAllocationPercent'] == 80
+        assert isinstance(startup['cpuCores'], int) and startup['cpuCores'] >= 1
+
+        for bad in (39, 101):
+            assert (await client.patch('/api/app/preferences', json={'cpuAllocationPercent': bad})).status_code == 422
+
+        for valid, expected_nice in ((40, 16), (80, 10), (100, 0)):
+            resp = await client.patch('/api/app/preferences', json={'cpuAllocationPercent': valid})
+            assert resp.status_code == 200
+            assert resp.json()['cpuAllocationPercent'] == valid
+            assert app_preferences.load()['cpuAllocationPercent'] == valid
+            assert synced[-1] == expected_nice

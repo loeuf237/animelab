@@ -215,18 +215,19 @@ class OutputProcessor:
         self.space(directory, size * 2 + 16 * 1024 * 1024)
         master = directory / ('master' + (source.suffix or '.mkv'))
         staging = directory / 'master.partial'
+        fingerprint = hashlib.sha256()
         try:
             with source.open('rb') as incoming, staging.open('wb') as output:
                 while block := incoming.read(1024 * 1024):
                     if task.paused or task.cancelled:
                         raise MediaInterrupted('Préparation du master interrompue')
                     output.write(block)
+                    fingerprint.update(block)
                 output.flush()
-                os.fsync(output.fileno())
             staging.replace(master)
         finally:
             staging.unlink(missing_ok=True)
-        state.update(source=str(source), master=str(master), masterHash=digest(master, task),
+        state.update(source=str(source), master=str(master), masterHash=fingerprint.hexdigest(),
                      masterSize=size, resources={}, completed=False,
                      inputIsOutput=bool(state.get('originalsDiscarded') or state.get('inputIsOutput')),
                      originalsDiscarded=False)
@@ -622,8 +623,8 @@ class OutputProcessor:
                              '-xerror',
                              '-c:v', 'libx264', '-crf', '20', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
                              '-c:a', 'copy' if audio[0].codec == 'aac' else 'aac', '-sn', '-dn', '-map_metadata', '-1', '-movflags', '+faststart']
-                    if native_status:
-                        args += ['-threads', '1', '-filter_threads', '1']
+                    threads, filter_threads, _ = media_tools.media_thread_budget()
+                    args += ['-threads', str(threads), '-filter_threads', str(filter_threads)]
                     if duration > 0:
                         args += ['-t', str(duration)]
                     args += [str(staging)]
@@ -683,4 +684,5 @@ class OutputProcessor:
         duration = float(result.get('format', {}).get('duration') or 0)
         if source_duration and abs(duration - source_duration) > max(2, source_duration * .03):
             raise OutputError('Durée incorrecte après traitement')
-        self.run(task, ['-xerror', '-i', path, '-map', '0:v:0', '-map', '0:a?', '-t', '2', '-f', 'null', '-'])
+        threads, _, _ = media_tools.media_thread_budget()
+        self.run(task, ['-threads', str(threads), '-xerror', '-i', path, '-map', '0:v:0', '-map', '0:a?', '-t', '2', '-f', 'null', '-'])
