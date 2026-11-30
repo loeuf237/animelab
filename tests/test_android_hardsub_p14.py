@@ -45,6 +45,48 @@ def test_native_verified_probe_still_requires_actual_codecs(tmp_path, monkeypatc
     assert not next(p for p in available_profiles() if p['mode'] == 'MP4_HARD')['available']
 
 
+def test_native_hardsub_status_exposes_validated_hardware_encoder(tmp_path, monkeypatch):
+    font = tmp_path / 'font.ttf'
+    font.write_bytes(b'font placeholder')
+
+    class HwBridge:
+        @staticmethod
+        def probeHardsub(directory):
+            return json.dumps(dict(
+                available=True,
+                renderVerified=True,
+                fontPath=str(font),
+                hardwareEncoderAvailable=True,
+                hardwareEncoderName='c2.qti.avc.encoder',
+                hardwareEncoderCodec='h264_mediacodec',
+            ))
+
+    monkeypatch.setattr(media_tools, '_native_media', HwBridge())
+    status = media_tools.native_hardsub_status()
+    assert status['available'] is True
+    assert status['hardwareEncoderAvailable'] is True
+    assert status['hardwareEncoderName'] == 'c2.qti.avc.encoder'
+    assert status['hardwareEncoderCodec'] == 'h264_mediacodec'
+
+    class BadCodecBridge:
+        @staticmethod
+        def probeHardsub(directory):
+            return json.dumps(dict(
+                available=True,
+                renderVerified=True,
+                fontPath=str(font),
+                hardwareEncoderAvailable=True,
+                hardwareEncoderName='c2.unknown',
+                hardwareEncoderCodec='other_codec',
+            ))
+
+    monkeypatch.setattr(media_tools, '_native_media', BadCodecBridge())
+    fallback_status = media_tools.native_hardsub_status()
+    assert fallback_status['available'] is True
+    assert fallback_status['hardwareEncoderAvailable'] is False
+    assert fallback_status['hardwareEncoderCodec'] == ''
+
+
 def test_absolute_filter_handles_unicode_apostrophe_and_graph_syntax(tmp_path):
     if not shutil.which('ffmpeg'):
         pytest.skip('FFmpeg required')
