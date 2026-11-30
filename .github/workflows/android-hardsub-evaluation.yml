@@ -155,23 +155,25 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -cores 4
           script: |
-            set -euo pipefail
-            mkdir -p bench-results
-            adb install -r hardsub-apks/debug/media-probe-debug.apk
-            adb install -r hardsub-apks/androidTest/debug/media-probe-debug-androidTest.apk
-            if [ "${{ matrix.api }}" -ge 33 ]; then
-              adb shell pm grant com.animan.nativeprobe android.permission.POST_NOTIFICATIONS || true
-            fi
-            adb shell input keyevent KEYCODE_WAKEUP
-            adb shell wm dismiss-keyguard
-            sleep 2
-            adb shell am instrument -w -r -e class com.animan.nativeprobe.AndroidPerformanceBenchmarkTest com.animan.nativeprobe.test/androidx.test.runner.AndroidJUnitRunner | tee bench-results/instrumentation.txt
-            grep -q "OK (1 test)" bench-results/instrumentation.txt
-            if ! adb pull /sdcard/Android/data/com.animan.nativeprobe/files/benchmark-report.json bench-results/benchmark-report.json; then
-              adb exec-out run-as com.animan.nativeprobe cat files/benchmark-report.json > bench-results/benchmark-report.json
-            fi
-            adb logcat -d -s ANIMAN_BENCHMARK:I AndroidRuntime:E TestRunner:E > bench-results/logcat.txt || true
-            test -s bench-results/benchmark-report.json
+            bash -euo pipefail -c '
+              API="$1"
+              mkdir -p bench-results
+              adb install -r hardsub-apks/debug/media-probe-debug.apk
+              adb install -r hardsub-apks/androidTest/debug/media-probe-debug-androidTest.apk
+              if [ "$API" -ge 33 ]; then
+                adb shell pm grant com.animan.nativeprobe android.permission.POST_NOTIFICATIONS || true
+              fi
+              adb shell input keyevent KEYCODE_WAKEUP
+              adb shell wm dismiss-keyguard
+              sleep 2
+              adb shell am instrument -w -r -e class com.animan.nativeprobe.AndroidPerformanceBenchmarkTest com.animan.nativeprobe.test/androidx.test.runner.AndroidJUnitRunner | tee bench-results/instrumentation.txt
+              grep -q "OK (1 test)" bench-results/instrumentation.txt
+              if ! adb pull /sdcard/Android/data/com.animan.nativeprobe/files/benchmark-report.json bench-results/benchmark-report.json; then
+                adb exec-out run-as com.animan.nativeprobe cat files/benchmark-report.json > bench-results/benchmark-report.json
+              fi
+              adb logcat -d -s ANIMAN_BENCHMARK:I AndroidRuntime:E TestRunner:E > bench-results/logcat.txt || true
+              test -s bench-results/benchmark-report.json
+            ' _ "${{ matrix.api }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
