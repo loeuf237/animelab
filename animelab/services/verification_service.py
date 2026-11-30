@@ -74,7 +74,8 @@ class DownloadVerificationService:
         file_path_str: Optional[str],
         anime_name: Optional[str] = None,
         file_name: Optional[str] = None,
-        expected_size: Optional[int] = None
+        expected_size: Optional[int] = None,
+        skip_decode: bool = False,
     ) -> VerificationResult:
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -238,12 +239,14 @@ class DownloadVerificationService:
 
                 # 3b. Contrôle rapide de décodage effectif avec ffmpeg pour détecter les paquets corrompus
                 ffmpeg_path = media_tools.which("ffmpeg")
-                if ffmpeg_path and duration and duration > 30:
+                if not skip_decode and ffmpeg_path and duration and duration > 30:
+                    threads, _, _ = media_tools.media_thread_budget()
                     check_points = [min(60.0, duration * 0.1), duration * 0.5, duration * 0.85]
                     for check_pos in check_points:
                         test_cmd = [
                             ffmpeg_path,
                             "-v", "error",
+                            "-threads", str(threads),
                             "-ss", str(int(check_pos)),
                             "-i", str(path),
                             "-t", "4", "-map", "0:v:0", "-map", "0:a?", "-sn", "-dn",

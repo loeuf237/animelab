@@ -9,6 +9,7 @@ import threading
 import time
 import uuid
 
+from animelab import media_tools
 from animelab.services.media_contracts import MediaEvent
 
 MAX_OUTPUT = 2 * 1024 * 1024
@@ -106,12 +107,23 @@ def run_process(args, *, timeout, cancel, emit, text=True, check=False, cwd=None
         raise ValueError('Commande média ou délai invalide')
     if cancel():
         raise MediaInterrupted('Traitement média interrompu')
-    options = ({'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
-               if os.name == 'nt' else {'start_new_session': True})
+    _, _, nice = media_tools.media_thread_budget()
+    if os.name == 'nt':
+        creationflags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        if nice > 0:
+            creationflags |= getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0x00004000)
+        options = {'creationflags': creationflags}
+    else:
+        options = {'start_new_session': True}
     # FFmpeg progress goes to stdout. Keep all network activity in SourceHTTP;
     # this runner is used for local assembly/finalization only.
     process = subprocess.Popen(args, cwd=cwd, stdin=subprocess.DEVNULL,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+    if os.name != 'nt' and nice > 0:
+        try:
+            os.setpriority(os.PRIO_PROCESS, process.pid, nice)
+        except (AttributeError, OSError):
+            pass
     if os.name == 'nt':
         try:
             process._media_job = WindowsProcessJob(process)
@@ -218,6 +230,12 @@ def run_native(bridge, args, *, timeout, cancel, emit, text=True, check=False, c
 
     if cancel():
         raise MediaInterrupted('Traitement média interrompu')
+    if hasattr(bridge, 'setWorkerPriority'):
+        _, _, nice = media_tools.media_thread_budget()
+        try:
+            bridge.setWorkerPriority(int(nice))
+        except Exception:
+            pass
     thread = threading.Thread(target=execute, daemon=True)
     thread.start()
     interrupted = False
