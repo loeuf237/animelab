@@ -9,6 +9,7 @@
 </p>
 
 <p>
+  <a href="https://getanimelab.pages.dev/fr/"><img src="https://img.shields.io/badge/Site_officiel-getanimelab.pages.dev-006874?logo=cloudflarepages&logoColor=white" alt="Site officiel" /></a>
   <a href="https://github.com/loeuf237/animelab/actions/workflows/ci.yml"><img src="https://github.com/loeuf237/animelab/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/loeuf237/animelab/releases/latest"><img src="https://img.shields.io/github/v/release/loeuf237/animelab" alt="Dernière version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--only-blue.svg" alt="Licence : GPL-3.0-only" /></a>
@@ -19,6 +20,8 @@
 </div>
 
 **AnimeLab** associe un moteur **Python / FastAPI** à une interface **Vue 3 / TypeScript** et aux outils multimédias intégrés (FFmpeg / ffprobe). L’application fonctionne nativement sur **Windows**, **Linux**, **macOS**, **Android**, ou en serveur auto-hébergé **Docker / Web / PWA**.
+
+> **Site officiel & Documentation :** [getanimelab.pages.dev/fr/](https://getanimelab.pages.dev/fr/) · [Téléchargements](https://getanimelab.pages.dev/fr/download) · [Démarrage rapide](https://getanimelab.pages.dev/fr/docs/guides/getting-started)
 
 > Premier lancement ? Consultez le [guide de configuration initiale et de mises à jour](docs/startup-and-updates.md) (apparence, choix du dossier de stockage, permissions Android et mises à jour).
 
