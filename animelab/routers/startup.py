@@ -1,12 +1,13 @@
 """First-run preferences and platform-aware startup capabilities."""
 import asyncio
+import os
 from pathlib import Path
 import platform
 import tempfile
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from animelab import __version__, platform_events
+from animelab import __version__, media_tools, platform_events
 from animelab.api_contracts import ContractRoute
 from animelab.config import settings, IS_ANDROID
 from animelab.environment import getenv
@@ -26,6 +27,7 @@ class Preferences(BaseModel):
     checkUpdates: bool | None = None
     updateChannel: Literal['stable', 'beta'] | None = None
     lastSeenVersion: str | None = Field(default=None, max_length=64)
+    cpuAllocationPercent: int | None = Field(default=None, ge=40, le=100)
 
 
 class Directory(BaseModel):
@@ -60,6 +62,7 @@ async def startup_status(request: Request):
             'currentVersion': current_version(),
             'runtime': 'android' if IS_ANDROID else 'desktop' if desktop else 'web',
             'os': 'android' if IS_ANDROID else platform.system().lower(), 'architecture': platform.machine().lower(),
+            'cpuCores': max(1, os.cpu_count() or 1),
             'storageEditable': local and not IS_ANDROID, 'native': native,
             'downloadDirectory': str(settings.DOWNLOAD_DIR) if local else anonymize_path(str(settings.DOWNLOAD_DIR))}
 
@@ -67,7 +70,10 @@ async def startup_status(request: Request):
 @router.patch('/preferences')
 async def save_startup_preferences(body: Preferences):
     changes = body.model_dump(exclude_none=True)
-    return visible_preferences(await asyncio.to_thread(app_preferences.save, changes))
+    saved = await asyncio.to_thread(app_preferences.save, changes)
+    if 'cpuAllocationPercent' in changes:
+        media_tools.sync_native_worker_priority(saved.get('cpuAllocationPercent'))
+    return visible_preferences(saved)
 
 
 @router.get('/updates')

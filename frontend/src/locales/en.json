@@ -1403,5 +1403,8 @@
   "Fenêtre de vérification ouverte — fermez ou cliquez sur « J’ai terminé la vérification » une fois l’accès débloqué.": "Verification window open — close it or click \"I have completed verification\" once access is restored.",
   "Impossible d’ouvrir cette URL dans la WebView.": "Unable to open this URL in WebView.",
   "Démarrage du moteur…": "Starting the engine…",
-  "Le moteur local démarre en arrière-plan…": "The local engine is starting in the background…"
+  "Le moteur local démarre en arrière-plan…": "The local engine is starting in the background…",
+  "Allocation CPU maximale": "Maximum CPU allocation",
+  "Limite la part du processeur utilisée pour le traitement vidéo et les sous-titres (40% à 100%, défaut : 80%) afin de garder l’appareil fluide.": "Limits the share of CPU capacity used for video and subtitle processing (40% to 100%, default: 80%) to keep your device responsive.",
+  "threads": "threads"
 }

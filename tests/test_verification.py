@@ -171,6 +171,12 @@ def test_decode_diagnostics_are_classified(sample_valid_mp4, monkeypatch, diagno
     result = verification_service.verify_file(sample_valid_mp4)
     assert result.valid == valid
     assert "-sn" in calls[1] and "-fps_mode" in calls[1]
+    assert "-threads" in calls[1]
+
+    calls.clear()
+    skipped = verification_service.verify_file(sample_valid_mp4, skip_decode=True)
+    assert skipped.valid is True
+    assert len(calls) == 1  # ffprobe only; 3-point ffmpeg decode skipped
 
 
 def test_probe_exception_does_not_validate_magic_header(sample_valid_mp4, monkeypatch):

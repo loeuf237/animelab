@@ -1,5 +1,6 @@
 package com.animan.app
 
+import android.os.Process
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
 import com.arthenica.ffmpegkit.FFmpegSession
@@ -29,6 +30,12 @@ object MediaBridge {
         @Volatile var cancelled: Boolean = false
     }
     private val managed = ConcurrentHashMap<String, ManagedState>()
+    @Volatile private var workerPriority: Int = Process.THREAD_PRIORITY_BACKGROUND
+
+    @JvmStatic fun setWorkerPriority(priority: Int) {
+        workerPriority = priority.coerceIn(Process.THREAD_PRIORITY_DEFAULT, Process.THREAD_PRIORITY_LOWEST)
+    }
+
     @JvmStatic fun pollManaged(job: String): String {
         val state = managed[job]
         val result = JSONObject()
@@ -77,6 +84,11 @@ object MediaBridge {
         }
         Thread({
             try {
+                try {
+                    Process.setThreadPriority(workerPriority)
+                } catch (_: Throwable) {
+                    // Keep media execution resilient if OS denies thread priority adjustment.
+                }
                 if (!state.cancelled) {
                     if (session is FFprobeSession) FFmpegKitConfig.ffprobeExecute(session)
                     else FFmpegKitConfig.ffmpegExecute(session as FFmpegSession)

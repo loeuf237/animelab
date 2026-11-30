@@ -8,6 +8,7 @@ export interface AppPreferences {
   checkUpdates: boolean
   updateChannel: 'stable' | 'beta'
   lastSeenVersion?: string | null
+  cpuAllocationPercent?: number
 }
 export interface StartupSnapshot {
   preferences: AppPreferences
@@ -15,6 +16,7 @@ export interface StartupSnapshot {
   runtime: 'android' | 'desktop' | 'web'
   os: string
   architecture: string
+  cpuCores?: number
   storageEditable: boolean
   native: AndroidStorageState | null
   downloadDirectory: string

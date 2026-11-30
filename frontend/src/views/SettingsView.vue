@@ -279,6 +279,58 @@
                 </div>
               </div>
             </div>
+
+            <!-- Allocation CPU maximale -->
+            <div class="setting-row-pro">
+              <div class="setting-meta-pro">
+                <label
+                  for="cpu-allocation-slider"
+                  class="setting-title-pro"
+                  style="display: block; cursor: pointer"
+                >
+                  {{ tx('Allocation CPU maximale') }}
+                </label>
+                <div class="setting-desc-pro">
+                  {{
+                    tx(
+                      'Limite la part du processeur utilisée pour le traitement vidéo et les sous-titres (40% à 100%, défaut : 80%) afin de garder l’appareil fluide.',
+                    )
+                  }}
+                </div>
+              </div>
+              <div class="setting-ctrl-pro">
+                <div class="cpu-ctrl-group">
+                  <div class="cpu-slider-row">
+                    <input
+                      id="cpu-allocation-slider"
+                      v-model.number="cpuAllocationPercent"
+                      type="range"
+                      class="cpu-range-slider"
+                      min="40"
+                      max="100"
+                      step="5"
+                      :aria-label="tx('Allocation CPU maximale')"
+                    />
+                    <span class="cpu-value-pill">
+                      {{ cpuAllocationPercent }}% · {{ estimatedCpuThreads }} /
+                      {{ detectedCpuCores }} {{ tx('threads') }}
+                    </span>
+                  </div>
+                  <div class="speed-preset-chips">
+                    <button
+                      v-for="preset in [40, 60, 80, 100]"
+                      :key="preset"
+                      type="button"
+                      class="speed-preset-chip"
+                      :class="{ active: cpuAllocationPercent === preset }"
+                      @click="cpuAllocationPercent = preset"
+                    >
+                      {{ preset }}%
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1002,8 +1054,28 @@ const plexOrganization = ref(false)
 
 const maxConcurrentDownloads = ref(3)
 const globalSpeedKb = ref(0)
+const cpuAllocationPercent = ref(80)
 const voiranimeDefaultServer = ref('auto')
 const ffmpegAvailable = ref(true)
+
+const detectedCpuCores = computed(() => {
+  const fromServer = startupStore.snapshot?.cpuCores
+  if (fromServer && fromServer > 0) return fromServer
+  if (typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0) {
+    return navigator.hardwareConcurrency
+  }
+  return 4
+})
+
+const estimatedCpuThreads = computed(() =>
+  Math.max(
+    1,
+    Math.min(
+      detectedCpuCores.value,
+      Math.floor((detectedCpuCores.value * cpuAllocationPercent.value) / 100 + 0.5),
+    ),
+  ),
+)
 
 const storageInfo = ref<any>(null)
 
@@ -1092,6 +1164,19 @@ async function loadSettings() {
   }
 
   try {
+    const startup = startupStore.snapshot || (await api.getStartup())
+    if (startup) {
+      if (!startupStore.snapshot) startupStore.snapshot = startup
+      const savedCpu = startup.preferences?.cpuAllocationPercent
+      if (typeof savedCpu === 'number' && Number.isFinite(savedCpu)) {
+        cpuAllocationPercent.value = Math.max(40, Math.min(100, Math.round(savedCpu)))
+      }
+    }
+  } catch (e) {
+    console.debug('Failed to load startup cpu preferences:', e)
+  }
+
+  try {
     const px = await api.getProxySettings()
     if (px) {
       proxySettings.value = {
@@ -1158,6 +1243,8 @@ async function saveAll() {
       selectedUserAgent: finalUa,
       voiranimeDefaultServer: voiranimeDefaultServer.value,
     })
+
+    await startupStore.save({ cpuAllocationPercent: cpuAllocationPercent.value })
 
     await api.saveProxySettings(proxySettings.value)
 
@@ -1309,5 +1396,44 @@ onMounted(() => {
   text-decoration: none;
   white-space: normal;
   min-height: 44px;
+}
+
+.cpu-ctrl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 340px;
+}
+
+.cpu-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cpu-range-slider {
+  flex: 1 1 auto;
+  min-width: 140px;
+  min-height: 44px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.cpu-value-pill {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--on-accent-container);
+  background: var(--accent-container);
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.speed-preset-chip.active {
+  color: var(--on-accent-container);
+  background: var(--accent-container);
+  border-color: var(--accent);
 }
 </style>

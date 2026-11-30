@@ -52,7 +52,9 @@ async def test_android_hardsub_uses_absolute_jni_paths_and_preserves_original(ou
     assert task.status == DownloadStatus.COMPLETED, task.error
     assert before == Path.cwd() and files['mkv'].is_file() and not requests
     encode = next(args for args in calls if '-vf' in args)
-    assert '-threads' in encode and encode[encode.index('-threads')+1] == '1'
+    expected_threads, expected_filter_threads, _ = media_tools.media_thread_budget()
+    assert '-threads' in encode and encode[encode.index('-threads') + 1] == str(expected_threads)
+    assert '-filter_threads' in encode and encode[encode.index('-filter_threads') + 1] == str(expected_filter_threads)
     assert 'filename=/' in encode[encode.index('-vf')+1]
     streams = probe(task.savePath)['streams']
     assert {s['codec_name'] for s in streams} == {'h264', 'aac'}
