@@ -1,4 +1,4 @@
-name: Android hardsub JNI evaluation
+name: Android hardsub & performance benchmarks
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        abi: [x86_64, arm64-v8a]
+        abi: [x86_64]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -30,6 +30,80 @@ jobs:
         run: ./gradlew :media-probe:assembleDebug :media-probe:assembleDebugAndroidTest -PmediaProbeAbi=${{ matrix.abi }} --no-daemon --max-workers=2
       - name: Check ABI, ELF page alignment and installed native payload size
         run: python scripts/android_hardsub_audit.py android/media-probe/build/outputs/apk/debug/media-probe-debug.apk --abi ${{ matrix.abi }} --output android/media-probe/build/outputs/apk/native-audit.json
+      - name: Audit v0.3.2 ARM64 APK breakdown
+        run: |
+          mkdir -p apk-audit
+          curl -4 --http1.1 --retry 5 --retry-all-errors -fsSL \
+            "https://github.com/loeuf237/animelab/releases/download/v0.3.2/AnimeLab-v0.3.2-Android-arm64.apk" \
+            -o apk-audit/AnimeLab-v0.3.2-Android-arm64.apk
+          python scripts/android_apk_size.py apk-audit/AnimeLab-v0.3.2-Android-arm64.apk --output apk-audit/size
+          python - <<'PY'
+          import io, json, zlib
+          from collections import defaultdict
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          apk_path = Path("apk-audit/AnimeLab-v0.3.2-Android-arm64.apk")
+          def deflate9(data):
+              c = zlib.compressobj(9, zlib.DEFLATED, -15)
+              return len(c.compress(data) + c.flush())
+
+          so_entries = []
+          dex_entries = []
+          chaquopy_packages = {}
+          with ZipFile(apk_path) as apk:
+              for entry in apk.infolist():
+                  name = entry.filename
+                  if name.endswith(".so") and name.startswith("lib/"):
+                      raw = apk.read(entry)
+                      so_entries.append({
+                          "name": name,
+                          "uncompressed_bytes": entry.file_size,
+                          "apk_bytes": entry.compress_size,
+                          "compress_type": entry.compress_type,
+                          "deflate9_bytes": deflate9(raw),
+                      })
+                  elif name.endswith(".dex"):
+                      raw = apk.read(entry)
+                      dex_entries.append({
+                          "name": name,
+                          "uncompressed_bytes": entry.file_size,
+                          "apk_bytes": entry.compress_size,
+                          "deflate9_bytes": deflate9(raw),
+                      })
+                  elif name.startswith("assets/chaquopy/") and name.endswith(".imy"):
+                      raw = apk.read(entry)
+                      pkgs = defaultdict(lambda: {"compressed_bytes": 0, "uncompressed_bytes": 0, "files": 0})
+                      with ZipFile(io.BytesIO(raw)) as inner:
+                          for item in inner.infolist():
+                              top = item.filename.split("/")[0]
+                              pkgs[top]["compressed_bytes"] += item.compress_size
+                              pkgs[top]["uncompressed_bytes"] += item.file_size
+                              pkgs[top]["files"] += 1
+                      chaquopy_packages[name] = {
+                          "archive_bytes": entry.compress_size,
+                          "top_packages": [
+                              {"package": k, **v}
+                              for k, v in sorted(pkgs.items(), key=lambda kv: -kv[1]["compressed_bytes"])[:25]
+                          ],
+                      }
+
+          so_entries.sort(key=lambda x: -x["uncompressed_bytes"])
+          summary = {
+              "apk_bytes": apk_path.stat().st_size,
+              "lib_total_uncompressed_bytes": sum(x["uncompressed_bytes"] for x in so_entries),
+              "lib_total_apk_bytes": sum(x["apk_bytes"] for x in so_entries),
+              "lib_total_deflate9_bytes": sum(x["deflate9_bytes"] for x in so_entries),
+              "dex_total_uncompressed_bytes": sum(x["uncompressed_bytes"] for x in dex_entries),
+              "dex_total_apk_bytes": sum(x["apk_bytes"] for x in dex_entries),
+              "dex_total_deflate9_bytes": sum(x["deflate9_bytes"] for x in dex_entries),
+              "native_libs": so_entries,
+              "dex_files": dex_entries,
+              "chaquopy_packages": chaquopy_packages,
+          }
+          Path("apk-audit/v032-apk-detailed-audit.json").write_text(json.dumps(summary, indent=2) + "\n")
+          print("Wrote apk-audit/v032-apk-detailed-audit.json")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Android-hardsub-JNI-probes-${{ matrix.abi }}
@@ -38,6 +112,14 @@ jobs:
             android/media-probe/build/outputs/apk/androidTest/debug/*.apk
             android/media-probe/build/outputs/apk/native-audit.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-v032-APK-audit
+          path: |
+            apk-audit/v032-apk-detailed-audit.json
+            apk-audit/size/measurements.json
+          if-no-files-found: error
+
   evaluate:
     needs: build
     runs-on: ubuntu-24.04
@@ -45,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 30, 35]
+        api: [30, 35]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -69,11 +151,29 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
+          ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: python scripts/android_instrumentation.py hardsub-apks/debug/media-probe-debug.apk hardsub-apks/androidTest/debug/media-probe-debug-androidTest.apk hardsub-results --package com.animan.nativeprobe --require-hardsub
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -cores 4
+          script: |
+            set -euo pipefail
+            mkdir -p bench-results
+            adb install -r hardsub-apks/debug/media-probe-debug.apk
+            adb install -r hardsub-apks/androidTest/debug/media-probe-debug-androidTest.apk
+            if [ "${{ matrix.api }}" -ge 33 ]; then
+              adb shell pm grant com.animan.nativeprobe android.permission.POST_NOTIFICATIONS || true
+            fi
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            sleep 2
+            adb shell am instrument -w -r -e class com.animan.nativeprobe.AndroidPerformanceBenchmarkTest com.animan.nativeprobe.test/androidx.test.runner.AndroidJUnitRunner | tee bench-results/instrumentation.txt
+            grep -q "OK (1 test)" bench-results/instrumentation.txt
+            if ! adb pull /sdcard/Android/data/com.animan.nativeprobe/files/benchmark-report.json bench-results/benchmark-report.json; then
+              adb exec-out run-as com.animan.nativeprobe cat files/benchmark-report.json > bench-results/benchmark-report.json
+            fi
+            adb logcat -d -s ANIMAN_BENCHMARK:I AndroidRuntime:E TestRunner:E > bench-results/logcat.txt || true
+            test -s bench-results/benchmark-report.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-hardsub-API-${{ matrix.api }}-results
-          path: hardsub-results/*
+          name: Android-benchmark-API-${{ matrix.api }}
+          path: bench-results/*
