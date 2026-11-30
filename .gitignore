@@ -127,3 +127,8 @@ artifacts/shared-server/
 /docs/studies/nm3u8dl-re/render.py
 /docs/tauri-rust-feasibility.md
 /scripts/render_architecture.py
+
+# VitePress documentation & marketing website
+website/node_modules/
+website/.vitepress/cache/
+website/.vitepress/dist/
