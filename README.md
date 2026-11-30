@@ -9,6 +9,7 @@
 </p>
 
 <p>
+  <a href="https://getanimelab.pages.dev"><img src="https://img.shields.io/badge/Website-getanimelab.pages.dev-006874?logo=cloudflarepages&logoColor=white" alt="Official Website" /></a>
   <a href="https://github.com/loeuf237/animelab/actions/workflows/ci.yml"><img src="https://github.com/loeuf237/animelab/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/loeuf237/animelab/releases/latest"><img src="https://img.shields.io/github/v/release/loeuf237/animelab" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License: GPL-3.0-only" /></a>
@@ -19,6 +20,8 @@
 </div>
 
 **AnimeLab** combines a **Python / FastAPI** engine with a **Vue 3 / TypeScript** interface and integrated media tooling (FFmpeg / ffprobe), running natively on **Windows**, **Linux**, **macOS**, **Android**, or as a self-hosted **Docker / Web / PWA** server.
+
+> **Official Website & Docs:** [getanimelab.pages.dev](https://getanimelab.pages.dev) · [Downloads](https://getanimelab.pages.dev/download) · [Getting Started](https://getanimelab.pages.dev/docs/guides/getting-started)
 
 > New to AnimeLab? See the [first-run setup and update guide (French)](docs/startup-and-updates.md) for onboarding, themes, storage selection, Android permissions, and in-app updates.
 
