@@ -93,7 +93,8 @@ jobs:
           import concurrent.futures, json, subprocess, zipfile
           from pathlib import Path
 
-          shard = json.loads(Path('work/yuzono-meta/shards/shard-${{ matrix.shard }}.json').read_text())
+          shard_path = next(Path('work').rglob('shard-${{ matrix.shard }}.json'))
+          shard = json.loads(shard_path.read_text())
           apk_dir = Path('work/shard-apks')
           apk_dir.mkdir(parents=True, exist_ok=True)
           base = 'https://raw.githubusercontent.com/yuzono/anime-repo/repo/apk/'
@@ -123,74 +124,7 @@ jobs:
           disk-size: 6144M
           disable-animations: true
           emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
-          script: |
-            mkdir -p results
-            adb wait-for-device
-            PROBE_APK=$(find work -name 'extension-probe-validation.apk' | head -n 1)
-            TEST_APK=$(find work -name 'extension-probe-validation-androidTest.apk' | head -n 1)
-            adb install -r "$PROBE_APK"
-            adb install -r "$TEST_APK"
-            python3 - <<'PY'
-            import json, subprocess
-            from pathlib import Path
-
-            shard = json.loads(Path('work/yuzono-meta/shards/shard-${{ matrix.shard }}.json').read_text())
-            apk_dir = Path('work/shard-apks')
-            out_jsonl = Path('results/shard-${{ matrix.shard }}.jsonl')
-            log_file = Path('results/shard-${{ matrix.shard }}-logcat.txt')
-            torrent_pkgs = {e['pkg'] for e in shard if e.get('torrent')}
-
-            batch_size = 14
-            for b_idx in range(0, len(shard), batch_size):
-                batch = shard[b_idx:b_idx + batch_size]
-                installed_pkgs = []
-                for entry in batch:
-                    apk = apk_dir / entry['apk']
-                    res = subprocess.run(['adb', 'install', '-r', '-t', str(apk)], capture_output=True, text=True)
-                    if res.returncode == 0:
-                        installed_pkgs.append(entry['pkg'])
-                    else:
-                        with out_jsonl.open('a') as f:
-                            f.write(json.dumps({
-                                'pkg': entry['pkg'],
-                                'outcome': 'ADB_INSTALL_FAILED',
-                                'load_error': (res.stderr or res.stdout)[-300:],
-                            }) + '\n')
-
-                if installed_pkgs:
-                    subprocess.run(['adb', 'logcat', '-c'], check=False)
-                    batch_label = f's${{ matrix.shard }}_b{b_idx}'
-                    cmd = [
-                        'adb', 'shell', 'am', 'instrument', '-w', '-r',
-                        '-e', 'class', 'com.animan.extensions.probe.YuzonoCorpusAuditTest',
-                        '-e', 'yuzono_audit', 'true',
-                        '-e', 'yuzono_run_live', '${{ inputs.run_live || 'true' }}',
-                        '-e', 'yuzono_batch', batch_label,
-                        '-e', 'yuzono_packages', ','.join(installed_pkgs),
-                        '-e', 'yuzono_torrent_pkgs', ','.join(sorted(torrent_pkgs)),
-                        'com.animan.extensions.probe.test/androidx.test.runner.AndroidJUnitRunner',
-                    ]
-                    inst = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
-                    print(f'Batch {batch_label} rc={inst.returncode}')
-                    remote_path = f'/sdcard/Android/data/com.animan.extensions.probe/files/yuzono-audit-{batch_label}.jsonl'
-                    local_batch = Path(f'results/tmp-{batch_label}.jsonl')
-                    pull = subprocess.run(['adb', 'pull', remote_path, str(local_batch)], capture_output=True, text=True)
-                    if pull.returncode == 0 and local_batch.is_file():
-                        with out_jsonl.open('a') as dst:
-                            dst.write(local_batch.read_text())
-                        local_batch.unlink(missing_ok=True)
-                    else:
-                        with out_jsonl.open('a') as dst:
-                            for p in installed_pkgs:
-                                dst.write(json.dumps({'pkg': p, 'outcome': 'INSTRUMENTATION_CRASH', 'load_error': inst.stdout[-400:]}) + '\n')
-
-                    lc = subprocess.run(['adb', 'logcat', '-d', '-s', 'ExtensionRuntime:W', 'AndroidRuntime:E', 'YUZONO_AUDIT:I'], capture_output=True, text=True)
-                    with log_file.open('a') as lf:
-                        lf.write(f'=== {batch_label} ===\n' + lc.stdout + '\n')
-
-                    for pkg in installed_pkgs:
-                        subprocess.run(['adb', 'uninstall', pkg], capture_output=True, check=False)
-            PY
+          script: python3 scripts/audit_yuzono_extensions.py run-android-shard --shard ${{ matrix.shard }} --work-dir work --results-dir results --run-live ${{ inputs.run_live || 'true' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
