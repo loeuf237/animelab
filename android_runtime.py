@@ -158,7 +158,7 @@ def extension_http(payload):
                     del req_headers[h_key]
         async with source_http.async_client(timeout=timeout, follow_redirects=data.get('followRedirects',True) is True) as client:
             response = await client.request(method, data['url'], headers=req_headers,
-                                            content=body or None, max_response_bytes=8_000_000,
+                                            content=body or None, max_response_bytes=16_000_000,
                                             _follow_ssl_redirects=data.get('followSslRedirects',True) is True)
             return {'status':response.status_code, 'url':str(response.url),
                     'headers':list(response.headers.multi_items()), 'contentType':response.headers.get('content-type',''),

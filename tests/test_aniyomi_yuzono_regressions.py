@@ -383,6 +383,11 @@ def test_yuzono_audit_base_url_and_request_path_fixes():
     assert "relatedAnimeListRequest(anime: SAnime): Request" in http_source
     prefs = (root / "android/extension-runtime/src/main/java/com/animan/extensions/ExtensionPreferences.kt").read_text()
     assert "runCatching { preference.summary?.toString() }" in prefs
+    runtime_service = (root / "android/extension-runtime/src/main/java/com/animan/extensions/ExtensionRuntimeService.kt").read_text()
+    assert "okhttp3.OkHttp.initialize(app)" in runtime_service
+    assert "source.getHosterList(episode)" in runtime_service
+    network_helper = (root / "android/extension-runtime/src/main/java/eu/kanade/tachiyomi/network/NetworkHelper.kt").read_text()
+    assert "okhttp3.OkHttp.initialize(" in network_helper
 
 
 def test_dex_parser_preserves_authoritative_base_url_and_animethemes_separation():

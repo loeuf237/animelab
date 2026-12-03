@@ -183,7 +183,7 @@ def test_android_network_gateway_keeps_derived_client_policy_within_parent_budge
         async def __aexit__(self,*args): return False
         async def request(self,method,url,**kwargs):
             assert kwargs['_follow_ssl_redirects'] is follow_ssl
-            assert kwargs['max_response_bytes']==8_000_000
+            assert kwargs['max_response_bytes']==16_000_000
             return httpx.Response(200,text='controlled',request=httpx.Request(method,url))
     def client(**kwargs):
         assert kwargs=={'timeout':timeout,'follow_redirects':options.get('followRedirects',True)}
