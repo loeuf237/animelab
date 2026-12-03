@@ -21,6 +21,12 @@ async def list_catalogues():
     return {"sources": source_catalogue.sources()}
 
 
+def _catalogue_error_response(exc: CatalogueError | str, status: int = 400) -> JSONResponse:
+    message = str(exc) or MESSAGES['validation']
+    problem = problem_for(status, {"error": message}).model_copy(update={"messageKey": message})
+    return JSONResponse(status_code=status, content={"detail": message, "error": message, "problem": problem.model_dump()})
+
+
 @router.get("/{source_id}/filters")
 async def catalogue_filters(source_id: str):
     try:
@@ -29,7 +35,7 @@ async def catalogue_filters(source_id: str):
                 "groups": filters.get('groups', []), "orders": filters['orders'],
                 **({'nativeFilters':filters['nativeFilters']} if 'nativeFilters' in filters else {})}
     except CatalogueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        return _catalogue_error_response(exc)
     # Transport failures retain their typed API handlers (DNS, TLS, rate
     # limiting and geographic refusal), just like direct source searches.
 
@@ -42,7 +48,6 @@ async def browse_catalogue(source_id: str, mode: str = 'latest', q: str = Query(
     if len(tags) > 12:
         raise HTTPException(400, "Sélectionnez au maximum douze genres")
     try:
-        import json
         native_filters=json.loads(nativeFilters) if nativeFilters is not None else None
         if native_filters is not None and not isinstance(native_filters,list):
             raise CatalogueError('Format des filtres APK invalide.')
@@ -50,9 +55,9 @@ async def browse_catalogue(source_id: str, mode: str = 'latest', q: str = Query(
     except SeanimeRuntimeError as exc:
         raise HTTPException(502, str(exc)) from exc
     except CatalogueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        return _catalogue_error_response(exc)
     except (ValueError,RecursionError) as exc:
-        raise HTTPException(400,'Filtres de source invalides.') from exc
+        return _catalogue_error_response('Filtres de source invalides.')
 
 
 @router.get("/{source_id}/catalogue/stream")
@@ -72,9 +77,9 @@ async def stream_catalogue(
         if native_filters is not None and not isinstance(native_filters, list):
             raise CatalogueError('Format des filtres APK invalide.')
     except CatalogueError as exc:
-        raise HTTPException(400, str(exc)) from exc
+        return _catalogue_error_response(exc)
     except (ValueError, RecursionError) as exc:
-        raise HTTPException(400, 'Filtres de source invalides.') from exc
+        return _catalogue_error_response('Filtres de source invalides.')
 
     async def event_stream():
         try:
@@ -91,8 +96,9 @@ async def stream_catalogue(
             payload["problem"] = problem_for(429, payload).model_dump()
             yield json.dumps(payload, ensure_ascii=False) + "\n"
         except CatalogueError as exc:
-            payload = {"type": "error", "status": 400, "error": str(exc)}
-            payload["problem"] = problem_for(400, payload).model_dump()
+            message = str(exc) or MESSAGES['validation']
+            problem = problem_for(400, {"error": message}).model_copy(update={"messageKey": message})
+            payload = {"type": "error", "status": 400, "error": message, "problem": problem.model_dump()}
             yield json.dumps(payload, ensure_ascii=False) + "\n"
         except APIProblem as exc:
             payload = {"type": "error", "status": exc.status, "error": str(exc), "code": exc.problem.code, "problem": exc.problem.model_dump()}

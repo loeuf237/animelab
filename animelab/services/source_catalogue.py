@@ -369,7 +369,10 @@ class SourceCatalogueService:
     async def _prepare_browse(self, source_id, mode, query, tags, order, cursor):
         service = self.provider(source_id).service
         descriptor = self.descriptor(source_id, service)
-        if mode not in [v['id'] for v in descriptor['views']]:
+        available_views = [v['id'] for v in descriptor['views']]
+        if mode == 'latest' and 'latest' not in available_views and 'popular' in available_views:
+            mode = 'popular'
+        if mode not in available_views:
             raise CatalogueError('Ce catalogue n’est pas proposé par cette source')
         query = query.strip()
         if mode == 'search' and not query and not tags:
@@ -394,7 +397,7 @@ class SourceCatalogueService:
                 raise CatalogueError('La page a expiré ; rechargez le catalogue')
             url = saved['url']
             offset = saved.get('offset', 0)
-        return service, descriptor, context, query, url, selected, offset
+        return service, descriptor, context, query, url, selected, offset, mode
 
     async def browse(self, source_id, mode='latest', query='', tags=(), order='source', cursor=None, native_filters=None):
         provider=self.provider(source_id)
@@ -405,17 +408,19 @@ class SourceCatalogueService:
                 items = []
             return {'source': source_id, 'results': items, 'queryScope': 'catalogue', 'nextCursor': None}
         if getattr(provider.service,'runtime','') == 'android-apk':
-            if mode not in ('search','popular','catalogue','latest') or (mode=='latest' and not provider.service.supports_latest):
+            if mode not in ('search','popular','catalogue','latest'):
                 raise CatalogueError('Opération indisponible pour cette source APK.')
-            context=(source_id,mode,query,json.dumps(native_filters,sort_keys=True),order)
+            effective_mode = 'popular' if (mode == 'latest' and not provider.service.supports_latest) else mode
+            effective_filters = native_filters if (effective_mode == 'search' and native_filters is not None) else None
+            context=(source_id,effective_mode,query,json.dumps(effective_filters,sort_keys=True),order)
             page=1
             if cursor:
                 saved=self._cursors.get(cursor)
                 if not saved or saved['context']!=context or saved['expires'] < time.monotonic():
                     raise CatalogueError('La page a expiré ; rechargez le catalogue')
                 page=saved['offset']
-            result=await provider.observe('browse',provider.service.catalogue('popular' if mode=='catalogue' else mode,
-                                           page=page,query=query,filters=native_filters))
+            result=await provider.observe('browse',provider.service.catalogue('popular' if effective_mode=='catalogue' else effective_mode,
+                                           page=page,query=query,filters=effective_filters))
             return {'source':source_id,'results':result['results'],'queryScope':'catalogue',
                     'nextCursor':self.remember_cursor(context,offset=page+1) if result['hasNextPage'] else None}
         return await provider.observe('browse',self._browse(source_id,mode,query,tags,order,cursor))
@@ -424,7 +429,7 @@ class SourceCatalogueService:
         prepared = await self._prepare_browse(source_id, mode, query, tags, order, cursor)
         if prepared is None:
             return {'source': source_id, 'results': [], 'nextCursor': None, 'queryScope': 'catalogue'}
-        service, _, context, query, url, selected, offset = prepared
+        service, _, context, query, url, selected, offset, mode = prepared
         recipe = getattr(service, 'recipe', None)
         api_catalogue = bool(recipe and recipe.runtime.get('catalogue'))
         html, selector, next_selector = '', '', ''
@@ -577,7 +582,7 @@ class SourceCatalogueService:
             yield {'type': 'meta', 'totalEstimate': 0}
             yield {'type': 'done', 'source': source_id, 'nextCursor': None, 'queryScope': 'catalogue'}
             return
-        _, _, context, query, url, selected, _ = prepared
+        _, _, context, query, url, selected, _, mode = prepared
         if mode == 'search' and recipe.runtime.get('search') and not selected and not url:
             page = await self.browse(source_id, mode, query, tags, order, cursor, native_filters)
             items = page['results']

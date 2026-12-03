@@ -292,6 +292,9 @@ class AniyomiContainerSource:
                 if stripped != rel_path:
                     fallback_url = _join_base_url(self.base_url, stripped)
                     return await self._fetch_html(fallback_url)
+            if exc.response.status_code == 404 and rel_path.endswith("/") and rel_path != "/" and not re.search(r"/\d+/$", rel_path):
+                fallback_url = _join_base_url(self.base_url, rel_path + "1")
+                return await self._fetch_html(fallback_url)
             raise
 
     def _filter_noisy_cards(self, results: List[AnimeResult]) -> List[AnimeResult]:
@@ -558,9 +561,9 @@ class AniyomiContainerSource:
             or "li.wp-manga-chapter, select.new_player_selector option, div.eplister ul li a, ul.episodios > li, .episodes a, a[href*='episode']"
         )
         ep_items = _safe_select(soup, ep_selector)
-        if not ep_items and "?" not in anime_url and (
+        if not ep_items and "?" not in anime_url and not self.recipe.runtime.get("single_video") and (
             self.recipe.multisrc_theme == "madara"
-            or "wp-manga-chapter" in ep_selector
+            or (bool(self.recipe.episode_list_selector) and "wp-manga-chapter" in self.recipe.episode_list_selector)
             or soup.select_one(".listing-chapters_wrap, #manga-chapters-holder")
         ):
             try:
@@ -730,6 +733,22 @@ class AniyomiContainerSource:
                     Episode(
                         number=1,
                         title=title or "Épisode 1",
+                        version=version,
+                        downloadPageUrl=anime_url,
+                        playerUrl=anime_url,
+                        thumbnailUrl=img_url,
+                    )
+                ]
+            elif (
+                self.recipe.runtime.get("single_video")
+                or "html5player.setVideo" in html
+                or soup.select_one("video source[src], video[src]")
+                or re.search(self.recipe.video_iframe_regex or r'<iframe[^>]*\ssrc=["\']([^"\']+)["\']', html, re.I)
+            ):
+                episodes = [
+                    Episode(
+                        number=1,
+                        title=title or "Vidéo",
                         version=version,
                         downloadPageUrl=anime_url,
                         playerUrl=anime_url,
@@ -930,8 +949,27 @@ class AniyomiContainerSource:
 
         # 3. Si aucun iframe trouvé mais que la page contient des flux vidéo / sources directs
         if not sources:
+            seen_direct: set[str] = set()
+            for label, fmt, pat in (
+                ("HLS", "hls", r"html5player\.setVideoHLS\(\s*['\"](https?://[^'\"]+)['\"]\s*\)"),
+                ("High", "mp4", r"html5player\.setVideoUrlHigh\(\s*['\"](https?://[^'\"]+)['\"]\s*\)"),
+                ("Low", "mp4", r"html5player\.setVideoUrlLow\(\s*['\"](https?://[^'\"]+)['\"]\s*\)"),
+            ):
+                for m_url in re.findall(pat, html):
+                    if m_url not in seen_direct and is_safe_url(m_url, require_dns=False):
+                        seen_direct.add(m_url)
+                        sources.append({
+                            "name": f"{self.name} - {label}",
+                            "server": label if fmt == "hls" else "Direct",
+                            "url": m_url,
+                            "quality": label,
+                            "format": fmt,
+                        })
             m_m3u8 = re.findall(r'sources:\s*\[\s*\{\s*file:\s*["\']([^"\']+)["\']', html) or re.findall(r'file:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', html)
             for m_url in set(m_m3u8):
+                if m_url in seen_direct:
+                    continue
+                seen_direct.add(m_url)
                 sources.append({
                     "name": f"{self.name} - HLS",
                     "server": "HLS",
@@ -942,6 +980,9 @@ class AniyomiContainerSource:
             m_mp4 = re.findall(r'<video[^>]*src=["\']([^"\']+\.mp4[^"\']*)["\']', html) or re.findall(r'<source[^>]*src=["\']([^"\']+\.mp4[^"\']*)["\']', html)
             for mp4_url in set(m_mp4):
                 full_mp4 = urljoin(play_url, mp4_url)
+                if full_mp4 in seen_direct:
+                    continue
+                seen_direct.add(full_mp4)
                 sources.append({
                     "name": f"{self.name} - MP4",
                     "server": "Direct",

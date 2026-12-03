@@ -28,7 +28,7 @@ concurrency:
 jobs:
   prepare:
     name: Build extension probe & split 248 Yuzono APKs into 6 shards
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,16 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :extension-probe:assembleValidation :extension-probe:assembleValidationAndroidTest --no-daemon --max-workers=2
+          for attempt in 1 2; do
+            if ./gradlew :extension-probe:assembleValidation :extension-probe:assembleValidationAndroidTest --no-daemon --max-workers=2; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 2 ]; then
+              echo "Gradle build failed on attempt $attempt, retrying in 20s..."
+              sleep 20
+            fi
+          done
+          exit 1
       - name: Fetch yuzono/anime-repo index and create 6 shards
         run: |
           mkdir -p yuzono-meta/shards

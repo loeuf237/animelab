@@ -186,7 +186,7 @@ class SourceRegistry:
             has_filters = bool(recipe.filter_tags or recipe.filter_orders or recipe.filter_groups)
             capabilities = SourceCapabilities(
                 search=bool(api_catalogue or recipe.runtime.get('search') or recipe.search_selector),
-                detail=bool(api_catalogue or recipe.runtime.get('episodes') or recipe.episode_list_selector),
+                detail=bool(api_catalogue or recipe.runtime.get('episodes') or recipe.runtime.get('single_video') or recipe.episode_list_selector),
                 latest=bool(recipe.supports_latest and (api_catalogue or recipe.latest_selector or recipe.popular_selector)),
                 popular=popular,
                 catalogue=bool(api_catalogue or popular or has_filters),
