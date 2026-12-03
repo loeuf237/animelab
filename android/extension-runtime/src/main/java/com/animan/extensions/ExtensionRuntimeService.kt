@@ -49,6 +49,7 @@ class ExtensionRuntimeService : Service() {
             }
         }
         val app = application
+        okhttp3.OkHttp.initialize(app)
         networkHelper = NetworkHelper(app)
         Injekt.importModule(object : InjektModule {
             override fun InjektRegistrar.registerInjectables() {
@@ -311,8 +312,13 @@ class ExtensionRuntimeService : Service() {
             }
             "hosters" -> {
                 val episode = codec.episode(payload)
-                val hosts = if (api(info) < 16) listOf(Hoster(videoList=source.getVideoList(episode)))
-                else try {
+                val hosts = if (api(info) < 16) try {
+                    listOf(Hoster(videoList=source.getVideoList(episode)))
+                } catch (_: UnsupportedOperationException) {
+                    source.getHosterList(episode)
+                } catch (_: NotImplementedError) {
+                    source.getHosterList(episode)
+                } else try {
                     source.getHosterList(episode)
                 } catch (_: UnsupportedOperationException) {
                     listOf(Hoster(videoList=source.getVideoList(episode)))

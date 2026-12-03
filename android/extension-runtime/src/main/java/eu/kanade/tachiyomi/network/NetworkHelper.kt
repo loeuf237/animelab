@@ -22,6 +22,10 @@ class SourceGatewayException(val code: String, val target: String) : IOException
 
 /** Default source HTTP goes through the existing Python URL/session/proxy policy. */
 class NetworkHelper(context: Context) {
+    init {
+        okhttp3.OkHttp.initialize(context.applicationContext ?: context)
+    }
+
     val cookieJar = AndroidCookieJar()
     private val broker = GatewayInterceptor(::request)
     val client: OkHttpClient = OkHttpClient.Builder()
@@ -73,7 +77,7 @@ class NetworkHelper(context: Context) {
     fun defaultUserAgentProvider(): String = if(gateway==null) "AnimeLab/0.3.3"
         else exchange(JSONObject().put("action","user_agent"),65536).getString("userAgent")
 
-    private fun exchange(payload: JSONObject, maximum: Int=16_000_000): JSONObject {
+    private fun exchange(payload: JSONObject, maximum: Int = 24_000_000): JSONObject {
         val bridge = gateway ?: throw IOException("The source network gateway is unavailable")
         val descriptor = bridge.request(payload.toString()) ?: throw IOException("The source request failed")
         val bytes = android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->

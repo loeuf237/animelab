@@ -96,7 +96,7 @@ class YuzonoCorpusAuditTest {
                 val client = if (input.optBoolean("followRedirects", true)) httpClient else noRedirectClient
                 client.newCall(req).execute().use { resp ->
                     val rawResp = resp.body.bytes()
-                    val capped = if (rawResp.size > 4_000_000) rawResp.copyOf(4_000_000) else rawResp
+                    val capped = if (rawResp.size > 12_000_000) rawResp.copyOf(12_000_000) else rawResp
                     val textHead = String(capped.copyOf(minOf(capped.size, 4096)), Charsets.UTF_8).lowercase()
                     val isCf = (resp.code == 403 || resp.code == 503) &&
                         (resp.header("cf-mitigated") == "challenge" ||
