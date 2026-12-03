@@ -26,9 +26,6 @@ from typing import Any
 from urllib.parse import urlparse
 import zipfile
 
-import httpx
-import soupsieve
-
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -489,6 +486,7 @@ def _inspect_manifest_aapt2(aapt2_bin: str | None, apk_path: Path) -> dict[str, 
 
 
 def cmd_fetch(args: argparse.Namespace) -> None:
+    import httpx
     cache: Path = args.cache_dir
     apks_dir = cache / "apks"
     apks_dir.mkdir(parents=True, exist_ok=True)
@@ -682,6 +680,7 @@ def cmd_static_android(args: argparse.Namespace) -> None:
 
 
 def cmd_static_desktop(args: argparse.Namespace) -> None:
+    import soupsieve
     from animelab.services.aniyomi_container import _translate_jsoup_selector
     from animelab.services.aniyomi_dex_parser import AniyomiDexParser
 
@@ -792,6 +791,7 @@ def cmd_static_desktop(args: argparse.Namespace) -> None:
 
 
 async def _run_live_desktop_async(args: argparse.Namespace) -> None:
+    import httpx
     from animelab.services.aniyomi_container import AniyomiContainerSource
     from animelab.services.aniyomi_dex_parser import AniyomiDexParser
     from animelab.services.extension_observability import APIOnlyExtensionError, SelectorMismatch
@@ -979,6 +979,91 @@ def cmd_summarize_android(args: argparse.Namespace) -> None:
     print(json.dumps({k: v for k, v in summary.items() if k != "apks"}, indent=2))
 
 
+def cmd_run_android_shard(args: argparse.Namespace) -> None:
+    """Install APKs for one CI shard in sub-batches and run YuzonoCorpusAuditTest."""
+    work_dir: Path = args.work_dir
+    results_dir: Path = args.results_dir
+    results_dir.mkdir(parents=True, exist_ok=True)
+    shard_id: int = args.shard
+
+    subprocess.run(["adb", "wait-for-device"], check=True)
+    probe_apk = next(work_dir.rglob("extension-probe-validation.apk"), None)
+    test_apk = next(work_dir.rglob("extension-probe-validation-androidTest.apk"), None)
+    if not probe_apk or not test_apk:
+        raise FileNotFoundError(f"Missing probe/test APK under {work_dir}")
+    subprocess.run(["adb", "install", "-r", str(probe_apk)], check=True)
+    subprocess.run(["adb", "install", "-r", str(test_apk)], check=True)
+
+    shard_json = next(work_dir.rglob(f"shard-{shard_id}.json"), None)
+    if not shard_json:
+        raise FileNotFoundError(f"Missing shard-{shard_id}.json under {work_dir}")
+    shard = json.loads(shard_json.read_text(encoding="utf-8"))
+    apk_dir = work_dir / "shard-apks"
+    out_jsonl = results_dir / f"shard-{shard_id}.jsonl"
+    log_file = results_dir / f"shard-{shard_id}-logcat.txt"
+    torrent_pkgs = {e["pkg"] for e in shard if e.get("torrent")}
+
+    batch_size = 14
+    for b_idx in range(0, len(shard), batch_size):
+        batch = shard[b_idx:b_idx + batch_size]
+        installed_pkgs: list[str] = []
+        for entry in batch:
+            apk = apk_dir / entry["apk"]
+            res = subprocess.run(["adb", "install", "-r", "-t", str(apk)], capture_output=True, text=True)
+            if res.returncode == 0:
+                installed_pkgs.append(entry["pkg"])
+            else:
+                with out_jsonl.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps({
+                        "pkg": entry["pkg"],
+                        "outcome": "ADB_INSTALL_FAILED",
+                        "load_error": (res.stderr or res.stdout)[-300:],
+                    }) + "\n")
+
+        if not installed_pkgs:
+            continue
+
+        subprocess.run(["adb", "logcat", "-c"], check=False)
+        batch_label = f"s{shard_id}_b{b_idx}"
+        cmd = [
+            "adb", "shell", "am", "instrument", "-w", "-r",
+            "-e", "class", "com.animan.extensions.probe.YuzonoCorpusAuditTest",
+            "-e", "yuzono_audit", "true",
+            "-e", "yuzono_run_live", args.run_live,
+            "-e", "yuzono_batch", batch_label,
+            "-e", "yuzono_packages", ",".join(installed_pkgs),
+            "-e", "yuzono_torrent_pkgs", ",".join(sorted(torrent_pkgs)),
+            "com.animan.extensions.probe.test/androidx.test.runner.AndroidJUnitRunner",
+        ]
+        inst = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+        print(f"Batch {batch_label} ({len(installed_pkgs)} APKs) rc={inst.returncode}", flush=True)
+        remote_path = f"/sdcard/Android/data/com.animan.extensions.probe/files/yuzono-audit-{batch_label}.jsonl"
+        local_batch = results_dir / f"tmp-{batch_label}.jsonl"
+        pull = subprocess.run(["adb", "pull", remote_path, str(local_batch)], capture_output=True, text=True)
+        if pull.returncode == 0 and local_batch.is_file():
+            with out_jsonl.open("a", encoding="utf-8") as dst:
+                dst.write(local_batch.read_text(encoding="utf-8", errors="replace"))
+            local_batch.unlink(missing_ok=True)
+        else:
+            with out_jsonl.open("a", encoding="utf-8") as dst:
+                for p in installed_pkgs:
+                    dst.write(json.dumps({
+                        "pkg": p,
+                        "outcome": "INSTRUMENTATION_CRASH",
+                        "load_error": (inst.stdout + inst.stderr)[-400:],
+                    }) + "\n")
+
+        lc = subprocess.run(
+            ["adb", "logcat", "-d", "-s", "ExtensionRuntime:W", "AndroidRuntime:E", "YUZONO_AUDIT:I"],
+            capture_output=True, text=True,
+        )
+        with log_file.open("a", encoding="utf-8") as lf:
+            lf.write(f"=== {batch_label} ===\n" + lc.stdout + "\n")
+
+        for pkg in installed_pkgs:
+            subprocess.run(["adb", "uninstall", pkg], capture_output=True, check=False)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
@@ -991,6 +1076,11 @@ def main() -> None:
     sub.add_parser("static-desktop")
     p_live = sub.add_parser("live-desktop")
     p_live.add_argument("--sfw-only", action="store_true")
+    p_shard = sub.add_parser("run-android-shard")
+    p_shard.add_argument("--shard", type=int, required=True)
+    p_shard.add_argument("--work-dir", type=Path, default=Path("work"))
+    p_shard.add_argument("--results-dir", type=Path, default=Path("results"))
+    p_shard.add_argument("--run-live", default="true")
     p_sum = sub.add_parser("summarize-android")
     p_sum.add_argument("input_dir", type=Path)
 
@@ -1000,6 +1090,7 @@ def main() -> None:
         "static-android": cmd_static_android,
         "static-desktop": cmd_static_desktop,
         "live-desktop": cmd_live_desktop,
+        "run-android-shard": cmd_run_android_shard,
         "summarize-android": cmd_summarize_android,
     }[args.cmd](args)
 
