@@ -103,7 +103,7 @@ class ExtensionRuntimeService : Service() {
                 .apply { if (code=="verification_required") put("url",networkError.target) }.toString()
         } else {
         val code = ExtensionOperationPolicy.failureCode(error)
-        Log.w("ExtensionRuntime", "Operation failed ($code): ${error.javaClass.simpleName}")
+        Log.w("ExtensionRuntime", "Operation failed ($code): ${error.javaClass.simpleName}: ${error.message}", error)
         // Remote exceptions can contain URLs/credentials; export only a stable code/type.
         JSONObject().put("ok", false).put("code", code).put("type", error.javaClass.simpleName).toString()
         }
@@ -154,6 +154,7 @@ class ExtensionRuntimeService : Service() {
                 } catch (error: Throwable) {
                     loaded.remove(info.packageName)
                     errors[info.packageName] = error.javaClass.simpleName
+                    Log.w("ExtensionRuntime", "Load failed (${info.packageName}): ${error.javaClass.simpleName}: ${error.message}", error)
                     result.put("state", "load_failed").put("error", error.javaClass.simpleName)
                 }
             } else {
