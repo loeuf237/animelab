@@ -169,8 +169,8 @@ jobs:
           heap-size: 512M
           disable-animations: true
           script: |
-            adb install -r artifacts/extension-probe/build/outputs/apk/validation/extension-probe-validation.apk
-            adb install -r artifacts/extension-probe/build/outputs/apk/androidTest/validation/extension-probe-validation-androidTest.apk
+            sh -c 'i=0; while [ "$i" -lt 45 ]; do if adb wait-for-device >/dev/null 2>&1 && adb shell pm path android >/dev/null 2>&1; then exit 0; fi; i=$((i + 1)); sleep 2; done; echo "Package manager not ready" >&2; exit 1'
+            sh -c 'for apk in artifacts/extension-probe/build/outputs/apk/validation/extension-probe-validation.apk artifacts/extension-probe/build/outputs/apk/androidTest/validation/extension-probe-validation-androidTest.apk; do ok=0; for attempt in 1 2 3; do if adb wait-for-device >/dev/null 2>&1 && adb shell pm path android >/dev/null 2>&1 && adb install -r "$apk"; then ok=1; break; fi; echo "Retrying adb install for $apk ($attempt/3)..." >&2; sleep 5; done; if [ "$ok" -ne 1 ]; then exit 1; fi; done'
             adb shell appops set com.animan.extensions.probe REQUEST_INSTALL_PACKAGES allow
             adb shell am instrument -w -r com.animan.extensions.probe.test/androidx.test.runner.AndroidJUnitRunner | tee instrumentation.txt
             adb logcat -d -s ANIMELAB_APK_PROOF:I > proof.txt
