@@ -106,7 +106,8 @@ class ResolvedMedia:
                     required=bool(track.get('required')), format=track.get('format', ''),
                     group_id=track.get('groupId', '')))
         path = urlsplit(url).path.lower()
-        protocol = 'hls' if path.endswith('.m3u8') else 'dash' if path.endswith('.mpd') else 'http'
+        fmt = str(info.get('format') or '').lower()
+        protocol = 'hls' if (path.endswith('.m3u8') or fmt == 'hls') else 'dash' if path.endswith('.mpd') else 'http'
         requirements = set(info.get('requirements') or ())
         if any(track.kind == TrackKind.AUDIO and track.required for track in tracks):
             requirements.add('separate_audio')

@@ -54,7 +54,42 @@ async def test_json_recipe_search_detail_sources():
         assert detail.synopsis == "Super anime"
         assert len(detail.episodes) == 1
 
-        # 4. Sources
+        # 4. Sources via Hanime v11 handshake + fallback to v8
+        from animelab.services.recipe_runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt, source_http
+
+        handshake_requests = []
+
+        def fake_request(method, target_url, **kwargs):
+            handshake_requests.append((method, target_url, dict(kwargs.get("headers") or {}), kwargs.get("content")))
+            if method == "POST" and "handshake" in target_url:
+                body = json.loads(kwargs["content"])
+                decrypted_req = _hanime_handshake_decrypt(body["token"])
+                assert decrypted_req["directive"] == "htv_player_handshake"
+                assert decrypted_req["slug"] == "overflow-season-1"
+                resp_token = _hanime_handshake_encrypt({
+                    "sources": [
+                        {"kind": "preroll", "height": 1080, "src": "https://ads.example/ad.mp4"},
+                        {"kind": "normal", "height": 720, "src": "https://cdn.hanime.tv/720p/stream", "type": "application/x-mpegURL"},
+                        {"kind": "normal", "height": 1080, "src": "/cdn/1080p/manifest.m3u8"},
+                    ]
+                })
+                return type("Resp", (), {"status_code": 200, "headers": {"x-token": resp_token}})()
+            return type("Resp", (), {"status_code": 200, "headers": {}})()
+
+        with patch.object(source_http, "request", side_effect=fake_request):
+            sources = await container.get_episode_sources("https://hanime.tv/videos/hentai/overflow-season-1")
+            assert len(sources) == 2
+            assert [s["quality"] for s in sources] == ["1080p", "720p"]
+            assert sources[0]["url"] == "https://hanime.tv/cdn/1080p/manifest.m3u8"
+            assert sources[0]["format"] == "hls"
+            assert sources[1]["format"] == "hls"
+            assert sources[0]["headers"]["Referer"] == "https://player.hanime.tv/"
+            assert sources[0]["headers"]["Origin"] == "https://player.hanime.tv"
+            post_headers = next(h for m, _, h, _ in handshake_requests if m == "POST")
+            assert post_headers["x-signature-version"] == "web2"
+            assert "x-signature" in post_headers and "x-time" in post_headers
+
+        # Fallback to v8 manifest when handshake does not yield x-token
         fake_api_manifest = {
             "videos_manifest": {
                 "servers": [
@@ -68,11 +103,13 @@ async def test_json_recipe_search_detail_sources():
                 ]
             }
         }
-        with patch.object(container, "_fetch_html", new_callable=AsyncMock, return_value=json.dumps(fake_api_manifest)):
-            sources = await container.get_episode_sources("https://hanime.tv/videos/hentai/overflow-season-1")
-            assert len(sources) == 2
-            assert sources[0]["server"] == "Server 1"
-            assert sources[0]["quality"] == "1080p"
+        with patch.object(source_http, "request", return_value=type("Resp", (), {"status_code": 503, "headers": {}})()):
+            with patch.object(container, "_fetch_html", new_callable=AsyncMock, return_value=json.dumps(fake_api_manifest)):
+                sources = await container.get_episode_sources("https://hanime.tv/videos/hentai/overflow-season-1")
+                assert len(sources) == 2
+                assert sources[0]["server"] == "Server 1"
+                assert sources[0]["quality"] == "1080p"
+                assert sources[0]["headers"]["Referer"] == "https://player.hanime.tv/"
 
 @pytest.mark.asyncio
 async def test_episode_recipe_js_array_extraction():

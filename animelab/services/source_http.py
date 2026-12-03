@@ -186,6 +186,72 @@ class SourceHTTPService:
             # Read-only deployments retain their cookie jar in memory.
             pass
 
+    @staticmethod
+    def _parent_domains(domain: str) -> list[str]:
+        parts = [p for p in (domain or "").strip().lower().split(".") if p]
+        parents = []
+        for idx in range(1, len(parts) - 1):
+            candidate = ".".join(parts[idx:])
+            if "." in candidate:
+                parents.append(candidate)
+        return parents
+
+    def _parent_states(self, state: DomainSession) -> list[DomainSession]:
+        candidates: list[str] = []
+        for parent_domain in self._parent_domains(state.domain):
+            with self._lock:
+                exists = parent_domain in self._domains
+            if not exists:
+                cookie_file = self.storage / (hashlib.sha256(parent_domain.encode()).hexdigest() + ".cookies")
+                exists = cookie_file.exists()
+            if exists:
+                candidates.append(parent_domain)
+        result: list[DomainSession] = []
+        for parent_domain in candidates:
+            parent = self.state("https://" + parent_domain)
+            if parent is not state and parent.proxy == state.proxy:
+                result.append(parent)
+        return result
+
+    @staticmethod
+    def _matches_dot_cookie(domain: str, cookie_domain: str | None) -> bool:
+        clean = (cookie_domain or "").strip().lower()
+        return bool(clean.startswith(".") and (domain == clean[1:] or domain.endswith(clean)))
+
+    def _inherited_cookies_and_ua(self, state: DomainSession) -> tuple[list, str | None]:
+        with state.condition:
+            state.cookies.clear_expired_cookies()
+            seen = {(c.name, c.path) for c in state.cookies}
+            ua = state.user_agent
+            proxy = state.proxy
+            domain = state.domain
+        inherited: list = []
+        for parent in self._parent_states(state):
+            if parent.proxy != proxy:
+                continue
+            with parent.condition:
+                parent.cookies.clear_expired_cookies()
+                matched_parent = False
+                for cookie in parent.cookies:
+                    if cookie.is_expired() or not self._matches_dot_cookie(domain, cookie.domain):
+                        continue
+                    matched_parent = True
+                    key = (cookie.name, cookie.path)
+                    if key not in seen:
+                        seen.add(key)
+                        inherited.append(copy.copy(cookie))
+                if matched_parent and ua is None and parent.user_agent:
+                    ua = parent.user_agent
+        return inherited, ua
+
+    def _inherited_cookies(self, state: DomainSession) -> list:
+        cookies, _ = self._inherited_cookies_and_ua(state)
+        return cookies
+
+    def _effective_user_agent(self, state: DomainSession) -> str | None:
+        _, ua = self._inherited_cookies_and_ua(state)
+        return ua
+
     @contextmanager
     def lease(self, state):
         with state.condition:
@@ -202,7 +268,11 @@ class SourceHTTPService:
             state.leased += 1
             state.last_used = time.monotonic()
             client = state.clients.pop() if state.clients else None
+        initial = {}
+        inherited = {}
+        generation = None
         try:
+            parent_cookies = self._inherited_cookies(state)
             if client is None:
                 client = self.session_factory(impersonate=PROFILE, default_headers=False, use_thread_local_curl=False,
                                               trust_env=False, verify=True if state.public_proxy else settings.SSL_VERIFY,
@@ -212,6 +282,9 @@ class SourceHTTPService:
                 generation = state.generation
                 initial = {(c.domain, c.path, c.name): copy.deepcopy(c) for c in state.cookies}
                 jar = CookieJar()
+                for cookie in parent_cookies:
+                    jar.set_cookie(copy.copy(cookie))
+                    inherited[(cookie.domain, cookie.path, cookie.name)] = copy.deepcopy(cookie)
                 for cookie in state.cookies:
                     jar.set_cookie(copy.copy(cookie))
                 client.cookies.clear()
@@ -220,7 +293,7 @@ class SourceHTTPService:
         finally:
             with state.condition:
                 if client is not None:
-                    if state.generation == locals().get("generation"):
+                    if generation is not None and state.generation == generation:
                         current = {(c.domain, c.path, c.name): c for c in client.cookies.jar}
                         for cookie in list(state.cookies):
                             key = (cookie.domain, cookie.path, cookie.name)
@@ -228,11 +301,13 @@ class SourceHTTPService:
                                 state.cookies.clear(*key)
                         for cookie in current.values():
                             key = (cookie.domain, cookie.path, cookie.name)
+                            if key in inherited and vars(cookie) == vars(inherited[key]):
+                                continue
                             changed = key not in initial or vars(cookie) != vars(initial[key])
                             if changed and not cookie.is_expired():
                                 state.cookies.set_cookie(copy.copy(cookie))
                         self._save(state)
-                    if self.closed or state.generation != locals().get("generation"):
+                    if self.closed or (generation is not None and state.generation != generation):
                         client.close()
                     else:
                         state.clients.append(client)
@@ -425,8 +500,9 @@ class SourceHTTPService:
 
     def identity_headers(self, state, headers):
         result = dict(httpx.Headers(headers))
-        if state.user_agent:
-            result['user-agent'] = state.user_agent
+        ua = self._effective_user_agent(state)
+        if ua:
+            result['user-agent'] = ua
             for key in list(result):
                 if key.startswith('sec-ch-ua'):
                     result.pop(key)
@@ -435,9 +511,11 @@ class SourceHTTPService:
         return result
 
     def _key(self, state, method, url, headers, kwargs):
-        payload = json.dumps([state.domain, state.generation, state.user_agent, method, str(url), sorted(headers.items()),
-                              kwargs.get("params"), [(c.domain, c.path, c.name, c.value) for c in state.cookies
-                                                     if not c.is_expired()]], sort_keys=True, default=str)
+        inherited, ua = self._inherited_cookies_and_ua(state)
+        all_cookies = [(c.domain, c.path, c.name, c.value) for c in state.cookies if not c.is_expired()]
+        all_cookies.extend((c.domain, c.path, c.name, c.value) for c in inherited if not c.is_expired())
+        payload = json.dumps([state.domain, state.generation, ua, method, str(url), sorted(headers.items()),
+                              kwargs.get("params"), sorted(all_cookies)], sort_keys=True, default=str)
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def request(self, method, url, *, headers=None, timeout=30.0, follow_redirects=True,

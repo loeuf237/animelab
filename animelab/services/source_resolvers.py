@@ -81,8 +81,12 @@ async def resolve_imported(ctx, task, direct_url, skip_local):
             if native:
                 result = await matched_container.resolve_candidate(candidate)
             else:
-                result = await ctx.resolve_imported_video_stream(candidate.get('url') or target_url,
-                    referer=task.fileUrl, preferred_quality=task.selectedQuality)
+                result = await ctx.resolve_imported_video_stream(
+                    candidate.get('url') or target_url,
+                    referer=task.fileUrl,
+                    preferred_quality=task.selectedQuality,
+                    source_info=candidate,
+                )
             if result and result.get('videoUrl'):
                 resolved = merge_stream_metadata(result, candidate, task.fileUrl)
                 break
@@ -103,7 +107,10 @@ async def resolve_imported(ctx, task, direct_url, skip_local):
             raise ValueError(f"Impossible de résoudre le flux vidéo de la source importée pour {task.fileName}")
 
     task.requestHeaders = dict(resolved.get("headers") or {})
-    task.mediaJson = json.dumps({**json.loads(task.mediaJson), **{key: resolved.get(key, default) for key, default in (("audioTracks", []), ("requirements", []))}})
+    task.mediaJson = json.dumps({
+        **json.loads(task.mediaJson),
+        **{key: resolved.get(key, default) for key, default in (("audioTracks", []), ("requirements", []), ("format", ""))},
+    })
     direct_url = resolved["videoUrl"]
     server_type = resolved.get("serverType", "imported")
     task.selectedServer = server_type

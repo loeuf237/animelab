@@ -502,6 +502,7 @@ class LibraryService:
         entity.scheduledStartTime = task.scheduledStartTime
         entity.completedAt = task.completedAt
         entity.source = task.source
+        entity.verificationUrl = task.verificationUrl
         entity.verificationStatus = task.verificationStatus
         entity.videoDuration = task.videoDuration
         entity.verifiedAt = task.verifiedAt
