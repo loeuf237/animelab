@@ -584,3 +584,100 @@ async def test_dex_parser_and_container_support_single_video_xvideos_flow(monkey
         ("High", "mp4", "https://cdn.example/high.mp4"),
         ("Low", "mp4", "https://cdn.example/low.mp4"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_compile_extension_recipe_refreshes_stale_404_apk_and_auto_heals_catalogue(tmp_path, monkeypatch):
+    from animelab.services.extension_service import ExtensionService
+    from animelab.services.source_catalogue import SourceCatalogueService
+
+    cache = tmp_path / "apks"
+    cache.mkdir()
+    monkeypatch.setattr("animelab.services.extension_service.APKS_DIR", cache)
+    monkeypatch.setattr("animelab.services.extension_service.is_safe_url", lambda url: True)
+
+    fresh_apk = _build_synthetic_dex_apk(
+        class_desc="Leu/kanade/tachiyomi/animeextension/all/xvideos/Xvideos;",
+        super_desc="Leu/kanade/tachiyomi/animesource/online/ParsedAnimeHttpSource;",
+        method_const_strings={
+            "<init>": ["https://www.xvideos.com"],
+            "popularAnimeRequest": ["/new/"],
+            "popularAnimeSelector": ["div#main div#content div.mozaique.cust-nb-cols > div"],
+            "latestUpdatesRequest": ["not used"],
+            "animeDetailsParse": ["h2.page-title"],
+            "episodeListParse": ["Video"],
+            "videoListParse": ["html5player.setVideoUrl", "setVideoHLS('"],
+        },
+    )
+    service = ExtensionService(str(tmp_path / "ext.sqlite"))
+    pkg = "eu.kanade.tachiyomi.animeextension.all.xvideos"
+    with service._get_conn() as conn:
+        repo_id = conn.execute(
+            "INSERT INTO extension_repos(url, name, is_active) VALUES (?, ?, 1)",
+            ("https://repo.example/index.min.json", "Repo"),
+        ).lastrowid
+        empty_recipe = SourceRecipe(pkg=pkg, name="Xvideos", base_url="https://www.xvideos.com").to_dict()
+        conn.execute(
+            """
+            INSERT INTO imported_extensions
+            (repo_id, pkg, name, lang, version, installed_version, available_version, apk_url, available_apk_url, base_url, recipe_json, is_enabled)
+            VALUES (?, ?, 'Xvideos', 'all', '14.3', '14.3', '14.3', ?, ?, 'https://www.xvideos.com', ?, 1)
+            """,
+            (
+                repo_id,
+                pkg,
+                "https://repo.example/apk/aniyomi-all.xvideos-v14.3.apk",
+                "https://repo.example/apk/aniyomi-all.xvideos-v14.3.apk",
+                json.dumps(empty_recipe),
+            ),
+        )
+    service._load_enabled_sources()
+
+    async def fake_fetch_catalog(url: str) -> bytes:
+        return json.dumps([
+            {
+                "pkg": pkg,
+                "name": "Aniyomi: Xvideos",
+                "lang": "all",
+                "version": "14.4",
+                "code": 144,
+                "apk": "aniyomi-all.xvideos-v14.4.apk",
+                "sources": [{"name": "Xvideos", "lang": "all", "id": "1", "baseUrl": "https://www.xvideos.com"}],
+            }
+        ]).encode()
+
+    seen_apk_urls: list[str] = []
+
+    async def fake_get(client, url: str, **kwargs):
+        seen_apk_urls.append(url)
+        if url.endswith("v14.3.apk"):
+            return httpx.Response(404, request=httpx.Request("GET", url))
+        if url.endswith("v14.4.apk"):
+            return httpx.Response(200, content=fresh_apk, request=httpx.Request("GET", url))
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(service, "_fetch_catalog_bytes", fake_fetch_catalog)
+    monkeypatch.setattr("animelab.services.source_http.AsyncSourceClient.get", fake_get)
+    monkeypatch.setattr("animelab.services.extension_service.extension_service", service)
+    monkeypatch.setattr("animelab.services.source_catalogue.extension_service", service)
+
+    catalogue = SourceCatalogueService()
+
+    async def fake_html(svc, url, method="GET", data=None):
+        return (
+            '<div id="main"><div id="content"><div class="mozaique cust-nb-cols">'
+            '<div><a href="/video.abc/clip"><img data-src="/t.jpg"></a><h3>Clip</h3></div>'
+            '</div></div></div>',
+            url,
+        )
+
+    monkeypatch.setattr(catalogue, "html", fake_html)
+    page = await catalogue.browse(pkg, mode="popular")
+    assert any(u.endswith("v14.3.apk") for u in seen_apk_urls)
+    assert any(u.endswith("v14.4.apk") for u in seen_apk_urls)
+    assert len(page["results"]) == 1
+    assert page["results"][0].title == "Clip"
+    repaired_src = service.get_container_source_by_id(pkg)
+    assert repaired_src is not None
+    assert repaired_src.recipe.popular_request_path == "/new/{page}"
+    assert repaired_src.recipe.runtime.get("single_video") is True

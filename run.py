@@ -1,7 +1,7 @@
 import asyncio
 import importlib
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import os
@@ -54,9 +54,27 @@ async def lifespan(app: FastAPI):
         except Exception:
             pass
         logger.info("Application ready at http://localhost:%d and http://%s:%d (LAN / Mobile)", settings.PORT, lan_ip, settings.PORT)
+
+    repair_task = None
+    if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
+        from animelab.services.extension_service import extension_service
+
+        async def _safe_repair_extensions() -> None:
+            try:
+                await extension_service.repair_empty_enabled_extensions()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.debug("Background extension repair skipped: %s", exc)
+
+        repair_task = asyncio.create_task(_safe_repair_extensions())
     yield
 
     logger.info("Stopping AnimeLab...")
+    if repair_task is not None and not repair_task.done():
+        repair_task.cancel()
+        with suppress(BaseException):
+            await repair_task
     await progressive_loader.shutdown()
 
 app = FastAPI(
