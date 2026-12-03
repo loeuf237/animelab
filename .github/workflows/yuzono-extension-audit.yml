@@ -1,8 +1,6 @@
 name: Yuzono Extension Corpus Audit
 
 on:
-  push:
-    branches: ['feat/yuzono-aniyomi-engine-audit-improvements']
   workflow_dispatch:
     inputs:
       run_live:
