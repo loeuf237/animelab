@@ -883,6 +883,10 @@ async def _run_live_desktop_async(args: argparse.Namespace) -> None:
             except (httpx.RequestError, asyncio.TimeoutError, TimeoutError) as exc:
                 res["status"] = "NETWORK_TIMEOUT" if isinstance(exc, (asyncio.TimeoutError, TimeoutError, httpx.TimeoutException)) else "SITE_UNREACHABLE"
                 res["error"] = f"{type(exc).__name__}: {str(exc)[:150]}"
+            except ValueError as exc:
+                msg = str(exc)
+                res["status"] = "SITE_DNS_OR_URL_BLOCKED" if "URL source non autorisée" in msg else "ENGINE_ERROR"
+                res["error"] = f"ValueError: {msg[:180]}"
             except Exception as exc:
                 res["status"] = "ENGINE_ERROR"
                 res["error"] = f"{type(exc).__name__}: {str(exc)[:180]}"

@@ -15,3 +15,5 @@
 -keep class androidx.preference.** { *; }
 -keep class org.jsoup.** { *; }
 -keep class app.cash.quickjs.** { *; }
+-keep class fi.iki.elonen.** { *; }
+-keep class org.nanohttpd.** { *; }

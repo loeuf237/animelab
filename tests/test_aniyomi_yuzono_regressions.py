@@ -353,3 +353,89 @@ def test_android_runtime_extension_http_deduplicates_clearance_cookies(tmp_path,
     assert res["status"] == 200
     cookie_headers = [v for k, v in recorded_headers if k.lower() == "cookie"]
     assert cookie_headers == ["session=abc"]
+
+
+def test_yuzono_audit_base_url_and_request_path_fixes():
+    from pathlib import Path
+    from animelab.services.aniyomi_dex_parser import _is_valid_base_url, _sanitize_selector
+
+    # Accept valid single-char subdomain hosts (e.g. m.asd.homes, l.ennovelas-tv.com)
+    assert _is_valid_base_url("https://m.asd.homes")
+    assert _is_valid_base_url("https://l.ennovelas-tv.com")
+    # Reject anti-bot/script/query URLs discovered in Yuzono DEX literals
+    assert not _is_valid_base_url("https://check.ddos-guard.net/check.js")
+    assert not _is_valid_base_url("https://api.mycdn.moe/sblink.php?id=")
+
+    # Trailing pagination fragments without explicit number
+    assert _reconstruct_request_path(["/listeler/populer/sayfa-"]) == "/listeler/populer/sayfa-1"
+    assert _reconstruct_request_path(["/animes?p="]) == "/animes?p=1"
+    assert _reconstruct_request_path(["/videos?offset="]) == "/videos?offset=0"
+
+    # Selector sanitization strips invalid fragments, literal 'uwu', and detail-only leakage
+    cleaned = _sanitize_selector('.content[data-name=", div.listupd article, #, uwu, div.info-content', exclude_detail_only=True)
+    assert cleaned == "div.listupd article"
+
+    # Verify Android host runtime fixes from Phase 4 are present
+    root = Path(__file__).resolve().parents[1]
+    rules = (root / "android/extension-runtime/consumer-rules.pro").read_text()
+    assert "fi.iki.elonen.**" in rules and "org.nanohttpd.**" in rules
+    http_source = (root / "android/extension-runtime/src/main/java/eu/kanade/tachiyomi/animesource/online/AnimeHttpSource.kt").read_text()
+    assert "relatedAnimeListRequest(anime: SAnime): Request" in http_source
+    prefs = (root / "android/extension-runtime/src/main/java/com/animan/extensions/ExtensionPreferences.kt").read_text()
+    assert "runCatching { preference.summary?.toString() }" in prefs
+
+
+def test_dex_parser_preserves_authoritative_base_url_and_animethemes_separation():
+    apk = _build_synthetic_dex_apk(
+        class_desc="Leu/kanade/tachiyomi/animeextension/ar/arabseed/ArabSeed;",
+        super_desc="Leu/kanade/tachiyomi/animesource/online/ParsedAnimeHttpSource;",
+        method_const_strings={
+            "<init>": ["https://check.ddos-guard.net/check.js"],
+            "popularAnimeRequest": ["/listupd/sayfa-"],
+            "popularAnimeParse": ["div.info-content", "div.listupd article"],
+            "episodeListSelector": ["div.eplister > ul > li > a", "uwu"],
+        },
+    )
+    recipe = AniyomiDexParser.parse_apk(
+        apk,
+        pkg_name="eu.kanade.tachiyomi.animeextension.ar.arabseed",
+        default_base_url="https://m.asd.homes",
+    )
+    assert recipe.base_url == "https://m.asd.homes"
+    assert recipe.multisrc_theme == "animethemes"
+    assert "div.info-content" not in recipe.popular_selector
+    assert "div.listupd article" in recipe.popular_selector
+    assert recipe.episode_list_selector == "div.eplister > ul > li > a"
+
+
+@pytest.mark.asyncio
+async def test_container_handles_null_dooplayer_embed_and_missing_iframe_src(monkeypatch):
+    recipe = SourceRecipe(
+        name="NullEmbedTest",
+        pkg="eu.kanade.tachiyomi.animeextension.en.nullemd",
+        base_url="https://demo.example",
+        episode_list_selector="a.ep-link",
+    )
+    source = AniyomiContainerSource(recipe)
+
+    async def fake_fetch(url: str, method: str = "GET", data=None, timeout: float = 10.0):
+        if "dooplayer" in url and "source=1" in url:
+            return json.dumps({"embed_url": None})
+        if "dooplayer" in url and "source=2" in url:
+            raise httpx.HTTPStatusError("404", request=httpx.Request("GET", url), response=httpx.Response(404))
+        return """
+        <html><body>
+          <ul id="playeroptionsul">
+            <li data-post="42" data-nume="1" data-type="tv">S1</li>
+            <li data-post="42" data-nume="2" data-type="tv">S2</li>
+          </ul>
+          <iframe src=""></iframe>
+          <iframe src="//vidmoly.to/embed-abc123.html"></iframe>
+        </body></html>
+        """
+
+    monkeypatch.setattr(source, "_fetch_html", fake_fetch)
+    players = await source.get_episode_sources("https://demo.example/ep-1")
+    assert len(players) == 1
+    assert players[0]["url"] == "https://vidmoly.to/embed-abc123.html"
+    assert players[0]["server"] == "Vidmoly"

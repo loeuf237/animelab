@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.model.AnimeRelation
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.HttpServer
@@ -738,4 +739,22 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
      */
     @Deprecated("All modifications should be done when constructing the episode")
     open fun prepareNewEpisode(episode: SEpisode, anime: SAnime) {}
+
+    @Suppress("DEPRECATION")
+    override suspend fun getRelatedAnimeList(anime: SAnime): List<AnimeRelation> {
+        return fetchRelatedAnimeList(anime).awaitSingle()
+    }
+
+    @Deprecated("Use the non-RxJava API instead", replaceWith = ReplaceWith("getRelatedAnimeList"))
+    open fun fetchRelatedAnimeList(anime: SAnime): Observable<List<AnimeRelation>> {
+        return client.newCall(relatedAnimeListRequest(anime))
+            .asObservableSuccess()
+            .map { response ->
+                relatedAnimeListParse(response)
+            }
+    }
+
+    protected open fun relatedAnimeListRequest(anime: SAnime): Request = throw UnsupportedOperationException("Unsupported!")
+
+    protected open fun relatedAnimeListParse(response: Response): List<AnimeRelation> = throw UnsupportedOperationException("Unsupported!")
 }

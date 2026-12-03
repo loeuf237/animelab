@@ -98,6 +98,9 @@ def _is_valid_base_url(candidate: str) -> bool:
         "auth.hanime.tv",
         "htv-services.com",
         "freeanimehentai.net",
+        "ddos-guard.net",
+        "cloudflare.com",
+        "mycdn.moe",
         "vidmoly.",
         "sibnet.",
         "sendvid.",
@@ -117,9 +120,13 @@ def _is_valid_base_url(candidate: str) -> bool:
     )
     if any(m in stripped.lower() for m in skip_markers):
         return False
-    host_part = stripped.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    without_scheme = stripped.split("://", 1)[-1]
+    path_and_query = without_scheme.split("/", 1)[1] if "/" in without_scheme else ""
+    if "?" in without_scheme or path_and_query.lower().endswith((".js", ".css", ".php", ".json")):
+        return False
+    host_part = without_scheme.split("/", 1)[0].split(":", 1)[0]
     parts = host_part.split(".")
-    return len(parts) >= 2 and all(len(p) >= 2 and not p.startswith("-") for p in parts)
+    return len(parts) >= 2 and all(len(p) >= 1 and not p.startswith("-") for p in parts[:-1]) and len(parts[-1]) >= 2
 
 
 def _has_balanced_braces(text: str) -> bool:
@@ -164,28 +171,89 @@ def _reconstruct_request_path(m_strs: List[str]) -> str:
         if suffix.startswith("/"):
             return f"{paths[0]}1{suffix}"
 
+    # Complétion des fragments de pagination en queue d'URL (ex: ?p=, &p=, /sayfa-, /page-, ?offset=)
     for p in paths:
-        if p.endswith(("?page=", "&page=")):
+        if p.endswith(("?page=", "&page=", "?p=", "&p=", "/sayfa-", "/page-")):
             res = p + "1"
             for extra in amp_extras:
                 if extra not in res:
                     res += extra
             return res
+        if p.endswith(("?offset=", "&offset=")):
+            return p + "0"
 
     # Choisir le fragment le plus informatif (jamais un fragment commençant par '&' ni un '/' nu)
     non_root = [p for p in paths if p not in ("/", "/#", "?")]
     if non_root:
         best = non_root[0]
-        if best.endswith("/page/"):
+        if best.endswith(("/page/", "/p/")):
             best = best + "1/"
-        elif best.endswith(("?page=", "&page=")):
+        elif best.endswith(("?page=", "&page=", "?p=", "&p=", "/sayfa-", "/page-")):
             best = best + "1"
+        elif best.endswith(("?offset=", "&offset=")):
+            best = best + "0"
         if "?" in best:
             for extra in amp_extras:
                 if extra not in best:
                     best += extra
         return best
     return "/"
+
+
+_HTML_TAGS = frozenset({
+    "a", "article", "aside", "body", "dd", "div", "dl", "dt", "figcaption", "figure",
+    "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "img", "input",
+    "li", "main", "nav", "ol", "option", "p", "section", "select", "span", "table",
+    "tbody", "td", "th", "thead", "tr", "ul", "video", "source",
+})
+_DETAIL_ONLY_MARKERS = (
+    ".entry-content[itemprop=description]",
+    "div.entry-content > p",
+    "div.info-content",
+    "div.right ul.data",
+    "div.videocontent",
+)
+
+
+def _is_valid_css_selector_part(part: str) -> bool:
+    import soupsieve
+
+    s = part.strip().rstrip(",; ").strip()
+    if not s or s in ("#", ".", ">", "*", "uwu"):
+        return False
+    if s.startswith("api:"):
+        return True
+    if s.count('"') % 2 or s.count("'") % 2 or s.count("[") != s.count("]") or s.count("(") != s.count(")"):
+        return False
+    if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", s) and s.lower() not in _HTML_TAGS:
+        return False
+    translated = re.sub(r":containsOwn\(", ":-soup-contains-own(", s, flags=re.IGNORECASE)
+    translated = re.sub(r":contains\(", ":-soup-contains(", translated, flags=re.IGNORECASE)
+    translated = re.sub(r":matches(?:Own)?\([^)]*\)", "", translated, flags=re.IGNORECASE).strip()
+    if not translated:
+        return False
+    try:
+        soupsieve.compile(translated)
+        return True
+    except Exception:
+        return False
+
+
+def _sanitize_selector(raw: str, *, exclude_detail_only: bool = False) -> str:
+    if not raw:
+        return ""
+    if raw.strip().startswith("api:"):
+        return raw.strip()
+    valid: list[str] = []
+    for part in raw.split(","):
+        cleaned = part.strip()
+        if not cleaned:
+            continue
+        if exclude_detail_only and cleaned in _DETAIL_ONLY_MARKERS:
+            continue
+        if _is_valid_css_selector_part(cleaned):
+            valid.append(cleaned)
+    return ", ".join(dict.fromkeys(valid))
 
 
 def _reconstruct_search_path(m_strs: List[str], existing_param: str = "") -> tuple[str, str]:
@@ -395,6 +463,8 @@ class AniyomiDexParser:
                 recipe.multisrc_theme = "madara"
             elif "zoro" in combined:
                 recipe.multisrc_theme = "zoro"
+            elif "animethemes" in combined or "themesia" in combined:
+                recipe.multisrc_theme = "animethemes"
 
         # Identification des classes sources principales (AnimeHttpSource / ParsedAnimeHttpSource / Multisrc)
         source_base_markers = (
@@ -1172,6 +1242,30 @@ class AniyomiDexParser:
             recipe.search_selector = recipe.popular_selector
         if not recipe.latest_selector and recipe.popular_selector:
             recipe.latest_selector = recipe.popular_selector
+
+        # Assainir tous les sélecteurs extraits (éliminer fragments cassés, chaînes littérales non CSS et pollution fiche -> catalogue)
+        for cat_field in ("popular_selector", "latest_selector", "search_selector"):
+            setattr(recipe, cat_field, _sanitize_selector(getattr(recipe, cat_field), exclude_detail_only=True))
+        for other_field in (
+            "popular_next_selector", "latest_next_selector", "search_next_selector",
+            "episode_list_selector", "item_link_selector", "item_title_selector", "item_thumb_selector",
+        ):
+            setattr(recipe, other_field, _sanitize_selector(getattr(recipe, other_field), exclude_detail_only=False))
+
+        # Reconnaissance du thème AnimeThemes / Themesia (listupd + eplister)
+        if not recipe.multisrc_theme and (
+            "div.listupd" in recipe.popular_selector
+            or "div.eplister" in recipe.episode_list_selector
+            or any("div.listupd" in s for s in recipe.raw_strings)
+        ) and any("div.eplister" in s for s in recipe.raw_strings):
+            recipe.multisrc_theme = "animethemes"
+            recipe.popular_selector = "div.listupd article, .listupd article"
+            recipe.latest_selector = recipe.latest_selector or recipe.popular_selector
+            recipe.search_selector = recipe.search_selector or recipe.popular_selector
+            recipe.episode_list_selector = recipe.episode_list_selector or "div.eplister ul li a, .eplister > ul > li > a"
+            recipe.item_link_selector = "a.tip[href], a[href]"
+            recipe.item_title_selector = ".tt, h2, a[title]"
+            recipe.item_thumb_selector = "img[src], img[data-src]"
 
         # Format de recherche
         if not recipe.search_request_path:
