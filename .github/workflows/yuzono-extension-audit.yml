@@ -1,0 +1,216 @@
+name: Yuzono Extension Corpus Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: Run live popular/detail/hosters/videos/search requests
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      include_nsfw:
+        description: Include NSFW extensions from yuzono/anime-repo
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Build extension probe & split 248 Yuzono APKs into 6 shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble extension-probe APKs
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :extension-probe:assembleValidation :extension-probe:assembleValidationAndroidTest --no-daemon --max-workers=2
+      - name: Fetch yuzono/anime-repo index and create 6 shards
+        run: |
+          mkdir -p yuzono-meta/shards
+          curl -sS -4 --http1.1 --retry 5 --retry-all-errors \
+            "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json" \
+            -o yuzono-meta/index.min.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          entries = json.loads(Path('yuzono-meta/index.min.json').read_text())
+          if '${{ inputs.include_nsfw }}' != 'true':
+              entries = [e for e in entries if not e.get('nsfw')]
+          shards = [[] for _ in range(6)]
+          for idx, entry in enumerate(entries):
+              shards[idx % 6].append(entry)
+          for idx, shard in enumerate(shards):
+              Path(f'yuzono-meta/shards/shard-{idx}.json').write_text(json.dumps(shard, indent=2))
+          print('Prepared shards:', [len(s) for s in shards])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yuzono-probe-and-shards
+          path: |
+            android/extension-probe/build/outputs/apk/**/*.apk
+            yuzono-meta/
+          retention-days: 7
+
+  audit:
+    name: Emulator API 35 — Yuzono Shard ${{ matrix.shard }}
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: yuzono-probe-and-shards
+          path: work
+      - name: Download APKs for shard ${{ matrix.shard }}
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures, json, subprocess, zipfile
+          from pathlib import Path
+
+          shard = json.loads(Path('work/yuzono-meta/shards/shard-${{ matrix.shard }}.json').read_text())
+          apk_dir = Path('work/shard-apks')
+          apk_dir.mkdir(parents=True, exist_ok=True)
+          base = 'https://raw.githubusercontent.com/yuzono/anime-repo/repo/apk/'
+
+          def fetch(e):
+              dest = apk_dir / e['apk']
+              subprocess.run(['curl', '-sS', '-4', '--http1.1', '--retry', '5', '--retry-all-errors', '-fL', base + e['apk'], '-o', str(dest)], check=True)
+              assert zipfile.is_zipfile(dest), f'Bad zip: {dest}'
+              return e['pkg']
+
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              done = list(pool.map(fetch, shard))
+          print(f'Downloaded {len(done)} APKs for shard ${{ matrix.shard }}')
+          PY
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 6144M
+          disable-animations: true
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
+          script: |
+            mkdir -p results
+            adb wait-for-device
+            adb install -r work/android/extension-probe/build/outputs/apk/validation/extension-probe-validation.apk
+            adb install -r work/android/extension-probe/build/outputs/apk/androidTest/validation/extension-probe-validation-androidTest.apk
+            python3 - <<'PY'
+            import json, subprocess, time
+            from pathlib import Path
+
+            shard = json.loads(Path('work/yuzono-meta/shards/shard-${{ matrix.shard }}.json').read_text())
+            apk_dir = Path('work/shard-apks')
+            out_jsonl = Path('results/shard-${{ matrix.shard }}.jsonl')
+            log_file = Path('results/shard-${{ matrix.shard }}-logcat.txt')
+            torrent_pkgs = {e['pkg'] for e in shard if e.get('torrent')}
+
+            batch_size = 14
+            for b_idx in range(0, len(shard), batch_size):
+                batch = shard[b_idx:b_idx + batch_size]
+                installed_pkgs = []
+                for entry in batch:
+                    apk = apk_dir / entry['apk']
+                    res = subprocess.run(['adb', 'install', '-r', '-t', str(apk)], capture_output=True, text=True)
+                    if res.returncode == 0:
+                        installed_pkgs.append(entry['pkg'])
+                    else:
+                        with out_jsonl.open('a') as f:
+                            f.write(json.dumps({
+                                'pkg': entry['pkg'],
+                                'outcome': 'ADB_INSTALL_FAILED',
+                                'load_error': (res.stderr or res.stdout)[-300:],
+                            }) + '\n')
+
+                if installed_pkgs:
+                    subprocess.run(['adb', 'logcat', '-c'], check=False)
+                    batch_label = f's${{ matrix.shard }}_b{b_idx}'
+                    cmd = [
+                        'adb', 'shell', 'am', 'instrument', '-w', '-r',
+                        '-e', 'class', 'com.animan.extensions.probe.YuzonoCorpusAuditTest',
+                        '-e', 'yuzono_audit', 'true',
+                        '-e', 'yuzono_run_live', '${{ inputs.run_live }}',
+                        '-e', 'yuzono_batch', batch_label,
+                        '-e', 'yuzono_packages', ','.join(installed_pkgs),
+                        '-e', 'yuzono_torrent_pkgs', ','.join(sorted(torrent_pkgs)),
+                        'com.animan.extensions.probe.test/androidx.test.runner.AndroidJUnitRunner',
+                    ]
+                    inst = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                    print(f'Batch {batch_label} rc={inst.returncode}')
+                    remote_path = f'/sdcard/Android/data/com.animan.extensions.probe/files/yuzono-audit-{batch_label}.jsonl'
+                    local_batch = Path(f'results/tmp-{batch_label}.jsonl')
+                    pull = subprocess.run(['adb', 'pull', remote_path, str(local_batch)], capture_output=True, text=True)
+                    if pull.returncode == 0 and local_batch.is_file():
+                        with out_jsonl.open('a') as dst:
+                            dst.write(local_batch.read_text())
+                        local_batch.unlink(missing_ok=True)
+                    else:
+                        with out_jsonl.open('a') as dst:
+                            for p in installed_pkgs:
+                                dst.write(json.dumps({'pkg': p, 'outcome': 'INSTRUMENTATION_CRASH', 'load_error': inst.stdout[-400:]}) + '\n')
+
+                    lc = subprocess.run(['adb', 'logcat', '-d', '-s', 'ExtensionRuntime:W', 'AndroidRuntime:E', 'YUZONO_AUDIT:I'], capture_output=True, text=True)
+                    with log_file.open('a') as lf:
+                        lf.write(f'=== {batch_label} ===\n' + lc.stdout + '\n')
+
+                    for pkg in installed_pkgs:
+                        subprocess.run(['adb', 'uninstall', pkg], capture_output=True, check=False)
+            PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuzono-shard-${{ matrix.shard }}
+          path: results/
+          retention-days: 7
+
+  summarize:
+    name: Aggregate Yuzono Android audit results
+    needs: audit
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: yuzono-shard-*
+          path: all-shards
+          merge-multiple: true
+      - name: Summarize Android emulator results
+        run: |
+          pip install -q httpx soupsieve
+          python scripts/audit_yuzono_extensions.py --out-dir summary-out summarize-android all-shards
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yuzono-android-audit-summary
+          path: summary-out/
+          retention-days: 14

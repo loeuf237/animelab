@@ -1,0 +1,242 @@
+package com.animan.extensions.probe
+
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.animan.extensions.ExtensionHostClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class YuzonoCorpusAuditTest {
+
+    private fun invokeJson(client: ExtensionHostClient, operation: String, pkg: String, sourceId: String = "", payload: JSONObject = JSONObject(), extra: JSONObject = JSONObject()): JSONObject {
+        val request = JSONObject()
+            .put("operationId", UUID.randomUUID().toString())
+            .put("operation", operation)
+            .put("pkg", pkg)
+            .put("sourceId", sourceId)
+            .put("payload", payload)
+        extra.keys().forEach { key -> request.put(key, extra.get(key)) }
+        val raw = client.invoke(request.toString())
+        return runCatching { JSONObject(raw) }.getOrElse {
+            JSONObject().put("ok", false).put("code", "invalid_ipc_json").put("type", it.javaClass.simpleName)
+        }
+    }
+
+    private fun stepSummary(resp: JSONObject, countKey: String? = null, extraCount: Int? = null): JSONObject {
+        val out = JSONObject().put("ok", resp.optBoolean("ok"))
+        if (!resp.optBoolean("ok")) {
+            out.put("code", resp.optString("code", "unknown"))
+            out.put("type", resp.optString("type", ""))
+        } else if (extraCount != null) {
+            out.put("count", extraCount)
+        } else if (countKey != null) {
+            val res = resp.opt("result")
+            val count = when (res) {
+                is JSONArray -> res.length()
+                is JSONObject -> (res.optJSONArray(countKey)?.length() ?: 0)
+                else -> 0
+            }
+            out.put("count", count)
+        }
+        return out
+    }
+
+    @Test
+    fun audit_yuzono_batch() {
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("Yuzono audit disabled", args.getString("yuzono_audit") == "true")
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val packages = args.getString("yuzono_packages").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val torrentPkgs = args.getString("yuzono_torrent_pkgs").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val runLive = args.getString("yuzono_run_live", "true") == "true"
+        val batch = args.getString("yuzono_batch", "b0")
+
+        val outDir = context.getExternalFilesDir(null) ?: context.filesDir
+        outDir.mkdirs()
+        val outFile = File(outDir, "yuzono-audit-$batch.jsonl")
+        val lines = mutableListOf<String>()
+
+        var client = ExtensionHostClient(context)
+        fun resetClient() {
+            runCatching { client.close() }
+            client = ExtensionHostClient(context)
+        }
+
+        try {
+            val initialDiscover = runCatching { JSONObject(client.discover()) }.getOrNull()
+            val discoveredMap = mutableMapOf<String, JSONObject>()
+            initialDiscover?.optJSONArray("result")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    discoveredMap[obj.getString("pkg")] = obj
+                }
+            }
+
+            for (pkg in packages) {
+                val pkgRec = JSONObject().put("pkg", pkg).put("batch", batch)
+                val tStart = System.currentTimeMillis()
+                try {
+                    val desc = discoveredMap[pkg]
+                    if (desc == null) {
+                        pkgRec.put("outcome", "NOT_DISCOVERED")
+                        lines.add(pkgRec.toString())
+                        continue
+                    }
+                    pkgRec.put("api", desc.optInt("api", -1))
+                    pkgRec.put("compatible", desc.optBoolean("compatible", false))
+                    pkgRec.put("version", desc.optString("version", ""))
+                    if (!desc.optBoolean("compatible", false)) {
+                        pkgRec.put("outcome", "INCOMPATIBLE_API")
+                        lines.add(pkgRec.toString())
+                        continue
+                    }
+
+                    val trustResp = invokeJson(
+                        client, "trust", pkg,
+                        extra = JSONObject().put("versionCode", desc.getString("versionCode")).put("signer", desc.getString("signer"))
+                    )
+                    if (!trustResp.optBoolean("ok")) {
+                        pkgRec.put("outcome", "TRUST_FAILED").put("load_error", trustResp.optString("code") + ":" + trustResp.optString("type"))
+                        lines.add(pkgRec.toString())
+                        continue
+                    }
+
+                    val afterTrust = runCatching { JSONObject(client.discover()) }.getOrNull()
+                    val loadedDesc = afterTrust?.optJSONArray("result")?.let { arr ->
+                        (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.getString("pkg") == pkg }
+                    }
+                    if (loadedDesc == null) {
+                        pkgRec.put("outcome", "DISCOVER_LOST_AFTER_TRUST")
+                        resetClient()
+                        lines.add(pkgRec.toString())
+                        continue
+                    }
+
+                    val loadState = loadedDesc.optString("state", "")
+                    pkgRec.put("load_state", loadState)
+                    if (loadState != "loaded") {
+                        pkgRec.put("outcome", "LOAD_FAILED").put("load_error", loadedDesc.optString("error", "unknown"))
+                        lines.add(pkgRec.toString())
+                        continue
+                    }
+
+                    val sources = loadedDesc.optJSONArray("sources") ?: JSONArray()
+                    val srcReports = JSONArray()
+                    val isTorrent = pkg in torrentPkgs
+                    var bestOutcome = "LOADED_NO_SOURCES"
+
+                    for (sIdx in 0 until sources.length()) {
+                        val src = sources.getJSONObject(sIdx)
+                        val sid = src.getString("id")
+                        val srcRec = JSONObject()
+                            .put("id", sid)
+                            .put("name", src.optString("name", ""))
+                            .put("lang", src.optString("lang", ""))
+                            .put("baseUrl", src.optString("baseUrl", ""))
+                            .put("supportsLatest", src.optBoolean("supportsLatest", false))
+                            .put("configurable", src.optBoolean("configurable", false))
+
+                        val filtersResp = invokeJson(client, "filters", pkg, sid)
+                        srcRec.put("filters", stepSummary(filtersResp, countKey = null, extraCount = if (filtersResp.optBoolean("ok")) (filtersResp.optJSONArray("result")?.length() ?: 0) else null))
+
+                        if (src.optBoolean("configurable", false)) {
+                            val prefResp = invokeJson(client, "preferences", pkg, sid)
+                            srcRec.put("preferences", stepSummary(prefResp, countKey = null, extraCount = if (prefResp.optBoolean("ok")) (prefResp.optJSONArray("result")?.length() ?: 0) else null))
+                        } else {
+                            srcRec.put("preferences", JSONObject().put("ok", true).put("code", "skipped").put("count", 0))
+                        }
+
+                        var srcOutcome = if (srcRec.getJSONObject("filters").optBoolean("ok") && srcRec.getJSONObject("preferences").optBoolean("ok")) "METADATA_OK" else "METADATA_ERROR"
+
+                        if (runLive) {
+                            var popResp = invokeJson(client, "popular", pkg, sid, JSONObject().put("page", 1))
+                            var popItems = popResp.optJSONObject("result")?.optJSONArray("results")
+                            if ((!popResp.optBoolean("ok") || (popItems?.length() ?: 0) == 0) && src.optBoolean("supportsLatest", false)) {
+                                val latestResp = invokeJson(client, "latest", pkg, sid, JSONObject().put("page", 1))
+                                val latestItems = latestResp.optJSONObject("result")?.optJSONArray("results")
+                                if (latestResp.optBoolean("ok") && (latestItems?.length() ?: 0) > 0) {
+                                    popResp = latestResp
+                                    popItems = latestItems
+                                }
+                            }
+                            srcRec.put("popular", stepSummary(popResp, countKey = "results"))
+
+                            var searchQuery = "naruto"
+                            if (popResp.optBoolean("ok") && popItems != null && popItems.length() > 0) {
+                                val firstAnime = popItems.getJSONObject(0)
+                                val title = firstAnime.optString("title", "")
+                                Regex("[A-Za-z0-9]{4,}").find(title)?.value?.let { searchQuery = it }
+                                srcOutcome = "CATALOG_OK"
+
+                                var detailResp = invokeJson(client, "detail", pkg, sid, JSONObject().put("anime", firstAnime))
+                                var episodes = detailResp.optJSONObject("result")?.optJSONArray("episodes")
+                                val seasons = detailResp.optJSONObject("result")?.optJSONArray("seasons")
+                                if (detailResp.optBoolean("ok") && (episodes?.length() ?: 0) == 0 && seasons != null && seasons.length() > 0) {
+                                    detailResp = invokeJson(client, "detail", pkg, sid, JSONObject().put("anime", seasons.getJSONObject(0)))
+                                    episodes = detailResp.optJSONObject("result")?.optJSONArray("episodes")
+                                }
+                                srcRec.put("detail", stepSummary(detailResp, countKey = "episodes"))
+
+                                if (detailResp.optBoolean("ok") && episodes != null && episodes.length() > 0) {
+                                    srcOutcome = "DETAIL_OK"
+                                    if (!isTorrent) {
+                                        val firstEp = episodes.getJSONObject(0)
+                                        val hostersResp = invokeJson(client, "hosters", pkg, sid, firstEp)
+                                        val hostersArr = hostersResp.optJSONArray("result")
+                                        srcRec.put("hosters", stepSummary(hostersResp, extraCount = if (hostersResp.optBoolean("ok")) (hostersArr?.length() ?: 0) else null))
+
+                                        if (hostersResp.optBoolean("ok") && hostersArr != null && hostersArr.length() > 0) {
+                                            val firstHoster = hostersArr.getJSONObject(0)
+                                            val preVideos = firstHoster.optJSONArray("videoList")
+                                            if (preVideos != null && preVideos.length() > 0 && !firstHoster.optBoolean("lazy", false)) {
+                                                srcRec.put("videos", JSONObject().put("ok", true).put("count", preVideos.length()))
+                                                srcOutcome = "VIDEOS_OK"
+                                            } else {
+                                                val videosResp = invokeJson(client, "videos", pkg, sid, firstHoster)
+                                                val vArr = videosResp.optJSONArray("result")
+                                                srcRec.put("videos", stepSummary(videosResp, extraCount = if (videosResp.optBoolean("ok")) (vArr?.length() ?: 0) else null))
+                                                if (videosResp.optBoolean("ok") && (vArr?.length() ?: 0) > 0) {
+                                                    srcOutcome = "VIDEOS_OK"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            val searchResp = invokeJson(client, "search", pkg, sid, JSONObject().put("page", 1).put("query", searchQuery))
+                            srcRec.put("search", stepSummary(searchResp, countKey = "results"))
+                        }
+
+                        srcRec.put("outcome", srcOutcome)
+                        srcReports.put(srcRec)
+                        bestOutcome = srcOutcome
+                    }
+
+                    pkgRec.put("sources", srcReports)
+                    pkgRec.put("outcome", if (sources.length() > 0) bestOutcome else "LOADED_NO_SOURCES")
+                    if (bestOutcome == "DISCOVER_LOST_AFTER_TRUST") resetClient()
+                } catch (t: Throwable) {
+                    pkgRec.put("outcome", "HARNESS_EXCEPTION").put("load_error", "${t.javaClass.simpleName}:${t.message}")
+                    resetClient()
+                }
+                pkgRec.put("ms", System.currentTimeMillis() - tStart)
+                Log.i("YUZONO_AUDIT", "${pkgRec.optString("pkg")} -> ${pkgRec.optString("outcome")} (${pkgRec.optLong("ms")}ms)")
+                lines.add(pkgRec.toString())
+            }
+
+            outFile.writeText(lines.joinToString("\n", postfix = "\n"))
+            Log.i("YUZONO_AUDIT", "Wrote ${lines.size} records to ${outFile.absolutePath}")
+        } finally {
+            runCatching { client.close() }
+        }
+    }
+}
