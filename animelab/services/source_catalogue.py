@@ -370,6 +370,11 @@ class SourceCatalogueService:
         service = self.provider(source_id).service
         descriptor = self.descriptor(source_id, service)
         available_views = [v['id'] for v in descriptor['views']]
+        if not available_views and getattr(service, 'runtime', '') not in ('android-apk', 'seanime'):
+            if await extension_service.repair_empty_enabled_extension(source_id):
+                service = self.provider(source_id).service
+                descriptor = self.descriptor(source_id, service)
+                available_views = [v['id'] for v in descriptor['views']]
         if mode == 'latest' and 'latest' not in available_views and 'popular' in available_views:
             mode = 'popular'
         if mode not in available_views:
