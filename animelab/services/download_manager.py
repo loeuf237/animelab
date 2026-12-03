@@ -151,8 +151,14 @@ class DownloadManagerService:
             unfinished = library_service.get_unfinished_tasks()
             restored = [entity.to_task() for entity in unfinished]
             for task in restored:
-                if task.status == DownloadStatus.VERIFICATION_REQUIRED and task.verificationUrl:
-                    source_http.state(task.verificationUrl).blocked_url = task.verificationUrl
+                if task.status == DownloadStatus.VERIFICATION_REQUIRED:
+                    if not task.verificationUrl:
+                        fallback_url = task.downloadPageUrl or task.fileUrl or task.animeUrl
+                        if fallback_url:
+                            task.verificationUrl = fallback_url
+                            library_service.save_task(task)
+                    if task.verificationUrl:
+                        source_http.state(task.verificationUrl).blocked_url = task.verificationUrl
             destinations = {}
             for task in restored:
                 if task.savePath:
@@ -617,9 +623,10 @@ class DownloadManagerService:
 
         clean_url = url.split("#")[0].strip()
 
-        # 1. Si l'URL est déjà un flux vidéo direct (mp4, m3u8, webm, mkv)
-        if re.search(r"\.(mp4|m3u8|webm|mkv)(\?.*)?$", clean_url, re.IGNORECASE):
-            is_hls = ".m3u8" in clean_url.lower()
+        # 1. Si l'URL est déjà un flux vidéo direct (mp4, m3u8, webm, mkv ou format explicite)
+        explicit_fmt = str((source_info or {}).get("format") or "").lower()
+        if explicit_fmt in ("hls", "mp4") or re.search(r"\.(mp4|m3u8|webm|mkv)(\?.*)?$", clean_url, re.IGNORECASE):
+            is_hls = ".m3u8" in clean_url.lower() or explicit_fmt == "hls"
             headers = self.get_headers_for_url(clean_url, "imported")
             if referer:
                 headers["Referer"] = referer
@@ -632,6 +639,7 @@ class DownloadManagerService:
             return merge_stream_metadata({
                 "videoUrl": clean_url,
                 "serverType": "direct",
+                "format": "hls" if is_hls else "mp4",
                 "selectedQuality": preferred_quality or "HD",
                 "videoQualities": json.dumps({"HD": clean_url}),
                 "size": sz,
@@ -1259,9 +1267,16 @@ class DownloadManagerService:
     def resume_verified_domain(self, domain: str) -> int:
         if os.getenv('ANIMELAB_SHARED_WORKER') == '1' and os.getenv('ANIMELAB_SHARED_DOWNLOAD') != '1':
             return 0
-        ids = [task.id for task in self.tasks.values()
-               if task.status == DownloadStatus.VERIFICATION_REQUIRED
-               and urlparse(task.verificationUrl or "").hostname == domain]
+        clean = (domain or "").strip().lower()
+        if not clean:
+            return 0
+        ids = []
+        for task in self.tasks.values():
+            if task.status != DownloadStatus.VERIFICATION_REQUIRED:
+                continue
+            host = (urlparse(task.verificationUrl or task.downloadPageUrl or task.fileUrl or task.animeUrl or "").hostname or "").lower()
+            if host == clean or host.endswith("." + clean):
+                ids.append(task.id)
         return sum(self.resume_download(task_id) for task_id in ids)
 
     def resume_download(self, task_id: str) -> bool:
@@ -1279,7 +1294,8 @@ class DownloadManagerService:
                     self.task_order.append(t.id)
 
         if t and t.status == DownloadStatus.VERIFICATION_REQUIRED:
-            if not t.verificationUrl or source_http.state(t.verificationUrl).blocked_url:
+            effective_url = t.verificationUrl or t.downloadPageUrl or t.fileUrl or t.animeUrl
+            if not effective_url or source_http.state(effective_url).blocked_url:
                 return False
             t.verificationUrl = None
             transition(t, DownloadStatus.PAUSED)

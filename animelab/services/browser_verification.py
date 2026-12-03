@@ -328,12 +328,26 @@ class BrowserVerificationService:
             state.last_error = None
             state.generation += 1
             self.transport.release_webview(job['url'],job['id'])
+        sub_domains = []
+        with self.transport._lock:
+            candidates = list(self.transport._domains.values())
+        for sub_state in candidates:
+            if sub_state is state or not sub_state.domain.endswith('.' + job['domain']):
+                continue
+            with sub_state.condition:
+                if sub_state.proxy == state.proxy:
+                    sub_state.blocked_url = None
+                    sub_state.last_error = None
+                    sub_state.generation += 1
+                    sub_domains.append(sub_state.domain)
         result = {"success": True, "domain": job["domain"], "sessionImported": True, "accessVerified": False}
         if self.verified_callback:
             result['resumed'] = self.verified_callback(job['domain'])
         try:
             from animelab.services import android_extensions
             await android_extensions.clear_cookies(job['domain'])
+            for sub_domain in sub_domains:
+                await android_extensions.clear_cookies(sub_domain)
         except Exception:
             pass
         self.completed[job_id] = {'created': time.monotonic(), 'result': result}

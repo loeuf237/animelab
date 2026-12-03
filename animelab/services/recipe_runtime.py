@@ -4,16 +4,72 @@ There is no package/domain dispatch here and no execution of downloaded code.
 All HTTP requests use the container's checked, session-aware transport.
 """
 import asyncio
+import base64
 import hashlib
 import json
+import os
 import re
 import time
 from urllib.parse import parse_qs, quote, quote_plus, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.services.source_http import VerificationRequired, source_http
+
+
+_HANIME_HANDSHAKE_KEY = hashlib.sha256(b"htv-insecure-handshake-v1").digest()
+_HANIME_HANDSHAKE_AAD = b"htv-insecure-v1"
+
+
+def _hanime_b64decode(value: str) -> bytes:
+    clean = value.strip().replace("-", "+").replace("_", "/")
+    padding = "=" * ((4 - len(clean) % 4) % 4)
+    return base64.b64decode(clean + padding)
+
+
+def _hanime_handshake_encrypt(payload: dict) -> str:
+    iv = os.urandom(12)
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    ct_tag = AESGCM(_HANIME_HANDSHAKE_KEY).encrypt(iv, raw, _HANIME_HANDSHAKE_AAD)
+    ct, tag = ct_tag[:-16], ct_tag[-16:]
+    envelope = json.dumps(
+        {
+            "v": 1,
+            "alg": "AES-256-GCM",
+            "iv": base64.b64encode(iv).decode("ascii"),
+            "tag": base64.b64encode(tag).decode("ascii"),
+            "data": base64.b64encode(ct).decode("ascii"),
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.b64encode(envelope).decode("ascii")
+
+
+def _hanime_handshake_decrypt(token: str) -> dict:
+    envelope_raw = _hanime_b64decode(token).decode("utf-8")
+    envelope = json.loads(envelope_raw)
+    iv = _hanime_b64decode(str(envelope["iv"]))
+    tag = _hanime_b64decode(str(envelope["tag"]))
+    data = _hanime_b64decode(str(envelope["data"]))
+    plaintext = AESGCM(_HANIME_HANDSHAKE_KEY).decrypt(iv, data + tag, _HANIME_HANDSHAKE_AAD).decode("utf-8")
+    return json.loads(plaintext)
+
+
+def _hanime_signature_headers(ts: int, base_url: str = "https://hanime.tv") -> dict[str, str]:
+    clean_base = (base_url or "https://hanime.tv").rstrip("/")
+    sig = hashlib.sha256(f"{ts},Xkdi29,{clean_base},mn2,{ts}".encode("utf-8")).hexdigest()
+    return {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Origin": clean_base,
+        "Referer": clean_base + "/",
+        "x-signature-version": "web2",
+        "x-signature": sig,
+        "x-time": str(ts),
+        "x-csrf-token": "null",
+    }
 
 
 def field(data, path, default=None):
@@ -385,13 +441,125 @@ class RecipeRuntime:
     def stream(self, url, name='Player', quality='HD', metadata=None):
         from animelab.services.media_contracts import merge_stream_metadata
         result = merge_stream_metadata({'videoUrl': url}, metadata, self.source.base_url + '/')
-        result.update(url=url, server=name, name=name, quality=quality,
-                      format='hls' if '.m3u8' in url else 'mp4' if '.mp4' in url else 'embed')
+        stream_type = str((metadata or {}).get('type') or '').lower()
+        fmt = 'hls' if ('.m3u8' in url.lower() or 'mpegurl' in stream_type) else 'mp4' if '.mp4' in url.lower() else 'embed'
+        result.update(url=url, server=name, name=name, quality=quality, format=fmt)
         return result
+
+    async def _hanime_handshake_players(self, url, config):
+        parsed = urlparse(url)
+        slug = (parse_qs(parsed.query).get('id') or [''])[0].strip() or parsed.path.rstrip('/').split('/')[-1]
+        if not slug:
+            return []
+        page_url = self.url(config.get('warmup_url') or '{base}/videos/hentai/{slug}', slug=slug)
+        player_headers = dict(config.get('headers') or {})
+        try:
+            await asyncio.to_thread(
+                source_http.request,
+                'GET',
+                page_url,
+                headers=self.source._get_headers(),
+                timeout=15,
+            )
+        except VerificationRequired:
+            raise VerificationRequired(page_url)
+        except Exception:
+            pass
+
+        ts = int(time.time())
+        token = _hanime_handshake_encrypt({
+            'timestamp_unix': ts,
+            'directive': 'htv_player_handshake',
+            'slug': slug,
+        })
+        handshake_headers = {
+            **self.source._get_headers(),
+            **_hanime_signature_headers(ts, self.source.base_url),
+        }
+        resp = None
+        try:
+            resp = await asyncio.to_thread(
+                source_http.request,
+                'POST',
+                config['url'],
+                headers=handshake_headers,
+                content=json.dumps({'token': token}, separators=(',', ':')),
+                timeout=20,
+            )
+        except VerificationRequired:
+            page_state = source_http.state(page_url)
+            with page_state.condition:
+                page_state.blocked_url = page_url
+                page_state.blocked_scope = 'domain'
+                page_state.last_error = 'challenge'
+            raise VerificationRequired(page_url)
+        except Exception:
+            resp = None
+
+        if resp is not None and 200 <= resp.status_code < 300:
+            x_token = resp.headers.get('x-token') or resp.headers.get('X-Token')
+            if x_token:
+                decoded = _hanime_handshake_decrypt(x_token)
+                raw_sources = decoded.get('sources') or []
+                normal = [item for item in raw_sources if isinstance(item, dict) and item.get('kind') == 'normal' and item.get('src')]
+                selected = normal or [item for item in raw_sources if isinstance(item, dict) and item.get('src')]
+
+                def _sort_height(item):
+                    try:
+                        return int(item.get('height') or 0)
+                    except (TypeError, ValueError):
+                        return 0
+
+                streams = []
+                for item in sorted(selected, key=_sort_height, reverse=True):
+                    src = str(item.get('src') or '').strip()
+                    if not src:
+                        continue
+                    if not src.startswith(('http://', 'https://')):
+                        src = urljoin(self.source.base_url.rstrip('/') + '/', src)
+                    height = item.get('height')
+                    quality = f'{height}p' if height is not None and str(height).isdigit() else (
+                        str(height) if height else (item.get('label') or 'HD')
+                    )
+                    streams.append(self.stream(
+                        src,
+                        'Hanime',
+                        quality,
+                        metadata={'headers': player_headers, 'type': item.get('type')},
+                    ))
+                if streams:
+                    return streams
+
+        fallback_url = config.get('fallback_url')
+        if fallback_url:
+            try:
+                raw_fallback = await self.source._fetch_html(self.url(fallback_url, slug=slug))
+            except VerificationRequired:
+                page_state = source_http.state(page_url)
+                with page_state.condition:
+                    page_state.blocked_url = page_url
+                    page_state.blocked_scope = 'domain'
+                    page_state.last_error = 'challenge'
+                raise VerificationRequired(page_url)
+            data = json.loads(raw_fallback)
+            return [
+                self.stream(
+                    s['url'],
+                    server.get('name', 'Player'),
+                    str(s.get(config['quality'], 'HD')) + ('p' if str(s.get(config['quality'], '')).isdigit() else ''),
+                    metadata={**s, 'headers': {**player_headers, **(s.get('headers') or {})}},
+                )
+                for server in field(data, config['servers'], [])
+                for s in field(server, config['streams'], [])
+                if s.get('url')
+            ]
+        return []
 
     async def players(self, url):
         config = self.plan.get('players', {})
         response = config.get('response')
+        if response == 'hanime_handshake':
+            return await self._hanime_handshake_players(url, config)
         if response == 'url':
             row = await self.find(url)
             if not row:

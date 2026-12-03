@@ -46,11 +46,39 @@ def upgrade_section_recipe(recipe):
     return changed
 
 
+def hanime_players_plan():
+    return {
+        'url': 'https://auth.hanime.tv/api/v11/handshake',
+        'warmup_url': '{base}/videos/hentai/{slug}',
+        'fallback_url': '{base}/api/v8/video?id={slug}',
+        'response': 'hanime_handshake',
+        'servers': 'videos_manifest.servers',
+        'streams': 'streams',
+        'quality': 'height',
+        'headers': {
+            'Referer': 'https://player.hanime.tv/',
+            'Origin': 'https://player.hanime.tv',
+            'Accept': '*/*',
+        },
+    }
+
+
+def upgrade_hanime_recipe(recipe):
+    """Upgrade legacy Hanime v8 player plans to the authenticated v11 handshake."""
+    if source_key(recipe.pkg, recipe.base_url) != 'hanime':
+        return False
+    if recipe.runtime.get('players', {}).get('response') == 'hanime_handshake':
+        return False
+    recipe.runtime['players'] = hanime_players_plan()
+    return True
+
+
 def compile_operations(recipe):
     """Store all runtime decisions in the serializable recipe itself."""
     key = source_key(recipe.pkg, recipe.base_url)
     if recipe.runtime:
         upgrade_section_recipe(recipe)
+        upgrade_hanime_recipe(recipe)
         return
     if key == 'franime':
         recipe.runtime = {
@@ -73,8 +101,7 @@ def compile_operations(recipe):
                 'entry_url': '{base}/videos/hentai/{slug}', 'version': 'EN',
                 'search_fields': ['title', 'name', 'slug', 'search_titles', 'genres'],
                 'popular_order': 'likes', 'latest_order': 'created_at_unix'},
-            'players': {'url': '{base}/api/v8/video?id={slug}', 'response': 'streams',
-                'servers': 'videos_manifest.servers', 'streams': 'streams', 'quality': 'height'},
+            'players': hanime_players_plan(),
         }
     elif key == 'aniworld':
         recipe.runtime = {
