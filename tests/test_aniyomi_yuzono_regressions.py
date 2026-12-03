@@ -439,3 +439,148 @@ async def test_container_handles_null_dooplayer_embed_and_missing_iframe_src(mon
     assert len(players) == 1
     assert players[0]["url"] == "https://vidmoly.to/embed-abc123.html"
     assert players[0]["server"] == "Vidmoly"
+
+
+@pytest.mark.asyncio
+async def test_android_apk_without_supports_latest_falls_back_to_popular_and_keeps_catalogue_error_message(monkeypatch):
+    from fastapi import FastAPI
+    from animelab.routers.sources import router as sources_router
+    from animelab.services.source_catalogue import SourceCatalogueService
+    from animelab.services.extension_service import extension_service
+
+    monkeypatch.setattr(native, "_bridge", object())
+    pkg_info = {"pkg": "eu.kanade.tachiyomi.animeextension.all.xvideos", "name": "Xvideos", "version": "14.4", "versionCode": "1"}
+    src_meta = {
+        "id": "8016727706963226859",
+        "name": "Xvideos",
+        "lang": "all",
+        "baseUrl": "https://www.xvideos.com",
+        "supportsLatest": False,
+    }
+    apk_source = native.AndroidAPKSource(pkg_info, src_meta)
+    seen_ops: list[tuple[str, dict]] = []
+
+    async def fake_call(operation: str, payload=None):
+        seen_ops.append((operation, dict(payload or {})))
+        if operation == "popular":
+            return {"results": [{"url": "/video.1/demo", "title": "Demo Video"}], "hasNextPage": False}
+        raise AssertionError(f"Unexpected op: {operation}")
+
+    monkeypatch.setattr(apk_source, "call", fake_call)
+    monkeypatch.setattr(extension_service, "get_container_source_by_id", lambda sid: apk_source if sid == apk_source.source_id else None)
+    monkeypatch.setattr(extension_service, "get_enabled_container_sources", lambda: [apk_source])
+
+    catalogue = SourceCatalogueService()
+    page = await catalogue.browse(apk_source.source_id, mode="latest")
+    assert seen_ops == [("popular", {"page": 1, "query": ""})]
+    assert len(page["results"]) == 1
+    assert page["results"][0].title == "Demo Video"
+
+    # Explicit CatalogueError keeps its specific messageKey instead of generic "Certains paramètres sont invalides."
+    app = FastAPI()
+    app.include_router(sources_router)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        bad_browse = await client.get(f"/api/sources/{apk_source.source_id}/catalogue?mode=invalid")
+        assert bad_browse.status_code == 400
+        assert bad_browse.json()["problem"]["messageKey"] == "Opération indisponible pour cette source APK."
+
+        bad_stream = await client.get(f"/api/sources/{apk_source.source_id}/catalogue/stream?mode=invalid")
+        assert bad_stream.status_code == 200
+        events = [json.loads(line) for line in bad_stream.text.splitlines() if line.strip()]
+        assert events[0]["type"] == "error"
+        assert events[0]["problem"]["messageKey"] == "Opération indisponible pour cette source APK."
+
+
+@pytest.mark.asyncio
+async def test_dex_parser_and_container_support_single_video_xvideos_flow(monkeypatch):
+    from animelab.services.source_registry import SourceRegistry
+
+    apk = _build_synthetic_dex_apk(
+        class_desc="Leu/kanade/tachiyomi/animeextension/all/xvideos/Xvideos;",
+        super_desc="Leu/kanade/tachiyomi/animesource/online/ParsedAnimeHttpSource;",
+        method_const_strings={
+            "<init>": ["https://www.xvideos.com"],
+            "popularAnimeRequest": ["/new/"],
+            "popularAnimeSelector": ["div#main div#content div.mozaique.cust-nb-cols > div"],
+            "popularAnimeFromElement": ["div.thumb-inside div.thumb a", "div.thumb-under p.title", "div.thumb-inside div.thumb a img"],
+            "latestUpdatesRequest": ["not used"],
+            "animeDetailsParse": ["h2.page-title", "div.video-metadata ul li a span"],
+            "episodeListParse": ["Video"],
+            "videoListParse": ["html5player.setVideoUrl", "setVideoHLS('", "VideoUrlHigh('", "VideoUrlLow('"],
+        },
+    )
+    recipe = AniyomiDexParser.parse_apk(
+        apk,
+        pkg_name="eu.kanade.tachiyomi.animeextension.all.xvideos",
+        default_base_url="https://www.xvideos.com",
+    )
+    assert recipe.supports_latest is False
+    assert recipe.popular_request_path == "/new/{page}"
+    assert recipe.search_selector == "div#main div#content div.mozaique.cust-nb-cols > div"
+    assert recipe.details_title_selector == "h2.page-title"
+    assert recipe.details_genre_selector == "div.video-metadata ul li a span"
+    assert recipe.runtime.get("single_video") is True
+
+    source = AniyomiContainerSource(recipe)
+    registered = SourceRegistry().describe(source.pkg, source)
+    assert registered.capabilities.detail is True
+    assert registered.capabilities.popular is True
+    assert registered.capabilities.latest is False
+
+    seen_urls: list[str] = []
+
+    async def fake_fetch(url: str, method: str = "GET", data=None, timeout: float = 10.0):
+        seen_urls.append(url)
+        if url.endswith("/new/"):
+            req = httpx.Request("GET", url)
+            raise httpx.HTTPStatusError("404", request=req, response=httpx.Response(404, request=req))
+        if url.endswith("/new/1"):
+            return """
+            <div id="main"><div id="content"><div class="mozaique cust-nb-cols">
+              <div>
+                <div class="thumb-inside"><div class="thumb"><a href="/video.abc123/demo_clip"><img data-src="https://img.example/t.jpg"></a></div></div>
+                <div class="thumb-under"><p class="title"><a href="/video.abc123/demo_clip">Demo Clip</a></p></div>
+              </div>
+            </div></div></div>
+            """
+        if "/video.abc123/demo_clip" in url:
+            return """
+            <html><body>
+              <h2 class="page-title">Demo Clip HD</h2>
+              <div class="video-metadata"><ul><li><a><span>Action</span></a></li></ul></div>
+              <script>
+                html5player.setVideoUrlLow('https://cdn.example/low.mp4');
+                html5player.setVideoUrlHigh('https://cdn.example/high.mp4');
+                html5player.setVideoHLS('https://cdn.example/hls.m3u8');
+              </script>
+            </body></html>
+            """
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(source, "_fetch_html", fake_fetch)
+    popular = await source.get_popular_anime(1)
+    assert len(popular) == 1
+    assert popular[0].title == "Demo Clip"
+    assert popular[0].url == "https://www.xvideos.com/video.abc123/demo_clip"
+
+    # Also test trailing-slash /new/ -> /new/1 retry helper directly
+    source.recipe.popular_request_path = "/new/"
+    retried = await source.get_popular_anime(1)
+    assert len(retried) == 1
+    assert any(u.endswith("/new/") for u in seen_urls) and any(u.endswith("/new/1") for u in seen_urls)
+
+    detail = await source.get_anime_detail(popular[0].url)
+    assert detail is not None
+    assert detail.title == "Demo Clip HD"
+    assert detail.genres == ["Action"]
+    assert len(detail.episodes) == 1
+    assert detail.episodes[0].playerUrl == popular[0].url
+
+    monkeypatch.setattr("animelab.services.aniyomi_container.is_safe_url", lambda u, **kw: u.startswith("https://"))
+    streams = await source.get_episode_sources(detail.episodes[0].playerUrl)
+    assert [(s["quality"], s["format"], s["url"]) for s in streams] == [
+        ("HLS", "hls", "https://cdn.example/hls.m3u8"),
+        ("High", "mp4", "https://cdn.example/high.mp4"),
+        ("Low", "mp4", "https://cdn.example/low.mp4"),
+    ]

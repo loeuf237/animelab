@@ -438,13 +438,21 @@ function defaultView(item: CatalogueSource) {
 function openSource(id: string, view: string) {
   void router.push({ name: 'sources', params: { sourceId: id }, query: { mode: view } })
 }
+function hasModifiedNativeFilters() {
+  return (
+    nativeFilters.value.length > 0 &&
+    JSON.stringify(nativeFilters.value) !== JSON.stringify(filters.value.nativeFilters || [])
+  )
+}
 function applyFilters() {
+  const modifiedNativeFilters = hasModifiedNativeFilters()
   const selectedMode =
-    (query.value.trim() || nativeFilters.value.length) &&
+    (query.value.trim() || modifiedNativeFilters) &&
     !selectedTags.value.length &&
     sourceId.value !== 'voir-anime'
       ? 'search'
       : mode.value
+  const includeNativeFilters = modifiedNativeFilters && selectedMode === 'search'
   void router
     .push({
       name: 'sources',
@@ -454,7 +462,7 @@ function applyFilters() {
         q: query.value.trim() || undefined,
         order: order.value,
         tags: selectedTags.value.length ? selectedTags.value : undefined,
-        nativeFilters: nativeFilters.value.length ? JSON.stringify(nativeFilters.value) : undefined,
+        nativeFilters: includeNativeFilters ? JSON.stringify(nativeFilters.value) : undefined,
       },
     })
     .then(() => {
@@ -468,7 +476,18 @@ function changeMode(value: string) {
   selectedTags.value = []
   order.value = 'source'
   nativeFilters.value = JSON.parse(JSON.stringify(filters.value.nativeFilters || []))
-  applyFilters()
+  void router
+    .push({
+      name: 'sources',
+      params: { sourceId: sourceId.value },
+      query: {
+        mode: value,
+        order: order.value,
+      },
+    })
+    .then(() => {
+      if (!loading.value) void fetchPage()
+    })
 }
 function toggleTag(id: string) {
   invalidatePending()
@@ -545,7 +564,8 @@ async function fetchPage(cursor?: string | null, append = false) {
     tags: [...selectedTags.value],
     order: order.value,
     cursor: cursor || undefined,
-    nativeFilters: nativeFilters.value.length ? nativeFilters.value : undefined,
+    nativeFilters:
+      mode.value === 'search' && nativeFilters.value.length ? nativeFilters.value : undefined,
   }
   verification.clearPending('source-page')
   loading.value = true
@@ -689,8 +709,9 @@ onActivated(async () => {
     firstActivation = false
     return
   }
+  const hadSource = Boolean(currentSource.value)
   await loadSources()
-  if (route.name === 'sources' && interruptedLoad) {
+  if (route.name === 'sources' && (interruptedLoad || (!hadSource && currentSource.value))) {
     interruptedLoad = false
     await readRoute()
   }

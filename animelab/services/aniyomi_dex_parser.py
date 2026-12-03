@@ -188,6 +188,8 @@ def _reconstruct_request_path(m_strs: List[str]) -> str:
         best = non_root[0]
         if best.endswith(("/page/", "/p/")):
             best = best + "1/"
+        elif best.endswith(("/new/", "/best/")):
+            best = best + "{page}"
         elif best.endswith(("?page=", "&page=", "?p=", "&p=", "/sayfa-", "/page-")):
             best = best + "1"
         elif best.endswith(("?offset=", "&offset=")):
@@ -213,6 +215,21 @@ _DETAIL_ONLY_MARKERS = (
     "div.right ul.data",
     "div.videocontent",
 )
+
+
+def _sync_search_and_latest_selectors(recipe: "SourceRecipe") -> None:
+    if not recipe.search_selector and recipe.popular_selector:
+        recipe.search_selector = recipe.popular_selector
+    if not recipe.latest_selector and recipe.popular_selector:
+        recipe.latest_selector = recipe.popular_selector
+    if recipe.popular_selector and recipe.search_selector.startswith(recipe.popular_selector + ","):
+        extra_parts = [p.strip() for p in recipe.search_selector[len(recipe.popular_selector) + 1:].split(",") if p.strip()]
+        child_markers = {recipe.item_title_selector.strip(), recipe.item_thumb_selector.strip(), recipe.item_link_selector.strip()}
+        if extra_parts and all(
+            p in child_markers or any(tok in p.lower() for tok in ("thumb-inside", "thumb-under", " img", "p.title"))
+            for p in extra_parts
+        ):
+            recipe.search_selector = recipe.popular_selector
 
 
 def _is_valid_css_selector_part(part: str) -> bool:
@@ -559,6 +576,31 @@ class AniyomiDexParser:
                     recipe.search_query_param = detected_param
                 if "POST" in m_strs or "FormBody" in m_strs or "do=search" in "".join(m_strs):
                     recipe.search_method = "POST"
+
+        if any(
+            isinstance(s, str) and s.strip().lower() == "not used"
+            for s in method_strings_map.get("latestUpdatesRequest", []) + method_strings_map.get("latestUpdatesSelector", [])
+        ):
+            recipe.supports_latest = False
+
+        details_strs = [s.strip() for s in method_strings_map.get("animeDetailsParse", []) if isinstance(s, str)]
+        for cand in details_strs:
+            if not _is_valid_css_selector_part(cand):
+                continue
+            low_cand = cand.lower()
+            if not recipe.details_title_selector and re.search(r"(?:^|[.#\s>])(?:h[1-3]|page-title|entry-title|title)(?:$|[.#\s:\[])", low_cand):
+                recipe.details_title_selector = cand
+            elif not recipe.details_genre_selector and any(tok in low_cand for tok in ("genre", "tag", "categor", "metadata")):
+                recipe.details_genre_selector = cand
+
+        if not recipe.episode_list_selector and (
+            any(isinstance(s, str) and s.strip().lower() == "not used" for s in method_strings_map.get("episodeListSelector", []))
+            or (
+                "episodeListParse" in method_strings_map
+                and any(marker in " ".join(strings) for marker in ("html5player.setVideoUrl", "setVideoHLS", "VideoUrlHigh"))
+            )
+        ):
+            recipe.runtime["single_video"] = True
 
         # Extraction des sélecteurs depuis *AnimeParse si *AnimeSelector n'est pas utilisé
         def _is_non_card_selector(sc: str) -> bool:
@@ -1214,6 +1256,8 @@ class AniyomiDexParser:
             recipe.runtime["api_only_apk"] = True
             return
 
+        _sync_search_and_latest_selectors(recipe)
+
         # Détection générique depuis raw_strings si encore incomplet
         if not recipe.search_selector or not recipe.popular_selector:
             container_candidates = []
@@ -1238,10 +1282,7 @@ class AniyomiDexParser:
                 if not recipe.popular_selector:
                     recipe.popular_selector = chosen_selector
 
-        if not recipe.search_selector and recipe.popular_selector:
-            recipe.search_selector = recipe.popular_selector
-        if not recipe.latest_selector and recipe.popular_selector:
-            recipe.latest_selector = recipe.popular_selector
+        _sync_search_and_latest_selectors(recipe)
 
         # Assainir tous les sélecteurs extraits (éliminer fragments cassés, chaînes littérales non CSS et pollution fiche -> catalogue)
         for cat_field in ("popular_selector", "latest_selector", "search_selector"):

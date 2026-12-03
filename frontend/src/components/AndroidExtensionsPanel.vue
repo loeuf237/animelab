@@ -247,6 +247,9 @@
             :to="{
               name: 'sources',
               params: { sourceId: `aniyomi:${firstEnabledSource(extension)!.id}` },
+              query: {
+                mode: firstEnabledSource(extension)!.supportsLatest ? 'latest' : 'popular',
+              },
             }"
           >
             {{ tx('Ouvrir') }}
@@ -313,7 +316,11 @@
             <div class="actions">
               <RouterLink
                 class="btn btn-secondary"
-                :to="{ name: 'sources', params: { sourceId: `aniyomi:${source.id}` } }"
+                :to="{
+                  name: 'sources',
+                  params: { sourceId: `aniyomi:${source.id}` },
+                  query: { mode: source.supportsLatest ? 'latest' : 'popular' },
+                }"
                 >{{ tx('Ouvrir la source') }}</RouterLink
               >
               <button
