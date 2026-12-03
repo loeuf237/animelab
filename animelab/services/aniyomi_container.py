@@ -553,9 +553,16 @@ class AniyomiContainerSource:
 
         # Épisodes
         episodes: List[Episode] = []
-        ep_selector = self.recipe.episode_list_selector or "li.wp-manga-chapter, select.new_player_selector option, .episodes a, a[href*='episode']"
+        ep_selector = (
+            self.recipe.episode_list_selector
+            or "li.wp-manga-chapter, select.new_player_selector option, div.eplister ul li a, ul.episodios > li, .episodes a, a[href*='episode']"
+        )
         ep_items = _safe_select(soup, ep_selector)
-        if not ep_items and (self.recipe.multisrc_theme == "madara" or "wp-manga-chapter" in ep_selector):
+        if not ep_items and "?" not in anime_url and (
+            self.recipe.multisrc_theme == "madara"
+            or "wp-manga-chapter" in ep_selector
+            or soup.select_one(".listing-chapters_wrap, #manga-chapters-holder")
+        ):
             try:
                 ajax_html = await self._fetch_html(f"{anime_url.rstrip('/')}/ajax/chapters/", method="POST")
                 if ajax_html:
@@ -563,6 +570,16 @@ class AniyomiContainerSource:
                     ep_items = _safe_select(ajax_soup, ep_selector)
             except Exception:
                 pass
+        if not ep_items:
+            for fallback_ep_sel in (
+                "div.eplister ul li a",
+                "ul.episodios > li, #seasons .episodiotitle a, .episodiotitle a",
+                "div.list-episodios a, ul.episodes-list a, .episodes-list a, .ep-list a",
+                "a[href*='/ver/'], a[href*='/episodio'], a[href*='/capitulo'], a[href*='/episode'], a[href*='/watch/']",
+            ):
+                ep_items = _safe_select(soup, fallback_ep_sel)
+                if ep_items:
+                    break
         ep_items = _expand_popover_episodes(ep_items, soup)
         matched_ids = {id(el) for el in ep_items}
         seen_hrefs: set[str] = set()
@@ -828,24 +845,27 @@ class AniyomiContainerSource:
 
         # 1. Détection des balises iframe vidéo
         regex = self.recipe.video_iframe_regex or r'<iframe[^>]*\ssrc=["\']([^"\']+)["\']'
-        iframes = re.findall(regex, html, re.IGNORECASE)
+        iframes = [u for u in re.findall(regex, html, re.IGNORECASE) if isinstance(u, str) and u.strip()]
         soup = BeautifulSoup(html, "html.parser")
-        iframes.extend(tag.get("src") or tag.get("data-src") for tag in soup.select("iframe[src], iframe[data-src]"))
+        for tag in soup.select("iframe[src], iframe[data-src]"):
+            cand = tag.get("src") or tag.get("data-src")
+            if isinstance(cand, str) and cand.strip():
+                iframes.append(cand.strip())
         for player in soup.select("#playeroptionsul li[data-post][data-nume]"):
             if player.get("data-nume") == "trailer":
                 continue
             from urllib.parse import urlencode
             endpoint = _join_base_url(self.base_url, f"/wp-json/dooplayer/v1/post/{player['data-post']}")
-            payload = await self._fetch_html(endpoint + "?" + urlencode({"type": player.get("data-type", "tv"), "source": player["data-nume"]}))
             try:
-                embed = json.loads(payload).get("embed_url", "")
-                if embed.startswith("<"):
+                payload = await self._fetch_html(endpoint + "?" + urlencode({"type": player.get("data-type", "tv"), "source": player["data-nume"]}))
+                embed = (json.loads(payload).get("embed_url") or "") if isinstance(payload, str) else ""
+                if isinstance(embed, str) and embed.startswith("<"):
                     tag = BeautifulSoup(embed, "html.parser").find("iframe")
-                    embed = tag.get("src", "") if tag else ""
-                if embed:
-                    iframes.append(embed)
-            except (ValueError, AttributeError):
-                pass
+                    embed = (tag.get("src") or tag.get("data-src") or "") if tag else ""
+                if isinstance(embed, str) and embed.strip():
+                    iframes.append(embed.strip())
+            except Exception:
+                continue
 
         if "vostfree" in self.pkg:
             from urllib.parse import parse_qs
@@ -878,6 +898,9 @@ class AniyomiContainerSource:
 
         # 2. Détection d'hébergeurs courants (Vidmoly, Streamtape, Uqload, Sendvid, Sibnet, Voe, etc.)
         for iframe_url in set(iframes):
+            if not isinstance(iframe_url, str) or not iframe_url.strip():
+                continue
+            iframe_url = iframe_url.strip()
             if iframe_url.startswith("//"):
                 iframe_url = "https:" + iframe_url
             elif not iframe_url.startswith("http"):

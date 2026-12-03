@@ -1,19 +1,129 @@
 package com.animan.extensions.probe
 
+import android.os.ParcelFileDescriptor
+import android.util.Base64
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.animan.extensions.ExtensionHostClient
+import com.animan.extensions.IExtensionHttp
+import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class YuzonoCorpusAuditTest {
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val noRedirectClient = httpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    private val pipeExecutor = Executors.newCachedThreadPool()
+
+    private val testGateway = object : IExtensionHttp.Stub() {
+        private val userAgent = "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        override fun request(payload: String): ParcelFileDescriptor {
+            val responseJson = handleRequest(payload)
+            val bytes = responseJson.toString().toByteArray(Charsets.UTF_8)
+            val pipe = ParcelFileDescriptor.createPipe()
+            pipeExecutor.execute {
+                runCatching {
+                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                }
+            }
+            return pipe[0]
+        }
+
+        private fun handleRequest(rawPayload: String): JSONObject {
+            val input = JSONObject(rawPayload)
+            if (input.optString("action") == "user_agent") {
+                return JSONObject().put("userAgent", userAgent)
+            }
+            val url = input.getString("url")
+            return try {
+                val method = input.optString("method", "GET").uppercase()
+                val headersBuilder = Headers.Builder()
+                val headerPairs = input.optJSONArray("headers") ?: JSONArray()
+                var hasUa = false
+                for (i in 0 until headerPairs.length()) {
+                    val pair = headerPairs.getJSONArray(i)
+                    val k = pair.getString(0)
+                    val v = pair.getString(1)
+                    if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
+                    headersBuilder.add(k, v)
+                }
+                if (!hasUa) headersBuilder.add("User-Agent", userAgent)
+
+                val rawBodyB64 = input.optString("body", "")
+                val reqBody = if (method in setOf("POST", "PUT", "PATCH")) {
+                    val bytes = if (rawBodyB64.isNotEmpty()) Base64.decode(rawBodyB64, Base64.DEFAULT) else ByteArray(0)
+                    val ct = headersBuilder.get("Content-Type")?.toMediaTypeOrNull()
+                    bytes.toRequestBody(ct)
+                } else {
+                    null
+                }
+                val req = Request.Builder()
+                    .url(url)
+                    .headers(headersBuilder.build())
+                    .method(method, reqBody)
+                    .build()
+
+                val client = if (input.optBoolean("followRedirects", true)) httpClient else noRedirectClient
+                client.newCall(req).execute().use { resp ->
+                    val rawResp = resp.body.bytes()
+                    val capped = if (rawResp.size > 4_000_000) rawResp.copyOf(4_000_000) else rawResp
+                    val textHead = String(capped.copyOf(minOf(capped.size, 4096)), Charsets.UTF_8).lowercase()
+                    val isCf = (resp.code == 403 || resp.code == 503) &&
+                        (resp.header("cf-mitigated") == "challenge" ||
+                            "just a moment" in textHead ||
+                            "cf-browser-verification" in textHead ||
+                            "challenge-platform" in textHead)
+                    if (isCf) {
+                        return JSONObject().put("error", "verification_required").put("url", resp.request.url.toString())
+                    }
+                    val respHeaders = JSONArray()
+                    for (i in 0 until resp.headers.size) {
+                        respHeaders.put(JSONArray().put(resp.headers.name(i)).put(resp.headers.value(i)))
+                    }
+                    JSONObject()
+                        .put("url", resp.request.url.toString())
+                        .put("status", resp.code)
+                        .put("headers", respHeaders)
+                        .put("contentType", resp.header("Content-Type") ?: "")
+                        .put("body", Base64.encodeToString(capped, Base64.NO_WRAP))
+                }
+            } catch (err: IOException) {
+                JSONObject().put("error", "network_error").put("url", url).put("detail", err.javaClass.simpleName)
+            } catch (err: Throwable) {
+                JSONObject().put("error", "source_network_error").put("url", url).put("detail", err.javaClass.simpleName)
+            }
+        }
+    }
 
     private fun invokeJson(client: ExtensionHostClient, operation: String, pkg: String, sourceId: String = "", payload: JSONObject = JSONObject(), extra: JSONObject = JSONObject()): JSONObject {
         val request = JSONObject()
@@ -64,10 +174,10 @@ class YuzonoCorpusAuditTest {
         val outFile = File(outDir, "yuzono-audit-$batch.jsonl")
         val lines = mutableListOf<String>()
 
-        var client = ExtensionHostClient(context, timeoutMillis = 25_000L)
+        var client = ExtensionHostClient(context, gateway = testGateway, timeoutMillis = 25_000L)
         fun resetClient() {
             runCatching { client.close() }
-            client = ExtensionHostClient(context, timeoutMillis = 25_000L)
+            client = ExtensionHostClient(context, gateway = testGateway, timeoutMillis = 25_000L)
         }
 
         try {
@@ -237,6 +347,7 @@ class YuzonoCorpusAuditTest {
             Log.i("YUZONO_AUDIT", "Wrote ${lines.size} records to ${outFile.absolutePath}")
         } finally {
             runCatching { client.close() }
+            pipeExecutor.shutdownNow()
         }
     }
 }
