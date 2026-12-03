@@ -64,10 +64,10 @@ class YuzonoCorpusAuditTest {
         val outFile = File(outDir, "yuzono-audit-$batch.jsonl")
         val lines = mutableListOf<String>()
 
-        var client = ExtensionHostClient(context)
+        var client = ExtensionHostClient(context, timeoutMillis = 25_000L)
         fun resetClient() {
             runCatching { client.close() }
-            client = ExtensionHostClient(context)
+            client = ExtensionHostClient(context, timeoutMillis = 25_000L)
         }
 
         try {
