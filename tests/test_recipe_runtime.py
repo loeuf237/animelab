@@ -308,3 +308,83 @@ async def test_onclick_episodes_and_single_film_fallbacks():
         film_detail = await vostfree.get_anime_detail("https://vostfree.ws/123-film.html")
         assert len(film_detail.episodes) == 1
         assert film_detail.episodes[0].playerUrl == "https://vostfree.ws/123-film.html?episode=1"
+
+
+def test_hanime_handshake_android_javax_crypto_fallback(monkeypatch):
+    import builtins
+    import sys
+    import types
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from animelab.services.recipe_runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt
+
+    calls = []
+
+    class FakeSecretKeySpec:
+        def __init__(self, key, alg):
+            self.key = bytes(key)
+            self.alg = alg
+
+    class FakeGCMParameterSpec:
+        def __init__(self, tlen, iv):
+            self.tlen = tlen
+            self.iv = bytes(iv)
+
+    class FakeCipher:
+        ENCRYPT_MODE = 1
+        DECRYPT_MODE = 2
+
+        @classmethod
+        def getInstance(cls, transform):
+            assert transform == "AES/GCM/NoPadding"
+            return cls()
+
+        def __init__(self):
+            self.mode = None
+            self.key_spec = None
+            self.gcm_spec = None
+            self.aad = b""
+
+        def init(self, mode, key_spec, gcm_spec):
+            self.mode = mode
+            self.key_spec = key_spec
+            self.gcm_spec = gcm_spec
+
+        def updateAAD(self, aad):
+            self.aad += bytes(aad)
+
+        def doFinal(self, data):
+            calls.append((self.mode, self.key_spec.alg, self.gcm_spec.tlen, self.aad))
+            aes = AESGCM(self.key_spec.key)
+            if self.mode == self.ENCRYPT_MODE:
+                out = aes.encrypt(self.gcm_spec.iv, bytes(data), self.aad)
+                # Return signed Java-style byte values (-128..127) to exercise _to_bytes
+                return [b - 256 if b >= 128 else b for b in out]
+            return list(aes.decrypt(self.gcm_spec.iv, bytes(data), self.aad))
+
+    def fake_jclass(name):
+        mapping = {
+            "javax.crypto.Cipher": FakeCipher,
+            "javax.crypto.spec.SecretKeySpec": FakeSecretKeySpec,
+            "javax.crypto.spec.GCMParameterSpec": FakeGCMParameterSpec,
+        }
+        return mapping[name]
+
+    fake_java = types.ModuleType("java")
+    fake_java.jclass = fake_jclass
+    monkeypatch.setitem(sys.modules, "java", fake_java)
+
+    real_import = builtins.__import__
+
+    def no_cryptography_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name == "cryptography" or name.startswith("cryptography."):
+            raise ModuleNotFoundError("No module named 'cryptography'")
+        return real_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", no_cryptography_import)
+
+    sample = {"id": "htv-1", "streams": [{"url": "https://cdn.example/video.m3u8"}], "count": 42}
+    token = _hanime_handshake_encrypt(sample)
+    assert _hanime_handshake_decrypt(token) == sample
+    assert [c[0] for c in calls] == [FakeCipher.ENCRYPT_MODE, FakeCipher.DECRYPT_MODE]
+    assert all(c[1] == "AES" and c[2] == 128 and c[3] == b"htv-insecure-v1" for c in calls)
+

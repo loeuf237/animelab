@@ -42,6 +42,9 @@ object SeanimeJsBridge {
     private var pendingPageToken: Long = 0L
 
     @Volatile
+    private var pendingPageUrl: String? = null
+
+    @Volatile
     private var pendingPageLatch: CountDownLatch? = null
 
     private data class PendingCall(
@@ -139,17 +142,22 @@ object SeanimeJsBridge {
                     append("      window.__animelabSeanimeBridge.fetch(__callId, reqId, String(reqJsonStr || '{}'));\n")
                     append("    });\n")
                     append("  };\n")
-                    append("  Promise.resolve().then(function() {\n")
-                    append("    globalThis.__seanimeCompile(${jsQuote(code)});\n")
-                    append("    return globalThis.__seanimeInvoke(")
+                    append("  try {\n")
+                    append("    Promise.resolve().then(function() {\n")
+                    append("      globalThis.__seanimeCompile(${jsQuote(code)});\n")
+                    append("      return globalThis.__seanimeInvoke(")
                     append("${jsQuote(method)}, ${jsQuote(argsJson)}, ${jsQuote(userConfigJson)}, ${jsQuote(defaultsJson)}, ${jsQuote(storeJson)}")
                     append(");\n")
-                    append("  }).then(function(resJson) {\n")
-                    append("    window.__animelabSeanimeBridge.resolveCall(__callId, String(resJson));\n")
-                    append("  }).catch(function(err) {\n")
-                    append("    var payload = JSON.stringify({ ok: false, error: err && err.message ? String(err.message) : String(err), stack: err && err.stack ? String(err.stack) : '', store: {}, logs: [] });\n")
-                    append("    window.__animelabSeanimeBridge.resolveCall(__callId, payload);\n")
-                    append("  });\n")
+                    append("    }).then(function(resJson) {\n")
+                    append("      window.__animelabSeanimeBridge.resolveCall(__callId, String(resJson));\n")
+                    append("    }).catch(function(err) {\n")
+                    append("      var payload = JSON.stringify({ ok: false, error: err && err.message ? String(err.message) : String(err), stack: err && err.stack ? String(err.stack) : '', store: {}, logs: [] });\n")
+                    append("      window.__animelabSeanimeBridge.resolveCall(__callId, payload);\n")
+                    append("    });\n")
+                    append("  } catch (syncErr) {\n")
+                    append("    var syncPayload = JSON.stringify({ ok: false, error: syncErr && syncErr.message ? String(syncErr.message) : String(syncErr), stack: syncErr && syncErr.stack ? String(syncErr.stack) : '', store: {}, logs: [] });\n")
+                    append("    window.__animelabSeanimeBridge.resolveCall(__callId, syncPayload);\n")
+                    append("  }\n")
                     append("})();")
                 }
                 runJs(shim, bootstrap)
@@ -214,7 +222,7 @@ object SeanimeJsBridge {
         view.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
                 if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    Log.d(TAG, "JS error: ${consoleMessage.message()}")
+                    Log.w(TAG, "JS error: ${consoleMessage.message()}")
                 }
                 return true
             }
@@ -235,8 +243,7 @@ object SeanimeJsBridge {
             }
 
             override fun onPageFinished(v: WebView?, url: String?) {
-                val tag = v?.tag as? Long
-                if (tag == null || tag == pendingPageToken) {
+                if (url != null && url == pendingPageUrl) {
                     pendingPageLatch?.countDown()
                 }
             }
@@ -249,29 +256,35 @@ object SeanimeJsBridge {
 
     private fun loadBlankPageAndWait(timeoutMs: Long) {
         val token = pageSequence.incrementAndGet()
+        val expectedUrl = "${SANDBOX_ORIGIN}sandbox/$token"
         val latch = CountDownLatch(1)
         pendingPageToken = token
+        pendingPageUrl = expectedUrl
         pendingPageLatch = latch
         EngineHost.main.post {
             try {
                 val view = ensureWebView()
                 view.stopLoading()
-                view.tag = token
+                val html =
+                    "<!doctype html><html><body><script>window.__animelabSeanimeBridge&&window.__animelabSeanimeBridge.pageReady($token);</script></body></html>"
                 view.loadDataWithBaseURL(
-                    SANDBOX_ORIGIN,
-                    "<!doctype html><html><body></body></html>",
+                    expectedUrl,
+                    html,
                     "text/html",
                     "utf-8",
-                    null,
+                    expectedUrl,
                 )
             } catch (err: Exception) {
                 Log.e(TAG, "Failed to initialize offscreen WebView", err)
                 latch.countDown()
             }
         }
-        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            Log.w(TAG, "Timed out waiting for sandbox page token=$token")
+        }
         if (pendingPageToken == token) {
             pendingPageLatch = null
+            pendingPageUrl = null
         }
     }
 
@@ -330,6 +343,13 @@ object SeanimeJsBridge {
                         Log.w(TAG, "Failed to deliver fetch response to WebView", err)
                     }
                 }
+            }
+        }
+
+        @JavascriptInterface
+        fun pageReady(token: Long) {
+            if (token == pendingPageToken) {
+                pendingPageLatch?.countDown()
             }
         }
 

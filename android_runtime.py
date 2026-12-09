@@ -229,13 +229,15 @@ class VerificationWindow:
                 result.extend(dict(item) for item in matches)
                 continue
             previous = matches[0] if matches else None
+            host = (urlparse(self.url).hostname or '').lower()
+            is_clearance = name in ('cf_clearance', '__cf_bm', 'ddg_clearance', '__ddg2_', 'sucuri_cloudproxy')
             item = dict(previous) if previous else {
-                'domain': urlparse(self.url).hostname,
-                'path': '/' if name in ('cf_clearance', '__cf_bm') else urlparse(self.url).path or '/',
+                'domain': f'.{host}' if (is_clearance and host and not host.startswith('.')) else host,
+                'path': '/' if is_clearance else urlparse(self.url).path or '/',
                 'secure': urlparse(self.url).scheme == 'https', 'httpOnly': True,
-                'expires': time.time() + 3600}
+                'expires': int(time.time()) + 3600}
             if previous and previous.get('expires') and previous['expires'] <= time.time():
-                item['expires'] = time.time() + 3600
+                item['expires'] = int(time.time()) + 3600
             item.update(name=name, value=cookie.value)
             self.metadata[(item['domain'], item['path'], name)] = item
             result.append(item)
@@ -430,7 +432,7 @@ def media_pipeline_probe():
     """Real JNI media operations and the shared direct/HLS/subtitle pipeline."""
     import httpx
     from java import jclass
-    from animelab import media_tools
+    from animelab import media_tools, platform_events
     from animelab.config import settings
     from animelab.models.download_task import DownloadTask, DownloadStatus
     import importlib
@@ -471,9 +473,14 @@ def media_pipeline_probe():
         return httpx.Response(206 if "range" in request.headers else 200, headers=headers, content=payload[start:])
 
     async def transfer():
-        original_client, original_safe = manager._create_async_client, media_module.is_safe_url
+        original_client, original_safe, original_completed = (
+            manager._create_async_client,
+            media_module.is_safe_url,
+            platform_events.completed_handler,
+        )
         manager._create_async_client = lambda **kwargs: httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False)
         media_module.is_safe_url = lambda url, *a, **kw: urlparse(str(url)).hostname == "fixtures.animan.invalid"
+        platform_events.completed_handler = None
         tasks = []
         try:
             url = "https://fixtures.animan.invalid/video.mp4"
@@ -501,7 +508,11 @@ def media_pipeline_probe():
             return {"direct_resume": True, "aes128_hls": True, "subtitle_mux": True,
                     "media_paths": [direct.savePath, hls.savePath], "decode_verification": True}
         finally:
-            manager._create_async_client, media_module.is_safe_url = original_client, original_safe
+            manager._create_async_client, media_module.is_safe_url, platform_events.completed_handler = (
+                original_client,
+                original_safe,
+                original_completed,
+            )
             for task in tasks:
                 manager.tasks.pop(task.id, None)
                 if task.id in manager.task_order: manager.task_order.remove(task.id)

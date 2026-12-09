@@ -172,16 +172,19 @@ async def resolve_voir_anime(ctx, task, direct_url, skip_local):
 
 
 async def resolve_animepahe(ctx, task, direct_url, skip_local):
-    server_type = "vidzy"
+    server_type = "kwik"
     chunks_json = "[]"
     from animelab.services.animepahe_service import animepahe_service
-    server_type = "kwik"
-    if ("kwik." in direct_url or "pahe." in direct_url) and ("/e/" in direct_url or "/d/" in direct_url):
+    kwik_source_url = direct_url
+    if ("kwik." in direct_url or "pahe." in direct_url) and (
+        "/e/" in direct_url or "/f/" in direct_url or "/d/" in direct_url or "pahe.win" in direct_url
+    ):
         extracted = await animepahe_service.extract_kwik_stream(direct_url)
         if not extracted:
             raise ValueError(f"Impossible de résoudre le flux Kwik pour {task.fileName}")
         direct_url = extracted
     elif task.selectedServer and ("kwik." in task.selectedServer or "pahe." in task.selectedServer):
+        kwik_source_url = task.selectedServer
         extracted = await animepahe_service.extract_kwik_stream(task.selectedServer)
         if not extracted:
             raise ValueError(f"Impossible de résoudre le flux Kwik sélectionné pour {task.fileName}")
@@ -199,10 +202,13 @@ async def resolve_animepahe(ctx, task, direct_url, skip_local):
             target = sources[0]
         if not target or not target.get("url"):
             raise ValueError(f"Aucune source Kwik trouvée pour {task.fileName}")
+        kwik_source_url = target["url"]
         extracted = await animepahe_service.extract_kwik_stream(target["url"])
         if not extracted:
             raise ValueError(f"Échec d'extraction du flux vidéo Kwik pour {task.fileName}")
         direct_url = extracted
+    task.selectedServer = server_type
+    task.requestHeaders = animepahe_service.kwik_headers_for_url(kwik_source_url)
     task.directDownloadUrl = direct_url
     return direct_url, server_type, chunks_json
 

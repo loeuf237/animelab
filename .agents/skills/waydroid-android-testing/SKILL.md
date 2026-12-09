@@ -1,0 +1,149 @@
+---
+name: waydroid-android-testing
+description: Mandatory local Android ARM64 build and instrumentation testing workflow in Waydroid BEFORE triggering or relying on GitHub Actions emulator CI. Use whenever modifying `android/**`, `android_runtime.py`, `scripts/android_*.py`, or Python/frontend code packaged into the Android APK. Exécution obligatoire des tests Android ARM64 locaux dans Waydroid avant les tests d'émulateur CI GitHub.
+---
+
+# Waydroid Local Android Testing (ARM64 via `libhoudini`)
+
+Run local Android builds and instrumentation tests in Waydroid **before** pushing or waiting for GitHub Actions emulator CI whenever you change:
+- Kotlin / Java / Gradle / C++ native code under `android/`
+- `android_runtime.py` or Chaquopy bridge code
+- Python backend modules or built `frontend/dist` assets synced into the APK via `:app:syncPythonSource`
+- Android packaging / CI scripts (`scripts/android_*.py`, `.github/workflows/android-*.yml`)
+
+Waydroid on this host runs `x86_64` Android with native ARM64 translation (`ro.dalvik.vm.native.bridge = libhoudini.so`, `arm64-v8a` enabled), executing ARM64 `ffmpeg-kit`, `QuickJS` JNI, Chaquopy CPython, and real System WebView locally in seconds.
+
+## 1. Host Prerequisites & Required Environment Variables
+
+System `java` may point to OpenJDK 25, which breaks Gradle 8.10.2 / Kotlin. Always pin Java 21, Android SDK, NDK `llvm-strip`, and Python 3.13:
+
+```bash
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export ANDROID_HOME=/home/paulin/Android/Sdk
+export ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13
+export ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
+```
+
+> **Important Gradle flag:** Always pass `--no-parallel` alongside `--no-daemon --max-workers=2`. The user's `~/.gradle/gradle.properties` enables `org.gradle.parallel=true`, which causes `:app:compileValidationKotlin` state-lock errors unless `--no-parallel` is passed.
+
+### Packaging Constraint for Python Changes
+- Check `android/requirements.txt`: `cryptography` is **intentionally excluded** on Android (`# Android AES uses javax.crypto`).
+- Any desktop `cryptography` import in backend modules imported during Android startup or scraping **must** be lazy with a `javax.crypto` (`java.jclass`) fallback when `ModuleNotFoundError` occurs (see `animelab/services/recipe_runtime.py` and `animelab/media_tools.py`).
+- Never edit generated copies under `android/app/src/main/python/` directly; edit top-level `animelab/` or `android_runtime.py` and let `:app:syncPythonSource` copy them during Gradle build.
+
+## 2. Start & Unfreeze Waydroid
+
+Check container/session state first. Waydroid may auto-freeze when idle.
+
+```bash
+waydroid status
+```
+
+- If `Session: STOPPED`, start the session daemon in the background (with `IsDaemon: true`, `WaitMsBeforeAsync: 500`):
+  ```bash
+  waydroid session start
+  ```
+- Wait until `waydroid status` reports `Session: RUNNING`, then unfreeze the container and ensure the UI window can take foreground focus (required for `MainActivity` / `DocumentsUI` instrumentation checks):
+  ```bash
+  sudo waydroid container unfreeze
+  waydroid show-full-ui
+  ```
+
+## 3. Build Validation & Test APKs
+
+### Full App (`:app` isolated validation `.a11test`)
+Matches `.github/workflows/android-extensions.yml` `full-app` job:
+
+```bash
+cd android && \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13 \
+ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+./gradlew :app:assembleValidation :app:assembleValidationAndroidTest \
+  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=2
+```
+
+Outputs:
+- `android/app/build/outputs/apk/validation/app-validation.apk`
+- `android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk`
+
+### Extension Runtime Probe (`:extension-probe`)
+
+```bash
+cd android && \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13 \
+ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+./gradlew :extension-runtime:assembleDebug :extension-probe:assembleValidation :extension-probe:assembleValidationAndroidTest \
+  --no-daemon --no-parallel --max-workers=2
+```
+
+Outputs:
+- `android/extension-probe/build/outputs/apk/validation/extension-probe-validation.apk`
+- `android/extension-probe/build/outputs/apk/androidTest/validation/extension-probe-validation-androidTest.apk`
+
+## 4. Install APKs Without Unauthorized ADB
+
+TCP ADB (`192.168.240.112:5555`) can report `unauthorized` in headless agent shells. Install cleanly through the shared `/data/local/tmp/` mount and `sudo waydroid shell --`:
+
+```bash
+sudo waydroid container unfreeze && \
+sudo cp android/app/build/outputs/apk/validation/app-validation.apk /home/paulin/.local/share/waydroid/data/local/tmp/app-validation.apk && \
+sudo cp android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk /home/paulin/.local/share/waydroid/data/local/tmp/app-validation-androidTest.apk && \
+sudo chmod 644 /home/paulin/.local/share/waydroid/data/local/tmp/app-validation.apk /home/paulin/.local/share/waydroid/data/local/tmp/app-validation-androidTest.apk && \
+sudo waydroid shell -- pm install -r -t /data/local/tmp/app-validation.apk && \
+sudo waydroid shell -- pm install -r -t /data/local/tmp/app-validation-androidTest.apk && \
+sudo rm -f /home/paulin/.local/share/waydroid/data/local/tmp/app-validation.apk /home/paulin/.local/share/waydroid/data/local/tmp/app-validation-androidTest.apk
+```
+
+If an instrumentation test installs child APKs (`REQUEST_INSTALL_PACKAGES`), grant appops:
+```bash
+sudo waydroid shell -- appops set com.animan.app.a11test REQUEST_INSTALL_PACKAGES allow
+```
+
+## 5. Run Instrumentation Suites & Inspect Logcat
+
+### Run `:app` Validation Suite
+
+```bash
+sudo waydroid shell -- logcat -c && \
+sudo waydroid shell -- am instrument -w -r com.animan.app.a11test.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Expected outcome:
+- `EmbeddedEngineTest#embeddedEngineAndNativeMedia` passes (Chaquopy startup, FastAPI HTTP routes, Vue WebView onboarding + home render, `DocumentsUI` picker cancel, `ffmpeg`/`ffprobe` native media + AES-128 HLS + subtitle mux + MediaStore export hash check, `SeanimeJsBridge.validateSyntax` + `invoke`, self-update inspection).
+- `ExtensionResponsePipeTest` (2 tests) passes.
+- `NativeExtensionIntegrationTest` and `SourceJourneyTest` skip via `assumeTrue` unless opt-in fixture/network args (`-e install_native_fixture true`) are supplied.
+- Expect `OK (6 tests)` and 0 failures.
+
+### Run `:extension-probe` Suite
+
+Run the JNI & network gateway tests directly:
+```bash
+sudo waydroid shell -- logcat -c && \
+sudo waydroid shell -- am instrument -w -r \
+  -e class com.animan.extensions.probe.QuickJsABITest,com.animan.extensions.probe.NetworkGatewayTest \
+  com.animan.extensions.probe.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+> **GAPPS Play Protect Caveat:** Waydroid's GAPPS image includes Play Store (`com.android.vending`), which can intercept PackageInstaller UI with `PlayProtectDialogsActivity` when `ExtensionAPKTest` installs legacy `targetSdk` fixtures (such as `api14`). Run `QuickJsABITest,NetworkGatewayTest` separately on GAPPS images, or run the full `ExtensionAPKTest` only on a non-GAPPS (`VANILLA`) image or with Play Protect disabled.
+
+### Check Logcat for Errors or Crashes
+
+Always inspect logs after any run, especially if an HTTP endpoint returns `500` or a test times out:
+
+```bash
+sudo waydroid shell -- logcat -d -b crash
+sudo waydroid shell -- logcat -d -s AnimanEngine:I SeanimeJsBridge:W ANIMELAB_APK_PROOF:I AndroidRuntime:E
+sudo waydroid shell -- logcat -d | grep -i -E "python\.stderr|traceback|exception" | tail -n 80
+```
+
+## 6. Cleanup After Verification
+
+Remove temporary test APKs and uninstall disposable test packages when finished (keep the session running only if more runs follow):
+
+```bash
+sudo rm -f /home/paulin/.local/share/waydroid/data/local/tmp/*.apk
+sudo waydroid shell -- pm uninstall com.animan.app.a11test.test || true
+sudo waydroid shell -- pm uninstall com.animan.extensions.probe.test || true
+```

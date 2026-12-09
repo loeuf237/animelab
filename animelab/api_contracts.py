@@ -179,6 +179,7 @@ class NetworkSession(WireModel):
     domain: str
     verificationRequired: bool
     usesProxy: bool
+    preferredMode: Literal['browser', 'webview'] | None = None
     modes: list[ModeCapability]
 
 
@@ -187,6 +188,7 @@ class NetworkOptions(WireModel):
     webviewAvailable: bool
     platform: Literal['desktop', 'android']
     clientLocal: bool
+    preferredMode: Literal['browser', 'webview'] | None = None
     modes: list[ModeCapability]
     sessions: list[NetworkSession]
 

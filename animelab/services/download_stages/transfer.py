@@ -5,7 +5,7 @@ if TYPE_CHECKING:
     from animelab.services.download_manager import DownloadManagerService
 
 from animelab.services.download_stages.state import transition
-from animelab.services.source_http import VerificationRequired, RateLimited
+from animelab.services.source_http import VerificationRequired, RateLimited, _looks_like_html_bytes
 import asyncio
 import hashlib
 import json
@@ -399,10 +399,9 @@ class TransferWorker:
                     if stream_resp.status_code not in [200, 206]:
                         raise ConnectionError(f"HTTP {stream_resp.status_code}")
 
-                    # Contrôle strict du type de contenu (rejeter formellement le HTML)
+                    # Vérification différée aux premiers octets pour tolérer les CDNs binaires servis en text/html
                     content_type = stream_resp.headers.get("Content-Type", "").lower()
-                    if "text/html" in content_type or "text/plain" in content_type or "application/json" in content_type:
-                        raise ValueError(f"Réponse HTTP invalide : type '{content_type}' reçu au lieu d'un flux vidéo binaire")
+                    suspicious_text_ct = any(t in content_type for t in ("text/html", "text/plain", "application/json"))
 
                     # Le serveur ne supporte pas Range — on recommence depuis 0
                     if stream_resp.status_code == 200 and is_resume:
@@ -520,15 +519,28 @@ class TransferWorker:
                                     chunk = chunk[count:]
                                     if not chunk:
                                         continue
+                                if first_chunk:
+                                    first_chunk = False
+                                    if suspicious_text_ct:
+                                        head_sample = chunk[:2048]
+                                        sample_512 = chunk[:512]
+                                        has_binary = b"\x00" in sample_512 or (
+                                            len(sample_512) > 0
+                                            and sum(1 for b in sample_512 if b < 9 or (13 < b < 32) or b == 127) / len(sample_512) > 0.10
+                                        )
+                                        stripped = head_sample.lstrip(b"\xef\xbb\xbf \t\r\n")
+                                        is_json_text = "application/json" in content_type and stripped.startswith((b"{", b"[")) and not has_binary
+                                        is_plain_text = "text/plain" in content_type and not has_binary
+                                        if _looks_like_html_bytes(head_sample) or is_json_text or is_plain_text:
+                                            raise ValueError(
+                                                f"Réponse HTTP invalide : type '{content_type}' reçu au lieu d'un flux vidéo binaire"
+                                            )
+                                    elif not is_resume:
+                                        if _looks_like_html_bytes(chunk[:2048]):
+                                            raise ValueError("Contenu reçu est du HTML et non un flux vidéo")
                                 if not metadata_written:
                                     write_metadata(metadata_path, current)
                                     metadata_written = True
-                                # Vérification des premiers octets pour s'assurer que ce n'est pas du HTML
-                                if first_chunk and not is_resume:
-                                    head_chk = chunk[:100].lower()
-                                    if b"<html" in head_chk or b"<!doctype" in head_chk:
-                                        raise ValueError("Contenu reçu est du HTML et non un flux vidéo")
-                                    first_chunk = False
 
                                 if task.cancelled:
                                     transition(task, DownloadStatus.CANCELLED)

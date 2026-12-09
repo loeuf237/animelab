@@ -10,10 +10,10 @@ import json
 import os
 import re
 import time
+from typing import Any
 from urllib.parse import parse_qs, quote, quote_plus, urlencode, urljoin, urlparse
 
 from bs4 import BeautifulSoup
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.services.source_http import VerificationRequired, source_http
@@ -21,6 +21,44 @@ from animelab.services.source_http import VerificationRequired, source_http
 
 _HANIME_HANDSHAKE_KEY = hashlib.sha256(b"htv-insecure-handshake-v1").digest()
 _HANIME_HANDSHAKE_AAD = b"htv-insecure-v1"
+
+
+def _to_bytes(raw: Any) -> bytes:
+    if isinstance(raw, (bytes, bytearray, memoryview)):
+        return bytes(raw)
+    try:
+        return bytes(raw)
+    except ValueError:
+        return bytes(value & 0xFF for value in raw)
+
+
+def _android_aesgcm_crypt(mode_attr: str, key: bytes, iv: bytes, data: bytes, aad: bytes) -> bytes:
+    from java import jclass  # type: ignore[import-not-found]
+
+    Cipher = jclass("javax.crypto.Cipher")
+    SecretKeySpec = jclass("javax.crypto.spec.SecretKeySpec")
+    GCMParameterSpec = jclass("javax.crypto.spec.GCMParameterSpec")
+    cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(getattr(Cipher, mode_attr), SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+    if aad:
+        cipher.updateAAD(aad)
+    return _to_bytes(cipher.doFinal(data))
+
+
+def _aesgcm_encrypt(key: bytes, iv: bytes, plaintext: bytes, aad: bytes) -> bytes:
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ModuleNotFoundError:
+        return _android_aesgcm_crypt("ENCRYPT_MODE", key, iv, plaintext, aad)
+    return AESGCM(key).encrypt(iv, plaintext, aad)
+
+
+def _aesgcm_decrypt(key: bytes, iv: bytes, ciphertext_and_tag: bytes, aad: bytes) -> bytes:
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except ModuleNotFoundError:
+        return _android_aesgcm_crypt("DECRYPT_MODE", key, iv, ciphertext_and_tag, aad)
+    return AESGCM(key).decrypt(iv, ciphertext_and_tag, aad)
 
 
 def _hanime_b64decode(value: str) -> bytes:
@@ -32,7 +70,7 @@ def _hanime_b64decode(value: str) -> bytes:
 def _hanime_handshake_encrypt(payload: dict) -> str:
     iv = os.urandom(12)
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    ct_tag = AESGCM(_HANIME_HANDSHAKE_KEY).encrypt(iv, raw, _HANIME_HANDSHAKE_AAD)
+    ct_tag = _aesgcm_encrypt(_HANIME_HANDSHAKE_KEY, iv, raw, _HANIME_HANDSHAKE_AAD)
     ct, tag = ct_tag[:-16], ct_tag[-16:]
     envelope = json.dumps(
         {
@@ -53,7 +91,7 @@ def _hanime_handshake_decrypt(token: str) -> dict:
     iv = _hanime_b64decode(str(envelope["iv"]))
     tag = _hanime_b64decode(str(envelope["tag"]))
     data = _hanime_b64decode(str(envelope["data"]))
-    plaintext = AESGCM(_HANIME_HANDSHAKE_KEY).decrypt(iv, data + tag, _HANIME_HANDSHAKE_AAD).decode("utf-8")
+    plaintext = _aesgcm_decrypt(_HANIME_HANDSHAKE_KEY, iv, data + tag, _HANIME_HANDSHAKE_AAD).decode("utf-8")
     return json.loads(plaintext)
 
 

@@ -34,6 +34,41 @@ USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               f"(KHTML, like Gecko) Chrome/{PROFILE.removeprefix('chrome')}.0.0.0 Safari/537.36")
 
 
+def _looks_like_html_bytes(data: bytes) -> bool:
+    """Return True only when payload bytes look like HTML/XML text rather than binary media."""
+    if not data:
+        return False
+    sample = data[:512]
+    if b"\x00" in sample:
+        return False
+    control_count = sum(1 for b in sample if b < 9 or (13 < b < 32) or b == 127)
+    if len(sample) > 0 and control_count / len(sample) > 0.10:
+        return False
+    stripped = data[:2048].lstrip(b"\xef\xbb\xbf \t\r\n").lower()
+    if stripped.startswith((
+        b"<!doctype",
+        b"<html",
+        b"<head",
+        b"<body",
+        b"<title",
+        b"<meta",
+        b"<script",
+        b"<!--",
+        b"<?xml",
+    )):
+        return True
+    head = data[:2048].lower()
+    return any(marker in head for marker in (
+        b"<!doctype html",
+        b"<html",
+        b"<head>",
+        b"<body>",
+        b"<title>",
+        b"/cdn-cgi/challenge-platform/",
+        b"ddos-guard",
+    ))
+
+
 class VerificationRequired(RuntimeError):
     def __init__(self, url):
         self.url = str(url)
@@ -866,17 +901,45 @@ class SourceStream:
                         kwargs.pop("params", None)
                         url = target
                         continue
-                # HTML is never a media stream; inspect its small body for challenge markers.
+                # HTML is never a media stream; inspect initial bytes before rejecting disguised binary segments.
+                content_type = response.headers.get("content-type", "").lower()
                 if not allow_html and response.status_code != 429 and (
-                        "text/html" in response.headers.get("content-type", "").lower() or response.status_code in (403, 451)):
-                    body = bytearray()
-                    for chunk in self.raw.iter_content():
-                        body.extend(chunk)
-                        if len(body) >= 65536:
-                            break
-                    response = httpx.Response(response.status_code, headers=response.headers, content=bytes(body), request=response.request)
-                    service.classify(state, response, url)
-                    raise httpx.HTTPStatusError("Réponse HTML reçue à la place du média", request=response.request, response=response)
+                        "text/html" in content_type or response.status_code in (403, 451)):
+                    raw_iter = iter(self.raw.iter_content())
+                    if response.status_code in (403, 451):
+                        body = bytearray()
+                        for chunk in raw_iter:
+                            body.extend(chunk)
+                            if len(body) >= 65536:
+                                break
+                        response = httpx.Response(response.status_code, headers=response.headers, content=bytes(body), request=response.request)
+                        service.classify(state, response, url)
+                        if _looks_like_html_bytes(bytes(body)):
+                            raise httpx.HTTPStatusError("Réponse HTML reçue à la place du média", request=response.request, response=response)
+                        response.raise_for_status()
+                    else:
+                        prefix = bytearray()
+                        for chunk in raw_iter:
+                            prefix.extend(chunk)
+                            if len(prefix) >= 2048:
+                                break
+                        if not prefix or _looks_like_html_bytes(bytes(prefix)):
+                            body = bytearray(prefix)
+                            if len(body) < 65536:
+                                for chunk in raw_iter:
+                                    body.extend(chunk)
+                                    if len(body) >= 65536:
+                                        break
+                            response = httpx.Response(response.status_code, headers=response.headers, content=bytes(body), request=response.request)
+                            service.classify(state, response, url)
+                            raise httpx.HTTPStatusError("Réponse HTML reçue à la place du média", request=response.request, response=response)
+                        self.response = SourceStreamResponse(
+                            self,
+                            response,
+                            initial_chunks=[bytes(prefix)],
+                            raw_iter=raw_iter,
+                        )
+                        return self.response
                 if response.status_code == 429:
                     delay = retry_delay(response.headers.get("retry-after"))
                     with state.condition:
@@ -923,16 +986,23 @@ class SourceStream:
 
 
 class SourceStreamResponse:
-    def __init__(self, context, response):
+    def __init__(self, context, response, initial_chunks=None, raw_iter=None):
         self._context, self._response = context, response
         self.status_code, self.headers, self.url = response.status_code, response.headers, response.url
         self.request = response.request
+        self._initial_chunks = list(initial_chunks or ())
+        self._raw_iter = raw_iter
 
     def raise_for_status(self):
         self._response.raise_for_status()
 
     async def aiter_bytes(self, chunk_size=65536):
-        iterator = iter(self._context.raw.iter_content())
+        while self._initial_chunks:
+            buffered = self._initial_chunks.pop(0)
+            for offset in range(0, len(buffered), chunk_size):
+                yield buffered[offset:offset + chunk_size]
+        iterator = self._raw_iter if self._raw_iter is not None else iter(self._context.raw.iter_content())
+        self._raw_iter = None
         sentinel = object()
         while True:
             try:

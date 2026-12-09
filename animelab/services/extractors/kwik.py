@@ -9,10 +9,26 @@ logger = logging.getLogger(__name__)
 
 class KwikExtractor(BaseVideoExtractor):
     name = "Kwik"
-    domains = ["kwik.cx", "kwik.si", "kwik.sh", "pahe.win", "animepahe.org"]
+    domains = [
+        "kwik.cx",
+        "kwik.si",
+        "kwik.sh",
+        "kwik.link",
+        "pahe.win",
+        "animepahe.pw",
+        "animepahe.org",
+        "owocdn.top",
+        "uwucdn.top",
+        "nextcdn.org",
+    ]
 
     def get_default_referer(self, url: str) -> Optional[str]:
-        return "https://kwik.cx/"
+        return animepahe_service.kwik_headers_for_url(url)["Referer"]
+
+    def get_headers(self, url: str):
+        headers = super().get_headers(url)
+        headers.update(animepahe_service.kwik_headers_for_url(url))
+        return headers
 
     async def extract(
         self,
@@ -30,7 +46,7 @@ class KwikExtractor(BaseVideoExtractor):
                 server_name="Kwik",
                 quality=preferred_quality or "HD",
                 qualities={"HD": direct_stream},
-                headers={"Referer": "https://kwik.cx/"},
+                headers=animepahe_service.kwik_headers_for_url(url),
             )
         except VerificationRequired:
             raise

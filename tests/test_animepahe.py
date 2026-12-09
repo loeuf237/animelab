@@ -249,10 +249,14 @@ def test_animepahe_security_ssrf_whitelist():
 
 
 def test_routes_animepahe_search_integration(monkeypatch):
-    from animelab.routers import anime as anime_router
+    from animelab.services.french_stream_service import french_stream_service
+    from animelab.services.seanime_service import seanime_service
+
     monkeypatch.setattr(scraping_service, 'search_anime', AsyncMock(return_value=[]))
     monkeypatch.setattr(voiranime_service, 'search_anime', AsyncMock(return_value=[]))
+    monkeypatch.setattr(french_stream_service, 'search_anime', AsyncMock(return_value=[]))
     monkeypatch.setattr(extension_service, 'get_enabled_container_sources', lambda: [])
+    monkeypatch.setattr(seanime_service, 'get_enabled_sources', lambda: [])
     client = TestClient(app)
 
     # 1. Search with source=animepahe
@@ -342,4 +346,167 @@ async def test_animepahe_episode_size_estimation_avoids_kwik_spam():
             assert "Kwik 360p (VO (Sub))" in qualities_sizes
             assert "Kwik 720p (VO (Sub))" in qualities_sizes
             assert "Kwik 1080p (VO (Sub))" in qualities_sizes
+
+
+@pytest.mark.asyncio
+async def test_animepahe_api_challenge_normalizes_to_landing_page(monkeypatch):
+    from animelab.services.source_http import VerificationRequired, source_http
+
+    class _BlockedClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url):
+            raise VerificationRequired(url)
+
+    state = source_http.state("https://animepahe.pw/")
+    old_blocked = state.blocked_url, state.blocked_scope, state.last_error
+    try:
+        monkeypatch.setattr(animepahe_service, "_get_async_client", lambda **kw: _BlockedClient())
+        with pytest.raises(VerificationRequired) as exc_info:
+            await animepahe_service._fetch_api("/api?m=airing&page=1")
+        assert exc_info.value.url == "https://animepahe.pw/"
+        assert state.blocked_url == "https://animepahe.pw/"
+        assert state.blocked_scope == "domain"
+    finally:
+        with state.condition:
+            state.blocked_url, state.blocked_scope, state.last_error = old_blocked
+
+
+@pytest.mark.asyncio
+async def test_animepahe_sources_beautifulsoup_and_pickdownload_fallback(monkeypatch):
+    play_html = """
+    <div id="resolutionMenu">
+        <button data-audio="eng" data-av1="0" class="item" data-resolution="1080" data-src="https://kwik.si/e/eng1080" data-fansub="SubsPlease">1080p</button>
+    </div>
+    """
+    pick_html = """
+    <div id="pickDownload">
+        <a href="https://pahe.win/AbCdEf" target="_blank">SubsPlease · 720p (120MB)</a>
+    </div>
+    """
+
+    def _client_for(body):
+        class _Resp:
+            status_code = 200
+            text = body
+
+        class _Client:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                pass
+
+            async def get(self, url):
+                assert "animepahe." in url
+                return _Resp()
+
+        return _Client()
+
+    monkeypatch.setattr(animepahe_service, "_get_async_client", lambda **kw: _client_for(play_html))
+    sources = await animepahe_service.get_episode_sources("https://animepahe.ru/play/sess/ep1")
+    assert len(sources) == 1
+    assert sources[0]["url"] == "https://kwik.si/e/eng1080"
+    assert sources[0]["quality"] == "1080p"
+    assert sources[0]["headers"]["Referer"] == "https://kwik.si/"
+
+    monkeypatch.setattr(animepahe_service, "_get_async_client", lambda **kw: _client_for(pick_html))
+    fallback = await animepahe_service.get_episode_sources("https://animepahe.ru/play/sess/ep2")
+    assert len(fallback) == 1
+    assert fallback[0]["url"] == "https://pahe.win/AbCdEf"
+    assert fallback[0]["quality"] == "720p"
+
+
+@pytest.mark.asyncio
+async def test_kwik_hunter_decode_and_pahe_win_post_flow(monkeypatch):
+    from animelab.services.download_manager import DownloadManagerService
+    from animelab.models.download_task import DownloadTask
+    from animelab.services.source_resolvers import resolve_animepahe
+    from animelab.services.unpacking import unpack_kwik_hunter
+
+    # Encode a realistic Kwik /f/ download form using Hunter (h,u,n,t,e,r) base-7 cipher.
+    plain_js = '<form action="/d/token123" method="POST"><input type="hidden" name="_token" value="tok999"></form>'
+    alphabet = "abcdefghi"
+    base = 7
+    offset = 17
+    delim = alphabet[base]
+
+    def _to_base(num: int) -> str:
+        digits = []
+        while num:
+            digits.append(alphabet[num % base])
+            num //= base
+        return "".join(reversed(digits)) or alphabet[0]
+
+    encoded_payload = delim.join(_to_base(ord(ch) + offset) for ch in plain_js) + delim
+    hunter_script = (
+        f'<script>eval(function(h,u,n,t,e,r){{...}}'
+        f'("{encoded_payload}",66,"{alphabet}",{offset},{base},28))</script>'
+    )
+    decoded = unpack_kwik_hunter(hunter_script)
+    assert decoded and plain_js in decoded[0]
+
+    calls = []
+
+    class _FakeResp:
+        def __init__(self, url, text="", headers=None, status=200):
+            self.url = url
+            self.text = text
+            self.headers = headers or {}
+            self.status_code = status
+
+        def raise_for_status(self):
+            pass
+
+    class _FakeClient:
+        def __init__(self, **kw):
+            self.kw = kw
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url):
+            calls.append(("GET", url, self.kw.get("headers", {})))
+            if "pahe.win" in url:
+                return _FakeResp(url, '<a class="btn redirect" href="https://kwik.cx/f/token123">Continue</a>')
+            return _FakeResp(url, hunter_script)
+
+        async def post(self, url, data=None, headers=None, allow_redirects=False, follow_redirects=False):
+            calls.append(("POST", url, data, headers))
+            return _FakeResp(url, "", headers={"location": "https://uwucdn.top/stream/video.mp4"})
+
+    monkeypatch.setattr("animelab.services.animepahe_service.source_http.async_client", lambda **kw: _FakeClient(**kw))
+
+    task = DownloadTask(
+        id="ap-1",
+        animeName="Dandadan",
+        fileName="Dandadan - Episode 1.mp4",
+        fileUrl="https://pahe.win/redirect1",
+        source="animepahe",
+    )
+    ctx = DownloadManagerService()
+    direct, server, _ = await resolve_animepahe(ctx, task, task.fileUrl, skip_local=False)
+    assert direct == "https://uwucdn.top/stream/video.mp4"
+    assert server == "kwik"
+    assert task.selectedServer == "kwik"
+    assert task.requestHeaders["Referer"] == "https://pahe.win/"
+    assert any(c[0] == "POST" and c[1] == "https://kwik.cx/d/token123" and c[2] == {"_token": "tok999"} for c in calls)
+
+
+def test_animepahe_cdn_domains_and_headers():
+    from animelab.security import ALLOWED_SCRAPING_DOMAINS
+    from animelab.services.extractors import extractor_registry
+
+    assert "uwucdn.top" in ALLOWED_SCRAPING_DOMAINS
+    assert "nextcdn.org" in ALLOWED_SCRAPING_DOMAINS
+    headers = extractor_registry.get_headers_for_url("https://eu-01.uwucdn.top/stream/seg.ts", "kwik")
+    assert headers["Referer"] == "https://kwik.cx/"
+    assert headers["Origin"] == "https://kwik.cx"
 

@@ -616,3 +616,51 @@ async def test_stream_opening_preserves_network_failure_category_without_conside
         async with service.async_client().stream('GET', 'https://source.example/video.mp4'):
             pass
     assert caught.value.kind == kind
+
+
+@pytest.mark.asyncio
+async def test_stream_allows_disguised_binary_media_with_text_html_header(transport):
+    payload = bytes(range(256)) * 16 + b'\x00\xffsegment-tail'
+
+    class StreamRaw(RedirectRaw):
+        def iter_content(self, chunk_size=65536):
+            yield payload[:1024]
+            yield payload[1024:]
+
+    service = transport(lambda *args: StreamRaw('https://cdn.example/seg.html', 200, {'content-type': 'text/html; charset=utf-8'}))
+    async with service.async_client().stream('GET', 'https://cdn.example/seg.html') as resp:
+        received = b''.join([chunk async for chunk in resp.aiter_bytes()])
+    assert received == payload
+
+
+@pytest.mark.asyncio
+async def test_stream_still_rejects_actual_html_and_non_html_403(transport):
+    class StreamRaw(RedirectRaw):
+        def __init__(self, url, code, headers, chunks):
+            super().__init__(url, code, headers)
+            self._chunks = chunks
+
+        def iter_content(self, chunk_size=65536):
+            yield from self._chunks
+
+    html_service = transport(lambda *args: StreamRaw(
+        'https://cdn.example/err.mp4',
+        200,
+        {'content-type': 'text/html; charset=utf-8'},
+        [b'<!DOCTYPE html><html><body>Not found</body></html>'],
+    ))
+    with pytest.raises(httpx.HTTPStatusError, match='Réponse HTML reçue à la place du média'):
+        async with html_service.async_client().stream('GET', 'https://cdn.example/err.mp4'):
+            pass
+
+    api_service = transport(lambda *args: StreamRaw(
+        'https://cdn.example/forbidden.ts',
+        403,
+        {'content-type': 'application/json'},
+        [b'{"error": "forbidden"}'],
+    ))
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        async with api_service.async_client().stream('GET', 'https://cdn.example/forbidden.ts'):
+            pass
+    assert exc_info.value.response.status_code == 403
+    assert 'Réponse HTML reçue à la place du média' not in str(exc_info.value)

@@ -47,6 +47,9 @@ ALLOWED_SCRAPING_DOMAINS = {
     "animepahe.su",
     "i.animepahe.ru",
     "i.animepahe.com",
+    "i.animepahe.pw",
+    "i.animepahe.org",
+    "i.animepahe.si",
     # Hébergeurs et lecteurs Kwik / Pahe
     "kwik.cx",
     "kwik.si",
@@ -54,6 +57,8 @@ ALLOWED_SCRAPING_DOMAINS = {
     "kwik.top",
     "pahe.win",
     "owocdn.top",
+    "uwucdn.top",
+    "nextcdn.org",
     "kwikcdn.com",
     # Extensions et hébergeurs populaires
     "anime-sama.to",

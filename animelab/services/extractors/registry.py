@@ -112,8 +112,9 @@ class ExtractorRegistry:
             headers["Referer"] = "https://gn1r5n.org/"
             headers["X-Embed-Origin"] = urlparse(va_base).hostname or "voiranime.cx"
             headers["X-Embed-Referer"] = va_base + "/"
-        elif s_lower == "kwik" or "owocdn" in u_lower:
+        elif s_lower == "kwik" or any(h in u_lower for h in ("owocdn", "uwucdn", "nextcdn", "kwik")):
             headers["Referer"] = "https://kwik.cx/"
+            headers["Origin"] = "https://kwik.cx"
         elif "vidzy" in u_lower or s_lower == "vidzy":
             headers["Referer"] = "https://vidzy.org/" if "vidzy.org" in u_lower else "https://vidzy.live/"
         else:
