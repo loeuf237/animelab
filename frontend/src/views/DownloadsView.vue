@@ -790,8 +790,39 @@
           </template>
 
           <template v-else-if="task.status === 'verification_required'">
+            <template
+              v-if="task.verificationDomain && verification.job?.domain === task.verificationDomain"
+            >
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="verification.busy"
+                @click="completeTaskVerification()"
+              >
+                {{ tx('J’ai terminé la vérification') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="verification.busy"
+                @click="verification.cancel()"
+              >
+                {{ tx('Fermer la fenêtre') }}
+              </button>
+            </template>
+            <button
+              v-else-if="
+                task.verificationDomain && verification.preferredMode(task.verificationDomain)
+              "
+              type="button"
+              class="btn btn-primary btn-sm"
+              :disabled="verification.busy || Boolean(verification.job)"
+              @click="startTaskVerification(task)"
+            >
+              {{ tx(verificationPrimaryLabel(task.verificationDomain)) }}
+            </button>
             <a
-              v-if="task.verificationUrl"
+              v-else-if="task.verificationUrl"
               class="btn btn-secondary btn-sm"
               :href="task.verificationUrl"
               target="_blank"
@@ -1051,17 +1082,19 @@ import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import ExportStatusNotice from '@/components/ExportStatusNotice.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import OutputTracksDialog from '@/components/OutputTracksDialog.vue'
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { useNotifications } from '@/stores/notifications'
+import { useVerificationStore } from '@/stores/verification'
 import type { DownloadTask, Episode } from '@/types'
 import { api } from '@/api/client'
 
 defineOptions({ name: 'DownloadsView' })
 const notifications = useNotifications()
 const downloadStore = useDownloadStore()
+const verification = useVerificationStore()
 const outputTask = ref<DownloadTask | null>(null)
 async function outputSaved() {
   outputTask.value = null
@@ -1078,13 +1111,40 @@ const downloadChallenges = computed(() =>
       error: t.error || '',
     })),
 )
+function verificationPrimaryLabel(domain: string): string {
+  const mode = verification.preferredMode(domain)
+  if (mode === 'webview') return 'Vérifier dans la WebView'
+  const cap = verification.modes(domain).find((m) => m.id === 'browser')
+  if (cap?.headless) return 'Démarrer la vérification sans fenêtre'
+  return 'Ouvrir une fenêtre de vérification'
+}
+async function startTaskVerification(task: DownloadTask) {
+  if (!task.verificationDomain) return
+  const mode = verification.preferredMode(task.verificationDomain) || 'auto'
+  await verification.start(task.verificationDomain, mode)
+  if (verification.error) {
+    showToast(verification.error, 'error')
+  }
+}
+async function completeTaskVerification() {
+  await verification.complete()
+  if (verification.error) {
+    showToast(verification.error, 'error')
+  } else {
+    await downloadStore.fetchTasks()
+  }
+}
 let firstActivation = true
 onActivated(() => {
   if (firstActivation) firstActivation = false
   else {
     void downloadStore.fetchTasks()
     void playerStore.loadExternalPlayerConfig()
+    void verification.refresh()
   }
+})
+onUnmounted(() => {
+  verification.clearPending('downloads')
 })
 const libraryStore = useLibraryStore()
 const playerStore = usePlayerStore()
@@ -1138,6 +1198,7 @@ async function performAction(action: () => Promise<unknown>) {
 
 onMounted(async () => {
   void playerStore.loadExternalPlayerConfig()
+  void verification.refresh()
   api
     .getAndroidStorage()
     .then((state) => {
@@ -1255,6 +1316,16 @@ const filteredTasks = computed<DownloadTask[]>(() => {
   }
   return list
 })
+
+watch(
+  downloadChallenges,
+  (challenges) => {
+    verification.waitForVerification('downloads', challenges, async () => {
+      await downloadStore.fetchTasks()
+    })
+  },
+  { immediate: true },
+)
 
 const emptyStateTitle = computed(() => {
   if (tab.value === 'queue') return 'Aucun téléchargement en cours ou en attente'

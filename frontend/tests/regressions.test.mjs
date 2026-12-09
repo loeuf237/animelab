@@ -407,6 +407,23 @@ test('download display distinguishes finalization and unknown sizes without inve
   assert.equal(store.tasks[0].rawStatus, 'MUXING')
   assert.equal(store.stats.activeCount, 2)
   const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const verificationCalls = []
+  const verificationStoreUrl = inline(
+    `export const useVerificationStore=()=>({
+      job: null,
+      busy: false,
+      error: '',
+      preferredMode: (domain) => (domain === 'hanime.tv' ? 'webview' : null),
+      modes: () => [{ id: 'webview', available: true, capturesCookies: true }],
+      refresh: async () => {},
+      start: async (domain, mode) => { globalThis.__verifCalls.push([domain, mode]); },
+      complete: async () => {},
+      cancel: async () => {},
+      waitForVerification: () => {},
+      clearPending: () => {},
+    });`,
+  )
+  globalThis.__verifCalls = verificationCalls
   const view = await import(
     await moduleUrl(
       '../src/views/DownloadsView.vue',
@@ -414,10 +431,11 @@ test('download display distinguishes finalization and unknown sizes without inve
         '@/api/client': apiUrl,
         '@/stores/downloads': downloadsUrl,
         '@/stores/notifications': notificationsUrl,
+        '@/stores/verification': verificationStoreUrl,
         '@/stores/library': inline('export const useLibraryStore=()=>({favorites:[]});'),
         '@/stores/player': inline('export const usePlayerStore=()=>({});'),
         vue: inline(
-          `export {ref,computed} from '${import.meta.resolve('vue')}'; export const onMounted=()=>{}; export const onActivated=()=>{};`,
+          `export {ref,computed} from '${import.meta.resolve('vue')}'; export const watch=()=>{}; export const onMounted=()=>{}; export const onActivated=()=>{}; export const onUnmounted=()=>{};`,
         ),
       },
       (s) =>
@@ -425,9 +443,13 @@ test('download display distinguishes finalization and unknown sizes without inve
           .split('<script setup lang="ts">')[1]
           .split('</script>')[0]
           .replace(/defineOptions\(\{\s*name:\s*'DownloadsView'\s*\}\);?/, '') +
-        '\nexport {getStatusLabel,progressText,getVisualProgress,filteredTasks,tab,errorTasksCount};',
+        '\nexport {getStatusLabel,progressText,getVisualProgress,filteredTasks,tab,errorTasksCount,verificationPrimaryLabel,startTaskVerification};',
     )
   )
+  assert.equal(view.verificationPrimaryLabel('hanime.tv'), 'Vérifier dans la WebView')
+  await view.startTaskVerification({ id: '99', verificationDomain: 'hanime.tv' })
+  assert.deepEqual(verificationCalls, [['hanime.tv', 'webview']])
+  delete globalThis.__verifCalls
   assert.equal(view.getStatusLabel(store.tasks[0]), 'Fusion des sous-titres')
   assert.equal(view.getStatusLabel(store.tasks[1]), 'Sous-titres')
   assert.match(view.progressText(store.tasks[0]), /taille totale inconnue/)
@@ -670,4 +692,69 @@ test('already downloaded episodes are excluded from selection and re-download pr
   assert.equal(view.pendingBatch.value.episodes.length, 1)
   assert.equal(view.pendingBatch.value.episodes[0].number, 2)
   delete globalThis.__episodeTest
+})
+
+test('verification store honors server preferredMode hint before falling back to webview', async () => {
+  setActivePinia(createPinia())
+  const browserUrl = await moduleUrl('../src/utils/browser.ts')
+  const { useVerificationStore } = await import(
+    await moduleUrl('../src/stores/verification.ts', {
+      '@/api/client': apiUrl,
+      '@/utils/browser': browserUrl,
+      vue: import.meta.resolve('vue'),
+      pinia: import.meta.resolve('pinia'),
+    })
+  )
+  const original = api.getNetworkSessions
+  let payload = {
+    browsers: [{ name: 'microsoft-edge' }],
+    webviewAvailable: true,
+    platform: 'desktop',
+    clientLocal: true,
+    preferredMode: 'browser',
+    modes: [
+      { id: 'manual', available: true, capturesCookies: false, reason: null },
+      { id: 'browser', available: true, capturesCookies: true, reason: null },
+      { id: 'webview', available: true, capturesCookies: true, reason: null },
+    ],
+    sessions: [
+      {
+        domain: 'hanime.tv',
+        verificationRequired: true,
+        usesProxy: false,
+        preferredMode: 'browser',
+        modes: [
+          { id: 'browser', available: true, capturesCookies: true, reason: null },
+          { id: 'webview', available: true, capturesCookies: true, reason: null },
+        ],
+      },
+    ],
+  }
+  api.getNetworkSessions = async () => payload
+  const origNav = globalThis.navigator
+  if (!origNav) globalThis.navigator = { userAgent: '' }
+  try {
+    const store = useVerificationStore()
+    await store.refresh()
+    assert.equal(store.preferredMode('hanime.tv'), 'browser')
+
+    payload = {
+      ...payload,
+      preferredMode: 'webview',
+      sessions: [{ ...payload.sessions[0], preferredMode: 'webview' }],
+    }
+    await store.refresh()
+    assert.equal(store.preferredMode('hanime.tv'), 'webview')
+
+    payload = {
+      ...payload,
+      preferredMode: null,
+      sessions: [{ ...payload.sessions[0], preferredMode: null }],
+    }
+    await store.refresh()
+    assert.equal(store.preferredMode('hanime.tv'), 'webview')
+  } finally {
+    api.getNetworkSessions = original
+    if (!origNav) delete globalThis.navigator
+  }
 })

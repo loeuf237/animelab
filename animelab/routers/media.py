@@ -290,7 +290,7 @@ async def proxy_image(url: str):
             is_animepahe = any(host == d or host.endswith("." + d) for d in [
                 "animepahe.com", "animepahe.org", "animepahe.pw", "animepahe.ru",
                 "animepahe.si", "animepahe.su", "kwik.cx", "kwik.si", "kwik.link",
-                "kwik.top", "pahe.win", "owocdn.top", "kwikcdn.com"
+                "kwik.top", "pahe.win", "owocdn.top", "uwucdn.top", "nextcdn.org", "kwikcdn.com"
             ])
             va_host = (urllib.parse.urlparse(settings.VOIR_ANIME_URL).hostname or "").lower()
             va_domains = ["voiranime.cx", "voir-anime.to", "voiranime.to", "voiranime.io", "voiranime.homes", "voembed.net", "vidmoly.to"]
@@ -742,7 +742,9 @@ async def resolve_stream(
         pref_srv = server if (server and server != "auto") else None
         pref_q = quality if (quality and quality != "auto") else None
 
-        if ("kwik." in episodeUrl or "pahe." in episodeUrl) and ("/e/" in episodeUrl or "/d/" in episodeUrl):
+        if ("kwik." in episodeUrl or "pahe." in episodeUrl) and (
+            "/e/" in episodeUrl or "/f/" in episodeUrl or "/d/" in episodeUrl or "pahe.win" in episodeUrl
+        ):
             extracted = await animepahe_service.extract_kwik_stream(episodeUrl)
             if extracted:
                 video_url = extracted
@@ -862,7 +864,9 @@ async def resolve_stream(
                    'src':extension_media.issue(track['url'], {**native_media['headers'], **track['headers']}, kind='subtitle'),
                    'default':index==0} for index, track in enumerate(native_media['subtitles'])]
         qualities_dict = {}  # Selecting a new quality must rerun the actual source callback.
-    elif video_url and (".m3u8" in video_url.lower()) and any(d in video_url for d in ["owocdn.top", "kwik"]):
+    elif video_url and (".m3u8" in video_url.lower()) and (
+        any(d in video_url for d in ["owocdn.top", "uwucdn.top", "kwik"]) or source == "animepahe"
+    ):
         video_url = f"/api/media/hls-proxy/playlist.m3u8?url={urllib.parse.quote(video_url)}"
     elif (
         video_url
@@ -1115,8 +1119,8 @@ async def hls_proxy_playlist(request: Request, url: str = Query(...)):
         raise HTTPException(status_code=400, detail="URL non autorisée")
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Referer": "https://kwik.cx/",
+        "Origin": "https://kwik.cx",
     }
 
     try:
@@ -1220,8 +1224,8 @@ async def hls_proxy_segment(
         raise HTTPException(status_code=400, detail="URL non autorisée")
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Referer": "https://kwik.cx/",
+        "Origin": "https://kwik.cx",
     }
 
     try:

@@ -294,3 +294,87 @@ async def test_hanime_handshake_normalizes_challenge_and_forwards_headers_to_res
     assert media.protocol == "hls"
     assert media.headers.get("Referer") == "https://player.hanime.tv/"
     assert media.headers.get("Origin") == "https://player.hanime.tv"
+
+
+def test_batch_download_accepts_api_marker_recipe_selectors(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from animelab.routers import download as download_router
+    from animelab.services.extension_service import extension_service
+
+    api_recipe = SourceRecipe(
+        pkg="eu.kanade.tachiyomi.animeextension.en.hanime",
+        name="hanime.tv",
+        base_url="https://hanime.tv",
+        popular_selector="api:hanime",
+        search_selector="api:hanime",
+        latest_selector="api:hanime",
+    )
+    container = AniyomiContainerSource(api_recipe)
+    captured = {}
+
+    def fake_batch(anime_name, episodes, source="french-manga"):
+        captured["anime_name"] = anime_name
+        captured["episodes"] = episodes
+        captured["source"] = source
+        return [SimpleNamespace(id="batch-1")]
+
+    monkeypatch.setattr(extension_service, "get_container_source_by_id", lambda sid: container)
+    monkeypatch.setattr(extension_service, "get_visible_extensions", lambda: [])
+    monkeypatch.setattr(download_router.download_manager, "start_batch_download", fake_batch)
+
+    app = FastAPI()
+    app.include_router(download_router.router)
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/download/batch",
+            json={
+                "animeName": "Ane wa Yanmama",
+                "source": "eu.kanade.tachiyomi.animeextension.en.hanime",
+                "episodes": [{"number": 1, "url": "https://hanime.tv/videos/hentai/ane-wa-yanmama-junyuu-chuu-1"}],
+            },
+        )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["success"] is True
+    assert resp.json()["count"] == 1
+    assert captured["source"] == "eu.kanade.tachiyomi.animeextension.en.hanime"
+
+
+def test_android_verification_window_scopes_new_clearance_cookie_to_parent_dot_domain(tmp_path):
+    from android_runtime import VerificationWindow
+    from animelab.services.verification_cookies import merge
+
+    seen = []
+
+    def handler(session, method, url, kwargs):
+        seen.append({c.name: c.value for c in session.cookies.jar})
+        return _OkRaw(url)
+
+    bridge = SimpleNamespace(
+        userAgent=lambda: "Android WebView UA",
+        setCookies=lambda *args: None,
+        open=lambda *args: None,
+        cookies=lambda url: "cf_clearance=android_clear_xyz",
+        close=lambda url: None,
+    )
+    target_url = "https://hanime.tv/videos/hentai/demo"
+    VerificationWindow.seed_cookies(target_url, [], bridge)
+    window = VerificationWindow(target_url, bridge)
+    records = window.get_cookie_records()
+    assert len(records) == 1
+    assert records[0]["name"] == "cf_clearance"
+    assert records[0]["domain"] == ".hanime.tv"
+    assert records[0]["path"] == "/"
+
+    service = SourceHTTPService(
+        storage=tmp_path / "sessions",
+        session_factory=lambda **opts: _FakeSession(handler, **opts),
+    )
+    state = service.state(target_url)
+    merge(service, target_url, records, {}, {}, (state.proxy, state.generation), visible_only=True)
+
+    service.request("POST", "https://auth.hanime.tv/api/v11/handshake")
+    assert len(seen) == 1
+    assert seen[0].get("cf_clearance") == "android_clear_xyz"

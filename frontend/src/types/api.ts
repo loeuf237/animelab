@@ -115,6 +115,7 @@ export interface NetworkSession {
   domain: string
   verificationRequired: boolean
   usesProxy: boolean
+  preferredMode?: VerificationMode | null
   modes: VerificationCapability[]
 }
 export interface NetworkOptions {
@@ -122,6 +123,7 @@ export interface NetworkOptions {
   webviewAvailable: boolean
   platform: 'desktop' | 'android'
   clientLocal: boolean
+  preferredMode?: VerificationMode | null
   modes: VerificationCapability[]
   sessions: NetworkSession[]
 }

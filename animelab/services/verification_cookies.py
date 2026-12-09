@@ -28,7 +28,7 @@ def scoped(url, cookies):
             continue
         result[(domain, path, name)] = {'name': name, 'value': value, 'domain': domain, 'path': path,
             'secure': bool(item.get('secure', True)), 'httpOnly': bool(item.get('httpOnly', False)),
-            'expires': expiry if expiry and expiry > 0 else None,
+            'expires': int(expiry) if expiry and expiry > 0 else None,
             'sameSite': item.get('sameSite') if item.get('sameSite') in ('Strict', 'Lax', 'None') else None}
     return result
 

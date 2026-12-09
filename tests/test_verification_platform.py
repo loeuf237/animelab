@@ -377,3 +377,22 @@ def test_linux_gtk_verification_window_ipc_captures_http_only_cookies(tmp_path):
         assert win.is_closed() is True
     finally:
         win.destroy()
+
+
+def test_linux_gtk_opener_prefers_installed_chromium_browser(service, monkeypatch):
+    from animelab.desktop.window import LinuxGtkVerificationOpener
+
+    assert LinuxGtkVerificationOpener.prefers_chromium_browser is True
+    browser, state = service
+    browser.webview_opener.prefers_chromium_browser = True
+
+    opts = browser.options()
+    assert opts['preferredMode'] == 'browser'
+    assert opts['sessions'][0]['preferredMode'] == 'browser'
+    assert browser._resolve_mode(state, 'auto') == 'browser'
+
+    monkeypatch.setattr(browser, 'installed_browsers', lambda: [])
+    no_browser_opts = browser.options()
+    assert no_browser_opts['preferredMode'] == 'webview'
+    assert no_browser_opts['sessions'][0]['preferredMode'] == 'webview'
+    assert browser._resolve_mode(state, 'auto') == 'webview'

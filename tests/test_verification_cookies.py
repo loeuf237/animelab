@@ -359,3 +359,48 @@ async def test_completion_waits_until_browser_has_actually_closed(transport, tmp
         assert (await job)['success']
         assert service.status('test')['status'] == 'completed'
         await service.close()
+
+
+@pytest.mark.asyncio
+async def test_synchronize_does_not_push_back_cookies_with_float_cdp_expiry(transport, tmp_path):
+    service = BrowserVerificationService(transport, VerificationSettings(tmp_path / 'browser.json'))
+    state = transport.state(URL)
+    float_cookie = {
+        'name': '__cf_bm',
+        'value': 'live-challenge-cookie',
+        'domain': '.source.example',
+        'path': '/',
+        'secure': True,
+        'httpOnly': True,
+        'sameSite': 'None',
+        'expires': time.time() + 1800.456,
+    }
+    mechanism = SimpleNamespace(
+        cookies=AsyncMock(return_value=[float_cookie]),
+        push=AsyncMock(),
+        close=AsyncMock(),
+    )
+    service.mechanisms['browser'] = mechanism
+    job = {
+        'id': 'cdp-float',
+        'domain': 'source.example',
+        'url': URL,
+        'mode': 'browser',
+        'created': time.monotonic(),
+        'routeProxy': state.proxy,
+        'routeGeneration': state.generation,
+        'browserCookies': {},
+        'engineCookies': {},
+    }
+
+    try:
+        changed = await service.synchronize(job)
+        assert changed is True
+        assert [c.name for c in state.cookies] == ['__cf_bm']
+        assert mechanism.push.await_count == 0
+
+        changed_again = await service.synchronize(job)
+        assert changed_again is False
+        assert mechanism.push.await_count == 0
+    finally:
+        await service.close()

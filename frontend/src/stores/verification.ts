@@ -30,7 +30,10 @@ export const useVerificationStore = defineStore('verification', () => {
     return sessions.value.find((s) => s.domain === domain)?.modes || options.value?.modes || []
   }
   function preferredMode(domain: string): VerificationMode | null {
+    const session = sessions.value.find((s) => s.domain === domain)
     const list = modes(domain)
+    const hinted = session?.preferredMode ?? options.value?.preferredMode
+    if (hinted && list.some((m) => m.id === hinted && m.available)) return hinted
     const webview = list.find((m) => m.id === 'webview' && m.available)
     if (webview) return 'webview'
     const browserMode = list.find((m) => m.id === 'browser' && m.available)
