@@ -138,6 +138,10 @@ sudo waydroid shell -- logcat -d -s AnimanEngine:I SeanimeJsBridge:W ANIMELAB_AP
 sudo waydroid shell -- logcat -d | grep -i -E "python\.stderr|traceback|exception" | tail -n 80
 ```
 
+### Visual UI Verification (Screenshots)
+
+Whenever capturing Android UI screenshots from Waydroid (`sudo waydroid shell -- screencap -p > /tmp/screen.png`), delegate the visual inspection of those screenshots to a dedicated visual verification agent targeting **`Gemini 4 Hydrogen Medium`** (pinned via `swarm` when in `/swarm`, or via `invoke_subagent` `research` / `Model: "flash"` outside `/swarm`, per `~/.gemini/config/rules/visual-ui-verification.md`).
+
 ## 6. Cleanup After Verification
 
 Remove temporary test APKs and uninstall disposable test packages when finished (keep the session running only if more runs follow):

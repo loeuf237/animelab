@@ -171,8 +171,11 @@ async def test_installed_chrome_cookie_exchange_with_local_server(tmp_path, monk
         while time.monotonic()<deadline:
             if process.poll() is not None:
                 pytest.fail('Browser exited during startup: '+browser_log.read_text(errors='replace')[-3000:])
-            if port_file.exists() and len(port_file.read_text().splitlines())>=2:
-                break
+            try:
+                if port_file.exists() and len(port_file.read_text().splitlines())>=2:
+                    break
+            except OSError:
+                pass
             await asyncio.sleep(0.1)
         else:
             pytest.fail('Browser startup timed out: '+browser_log.read_text(errors='replace')[-3000:])
