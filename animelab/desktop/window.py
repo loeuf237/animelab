@@ -422,6 +422,8 @@ class LinuxGtkVerificationWindow:
 class LinuxGtkVerificationOpener:
     """Callable webview_opener backed by isolated GTK3 + WebKit2GTK subprocess windows."""
 
+    prefers_chromium_browser = True
+
     def __init__(self, system_python: str, script: Path) -> None:
         self._system_python = system_python
         self._script = script

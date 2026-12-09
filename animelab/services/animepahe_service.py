@@ -8,16 +8,13 @@ import time
 from typing import List, Dict, Any, Optional
 from urllib.parse import quote_plus, urljoin, urlparse
 
-import sqlite3
-from pathlib import Path
 from bs4 import BeautifulSoup
 import httpx
 
 from animelab.config import settings
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.security import is_safe_url
-from animelab.services.proxy_service import proxy_service
-from animelab.services.unpacking import try_unpack
+from animelab.services.unpacking import try_unpack, unpack_all
 
 logger = logging.getLogger("animelab.animepahe")
 
@@ -74,87 +71,20 @@ class AnimepaheService:
             logger.warning("[animepahe] Error saving disk cache: %s", e)
 
     def _extract_browser_cookies(self, domain: str = "animepahe") -> Dict[str, str]:
-        """Tente d'extraire automatiquement les cookies (cf_clearance, animepahe_session) depuis Edge/Chrome."""
-        if self.cookie:
-            parsed = {}
-            for item in self.cookie.split(";"):
-                if "=" in item:
-                    k, v = item.strip().split("=", 1)
-                    parsed[k.strip()] = v.strip()
-            if parsed:
-                return parsed
-
-        try:
-            import dbus
-            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-            from cryptography.hazmat.primitives import hashes, padding
-            from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
-
-            bus = dbus.SessionBus()
-            service = bus.get_object("org.freedesktop.secrets", "/org/freedesktop/secrets")
-            ss = dbus.Interface(service, "org.freedesktop.Secret.Service")
-            session_path = ss.OpenSession("plain", "")[1]
-
-            unlocked, _ = ss.SearchItems({"application": "chromium", "xdg:schema": "chrome_libsecret_os_crypt_password_v2"})
-            if not unlocked:
-                unlocked, _ = ss.SearchItems({"application": "chrome", "xdg:schema": "chrome_libsecret_os_crypt_password_v2"})
-            if not unlocked:
-                return {}
-
-            item = bus.get_object("org.freedesktop.secrets", unlocked[0])
-            secret_struct = item.GetSecret(session_path, dbus_interface="org.freedesktop.Secret.Item")
-            raw_secret = bytes(secret_struct[2])
-            kdf = PBKDF2HMAC(hashes.SHA1(), 16, b"saltysalt", 1)
-            key = kdf.derive(raw_secret)
-
-            cookie_paths = [
-                Path.home() / ".config/microsoft-edge/Default/Cookies",
-                Path.home() / ".config/google-chrome/Default/Cookies",
-                Path.home() / ".config/chromium/Default/Cookies",
-            ]
-
-            cookies = {}
-            for p in cookie_paths:
-                if not p.exists():
-                    continue
-                try:
-                    conn = sqlite3.connect(f"file:{p}?immutable=1", uri=True, timeout=2.0)
-                    cursor = conn.cursor()
-                    cursor.execute("SELECT host_key, name, encrypted_value FROM cookies WHERE host_key LIKE ?", (f"%{domain}%",))
-                    for host, name, enc in cursor.fetchall():
-                        if enc.startswith(b"v11") or enc.startswith(b"v10"):
-                            data = enc[3:]
-                            cipher = Cipher(algorithms.AES(key), modes.CBC(b" " * 16))
-                            decryptor = cipher.decryptor()
-                            try:
-                                padded = decryptor.update(data) + decryptor.finalize()
-                                unpadder = padding.PKCS7(128).unpadder()
-                                val = unpadder.update(padded) + unpadder.finalize()
-                                # Cookie value follows 32-byte integrity header in Chromium
-                                cookies[name] = val[32:].decode("utf-8", errors="replace")
-                            except VerificationRequired:
-                                raise
-                            except Exception:
-                                pass
-                    conn.close()
-                except VerificationRequired:
-                    raise
-                except Exception as e:
-                    logger.debug("[animepahe] Error reading cookie db %s: %s", p, e)
-
-                if cookies:
-                    break
-
-            if cookies:
-                logger.info("[animepahe] %d cookie(s) automatically extracted from browser", len(cookies))
-            return cookies
-        except VerificationRequired:
-            raise
-        except Exception as e:
-            logger.debug("[animepahe] Unable to extract browser cookies: %s", e)
+        """Retourne uniquement les cookies explicitement configurés dans ANIMAN_ANIMEPAHE_COOKIE."""
+        if not self.cookie:
             return {}
+        parsed: Dict[str, str] = {}
+        for item in self.cookie.split(";"):
+            if "=" in item:
+                k, v = item.strip().split("=", 1)
+                if k.strip():
+                    parsed[k.strip()] = v.strip()
+        return parsed
 
     def _get_cookies(self) -> Dict[str, str]:
+        if not self.cookie:
+            return {}
         now = time.time()
         if self._cookies_cache is None or (now - self._cookies_cache_time > 600):
             self._cookies_cache = self._extract_browser_cookies()
@@ -169,15 +99,46 @@ class AnimepaheService:
         return candidates
 
     def _get_async_client(self, base: Optional[str] = None, timeout: float = 10.0):
-        return source_http.async_client(
-            headers={"Referer": (base or self.base_url) + "/", "Accept": "application/json,text/html,*/*"},
-            cookies=self._get_cookies(), timeout=timeout,
-        )
+        options: Dict[str, Any] = {
+            "headers": {"Referer": (base or self.base_url) + "/", "Accept": "application/json,text/html,*/*"},
+            "timeout": timeout,
+        }
+        explicit_cookies = self._get_cookies()
+        if explicit_cookies:
+            options["cookies"] = explicit_cookies
+        return source_http.async_client(**options)
+
+    def _rewrite_mirror_url(self, raw_url: str, base: Optional[str] = None) -> str:
+        target = (raw_url or "").strip()
+        if not target:
+            return target
+        active_base = (base or self.base_url).rstrip("/")
+        parsed = urlparse(target)
+        host = (parsed.hostname or "").lower()
+        if not host:
+            return urljoin(active_base + "/", target)
+        if host in ("animepahe.com", "animepahe.org", "animepahe.pw", "animepahe.ru", "animepahe.si", "animepahe.su"):
+            suffix = parsed.path or ""
+            if parsed.query:
+                suffix += f"?{parsed.query}"
+            return f"{active_base}{suffix}"
+        return target
+
+    @staticmethod
+    def _normalize_challenge_state(base: str) -> str:
+        landing = f"{base.rstrip('/')}/"
+        state = source_http.state(landing)
+        with state.condition:
+            state.blocked_url = landing
+            state.blocked_scope = "domain"
+            state.last_error = "challenge"
+        return landing
 
     async def fetch_media_bytes(self, url: str, referer: Optional[str] = None) -> Optional[tuple[bytes, str]]:
         try:
+            req_referer = referer or f"{self.base_url}/"
             async with self._get_async_client() as client:
-                resp = await client.get(url, headers={"Referer": self.base_url + "/"})
+                resp = await client.get(url, headers={"Referer": req_referer})
                 resp.raise_for_status()
                 return resp.content, resp.headers.get("content-type", "application/octet-stream")
         except VerificationRequired:
@@ -205,7 +166,8 @@ class AnimepaheService:
                             return data
                     raise ValueError(f"Réponse API invalide pour {urlparse(base).hostname}")
             except VerificationRequired:
-                raise
+                landing = self._normalize_challenge_state(base)
+                raise VerificationRequired(landing)
             except Exception as e:
                 last_error = e
                 logger.debug("[animepahe] Error on mirror %s for %s: %s", base, path, e)
@@ -220,6 +182,8 @@ class AnimepaheService:
         state = source_http.state(self.base_url)
         if state.blocked_url:
             blocked = state.blocked_url
+            if "/api" in urlparse(blocked).path:
+                blocked = self._normalize_challenge_state(self.base_url)
             self.last_cache_time = 0
             raise VerificationRequired(blocked)
         if not self.latest_cache or time.time() - self.last_cache_time > 15 * 60:
@@ -380,6 +344,10 @@ class AnimepaheService:
             image_url = ""
             if poster_el:
                 image_url = poster_el.get("src") or poster_el.get("data-src", "")
+            if not image_url:
+                poster_link = soup.select_one(".anime-poster a[href], .poster a[href]")
+                if poster_link and poster_link.get("href"):
+                    image_url = poster_link["href"]
 
             # Synopsis
             syn_el = soup.select_one(".anime-summary, .anime-synopsis")
@@ -482,57 +450,119 @@ class AnimepaheService:
     # Résolution des sources et des flux Kwik
     # -------------------------------------------------------------------------
 
+    @staticmethod
+    def kwik_headers_for_url(url: str) -> Dict[str, str]:
+        parsed = urlparse(url or "")
+        host = (parsed.hostname or "").lower()
+        if any(host == d or host.endswith("." + d) for d in ("kwik.cx", "kwik.si", "kwik.sh", "kwik.link", "pahe.win")):
+            origin = f"{parsed.scheme or 'https'}://{parsed.netloc}"
+            return {"Referer": f"{origin}/", "Origin": origin}
+        return {"Referer": "https://kwik.cx/", "Origin": "https://kwik.cx"}
+
     async def get_episode_sources(self, play_url: str) -> List[Dict[str, Any]]:
         """Extrait les lecteurs et qualités disponibles depuis la page de lecture."""
         if not is_safe_url(play_url):
             return []
 
         sources: List[Dict[str, Any]] = []
+        parsed_play = urlparse(play_url)
+        play_path = parsed_play.path or ""
+        if parsed_play.query:
+            play_path += f"?{parsed_play.query}"
+
+        candidate_urls: List[str] = []
+        for base in self._get_candidate_bases():
+            candidate = f"{base.rstrip('/')}{play_path}" if play_path else play_url
+            if candidate not in candidate_urls:
+                candidate_urls.append(candidate)
+        if play_url not in candidate_urls and parsed_play.hostname not in (
+            "animepahe.com",
+            "animepahe.org",
+            "animepahe.pw",
+            "animepahe.ru",
+            "animepahe.si",
+            "animepahe.su",
+        ):
+            candidate_urls.insert(0, play_url)
+
         try:
-            async with self._get_async_client(timeout=20.0) as client:
-                resp = await client.get(play_url)
-                if resp.status_code != 200:
-                    return []
+            html = ""
+            active_base = self.base_url
+            for candidate_url in candidate_urls:
+                base_candidate = f"{urlparse(candidate_url).scheme}://{urlparse(candidate_url).netloc}"
+                try:
+                    async with self._get_async_client(base=base_candidate, timeout=20.0) as client:
+                        resp = await client.get(candidate_url)
+                        if resp.status_code == 200 and resp.text:
+                            html = resp.text
+                            active_base = base_candidate
+                            if base_candidate != self.base_url and urlparse(base_candidate).hostname in (
+                                "animepahe.pw",
+                                "animepahe.com",
+                                "animepahe.org",
+                                "animepahe.si",
+                                "animepahe.ru",
+                                "animepahe.su",
+                            ):
+                                self.base_url = base_candidate
+                            break
+                except VerificationRequired:
+                    raise
+                except Exception as exc:
+                    logger.debug("[animepahe] get_episode_sources error on %s: %s", candidate_url, exc)
 
-                html = resp.text
-                # Extraction des boutons data-src
-                buttons = re.findall(
-                    r'<button[^>]+data-src="([^"]+)"[^>]*data-resolution="([^"]+)"[^>]*data-audio="([^"]*)"[^>]*>',
-                    html,
-                    re.IGNORECASE
-                )
-                if not buttons:
-                    # Alternative regex si l'ordre des attributs change
-                    buttons = re.findall(
-                        r'<button[^>]+data-resolution="([^"]+)"[^>]*data-src="([^"]+)"[^>]*>',
-                        html,
-                        re.IGNORECASE
-                    )
-                    buttons = [(b[1], b[0], "jpn") for b in buttons]
+            if not html:
+                return []
 
-                for item in buttons:
-                    src = item[0]
-                    res = item[1]
-                    audio = item[2] if len(item) > 2 else "jpn"
-                    audio_label = "Dub" if "eng" in audio.lower() else "VO (Sub)"
+            soup = BeautifulSoup(html, "html.parser")
+            seen_urls: set[str] = set()
+            for btn in soup.select("#resolutionMenu button[data-src], button[data-src]"):
+                src = (btn.get("data-src") or "").strip()
+                if not src or src in seen_urls:
+                    continue
+                seen_urls.add(src)
+                res = (btn.get("data-resolution") or "HD").strip()
+                audio = (btn.get("data-audio") or "jpn").strip()
+                fansub = (btn.get("data-fansub") or "").strip()
+                av1 = (btn.get("data-av1") or "").strip()
+                audio_label = "Dub" if "eng" in audio.lower() else "VO (Sub)"
+                quality_str = res if res.lower().endswith("p") or res.upper() == "HD" else f"{res}p"
+                suffix_parts = [audio_label]
+                if fansub:
+                    suffix_parts.append(fansub)
+                if av1 == "1":
+                    suffix_parts.append("AV1")
+                sources.append({
+                    "name": f"Kwik {quality_str} ({' • '.join(suffix_parts)})",
+                    "server": "kwik",
+                    "quality": quality_str,
+                    "url": src,
+                    "audio": audio,
+                    "headers": self.kwik_headers_for_url(src),
+                })
+
+            if not sources:
+                dl_anchors = soup.select("#pickDownload a[href], a[href]")
+                for anchor in dl_anchors:
+                    href = (anchor.get("href") or "").strip()
+                    if not href.startswith(("http://", "https://")):
+                        href = urljoin(active_base + "/", href)
+                    if not any(k in href.lower() for k in ("kwik.", "pahe.win", "pahe.")):
+                        continue
+                    if href in seen_urls:
+                        continue
+                    seen_urls.add(href)
+                    label = anchor.get_text(" ", strip=True) or "Download"
+                    res_match = re.search(r"(\d{3,4}p)", label, re.IGNORECASE)
+                    quality_str = res_match.group(1) if res_match else "HD"
                     sources.append({
-                        "name": f"Kwik {res}p ({audio_label})",
+                        "name": f"Kwik - {label}",
                         "server": "kwik",
-                        "quality": f"{res}p",
-                        "url": src,
-                        "audio": audio,
+                        "quality": quality_str,
+                        "url": href,
+                        "audio": "eng" if "eng" in label.lower() or "dub" in label.lower() else "jpn",
+                        "headers": self.kwik_headers_for_url(href),
                     })
-
-                # Fallback : liens directs dans #pickDownload
-                if not sources:
-                    dl_links = re.findall(r'href="(https?://[^"]*(?:kwik|pahe)[^"]*)"[^>]*>([^<]+)</a>', html, re.IGNORECASE)
-                    for link, label in dl_links:
-                        sources.append({
-                            "name": f"Kwik - {label.strip()}",
-                            "server": "kwik",
-                            "quality": "HD",
-                            "url": link,
-                        })
 
         except VerificationRequired:
             raise
@@ -543,61 +573,88 @@ class AnimepaheService:
 
     async def extract_kwik_stream(self, kwik_url: str) -> Optional[str]:
         """
-        Dépaquette le JavaScript obfusqué de Kwik pour récupérer le lien direct .mp4 ou .m3u8.
-        Utilise curl_cffi avec impersonation Chrome pour contourner les protections Cloudflare.
+        Résout les pages pahe.win / kwik (/e/ embed et /f/ download) et dépaquette les scripts
+        Dean Edwards ou Hunter (h,u,n,t,e,r) pour obtenir l'URL directe .mp4 / .m3u8.
         """
         if not kwik_url or not is_safe_url(kwik_url):
             return None
 
         logger.info("[animepahe] Resolving Kwik stream: %s", kwik_url)
         try:
-            headers = {
-                "User-Agent": settings.ANIMEPAHE_USER_AGENT,
-                "Referer": f"{self.base_url}/",
-            }
+            current_url = kwik_url
+            referer = f"{self.base_url}/"
             html = ""
 
-            async with source_http.async_client(headers=headers, timeout=10.0) as client:
-                resp = await client.get(kwik_url)
-                resp.raise_for_status()
-                html = resp.text
+            for _ in range(3):
+                async with source_http.async_client(headers={"Referer": referer}, timeout=15.0) as client:
+                    resp = await client.get(current_url)
+                    resp.raise_for_status()
+                    html = resp.text
+                    current_url = str(getattr(resp, "url", "") or current_url)
 
-            # 3. Vérification si URL .mp4 ou .m3u8 en clair
+                parsed_cur = urlparse(current_url)
+                host_cur = (parsed_cur.hostname or "").lower()
+                if "pahe.win" in host_cur or host_cur.endswith("pahe.win"):
+                    soup_pahe = BeautifulSoup(html, "html.parser")
+                    redirect_link = soup_pahe.select_one("a.redirect[href], a[href*='kwik.']")
+                    next_target = (redirect_link.get("href") or "").strip() if redirect_link else ""
+                    if not next_target:
+                        m_kwik = re.search(
+                            r"https?://(?:www\.)?(?:kwik\.(?:cx|si|sh|link)|kwikcdn\.com)/[ef]/[A-Za-z0-9_-]+",
+                            html,
+                        )
+                        next_target = m_kwik.group(0) if m_kwik else ""
+                    if next_target and is_safe_url(next_target) and next_target != current_url:
+                        referer = current_url
+                        current_url = next_target
+                        continue
+                break
+
             direct_match = re.search(r"https?://[^'\"\s<>]+\.(?:m3u8|mp4)[^'\"\s<>]*", html)
             if direct_match:
                 return direct_match.group(0).rstrip("\\'\"")
 
-            # 4. Dépaquetage de tous les scripts Dean Edwards packer
-            from animelab.services.unpacking import unpack_all
             unpacked_list = unpack_all(html)
             if not unpacked_list:
                 unpacked_list = [try_unpack(html)]
+            if html not in unpacked_list:
+                unpacked_list.append(html)
 
             for unpacked in unpacked_list:
                 stream_match = re.search(r"https?://[^'\"\s<>]+\.(?:m3u8|mp4)[^'\"\s<>]*", unpacked)
                 if stream_match:
                     return stream_match.group(0).rstrip("\\'\"")
 
-                # Détection du formulaire de téléchargement / token POST Kwik
-                form_action = re.search(r'<form[^>]+action="([^"]+)"[^>]*method="POST"', unpacked)
-                token_val = re.search(r'name="_token"\s+value="([^"]+)"', unpacked)
-                if form_action and token_val:
-                    post_url = form_action.group(1)
-                    token = token_val.group(1)
+                soup_form = BeautifulSoup(unpacked, "html.parser")
+                form = soup_form.find("form")
+                token_input = soup_form.find("input", attrs={"name": "_token"}) if form else None
+                form_action = (form.get("action") or "").strip() if form else ""
+                form_method = (form.get("method") or "GET").strip().upper() if form else ""
+                token = (token_input.get("value") or "").strip() if token_input else ""
+                if form_action and token and form_method == "POST":
+                    post_url = urljoin(current_url, form_action)
+                    if not is_safe_url(post_url):
+                        continue
+                    parsed_cur = urlparse(current_url)
                     post_headers = {
-                        "User-Agent": headers["User-Agent"],
-                        "Referer": kwik_url,
+                        "Referer": current_url,
+                        "Origin": f"{parsed_cur.scheme}://{parsed_cur.netloc}",
                     }
                     try:
-                        async with source_http.async_client() as session:
-                            post_resp = await session.post(post_url, data={"_token": token}, headers=post_headers, allow_redirects=False)
+                        async with source_http.async_client(timeout=15.0) as session:
+                            post_resp = await session.post(
+                                post_url,
+                                data={"_token": token},
+                                headers=post_headers,
+                                follow_redirects=False,
+                            )
                             location = post_resp.headers.get("location")
                             if location:
-                                return location.rstrip("\\'\"")
+                                return urljoin(post_url, location.rstrip("\\'\""))
                     except VerificationRequired:
                         raise
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("[animepahe] Kwik form POST error on %s: %s", post_url, exc)
 
         except VerificationRequired:
             raise

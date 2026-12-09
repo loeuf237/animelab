@@ -139,8 +139,9 @@ async def start_batch_download(request: Request):
             if visible and any(check['recipe_revision']==visible['recipe_revision'] and check['status'] in ('selector_error','parse_error','unsupported') for check in visible.get('health',[]) if check['operation'] in ('load','latest','detail')):
                 return JSONResponse(status_code=409,content={'code':'source_recipe_invalid','error':'Testez ou corrigez cette recette avant de télécharger une série.'})
             try:
-                for key,value in container.recipe.to_dict().items():
-                    if key.endswith('selector') and value: _safe_select(BeautifulSoup('', 'html.parser'),value)
+                for key, value in container.recipe.to_dict().items():
+                    if key.endswith('selector') and value and not str(value).strip().lower().startswith('api:'):
+                        _safe_select(BeautifulSoup('', 'html.parser'), value)
             except InvalidSelector as exc:
                 extension_observability.record(container.pkg,'detail',error=exc,db_path=extension_service.db_path)
                 return JSONResponse(status_code=409,content={'code':'source_recipe_invalid','error':'La recette de cette source doit être corrigée avant le téléchargement.'})

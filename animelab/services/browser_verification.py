@@ -72,14 +72,30 @@ class BrowserVerificationService:
                  "headless": self.configuration.snapshot()["headless"]},
                 {"id": "webview", "available": webview_reason is None, "capturesCookies": True, "reason": webview_reason}]
 
+    def _preferred_mode(self, modes: list[dict]) -> str | None:
+        available = {item["id"] for item in modes if item["available"]}
+        order = (
+            ("browser", "webview")
+            if getattr(self.webview_opener, "prefers_chromium_browser", False)
+            else ("webview", "browser")
+        )
+        for candidate in order:
+            if candidate in available:
+                return candidate
+        return None
+
     def options(self, *, client_local=True):
         sessions = self.transport.diagnostics()
         for session in sessions:
-            session["modes"] = self.modes(self.transport.state("https://" + session["domain"]), client_local=client_local)
+            session_modes = self.modes(self.transport.state("https://" + session["domain"]), client_local=client_local)
+            session["modes"] = session_modes
+            session["preferredMode"] = self._preferred_mode(session_modes)
+        top_modes = self.modes(client_local=client_local)
         return {"browsers": [{"name": b["name"]} for b in self.installed_browsers()] if client_local or self.remote_headless() else [],
                 "webviewAvailable": client_local and self.webview_opener is not None,
                 "platform": self.platform, "clientLocal": client_local,
-                "modes": self.modes(client_local=client_local), "sessions": sessions}
+                "preferredMode": self._preferred_mode(top_modes),
+                "modes": top_modes, "sessions": sessions}
 
     def _known_source_domains(self) -> set[str]:
         with self.transport._lock:
@@ -113,10 +129,8 @@ class BrowserVerificationService:
         clean = (mode or "auto").strip().lower()
         if clean != "auto":
             return clean
-        available = {item["id"] for item in self.modes(state) if item["available"]}
-        if "webview" in available:
-            return "webview"
-        return "browser"
+        fallback = "browser" if getattr(self.webview_opener, "prefers_chromium_browser", False) else "webview"
+        return self._preferred_mode(self.modes(state)) or fallback
 
     async def open_url(self, url: str, *, browser=None, mode: str = "auto"):
         clean_url = (url or "").strip()
