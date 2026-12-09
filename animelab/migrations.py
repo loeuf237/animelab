@@ -375,6 +375,7 @@ def migrate(engine: Engine, migrations: Sequence[Migration] = MIGRATIONS) -> Non
 
 def backup_before_media_upgrade(engine: Engine) -> None:
     """SQLite backup includes WAL; never copy a live database file with shutil."""
+    from contextlib import closing
     import os
     from pathlib import Path
     import sqlite3
@@ -382,7 +383,7 @@ def backup_before_media_upgrade(engine: Engine) -> None:
     name = engine.url.database
     if not name or name == ':memory:' or not Path(name).is_file():
         return
-    with sqlite3.connect(name) as source:
+    with closing(sqlite3.connect(name)) as source:
         history = source.execute("SELECT name FROM sqlite_master WHERE name='schema_migrations'").fetchone()
         if not history:
             # Bootstrap upgrades old unversioned libraries too.
@@ -395,15 +396,18 @@ def backup_before_media_upgrade(engine: Engine) -> None:
         descriptor, temporary = tempfile.mkstemp(prefix='.media-v10-backup-', dir=Path(name).parent)
         os.close(descriptor)
         try:
-            with sqlite3.connect(temporary) as target:
+            with closing(sqlite3.connect(temporary)) as target:
                 source.backup(target)
                 if target.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                     raise RuntimeError('Media migration backup failed integrity check')
             # Publish a unique completed snapshot atomically. Concurrent startups
             # can create distinct backups; neither observes a half-written file.
+            # Windows CRT _commit() rejects os.fsync() on read-only descriptors,
+            # and sqlite3 connections must be closed before replace/unlink.
             import uuid
             destination = Path(name + '.before-media-v10.' + uuid.uuid4().hex + '.sqlite3')
-            with open(temporary, 'rb') as complete:
+            with open(temporary, 'r+b') as complete:
+                complete.flush()
                 os.fsync(complete.fileno())
             Path(temporary).replace(destination)
         finally:

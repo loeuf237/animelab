@@ -197,7 +197,21 @@ def test_upgrade_preserves_legacy_favorites_and_splits_legacy_export_errors(tmp_
         row = conn.exec_driver_sql('SELECT * FROM favorites').mappings().one()
         assert row["source"] == "animepahe" and row["lastKnownEpisode"] == 12 and row["autoDownload"]
         assert not row["autoDownloadInitialized"]
+    backups = list(tmp_path.glob("legacy.sqlite.before-media-v10.*.sqlite3"))
+    assert len(backups) == 1
+    assert not list(tmp_path.glob(".media-v10-backup-*"))
     engine.dispose()
+
+
+def test_browser_settings_import_does_not_eagerly_freeze_config():
+    import subprocess
+    import sys
+    code = (
+        "import sys; "
+        "import animelab.browser_settings; "
+        "assert 'animelab.config' not in sys.modules"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
 
 
 @pytest.mark.asyncio

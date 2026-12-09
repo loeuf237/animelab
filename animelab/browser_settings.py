@@ -5,8 +5,6 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from animelab.config import settings
-
 
 def executable(value):
     if not isinstance(value, str) or len(value) > 4096 or any(c in value for c in '\x00\r\n'):
@@ -26,7 +24,14 @@ def executable(value):
 
 class VerificationSettings:
     def __init__(self, path=None):
-        self.path = path or settings.CACHE_DIR / 'verification-browser.json'
+        self._path = Path(path) if path is not None else None
+
+    @property
+    def path(self):
+        if self._path is not None:
+            return self._path
+        from animelab.config import settings
+        return settings.CACHE_DIR / 'verification-browser.json'
 
     def snapshot(self):
         try:
