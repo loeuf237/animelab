@@ -243,13 +243,24 @@ class SourceResolverRegistry:
                              animepahe=resolve_animepahe, scraping=resolve_scraping, direct=resolve_direct)
 
     def select(self, ctx, task, url):
-        imported = ((task.source and task.source not in ('french-manga', 'french-stream', 'voir-anime', 'animepahe'))
+        source = (task.source or '').strip().lower()
+        low_url = (url or '').lower()
+        builtin_sources = ('french-manga', 'french-stream', 'voir-anime', 'animepahe')
+        if source == 'voir-anime':
+            return 'voir_anime'
+        if source == 'animepahe':
+            return 'animepahe'
+        if not source and ('voir-anime' in low_url or 'voiranime' in low_url):
+            return 'voir_anime'
+        if not source and 'animepahe' in low_url:
+            return 'animepahe'
+        imported = ((source and source not in builtin_sources)
                     or extractor_registry.is_known_embed(url))
         if imported:
             return 'imported'
-        if 'voir-anime' in url.lower() or 'voiranime' in url.lower() or task.source == 'voir-anime':
+        if 'voir-anime' in low_url or 'voiranime' in low_url:
             return 'voir_anime'
-        if any(k in url.lower() for k in ('animepahe', 'kwik.', 'pahe.')) or task.source == 'animepahe':
+        if any(k in low_url for k in ('animepahe', 'kwik.', 'pahe.')):
             return 'animepahe'
         return 'scraping' if ctx._needs_scraping_resolution(url) else 'direct'
 

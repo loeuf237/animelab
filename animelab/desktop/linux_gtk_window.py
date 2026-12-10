@@ -384,6 +384,21 @@ def run_window(config: dict) -> None:
 
     wv.connect('create', on_create)
 
+    if not probe and expected_origin is not None:
+        def on_decide_policy(_webview, decision, decision_type):
+            if decision_type != WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                return False
+            nav_action = decision.get_navigation_action() if hasattr(decision, 'get_navigation_action') else None
+            req = nav_action.get_request() if nav_action is not None and hasattr(nav_action, 'get_request') else None
+            uri = str(req.get_uri() or '') if req is not None else ''
+            if uri.startswith(('http://', 'https://')) and get_local_origin(uri) != expected_origin:
+                decision.ignore()
+                webbrowser.open(uri)
+                return True
+            return False
+
+        wv.connect('decide-policy', on_decide_policy)
+
     shown_done = False
 
     def mark_shown() -> None:

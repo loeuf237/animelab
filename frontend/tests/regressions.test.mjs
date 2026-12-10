@@ -758,3 +758,11 @@ test('verification store honors server preferredMode hint before falling back to
     if (!origNav) delete globalThis.navigator
   }
 })
+
+test('HomeView exposes a discreet verification button directly without forcing a search', async () => {
+  const src = await readFile(new URL('../src/views/HomeView.vue', import.meta.url), 'utf8')
+  assert.match(src, /class="source-feed-verify"/)
+  assert.match(src, /Vérifier l’accès/)
+  assert.match(src, /startHomeVerification\(challenge\.domain\)/)
+  assert.doesNotMatch(src, /Lancez une recherche pour voir les options d’accès/)
+})

@@ -264,3 +264,147 @@ async def test_compact_chromium_app_args_and_auto_close_detection(tmp_path, monk
 
     await service.close()
     transport.close()
+
+
+@pytest.mark.asyncio
+async def test_edge_uses_new_window_isolated_profile_and_navigates_newtab(tmp_path, monkeypatch):
+    """Edge ignores --app=about:blank; verify unique per-job profile, --new-window, and target navigation."""
+    import importlib
+
+    platform_mod = importlib.import_module('animelab.services.verification_platform')
+    browser_mod = importlib.import_module('animelab.services.browser_verification')
+    transport = SourceHTTPService(storage=tmp_path / 'cookies', min_interval=0)
+    service = BrowserVerificationService(transport)
+    state = transport.state('https://animepahe.pw/')
+    state.blocked_url = 'https://animepahe.pw/'
+
+    launched_args = []
+    procs = []
+
+    def fake_popen(args, **kwargs):
+        launched_args.append(list(args))
+        p = MagicMock()
+        p.pid = 4242 + len(procs)
+        p.poll.return_value = None
+        p.wait.return_value = 0
+        procs.append(p)
+        return p
+
+    service._cdp = AsyncMock(side_effect=lambda job, cmd, params=None: (
+        {'userAgent': 'Edg/153'} if cmd == 'Browser.getVersion'
+        else {
+            'targetInfos': [
+                {'targetId': 'ext1', 'type': 'background_page', 'url': 'chrome-extension://abc/bg.html'},
+                {'targetId': 'tab1', 'type': 'page', 'url': 'edge://newtab/'},
+            ]
+        } if cmd == 'Target.getTargets'
+        else {'cookies': []}
+    ))
+    navigated = []
+
+    async def fake_nav(job, target_id, url):
+        navigated.append((target_id, url))
+        return True
+
+    service._cdp_navigate = fake_nav
+    killed_cmds = []
+    monkeypatch.setattr(service, 'installed_browsers', lambda: [{'name': 'msedge.exe', 'path': r'C:\Edge\msedge.exe'}])
+    monkeypatch.setattr(browser_mod, 'is_safe_url', lambda url: True)
+    monkeypatch.setattr(platform_mod.subprocess, 'Popen', fake_popen)
+    monkeypatch.setattr(platform_mod.subprocess, 'run', lambda cmd, **kw: killed_cmds.append(list(cmd)))
+    monkeypatch.setenv('DISPLAY', ':0')
+    monkeypatch.setattr(service.configuration, 'snapshot', lambda: {'chromiumPath': '', 'headless': False})
+
+    first = await service.start('animepahe.pw', mode='browser')
+    assert '--new-window' in launched_args[0]
+    assert 'about:blank' in launched_args[0]
+    assert '--app=about:blank' not in launched_args[0]
+    assert navigated == [('tab1', 'https://animepahe.pw/')]
+    first_profile = next(a for a in launched_args[0] if a.startswith('--user-data-dir='))
+
+    await service.cancel(first['id'])
+    second = await service.start('animepahe.pw', mode='browser')
+    second_profile = next(a for a in launched_args[1] if a.startswith('--user-data-dir='))
+    assert first_profile != second_profile
+    if platform_mod.os.name == 'nt':
+        assert any('taskkill' in cmd[0].lower() and str(procs[0].pid) in cmd for cmd in killed_cmds)
+
+    await service.close()
+    transport.close()
+
+
+@pytest.mark.asyncio
+async def test_webview_cookies_uses_final_records_after_window_closes(tmp_path):
+    """Closing a desktop WebView must still read final cookies even after earlier watcher ticks."""
+    from animelab.services.verification_platform import WebViewVerification
+
+    class FakeWindow:
+        def __init__(self):
+            self.closed = False
+            self.records = [{'name': 'old', 'value': '1', 'domain': 'animepahe.pw', 'path': '/', 'secure': True, 'httpOnly': True}]
+
+        def is_closed(self):
+            return self.closed
+
+        def get_cookie_records(self):
+            return list(self.records)
+
+        def destroy(self):
+            self.closed = True
+
+    win = FakeWindow()
+    mech = WebViewVerification()
+    job = {'domain': 'animepahe.pw', 'url': 'https://animepahe.pw/', 'window': win}
+
+    initial = await mech.cookies(None, job)
+    assert [c['name'] for c in initial] == ['old']
+
+    win.records.append({'name': '__ddg2_', 'value': 'fresh-clearance', 'domain': '.animepahe.pw', 'path': '/', 'secure': True, 'httpOnly': True})
+    win.closed = True
+
+    final = await mech.cookies(None, job)
+    assert any(c['name'] == '__ddg2_' and c['httpOnly'] is True for c in final)
+
+
+def test_windows_verification_webview_helpers():
+    from types import SimpleNamespace
+    from animelab.desktop.windows_verification_webview import (
+        is_allowed_verification_url,
+        is_challenge_title,
+        same_or_subdomain,
+        serialize_webview2_cookie,
+    )
+
+    assert same_or_subdomain('https://animepahe.pw/', 'https://animepahe.pw/anime/one-piece') is True
+    assert same_or_subdomain('https://animepahe.pw/', 'https://sub.animepahe.pw/') is True
+    assert same_or_subdomain('https://animepahe.pw/', 'https://other.example/') is False
+    assert is_challenge_title('Just a moment...') is True
+    assert is_challenge_title('DDoS-Guard') is True
+    assert is_challenge_title('animepahe :: Latest Releases') is False
+    assert is_allowed_verification_url('https://animepahe.pw/') is True
+    assert is_allowed_verification_url('http://127.0.0.1:8080/') is False
+    assert is_allowed_verification_url('javascript:alert(1)') is False
+
+    fake_cookie = SimpleNamespace(
+        Name='__ddg2_',
+        Value='abc123',
+        Domain='.animepahe.pw',
+        Path='/',
+        IsSecure=True,
+        IsHttpOnly=True,
+        IsSession=True,
+        Expires=None,
+        SameSite='Lax',
+    )
+    rec = serialize_webview2_cookie(fake_cookie, default_domain='animepahe.pw')
+    assert rec == {
+        'name': '__ddg2_',
+        'value': 'abc123',
+        'domain': '.animepahe.pw',
+        'path': '/',
+        'secure': True,
+        'httpOnly': True,
+        'expires': None,
+        'sameSite': 'Lax',
+    }
+

@@ -686,8 +686,13 @@ class DownloadManagerService:
                 parsed_u = urlparse(download_page_url)
                 u_host = (parsed_u.hostname or "").lower()
                 clean_page_url = download_page_url.split("#")[0].strip()
+                norm_source = (source or "").strip().lower()
+                is_builtin_source = norm_source in ("french-manga", "french-stream", "voir-anime", "animepahe")
                 is_known_embed = extractor_registry.is_known_embed(clean_page_url)
-                is_imported = bool(source and source not in ("french-manga", "french-stream", "voir-anime", "animepahe")) or is_known_embed
+                is_imported = bool(norm_source and not is_builtin_source) or (
+                    is_known_embed and norm_source not in ("animepahe", "voir-anime")
+                    and "animepahe" not in clean_page_url.lower()
+                )
 
                 matched_container = None
                 try:

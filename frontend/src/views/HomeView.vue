@@ -140,16 +140,77 @@
         </button>
       </div>
 
-      <p v-if="feedChallenges.length" class="source-feed-notice">
-        {{
-          tx(
-            'Cette source demande une vérification. Lancez une recherche pour voir les options d’accès.',
-          )
-        }}
-        <button class="btn btn-secondary btn-sm" @click="emit('open-palette', '', releaseTab)">
-          {{ tx('Rechercher') }}
-        </button>
-      </p>
+      <div v-if="uniqueFeedChallenges.length" class="source-feed-verify" role="status">
+        <div
+          v-for="challenge in uniqueFeedChallenges"
+          :key="challenge.domain"
+          class="source-feed-verify-row"
+        >
+          <span class="source-feed-verify-text">
+            <ShieldCheck :size="15" aria-hidden="true" />
+            <span>
+              {{
+                tx(
+                  verification.job?.domain === challenge.domain
+                    ? 'Vérification en cours…'
+                    : 'Cette source demande une vérification.',
+                )
+              }}
+            </span>
+          </span>
+          <div class="source-feed-verify-actions">
+            <template v-if="verification.job?.domain === challenge.domain">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="verification.busy"
+                @click="verification.complete()"
+              >
+                {{ tx('Terminer') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="verification.busy"
+                @click="verification.cancel()"
+              >
+                {{ tx('Annuler') }}
+              </button>
+            </template>
+            <template v-else-if="verification.preferredMode(challenge.domain)">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm home-verify-btn"
+                :disabled="verification.busy || !!verification.job"
+                @click="startHomeVerification(challenge.domain)"
+              >
+                {{ tx('Vérifier l’accès') }}
+              </button>
+            </template>
+            <template v-else>
+              <a
+                class="btn btn-secondary btn-sm"
+                :href="challengeSiteUrl(challenge)"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {{ tx('Ouvrir le site') }}
+              </a>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="verification.busy"
+                @click="verification.retry(challenge.domain)"
+              >
+                {{ tx('Réessayer') }}
+              </button>
+            </template>
+          </div>
+        </div>
+        <p v-if="verification.error" class="source-feed-verify-error" role="alert">
+          {{ tx(verification.error) }}
+        </p>
+      </div>
       <p v-for="warning in feedErrors" :key="warning.source" role="alert">
         {{ tx(warning.message) }}
         <a v-if="warning.url" :href="warning.url" target="_blank" rel="noopener noreferrer">{{
@@ -194,21 +255,23 @@
 </template>
 
 <script setup lang="ts">
-import { Bookmark, Clock, RefreshCw, Search, Sparkles } from 'lucide-vue-next'
+import { Bookmark, Clock, RefreshCw, Search, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { language, tx } from '@/utils/locale'
 import { ref, computed, watch, onMounted, onActivated } from 'vue'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
 import { useDownloadStore } from '@/stores/downloads'
+import { useVerificationStore } from '@/stores/verification'
 import SourceSelector from '@/components/SourceSelector.vue'
 import ProxyRotationButton from '@/components/ProxyRotationButton.vue'
 import PosterCard from '@/components/PosterCard.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import { useAnimeStore } from '@/stores/anime'
-import type { AnimeResult, FavoriteItem, HistoryItem } from '@/types'
+import type { AnimeResult, FavoriteItem, HistoryItem, SourceChallenge } from '@/types'
 
 defineOptions({ name: 'HomeView' })
 const animeStore = useAnimeStore()
 const downloadStore = useDownloadStore()
+const verification = useVerificationStore()
 let firstActivation = true
 onActivated(() => {
   if (firstActivation) firstActivation = false
@@ -267,6 +330,16 @@ const activeSourcesCount = computed(() => {
 const feedChallenges = computed(() =>
   (animeStore.homeFeed?.challenges || []).filter((c) => c.source === releaseTab.value),
 )
+const uniqueFeedChallenges = computed(() =>
+  feedChallenges.value.filter((c, i, all) => all.findIndex((x) => x.domain === c.domain) === i),
+)
+watch(
+  uniqueFeedChallenges,
+  (list) => {
+    if (list.length && !verification.options) void verification.refresh()
+  },
+  { immediate: true },
+)
 const feedErrors = computed(() =>
   (animeStore.homeFeed?.errors || []).filter((c) => c.source === releaseTab.value),
 )
@@ -317,6 +390,27 @@ function emitOpenPalette() {
 
 async function refreshFeed() {
   await animeStore.fetchHomeFeed(true)
+}
+
+function startHomeVerification(domain: string) {
+  void verification.start(domain, verification.preferredMode(domain) || 'auto')
+}
+
+function challengeSiteUrl(challenge: SourceChallenge) {
+  try {
+    const parsed = new URL(challenge.url || `https://${challenge.domain}/`)
+    if (
+      ['http:', 'https:'].includes(parsed.protocol) &&
+      parsed.hostname === challenge.domain &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.href
+    }
+  } catch {
+    /* Fall back to the verified challenge domain. */
+  }
+  return `https://${challenge.domain}/`
 }
 </script>
 
@@ -377,6 +471,51 @@ async function refreshFeed() {
 .shelf-card-sub {
   font-size: 11.5px;
   color: var(--muted);
+}
+
+.source-feed-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.source-feed-verify-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.source-feed-verify-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.source-feed-verify-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-verify-btn {
+  opacity: 0.92;
+}
+
+.source-feed-verify-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger, #f87171);
 }
 
 .empty-state {

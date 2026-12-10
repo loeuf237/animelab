@@ -510,3 +510,78 @@ def test_animepahe_cdn_domains_and_headers():
     assert headers["Referer"] == "https://kwik.cx/"
     assert headers["Origin"] == "https://kwik.cx"
 
+
+@pytest.mark.asyncio
+async def test_animepahe_play_urls_route_to_animepahe_resolver_not_imported(monkeypatch):
+    """AnimePahe /play/ pages on .pw or .org must never be hijacked to resolve_imported."""
+    from animelab.models.download_task import DownloadTask
+    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.extractors import extractor_registry
+    from animelab.services.source_resolvers import SourceResolverRegistry
+
+    assert extractor_registry.is_known_embed("https://animepahe.pw/play/abc/def") is False
+    assert extractor_registry.is_known_embed("https://animepahe.org/play/abc/def") is False
+    assert extractor_registry.is_known_embed("https://kwik.cx/e/token") is True
+
+    registry = SourceResolverRegistry()
+    ctx = DownloadManagerService()
+    for url in (
+        "https://animepahe.pw/play/abc/def",
+        "https://animepahe.org/play/abc/def",
+        "https://kwik.cx/e/token123",
+        "https://pahe.win/redirect1",
+    ):
+        task = DownloadTask(
+            id="ap-route",
+            animeName="One Piece",
+            fileName="One Piece - Episode 1 [Sub].mp4",
+            fileUrl=url,
+            source="animepahe",
+        )
+        assert registry.select(ctx, task, url) == "animepahe"
+
+    # End-to-end resolution of an animepahe.org /play/ episode via SourceResolverRegistry.resolve
+    play_url = "https://animepahe.org/play/onepiece/ep1session"
+    monkeypatch.setattr(
+        animepahe_service,
+        "get_episode_sources",
+        AsyncMock(return_value=[{"name": "Kwik 720p", "server": "kwik", "quality": "720p", "url": "https://kwik.cx/e/xyz"}]),
+    )
+    monkeypatch.setattr(
+        animepahe_service,
+        "extract_kwik_stream",
+        AsyncMock(return_value="https://vault-01.uwucdn.top/stream/ep1.m3u8"),
+    )
+    task = DownloadTask(
+        id="ap-e2e",
+        animeName="One Piece",
+        fileName="One Piece - Episode 1 [Sub].mp4",
+        fileUrl=play_url,
+        source="animepahe",
+    )
+    media = await registry.resolve(ctx, task, need_resolve=True, skip_local=False)
+    assert media.url == "https://vault-01.uwucdn.top/stream/ep1.m3u8"
+    assert task.selectedServer == "kwik"
+
+
+def test_animepahe_prefers_verified_mirror_in_candidate_bases(tmp_path, monkeypatch):
+    from animelab.services.source_http import SourceHTTPService
+
+    transport = SourceHTTPService(storage=tmp_path / "cookies", min_interval=0)
+    try:
+        monkeypatch.setattr("animelab.services.animepahe_service.source_http", transport)
+        original_base = animepahe_service.base_url
+        original_backups = list(animepahe_service.backup_urls)
+        try:
+            animepahe_service.base_url = "https://animepahe.org"
+            animepahe_service.backup_urls = ["https://animepahe.pw", "https://animepahe.org"]
+            pw_state = transport.state("https://animepahe.pw/")
+            pw_state.cookies.set_cookie(transport.cookie("animepahe.pw", "__ddg2_", "verified-token", "/", True, None))
+            assert animepahe_service._get_candidate_bases()[0] == "https://animepahe.pw"
+        finally:
+            animepahe_service.base_url = original_base
+            animepahe_service.backup_urls = original_backups
+    finally:
+        transport.close()
+
+

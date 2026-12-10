@@ -582,12 +582,29 @@ def _open_pywebview_window(url=None, control_url=None, workdir=None, probe=False
     )
     from animelab.services.browser_verification import browser_verification
     if not probe:
-        def opener(target, *, auto_close=True):
-            return webview.create_window(
-                'AnimeLab — Site verification', target, width=920, height=740
+        if sys.platform == 'win32' and gui == 'edgechromium':
+            from .windows_verification_webview import (
+                WindowsWebView2VerificationOpener,
+                install_main_window_navigation_guard,
             )
-        opener.user_agent = lambda: window.evaluate_js('navigator.userAgent')
-        browser_verification.webview_opener = opener
+
+            install_main_window_navigation_guard(window, bridge._origin if bridge else None)
+            browser_verification.webview_opener = WindowsWebView2VerificationOpener(
+                window,
+                icon_path=window_icon(),
+                dark_fn=_initial_theme_dark,
+            )
+        else:
+            def opener(target, *, auto_close=True):
+                return webview.create_window(
+                    'AnimeLab — Site verification',
+                    target,
+                    width=920,
+                    height=740,
+                    menu=[],
+                )
+            opener.user_agent = lambda: window.evaluate_js('navigator.userAgent')
+            browser_verification.webview_opener = opener
     try:
         webview.start(
             icon=window_icon(),
