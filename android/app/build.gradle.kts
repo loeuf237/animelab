@@ -31,8 +31,8 @@ android {
         applicationId = "com.animan.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 231
-        versionName = "0.3.3"
+        versionCode = 232
+        versionName = "0.4.0"
         buildConfigField("String", "RELEASE_VERSION", "\"${System.getenv("RELEASE_TAG")?.removePrefix("android-v")?.removePrefix("v") ?: versionName}\"")
         buildConfigField("boolean", "COMPRESS_NATIVE_LIBS", compressNativeLibs.toString())
         manifestPlaceholders["appLabel"] = "@string/app_name"
