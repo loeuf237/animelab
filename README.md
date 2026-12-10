@@ -122,48 +122,71 @@ Full details in [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
 
 ---
 
-## Key Features
+## Sources, Extensions & Verification
 
-- **Unified Source Engine**: Built-in sources (`VoirAnime`, `AnimePahe`, `French-Stream`, `French-Manga`, and more) plus Aniyomi / Yūzōnō repository imports.
-- **Smart Download Queue**: Pause, resume, rate-limit, prioritize, batch-queue ranges, and automatically merge subtitles via FFmpeg.
-- **Auto-Download Library**: Track ongoing favorites and automatically fetch newly aired episodes.
-- **Custom Appearance & Localization**: Full English and French UI across Light, Dark, and System modes with 5 accent palettes.
+- **Built-in Sources & Download Pipeline**: Native sources (`VoirAnime`, `AnimePahe`, `French-Stream`, `French-Manga`, etc.), smart queue (pause/resume, live rate limits, batch episode ranges, FFmpeg subtitle muxing), and Auto-DL favorite tracking.
+- **Aniyomi / Anikku / Animiru Repositories**:
+  - Concurrent single or multi-repo import; refreshing catalogues preserves installed versions and customized recipes.
+  - **Desktop / Server**: extracts DEX selectors, URLs, and request constants from APKs into serializable `SourceRecipe` plans run through a shared Python runtime (AJAX episodes, JSON catalogues, literal player arrays, HTML extraction, and Anime-Sama's `lien:` / `epsJeton` database). Arbitrary compiled Kotlin bytecode or encrypted logic cannot run directly on PC — see [recipe execution and limitations](docs/extension-recipes.md).
+  - **Android**: executes an isolated `:extension-runtime` APK worker host with explicit trust approval — see [extension usage and validation status](docs/studies/aniyomi-anikku/UTILISATION.md).
+- **Seanime Extensions (JavaScript / TypeScript)**: Built-in **V8 (`mini-racer`)** engine on Desktop/Server (`seanime_runtime.py`) for browsing marketplaces, installing extensions, running local search/health tests, streaming, and downloading, paired with an integrated Android offscreen `WebView` JS bridge.
+- **CloudStream (`.cs3`) & Host Extractors (Roadmap)**: Planned `.cs3` support for PC ([#64](https://github.com/loeuf237/animelab/issues/64)) and Android ([#65](https://github.com/loeuf237/animelab/issues/65)), expanded Anikku DEX compatibility ([#61](https://github.com/loeuf237/animelab/issues/61)), and multi-hoster video extractors ([#62](https://github.com/loeuf237/animelab/issues/62)).
+- **Anti-Bot Verification & Proxies**: Controlled verification flows with cookie capture ([docs/browser-verification.md](docs/browser-verification.md)), background pre-checks, temporary system WebView on Android, isolated native WebView / Edge / Chromium handling on Desktop, and proxy settings under **Settings → Proxy & Network**.
 
 ---
 
-## Quick Start
+## Shared Server & Accounts
 
-### From a Release Archive
-1. Download the archive for your OS from the [Downloads table](#downloads-v040) (or install the Android APK).
-2. Extract and launch `AnimeLab` (desktop opens natively or on `http://127.0.0.1:8080/app/`).
+An optional multi-user mode provides administrator-managed accounts, invitation and recovery codes, role permissions, and private per-user libraries, source sessions, and download queues. It runs from source, Docker, or locally via the desktop launcher's **Authentication** tab, while personal single-user mode remains the default. See [shared-server setup and security](docs/shared-server.md).
 
-### From Source (Python 3.11+ & Node.js 20+)
+---
+
+## Run from Source & Docker
+
+**From a Release**: Download the package for your OS from the [Downloads table](#downloads-v040), extract it, and launch `AnimeLab` (opens natively or at `http://127.0.0.1:8080/app/`).
+
+**Source Requirements**: **Python 3.12 or 3.13** (`.python-version` defaults to `3.13`), **Node.js 22 LTS (22.13+)** + `npm`, **FFmpeg / ffprobe** on `PATH`, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
+
 ```bash
 git clone https://github.com/loeuf237/animelab.git
 cd animelab
-pip install -r requirements.txt
-npm --prefix frontend install && npm --prefix frontend run build
-python3 run.py
+uv sync --locked
+npm --prefix frontend ci && npm --prefix frontend run build
+
+# Web server (http://localhost:8080/app/)
+uv run --locked python run.py
+
+# Or Desktop launcher (Linux & Windows)
+uv sync --locked --group desktop
+uv run --locked --group desktop python desktop.py
 ```
 
-### Docker
-```bash
-docker compose up -d
-```
+**Docker**: `docker compose up -d --build --wait` — bundles Python backend, compiled Vue UI, FFmpeg, and persistent volumes ([Docker guide](docs/docker.md)).
+
+<details>
+<summary>Environment variables & CI checks</summary>
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `ANIMELAB_HOST` | Server bind address | `127.0.0.1` |
+| `ANIMELAB_PORT` | HTTP server port | `8080` |
+| `ANIMELAB_ALLOWED_HOSTS` | Accepted HTTP `Host` headers (comma-separated) | `127.0.0.1,localhost` |
+| `ANIMELAB_DOWNLOAD_DIR` | Default download directory | `~/Downloads/AnimeLab` |
+| `ANIMELAB_RELOAD` | Auto-reload development server on code changes | `true` |
+| `ANIMELAB_CHROMIUM_PATH` | Chromium-family binary for manual verification | Auto-detected |
+| `ANIMELAB_CHROMIUM_HEADLESS` | Launch verification Chromium headlessly | `false` |
+
+- **Legacy compatibility**: Legacy `ANIMAN_*` aliases, `~/.animan`, and Android package ID `com.animan.app` remain supported for seamless upgrades ([docs/legacy-identifiers.md](docs/legacy-identifiers.md)).
+- **Local CI suite**: Run `uv run --locked python scripts/check.py all` (Ruff, mypy, ESLint, Prettier, Vue build, pytest, and Playwright).
+
+</details>
 
 ---
 
-## Roadmap & Contributing
+## Community, Roadmap & Contributing
 
-Active development is tracked in the main roadmap issue **[#12](https://github.com/loeuf237/animelab/issues/12)**. Our **5 active priorities** for the next milestone are:
-
-- **[#57](https://github.com/loeuf237/animelab/issues/57)** — Frontend Vite code-splitting & bundle performance
-- **[#25](https://github.com/loeuf237/animelab/issues/25)** — Android in-app player touch controls & UI fluidity
-- **[#27](https://github.com/loeuf237/animelab/issues/27)** — Android offline playback from local downloads
-- **[#61](https://github.com/loeuf237/animelab/issues/61)** — Anikku / Aniyomi DEX compatibility recipes
-- **[#62](https://github.com/loeuf237/animelab/issues/62)** — Video hoster extractors reliability & coverage
-
-Bug reports and pull requests are welcome!
+- **Community**: [Telegram Group](https://t.me/AnimeLabGroup) · [Telegram Channel](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([Français](CONTRIBUTING.md))
+- **Roadmap**: Tracked in **[#12](https://github.com/loeuf237/animelab/issues/12)** — active priorities are **[#57](https://github.com/loeuf237/animelab/issues/57)** (Vite code-splitting), **[#25](https://github.com/loeuf237/animelab/issues/25)** (Android player touch/fluidity), **[#27](https://github.com/loeuf237/animelab/issues/27)** (Android offline playback), **[#61](https://github.com/loeuf237/animelab/issues/61)** (Anikku DEX recipes), and **[#62](https://github.com/loeuf237/animelab/issues/62)** (video hoster extractors).
 
 ---
 
