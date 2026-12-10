@@ -193,3 +193,18 @@ def test_unified_workflow_keeps_android_tests_before_publication():
     build=next(step['run'] for step in jobs['build']['steps'] if step.get('name')=='Build installed test target and APK')
     assert ':app:assembleRelease :app:assembleReleaseAndroidTest' in build
     assert ':app:assembleValidation :app:assembleValidationAndroidTest' in build
+
+
+def test_desktop_release_supports_non_publishing_test_runs_and_macos_45m_timeout():
+    import yaml
+    raw = (desktop_release.ROOT / '.github/workflows/release-desktop.yml').read_text()
+    workflow = yaml.safe_load(raw)
+    # PyYAML parses unquoted `on` as boolean True.
+    dispatch = workflow[True]['workflow_dispatch']['inputs']
+    assert dispatch['publish']['type'] == 'boolean'
+    assert dispatch['publish']['default'] is False
+    assert 'source_ref' in dispatch
+    assert workflow['jobs']['publish']['if'] == "github.event_name == 'push' || inputs.publish"
+    matrix = {item['label']: item for item in workflow['jobs']['build']['strategy']['matrix']['include']}
+    assert matrix['macOS-arm64']['timeout'] == 45
+    assert matrix['macOS-x64']['timeout'] == 45

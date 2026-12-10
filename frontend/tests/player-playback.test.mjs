@@ -5,7 +5,9 @@ import { parse, compileScript } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-const inline = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
+import { tempModuleUrl } from './_temp-module.mjs'
+
+const inline = (code, label = 'playback') => tempModuleUrl(code, label)
 const vue = import.meta.resolve('vue')
 function moduleUrl(source, imports) {
   let code = ts.transpileModule(source, {
