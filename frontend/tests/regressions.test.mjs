@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { tempModuleUrl } from './_temp-module.mjs'
 
 // Load the actual TypeScript modules with the same dependencies as the app.
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
@@ -20,7 +21,7 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
     .replaceAll('"@/utils/media"', JSON.stringify(mediaUtilsUrl))
-  return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
+  return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 
 const localeSource = await readFile(new URL('../src/utils/locale.ts', import.meta.url), 'utf8')
@@ -33,7 +34,7 @@ const localeCode = ts
   })
   .outputText.replace("'vue'", JSON.stringify(import.meta.resolve('vue')))
   .replace("import english from '@/locales/en.json';", `const english=${JSON.stringify(english)};`)
-const localeUrl = `data:text/javascript;base64,${Buffer.from(localeCode).toString('base64')}`
+const localeUrl = tempModuleUrl(localeCode, 'locale')
 // The preference module needs only the already initialized locale.
 let sourcePreferencesUrl = ''
 let mediaUtilsUrl = ''
@@ -109,7 +110,10 @@ const episodeUtilsUrl = await moduleUrl('../src/utils/episodes.ts')
 const { buildEpisodeRowKeys, episodeKey, episodeFileName } = await import(episodeUtilsUrl)
 const { usePlayerStore } = await import(
   await moduleUrl('../src/stores/player.ts', {
-    './verification': `data:text/javascript;base64,${Buffer.from('export const useVerificationStore=()=>({clearPending(){},waitForVerification(){}}); export const challengeFromError=()=>null;').toString('base64')}`,
+    './verification': tempModuleUrl(
+      'export const useVerificationStore=()=>({clearPending(){},waitForVerification(){}}); export const challengeFromError=()=>null;',
+      'verification-stub',
+    ),
     '@/api/client': apiUrl,
     '@/utils/episodes': episodeUtilsUrl,
     vue: import.meta.resolve('vue'),
@@ -191,7 +195,7 @@ test('the actual detail view queues only the checked VF episode', async () => {
   }
   const captured = []
   globalThis.__episodeTest = { detail, captured }
-  const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const inline = (source, label = 'inline') => tempModuleUrl(source, label)
   const code = await moduleUrl(
     '../src/views/AnimeDetailView.vue',
     {
@@ -291,7 +295,7 @@ test('duplicate episode rows receive distinct row keys and toggling one selects 
   }
   const captured = []
   globalThis.__episodeTest = { detail, captured }
-  const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const inline = (source, label = 'inline') => tempModuleUrl(source, label)
   const code = await moduleUrl(
     '../src/views/AnimeDetailView.vue',
     {
@@ -406,7 +410,7 @@ test('download display distinguishes finalization and unknown sizes without inve
   assert.equal(store.tasks[0].phase, 'muxing')
   assert.equal(store.tasks[0].rawStatus, 'MUXING')
   assert.equal(store.stats.activeCount, 2)
-  const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const inline = (source, label = 'inline') => tempModuleUrl(source, label)
   const verificationCalls = []
   const verificationStoreUrl = inline(
     `export const useVerificationStore=()=>({
@@ -626,7 +630,7 @@ test('already downloaded episodes are excluded from selection and re-download pr
   const captured = []
   const singleDownloads = []
   globalThis.__episodeTest = { detail, captured, singleDownloads }
-  const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+  const inline = (source, label = 'inline') => tempModuleUrl(source, label)
   const code = await moduleUrl(
     '../src/views/AnimeDetailView.vue',
     {

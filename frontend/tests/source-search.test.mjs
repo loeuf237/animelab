@@ -4,8 +4,9 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive, nextTick } from 'vue'
+import { tempModuleUrl } from './_temp-module.mjs'
 
-const inline = (source) => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
+const inline = (source, label = 'inline') => tempModuleUrl(source, label)
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
   const source = transform(await readFile(new URL(path, import.meta.url), 'utf8'))
   let code = ts.transpileModule(source, {
@@ -18,7 +19,7 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
     .replaceAll('"@/utils/media"', JSON.stringify(mediaUtilsUrl))
-  return inline(code)
+  return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 const localeSource = await readFile(new URL('../src/utils/locale.ts', import.meta.url), 'utf8')
 const english = JSON.parse(
@@ -30,7 +31,7 @@ const localeCode = ts
   })
   .outputText.replace("'vue'", JSON.stringify(import.meta.resolve('vue')))
   .replace("import english from '@/locales/en.json';", `const english=${JSON.stringify(english)};`)
-const localeUrl = `data:text/javascript;base64,${Buffer.from(localeCode).toString('base64')}`
+const localeUrl = tempModuleUrl(localeCode, 'locale')
 // The preference module needs only the already initialized locale.
 let sourcePreferencesUrl = ''
 let mediaUtilsUrl = ''
