@@ -4,12 +4,14 @@ import hashlib
 import inspect
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
 from typing import Protocol
 from urllib.parse import urlparse
 from email.utils import parsedate_to_datetime
+import uuid
 
 from animelab.config import settings
 from animelab.services.verification_cookies import snapshot
@@ -44,6 +46,50 @@ def _is_challenge_title(title: str) -> bool:
     return not low or any(marker in low for marker in _CHALLENGE_TITLES)
 
 
+def _is_edge_browser(selected: dict) -> bool:
+    name = str(selected.get("name") or "").lower()
+    path = str(selected.get("path") or "").lower()
+    return "msedge" in name or "edge" in name or "msedge" in path or "microsoft edge" in path
+
+
+def _is_blank_target_url(target_url: str) -> bool:
+    low = (target_url or "").strip().lower()
+    return low == "about:blank" or low.startswith((
+        "edge://newtab",
+        "edge://welcome",
+        "chrome://newtab",
+        "chrome://new-tab-page",
+    ))
+
+
+def _find_page_target(targets: list[dict]) -> dict | None:
+    pages = [
+        t for t in targets
+        if t.get("type") == "page"
+        and t.get("targetId")
+        and not str(t.get("url") or "").lower().startswith(("chrome-extension://", "devtools://"))
+    ]
+    for candidate in pages:
+        if _is_blank_target_url(str(candidate.get("url") or "")):
+            return candidate
+    return pages[0] if pages else None
+
+
+def _cleanup_stale_profiles(root: Path, max_age_seconds: float = 3600.0) -> None:
+    now = time.time()
+    try:
+        for entry in root.iterdir():
+            if not entry.is_dir():
+                continue
+            try:
+                if now - entry.stat().st_mtime > max_age_seconds:
+                    shutil.rmtree(entry, ignore_errors=True)
+            except OSError:
+                continue
+    except OSError:
+        pass
+
+
 class VerificationMechanism(Protocol):
     async def open(self, service, job: dict, state, browser: str | None) -> None: ...
     async def cookies(self, service, job: dict) -> list[dict]: ...
@@ -60,26 +106,54 @@ class ChromiumVerification:
         headless = service.configuration.snapshot()['headless']
         if not headless and os.name != "nt" and not os.getenv("DISPLAY") and not os.getenv("WAYLAND_DISPLAY") and sys.platform != 'darwin':
             raise ValueError("Cette machine ne dispose pas d’une session graphique")
-        profile = settings.CACHE_DIR / "verification_profiles" / hashlib.sha256((domain + str(state.proxy)).encode()).hexdigest()
+        profiles_root = settings.CACHE_DIR / "verification_profiles"
+        profiles_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _cleanup_stale_profiles(profiles_root)
+        domain_hash = hashlib.sha256((domain + str(state.proxy)).encode()).hexdigest()[:24]
+        job_tag = (job.get('id') or uuid.uuid4().hex)[:12]
+        profile = profiles_root / f"{domain_hash}_{job_tag}"
         profile.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(profile, 0o700)
+        try:
+            os.chmod(profile, 0o700)
+        except OSError:
+            pass
         port_file = profile / "DevToolsActivePort"
         port_file.unlink(missing_ok=True)
-        args = [selected["path"], f"--user-data-dir={profile}", "--remote-debugging-address=127.0.0.1",
-                "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check",
-                "--disable-background-mode"]
-        if headless:
-            args.extend(["--headless=new", "--new-window", "about:blank"])
-        else:
-            args.extend(["--app=about:blank", "--window-size=920,740", "--disable-extensions", "--disable-sync"])
+        args = [
+            selected["path"],
+            f"--user-data-dir={profile}",
+            "--remote-debugging-address=127.0.0.1",
+            "--remote-debugging-port=0",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-background-mode",
+            "--disable-background-networking",
+            "--no-service-autorun",
+        ]
         if state.proxy:
             parsed = urlparse(state.proxy)
             if parsed.username or parsed.password:
                 raise ValueError("La vérification intégrée nécessite un proxy sans authentification")
-            args.insert(-1, "--proxy-server=" + state.proxy)
+            args.append("--proxy-server=" + state.proxy)
+        if headless:
+            args.extend(["--headless=new", "--new-window", "about:blank"])
+        elif _is_edge_browser(selected):
+            # Microsoft Edge ignores --app=about:blank and opens edge://newtab/ instead;
+            # --new-window about:blank with welcome/background features disabled yields a clean page target.
+            args.extend([
+                "--window-size=920,740",
+                "--disable-extensions",
+                "--disable-sync",
+                "--disable-features=msEdgeWelcomePage,msEdgeSidebarV2,msImplicitSignIn,msEdgeFRE",
+                "--new-window",
+                "about:blank",
+            ])
+        else:
+            args.extend(["--app=about:blank", "--window-size=920,740", "--disable-extensions", "--disable-sync"])
         job["process"] = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         job["headless"] = bool(headless)
         job["port_file"] = port_file
+        job["profile_dir"] = profile
         job['cdpStartTimeout'] = 30
         identity = await service._cdp(job, 'Browser.getVersion')
         service.transport.adopt_browser_identity(url, identity['userAgent'],
@@ -89,15 +163,27 @@ class ChromiumVerification:
         job['initialCookieKeys'] = set(initial.keys())
         await self.push(service, job, list(initial.values()))
         targets = (await service._cdp(job, 'Target.getTargets')).get('targetInfos', [])
-        page_target = next((t for t in targets if t.get('type') == 'page' and t.get('targetId')), None)
+        page_target = _find_page_target(targets)
+        if not page_target and port_file.exists():
+            for _ in range(15):
+                if job["process"].poll() is not None:
+                    break
+                await asyncio.sleep(0.2)
+                targets = (await service._cdp(job, 'Target.getTargets')).get('targetInfos', [])
+                page_target = _find_page_target(targets)
+                if page_target:
+                    break
         navigated = False
         if page_target and hasattr(service, '_cdp_navigate'):
             navigated = await service._cdp_navigate(job, page_target['targetId'], url)
         if not navigated:
             await service._cdp(job, 'Target.createTarget', {'url': url})
             for target in targets:
-                if target.get('url') == 'about:blank' and target.get('targetId'):
-                    await service._cdp(job, 'Target.closeTarget', {'targetId': target['targetId']})
+                if _is_blank_target_url(str(target.get('url') or '')) and target.get('targetId'):
+                    try:
+                        await service._cdp(job, 'Target.closeTarget', {'targetId': target['targetId']})
+                    except Exception:
+                        pass
         job['cdpStartTimeout'] = 4
 
     @staticmethod
@@ -156,12 +242,37 @@ class ChromiumVerification:
     async def close(self, job):
         process = job.get('process')
         if process and process.poll() is None:
-            process.terminate()
-            try:
-                await asyncio.wait_for(asyncio.to_thread(process.wait), timeout=3)
-            except asyncio.TimeoutError:
-                process.kill()
-                await asyncio.to_thread(process.wait)
+            pid = getattr(process, 'pid', None)
+            if os.name == 'nt' and isinstance(pid, int) and pid > 0:
+                try:
+                    await asyncio.to_thread(
+                        subprocess.run,
+                        ['taskkill', '/F', '/T', '/PID', str(pid)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    await asyncio.wait_for(asyncio.to_thread(process.wait), timeout=3)
+                except asyncio.TimeoutError:
+                    process.kill()
+                    await asyncio.to_thread(process.wait)
+            else:
+                try:
+                    await asyncio.wait_for(asyncio.to_thread(process.wait), timeout=2)
+                except Exception:
+                    pass
+        profile_dir = job.get('profile_dir')
+        if profile_dir:
+            if os.name == 'nt':
+                await asyncio.sleep(0.25)
+            await asyncio.to_thread(shutil.rmtree, profile_dir, True)
 
 
 class WebViewVerification:
@@ -202,13 +313,13 @@ class WebViewVerification:
 
     async def cookies(self, service, job):
         if self.desktop_closed(job):
+            records = getattr(job.get('window'), 'get_cookie_records', None)
+            if records:
+                final_records = await asyncio.to_thread(records)
+                if final_records:
+                    job['capturedCookies'] = final_records
+                    return final_records
             if 'capturedCookies' not in job:
-                records = getattr(job.get('window'), 'get_cookie_records', None)
-                if records:
-                    final_records = await asyncio.to_thread(records)
-                    if final_records:
-                        job['capturedCookies'] = final_records
-                        return final_records
                 raise ValueError('La fenêtre a fermé avant le transfert de session ; rouvrez la vérification.')
             return job['capturedCookies']
         records = getattr(job['window'], 'get_cookie_records', None)
@@ -223,6 +334,7 @@ class WebViewVerification:
                 cookies.append({'name': name, 'value': morsel.value,
                     'domain': morsel['domain'] or job['domain'], 'path': morsel['path'] or '/',
                     'secure': bool(morsel['secure']),
+                    'httpOnly': bool(morsel['httponly']),
                     'expires': parsedate_to_datetime(expiry).timestamp() if expiry else None})
         job['capturedCookies'] = cookies
         return cookies

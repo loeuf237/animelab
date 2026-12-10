@@ -50,7 +50,11 @@ hiddenimports += [
     'py_mini_racer',
 ]
 if sys.platform == 'win32':
-    hiddenimports += ['webview.platforms.edgechromium', 'webview.platforms.winforms']
+    hiddenimports += [
+        'webview.platforms.edgechromium',
+        'webview.platforms.winforms',
+        'animelab.desktop.windows_verification_webview',
+    ]
 elif sys.platform == 'darwin':
     hiddenimports += ['webview.platforms.cocoa']
 else:

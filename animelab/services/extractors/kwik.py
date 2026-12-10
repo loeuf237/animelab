@@ -15,8 +15,6 @@ class KwikExtractor(BaseVideoExtractor):
         "kwik.sh",
         "kwik.link",
         "pahe.win",
-        "animepahe.pw",
-        "animepahe.org",
         "owocdn.top",
         "uwucdn.top",
         "nextcdn.org",
