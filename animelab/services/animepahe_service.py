@@ -96,6 +96,24 @@ class AnimepaheService:
         for b in self.backup_urls:
             if b not in candidates:
                 candidates.append(b)
+        try:
+            order = {base: idx for idx, base in enumerate(candidates)}
+
+            def _score(base: str) -> tuple[int, int]:
+                state = source_http.state(base)
+                with state.condition:
+                    has_cookies = any(True for _ in state.cookies)
+                    blocked = bool(state.blocked_url)
+                # Prefer a mirror that already holds verified session cookies and isn't blocked.
+                if has_cookies and not blocked:
+                    return (0, order[base])
+                if not blocked:
+                    return (1, order[base])
+                return (2, order[base])
+
+            candidates.sort(key=_score)
+        except Exception:
+            pass
         return candidates
 
     def _get_async_client(self, base: Optional[str] = None, timeout: float = 10.0):
@@ -147,7 +165,7 @@ class AnimepaheService:
             logger.debug("[animepahe] fetch_media_bytes: %s", exc)
             return None
 
-    async def _fetch_api(self, path: str, timeout: float = 8.0) -> Optional[Dict[str, Any]]:
+    async def _fetch_api(self, path: str, timeout: float = 12.0) -> Optional[Dict[str, Any]]:
         """Interroge l'API AnimePahe avec rotation automatique des miroirs en cas de 403 / panne."""
         last_error = None
         for base in self._get_candidate_bases():
@@ -401,7 +419,7 @@ class AnimepaheService:
 
     async def _fetch_all_episodes(self, temp_id: str, anime_session: str) -> List[Episode]:
         """Récupère l'ensemble des épisodes disponibles via pagination API."""
-        first_page = await self._fetch_api(f"/api?m=release&id={temp_id}&sort=episode_asc&page=1", timeout=8.0)
+        first_page = await self._fetch_api(f"/api?m=release&id={temp_id}&sort=episode_asc&page=1", timeout=12.0)
         if not first_page or "data" not in first_page:
             return []
 
@@ -409,8 +427,14 @@ class AnimepaheService:
         last_page = min(first_page.get("last_page", 1), 15)  # Sécurité max 15 pages (450 épisodes)
 
         if last_page > 1:
+            sem = asyncio.Semaphore(3)
+
             async def fetch_p(page_num: int):
-                return await self._fetch_api(f"/api?m=release&id={temp_id}&sort=episode_asc&page={page_num}", timeout=7.0)
+                async with sem:
+                    return await self._fetch_api(
+                        f"/api?m=release&id={temp_id}&sort=episode_asc&page={page_num}",
+                        timeout=12.0,
+                    )
 
             tasks = [fetch_p(p) for p in range(2, last_page + 1)]
             pages = await asyncio.gather(*tasks, return_exceptions=True)
