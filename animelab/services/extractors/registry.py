@@ -35,6 +35,7 @@ class ExtractorRegistry:
             from animelab.services.extractors.mp4upload import Mp4uploadExtractor
             from animelab.services.extractors.mailru import MailRuExtractor
             from animelab.services.extractors.kwik import KwikExtractor
+            from animelab.services.extractors.lulustream import LulustreamExtractor
             from animelab.services.extractors.ytdlp_fallback import YtDlpFallbackExtractor
 
             self._fallback_extractor = YtDlpFallbackExtractor()
@@ -50,6 +51,7 @@ class ExtractorRegistry:
                 Mp4uploadExtractor,
                 MailRuExtractor,
                 KwikExtractor,
+                LulustreamExtractor,
             ):
                 self._extractors.append(cls())
             self._loaded = True
