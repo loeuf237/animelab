@@ -1363,6 +1363,34 @@ class DownloadManagerService:
             return True
         return False
 
+    def _clear_orphaned_verification_block(self, url: Optional[str]) -> None:
+        if not url:
+            return
+        try:
+            state = source_http.state(url)
+        except Exception:
+            return
+        target_host = (urlparse(url).hostname or "").lower()
+        target_clean = url.split("#", 1)[0]
+        is_domain_scope = getattr(state, "blocked_scope", "domain") == "domain"
+        for task in self.tasks.values():
+            if task.status != DownloadStatus.VERIFICATION_REQUIRED:
+                continue
+            task_url = task.verificationUrl or task.downloadPageUrl or task.fileUrl or task.animeUrl or ""
+            if not task_url:
+                continue
+            if is_domain_scope:
+                if (urlparse(task_url).hostname or "").lower() == target_host:
+                    return
+            elif task_url.split("#", 1)[0] == target_clean:
+                return
+        with state.condition:
+            if state.blocked_url and (
+                is_domain_scope or state.blocked_url.split("#", 1)[0] == target_clean
+            ):
+                state.blocked_url = None
+                state.last_error = None
+
     def cancel_download(self, task_id: str) -> bool:
         t = self.tasks.get(task_id)
         cancellable_statuses = [
@@ -1375,6 +1403,8 @@ class DownloadManagerService:
             DownloadStatus.MUXING,
         ]
         if t and t.status in cancellable_statuses:
+            was_verification = t.status == DownloadStatus.VERIFICATION_REQUIRED
+            verif_url = t.verificationUrl or t.downloadPageUrl or t.fileUrl or t.animeUrl
             t.cancelled = True
             t.paused = False
             transition(t, DownloadStatus.CANCELLED)
@@ -1385,6 +1415,8 @@ class DownloadManagerService:
                     proc.terminate()
                 except Exception:
                     pass
+            if was_verification:
+                self._clear_orphaned_verification_block(verif_url)
             self.broadcast_update(t)
             library_service.save_task(t)
             self._trigger_process_queue()
@@ -1393,10 +1425,14 @@ class DownloadManagerService:
             entity = library_service.get_task_entity(task_id)
             if entity and entity.status in [s.value for s in cancellable_statuses]:
                 task = entity.to_task()
+                was_verification = task.status == DownloadStatus.VERIFICATION_REQUIRED
+                verif_url = task.verificationUrl or task.downloadPageUrl or task.fileUrl or task.animeUrl
                 task.cancelled = True
                 task.paused = False
                 transition(task, DownloadStatus.CANCELLED)
                 task.speed = 0
+                if was_verification:
+                    self._clear_orphaned_verification_block(verif_url)
                 library_service.save_task(task)
                 return True
         return False
@@ -1455,8 +1491,12 @@ class DownloadManagerService:
         if task_id in self.task_order:
             self.task_order.remove(task_id)
         if t:
+            was_verification = t.status == DownloadStatus.VERIFICATION_REQUIRED
+            verif_url = t.verificationUrl or t.downloadPageUrl or t.fileUrl or t.animeUrl
             t._removed = True
             t.cancelled = True
+            if was_verification:
+                self._clear_orphaned_verification_block(verif_url)
             proc = getattr(t, "activeProcess", None)
             if proc:
                 try:
@@ -2113,8 +2153,8 @@ class DownloadManagerService:
     def _has_pending_subtitles(self, task: DownloadTask) -> bool:
         return self.media_pipeline._has_pending_subtitles(task)
 
-    async def _download_subtitles(self, task: DownloadTask):
-        return await self.media_pipeline._download_subtitles(task)
+    async def _download_subtitles(self, task: DownloadTask, *, background: bool = False):
+        return await self.media_pipeline._download_subtitles(task, background=background)
 
     def is_ffmpeg_available(self) -> bool:
         return self.media_pipeline.is_ffmpeg_available()

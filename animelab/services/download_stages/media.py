@@ -27,7 +27,8 @@ from animelab.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
 from animelab.services.library_service import library_service
 from animelab.services.verification_service import verification_service
-from animelab.services.subtitle_service import normalize_subtitles, subtitle_extension, subtitle_language
+from animelab.services.subtitle_service import (fetch_hls_webvtt, is_hls_playlist, normalize_subtitles,
+                                                subtitle_extension, subtitle_language)
 from animelab.services.download_errors import SubtitleError
 from animelab.services.download_resume import valid_cached_segment, publish_file
 from animelab.security import is_safe_path, is_safe_url
@@ -314,7 +315,7 @@ class MediaPipeline:
         return not tracks or any(not track.get("muxed") for track in tracks)
 
 
-    async def _download_subtitles(self, task: DownloadTask):
+    async def _download_subtitles(self, task: DownloadTask, *, background: bool = False):
         profile = json.loads(task.outputProfileJson)
         if profile.get('strict') and profile['mode'] != 'ORIGINAL':
             await self.output_processor.acquire_inputs(task)
@@ -332,9 +333,10 @@ class MediaPipeline:
         if not pending:
             return
 
-        task.phase = "subtitles"
-        task.reset_speed()
-        ctx.broadcast_update(task)
+        if not background:
+            task.phase = "subtitles"
+            task.reset_speed()
+            ctx.broadcast_update(task)
         downloaded_paths = []
         errors = []
         refresh_required = False
@@ -390,9 +392,22 @@ class MediaPipeline:
                                 if not transient or attempt == 2:
                                     raise
                                 await asyncio.sleep(2 ** attempt)
-                        if not resp.content or len(resp.content) > 10 * 1024 * 1024:
+                        body = resp.content
+                        if is_hls_playlist(body):
+                            # HLS subtitle rendition: assemble the WebVTT segments into one sidecar.
+                            vtt_text = await fetch_hls_webvtt(
+                                client,
+                                resp.text,
+                                url,
+                                headers=request_headers,
+                                cancel_check=lambda: task.cancelled or task.paused,
+                            )
+                            if task.cancelled or task.paused:
+                                return
+                            body = vtt_text.encode("utf-8")
+                        if not body or len(body) > 10 * 1024 * 1024:
                             raise ValueError("Sous-titres vides ou trop volumineux")
-                        ext = subtitle_extension(resp.content)
+                        ext = subtitle_extension(body)
                         clean_label = ctx.sanitize_file_name(str(label)) or "Sous-titres"
                         sub_name = f"{Path(task.savePath).stem}.sub{index + 1}.{clean_label}{ext}"
                         sub_path = parent / sub_name
@@ -403,7 +418,7 @@ class MediaPipeline:
                         try:
                             with tempfile.NamedTemporaryFile(dir=parent, prefix=".animan-sub-", delete=False) as temp:
                                 staging = Path(temp.name)
-                                temp.write(resp.content)
+                                temp.write(body)
                             staging.replace(sub_path)
                         finally:
                             if staging:
@@ -476,7 +491,7 @@ class MediaPipeline:
             raise ValueError("Fichier de sous-titres introuvable")
         metadata = {s.get("path"): s for s in normalize_subtitles(task.subtitlesJson)}
 
-        original = verification_service.verify_file(str(video_path), expected_size=task.totalBytes)
+        original = verification_service.verify_file(str(video_path), expected_size=task.totalBytes, skip_decode=True)
         if not original.valid:
             raise ValueError(f"Vidéo source invalide : {original.error}")
         probe_path = media_tools.which("ffprobe")

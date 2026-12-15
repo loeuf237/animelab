@@ -37,6 +37,8 @@ from animelab.services.library_service import library_service
 from animelab.services.local_media import discover_sidecar_subtitles, local_media
 from animelab.services.voiranime_service import voiranime_service, normalize_voiranime_url
 from animelab.services.scraping_service import scraping_service
+from animelab.services.extractors.lulustream import is_lulu_cdn_url, is_lulu_url, lulu_cdn_headers
+from animelab.services.subtitle_service import fetch_hls_webvtt, is_hls_playlist
 from animelab.services.french_stream_service import (
     french_stream_service,
     is_french_stream_host,
@@ -808,7 +810,7 @@ async def resolve_stream(
         # french-manga
         info = await asyncio.to_thread(scraping_service.extract_download_info, episodeUrl)
         video_url = info.get("videoUrl") or info.get("directUrl") or ""
-        server_type = "vidzy"
+        server_type = "Lulustream" if is_lulu_url(episodeUrl) else "vidzy"
         sub_url = info.get("subtitleUrl")
         if sub_url:
             tracks.append({
@@ -866,6 +868,8 @@ async def resolve_stream(
         qualities_dict = {}  # Selecting a new quality must rerun the actual source callback.
     elif video_url and (".m3u8" in video_url.lower()) and (
         any(d in video_url for d in ["owocdn.top", "uwucdn.top", "kwik"]) or source == "animepahe"
+        # Lulustream tokens are bound to the scraper's User-Agent: a browser fetching the CDN directly gets 403.
+        or server_type == "Lulustream"
     ):
         video_url = f"/api/media/hls-proxy/playlist.m3u8?url={urllib.parse.quote(video_url)}"
     elif (
@@ -1068,16 +1072,21 @@ async def proxy_subtitle(url: str = Query(...)):
         raise HTTPException(status_code=400, detail="URL de sous-titre non autorisée")
 
     is_va_sub = "voiranime" in url.lower() or "voir-anime" in url.lower()
-    headers = {
-        "User-Agent": proxy_service.get_user_agent(),
-        "Referer": f"{settings.VOIR_ANIME_URL.rstrip('/')}/" if is_va_sub else "https://vidzy.org/",
-    }
+    if is_lulu_cdn_url(url):
+        headers = lulu_cdn_headers()
+    else:
+        headers = {
+            "User-Agent": proxy_service.get_user_agent(),
+            "Referer": f"{settings.VOIR_ANIME_URL.rstrip('/')}/" if is_va_sub else "https://vidzy.org/",
+        }
     try:
-        async with _get_media_async_client(timeout=10.0) as client:
+        async with _get_media_async_client(timeout=30.0) as client:
             resp = await client.get(url, headers=headers)
             if resp.status_code != 200:
                 raise HTTPException(status_code=resp.status_code, detail="Sous-titres distants inaccessibles")
             content = resp.text
+            if is_hls_playlist(content):
+                content = await fetch_hls_webvtt(client, content, url, headers=headers)
             content_type = "text/vtt; charset=utf-8" if "WEBVTT" in content.upper() else "text/plain; charset=utf-8"
             return Response(
                 content=content,
@@ -1099,6 +1108,15 @@ async def proxy_subtitle(url: str = Query(...)):
 
 HLS_KEY_CACHE: Dict[str, bytes] = {}
 
+
+def _hls_proxy_headers(url: str) -> Dict[str, str]:
+    """Kwik needs its Referer/Origin; Lulustream needs the embed's User-Agent."""
+    if any(d in url for d in ("owocdn", "uwucdn", "nextcdn", "kwik")):
+        return {"Referer": "https://kwik.cx/", "Origin": "https://kwik.cx"}
+    if is_lulu_cdn_url(url):
+        return lulu_cdn_headers()
+    return {}
+
 @router.api_route("/api/media/hls-proxy/playlist.m3u8", methods=["GET", "HEAD"])
 async def hls_proxy_playlist(request: Request, url: str = Query(...)):
     """
@@ -1118,10 +1136,7 @@ async def hls_proxy_playlist(request: Request, url: str = Query(...)):
         logger.warning("SSRF blocked on hls-proxy/playlist: %s", url)
         raise HTTPException(status_code=400, detail="URL non autorisée")
 
-    headers = {
-        "Referer": "https://kwik.cx/",
-        "Origin": "https://kwik.cx",
-    }
+    headers = _hls_proxy_headers(url)
 
     try:
         async with _get_media_async_client(timeout=20.0) as session:
@@ -1223,10 +1238,7 @@ async def hls_proxy_segment(
         logger.warning("SSRF blocked on hls-proxy/segment: %s", url)
         raise HTTPException(status_code=400, detail="URL non autorisée")
 
-    headers = {
-        "Referer": "https://kwik.cx/",
-        "Origin": "https://kwik.cx",
-    }
+    headers = _hls_proxy_headers(url)
 
     try:
         # Session rapide sans surcoût d'impersonation (téléchargement 2x plus rapide sur les CDN)

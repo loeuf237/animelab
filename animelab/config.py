@@ -66,7 +66,7 @@ def _default_chrome_user_agent() -> str:
 
 
 class Settings:
-    MAX_MEDIA_WORKERS: int = max(1, int(getenv("ANIMAN_MEDIA_WORKERS", "1")))
+    MAX_MEDIA_WORKERS: int = max(1, int(getenv("ANIMAN_MEDIA_WORKERS", "2")))
     MAX_EXPORT_WORKERS: int = max(1, int(getenv("ANIMAN_EXPORT_WORKERS", "1")))
     PORT: int = int(getenv("ANIMAN_PORT", "8080"))
     HOST: str = getenv("ANIMAN_HOST", "127.0.0.1")
