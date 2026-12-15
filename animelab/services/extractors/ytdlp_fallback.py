@@ -88,6 +88,17 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
 
             sz = info.get("filesize") or info.get("filesize_approx") or -1
             extractor_name = info.get("extractor", "yt-dlp")
+            if extractor_name == "generic":
+                ext = str(selected.get("ext") or "").lower()
+                direct_clean = direct.split("#")[0].rstrip("/")
+                url_clean = url.split("#")[0].rstrip("/")
+                from animelab.services.extractors import extractor_registry
+                if (
+                    ext in ("html", "htm", "php", "txt", "unknown_video")
+                    or direct_clean == url_clean
+                    or extractor_registry.is_known_embed(direct)
+                ):
+                    return None
             headers = {"User-Agent": USER_AGENT}
             if referer:
                 headers["Referer"] = referer
