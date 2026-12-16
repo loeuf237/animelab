@@ -110,6 +110,6 @@ def apply_download_preferences():
     data = getenv('ANIMAN_DESKTOP_PREFERENCES')
     if data:
         values = json.loads(data)
-        from animelab.services.download_manager import download_manager
+        from animelab.services.downloads.manager import download_manager
         download_manager.update_settings(values['maxConcurrentDownloads'], values['globalSpeedLimit'],
                                          values['plexOrganization'])

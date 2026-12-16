@@ -279,7 +279,7 @@ class DownloadTask:
         self.directDownloadUrl = directDownloadUrl
         self.subtitleUrl = subtitleUrl
         self.subtitlesJson = subtitlesJson if isinstance(subtitlesJson, str) else json.dumps(subtitlesJson or [])
-        from animelab.services.output_profiles import snapshot
+        from animelab.services.media.output_profiles import snapshot
         self.mediaJson = mediaJson if isinstance(mediaJson, str) else json.dumps(mediaJson)
         self.outputProfileJson = outputProfileJson or snapshot(legacy_subtitles=downloadSubtitles)
         self.requestHeaders = {}  # Session credentials are re-resolved, never serialized.
@@ -413,7 +413,7 @@ class DownloadTask:
         }
 
     def to_entity(self) -> DownloadTaskEntity:
-        from animelab.services.output_profiles import private_snapshot
+        from animelab.services.media.output_profiles import private_snapshot
         return DownloadTaskEntity(
             id=self.id,
             animeName=self.animeName,
@@ -458,7 +458,7 @@ class DownloadTask:
         )
 
     def public_tracks(self):
-        from animelab.services.media_contracts import ResolvedMedia
+        from animelab.services.media.contracts import ResolvedMedia
         info = json.loads(self.mediaJson)
         info['subtitles'] = json.loads(self.subtitlesJson)
         return [t.public() for t in ResolvedMedia.from_info(info, self.downloadPageUrl or self.fileUrl).tracks]

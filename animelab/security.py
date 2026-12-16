@@ -73,17 +73,17 @@ def get_all_allowed_domains() -> set:
     """Retourne la liste complète des domaines autorisés incluant les extensions dynamiques actives."""
     domains = set(ALLOWED_SCRAPING_DOMAINS)
     try:
-        from animelab.services.french_stream_service import french_stream_service
+        from animelab.services.sources.french_stream import french_stream_service
         domains.update(french_stream_service.get_allowed_domains())
     except Exception:
         pass
     try:
-        from animelab.services.extension_service import extension_service
+        from animelab.services.extensions.service import extension_service
         domains.update(extension_service.get_allowed_domains())
     except Exception:
         pass
     try:
-        from animelab.services.seanime_service import seanime_service
+        from animelab.services.extensions.seanime.service import seanime_service
         domains.update(seanime_service.get_allowed_domains())
     except Exception:
         pass

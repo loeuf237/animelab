@@ -247,15 +247,15 @@ class ProgressiveAppLoader:
         from animelab.config import IS_ANDROID
         from animelab.database import init_db
         from animelab.environment import getenv
-        from animelab.services import app_preferences
-        from animelab.services.animepahe_service import animepahe_service
-        from animelab.services.browser_verification import browser_verification
-        from animelab.services.download_manager import download_manager
-        from animelab.services.proxy_pool import proxy_pool
-        from animelab.services.scraping_service import scraping_service
-        from animelab.services.source_http import source_http
-        from animelab.services.voiranime_service import voiranime_service
-        from animelab.services.watchdog_service import watchdog_service
+        from animelab.services.app import preferences as app_preferences
+        from animelab.services.sources.animepahe import animepahe_service
+        from animelab.services.network.verification.browser import browser_verification
+        from animelab.services.downloads.manager import download_manager
+        from animelab.services.network.proxy_pool import proxy_pool
+        from animelab.services.sources.french_manga import scraping_service
+        from animelab.services.network.http import source_http
+        from animelab.services.sources.voiranime import voiranime_service
+        from animelab.services.library.watchdog import watchdog_service
 
         self._fire_hooks("core_services")
         source_http.start()
@@ -295,13 +295,13 @@ class ProgressiveAppLoader:
 
             def _blocking_core_setup() -> None:
                 from animelab.database import init_db
-                from animelab.services import app_preferences
-                from animelab.services.source_http import source_http
+                from animelab.services.app import preferences as app_preferences
+                from animelab.services.network.http import source_http
 
-                importlib.import_module("animelab.services.download_manager")
-                importlib.import_module("animelab.services.browser_verification")
-                importlib.import_module("animelab.services.watchdog_service")
-                importlib.import_module("animelab.services.proxy_pool")
+                importlib.import_module("animelab.services.downloads.manager")
+                importlib.import_module("animelab.services.network.verification.browser")
+                importlib.import_module("animelab.services.library.watchdog")
+                importlib.import_module("animelab.services.network.proxy_pool")
                 init_db()
                 app_preferences.restore_download_directory()
                 source_http.start()
@@ -309,11 +309,11 @@ class ProgressiveAppLoader:
             await asyncio.to_thread(_blocking_core_setup)
 
             from animelab.config import IS_ANDROID
-            from animelab.services.browser_verification import browser_verification
-            from animelab.services.download_manager import download_manager
-            from animelab.services.proxy_pool import proxy_pool
-            from animelab.services.source_http import source_http
-            from animelab.services.watchdog_service import watchdog_service
+            from animelab.services.network.verification.browser import browser_verification
+            from animelab.services.downloads.manager import download_manager
+            from animelab.services.network.proxy_pool import proxy_pool
+            from animelab.services.network.http import source_http
+            from animelab.services.library.watchdog import watchdog_service
 
             browser_verification.verified_callback = download_manager.resume_verified_domain
             if not IS_ANDROID:
@@ -386,11 +386,11 @@ class ProgressiveAppLoader:
 
             from animelab.environment import getenv
             if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
-                from animelab.services.animepahe_service import animepahe_service
-                from animelab.services.french_stream_service import french_stream_service
-                from animelab.services.proxy_pool import proxy_pool
-                from animelab.services.scraping_service import scraping_service
-                from animelab.services.voiranime_service import voiranime_service
+                from animelab.services.sources.animepahe import animepahe_service
+                from animelab.services.sources.french_stream import french_stream_service
+                from animelab.services.network.proxy_pool import proxy_pool
+                from animelab.services.sources.french_manga import scraping_service
+                from animelab.services.sources.voiranime import voiranime_service
 
                 bucket = self._task_bucket()
                 bucket.append(asyncio.create_task(proxy_pool.refresh()))
@@ -436,11 +436,11 @@ class ProgressiveAppLoader:
         if not self.core_initialized:
             return
 
-        from animelab.services.browser_verification import browser_verification
-        from animelab.services.download_manager import download_manager
-        from animelab.services.proxy_pool import proxy_pool
-        from animelab.services.source_http import source_http
-        from animelab.services.watchdog_service import watchdog_service
+        from animelab.services.network.verification.browser import browser_verification
+        from animelab.services.downloads.manager import download_manager
+        from animelab.services.network.proxy_pool import proxy_pool
+        from animelab.services.network.http import source_http
+        from animelab.services.library.watchdog import watchdog_service
 
         try:
             source_http.rotation_callback = None

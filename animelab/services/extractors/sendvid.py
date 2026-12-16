@@ -1,4 +1,4 @@
-from animelab.services.source_http import VerificationRequired
+from animelab.services.network.http import VerificationRequired
 import logging
 import re
 from typing import Optional

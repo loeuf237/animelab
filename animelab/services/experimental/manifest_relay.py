@@ -17,10 +17,10 @@ from urllib.parse import urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
 from animelab.media_policy import validate_media_url
-from animelab.services.source_http import source_http
-from animelab.services.media_contracts import UnsupportedMedia
-from animelab.services.media_execution import MediaInterrupted
-from animelab.services.download_resume import segment_digest, write_metadata
+from animelab.services.network.http import source_http
+from animelab.services.media.contracts import UnsupportedMedia
+from animelab.services.media.execution import MediaInterrupted
+from animelab.services.downloads.resume import segment_digest, write_metadata
 
 MAX_ASSETS=4096
 MAX_BYTES=2*1024**3

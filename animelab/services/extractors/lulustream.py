@@ -4,8 +4,8 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
-from animelab.services.source_http import source_http
-from animelab.services.unpacking import try_unpack
+from animelab.services.network.http import source_http
+from animelab.services.extractors.unpacking import try_unpack
 
 logger = logging.getLogger(__name__)
 

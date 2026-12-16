@@ -1,4 +1,4 @@
-from animelab.services.playback_service import PlaybackState
+from animelab.services.media.playback import PlaybackState
 """JSON boundary contracts for the public API (wire format version 1).
 
 Models validate legacy handlers too. Dynamic source settings and recipe keys are
@@ -13,7 +13,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.api_errors import Problem, problem_for
-from animelab.services.output_profiles import OutputProfile
+from animelab.services.media.output_profiles import OutputProfile
 
 
 class WireModel(BaseModel):

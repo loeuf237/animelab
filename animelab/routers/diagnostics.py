@@ -48,7 +48,7 @@ async def report_client_error(request: Request, body: ClientErrorReport):
 @router.get('/export')
 async def export_diagnostics(request: Request):
     _require_local_client(request)
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     events = telemetry.snapshot()
     recent_errors = sum(1 for row in events if row.get('event') in _ERROR_EVENTS)
     data_dir = getenv('ANIMAN_DATA_DIR')

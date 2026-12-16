@@ -1,4 +1,4 @@
-from animelab.services.source_http import VerificationRequired
+from animelab.services.network.http import VerificationRequired
 import logging
 import re
 from typing import Dict, Optional
@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 from animelab.config import settings
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
-from animelab.services.unpacking import try_unpack
+from animelab.services.extractors.unpacking import try_unpack
 
 logger = logging.getLogger(__name__)
 

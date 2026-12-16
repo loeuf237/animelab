@@ -50,7 +50,7 @@ def _apply_native_window_theme(window, dark: bool) -> None:
 
 def _initial_theme_dark() -> bool:
     try:
-        from animelab.services import app_preferences
+        from animelab.services.app import preferences as app_preferences
 
         prefs = app_preferences.load()
         return prefs.get('theme') != 'light'
@@ -460,7 +460,7 @@ class LinuxGtkVerificationOpener:
                 return self._cached_ua
         except Exception:
             pass
-        from animelab.services.source_http import source_http
+        from animelab.services.network.http import source_http
 
         return source_http.default_user_agent
 
@@ -580,7 +580,7 @@ def _open_pywebview_window(url=None, control_url=None, workdir=None, probe=False
         if control_url
         else []
     )
-    from animelab.services.browser_verification import browser_verification
+    from animelab.services.network.verification.browser import browser_verification
     if not probe:
         if sys.platform == 'win32' and gui == 'edgechromium':
             from .windows_verification_webview import (

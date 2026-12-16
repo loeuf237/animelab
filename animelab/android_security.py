@@ -31,7 +31,7 @@ class AndroidSessionMiddleware:
                 query = scope.get("query_string", b"").decode("latin1")
                 ticket = urllib.parse.parse_qs(query, keep_blank_values=False).get("media_ticket", [None])[0]
                 if ticket:
-                    from animelab.services.external_player import external_media_tickets
+                    from animelab.services.media.external_player import external_media_tickets
 
                     if external_media_tickets.verify(ticket, scope.get("path", ""), query):
                         return await self.app(scope, receive, send)

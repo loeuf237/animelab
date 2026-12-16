@@ -1,4 +1,4 @@
-from animelab.services.source_http import source_http, VerificationRequired, USER_AGENT
+from animelab.services.network.http import source_http, VerificationRequired, USER_AGENT
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import json
@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from animelab.services.proxy_service import proxy_service
+from animelab.services.network.proxy import proxy_service
 
 logger = logging.getLogger(__name__)
 

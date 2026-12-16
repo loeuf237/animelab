@@ -18,6 +18,7 @@ dependencies = [
     "yt-dlp>=2026.3.17",
     "lxml>=5.2.0",
     "mini-racer>=0.14.1",
+    "structlog>=25.1.0",
 ]
 
 [dependency-groups]
@@ -57,9 +58,22 @@ python_version = "3.12"
 files = [
     "animelab/models/anime.py",
     "animelab/android_security.py",
-    "animelab/services/download_resume.py",
-    "animelab/services/subtitle_service.py",
-    "animelab/services/media_contracts.py",
+    "animelab/api_errors.py",
+    "animelab/errors/taxonomy.py",
+    "animelab/errors/base.py",
+    "animelab/errors/handlers.py",
+    "animelab/errors/__init__.py",
+    "animelab/i18n/protocol.py",
+    "animelab/i18n/locale.py",
+    "animelab/i18n/catalog.py",
+    "animelab/i18n/__init__.py",
+    "animelab/ports/source.py",
+    "animelab/ports/media.py",
+    "animelab/ports/events.py",
+    "animelab/ports/__init__.py",
+    "animelab/services/downloads/resume.py",
+    "animelab/services/subtitles/service.py",
+    "animelab/services/media/contracts.py",
     "animelab/services/download_errors.py",
     "scripts/check.py",
 ]
