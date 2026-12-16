@@ -1,24 +1,24 @@
 <template>
-  <nav class="explorer-navigation" :aria-label="tx('Explorer')">
+  <nav class="explorer-navigation" :aria-label="$t('ui.explore')">
     <RouterLink
       to="/sources"
       :class="{ selected: active === 'sources' }"
       :aria-current="active === 'sources' ? 'page' : undefined"
     >
-      <Compass :size="19" /> {{ tx('Sources') }}
+      <Compass :size="19" /> {{ $t('ui.sources') }}
     </RouterLink>
     <RouterLink
       to="/extensions"
       :class="{ selected: active === 'extensions' }"
       :aria-current="active === 'extensions' ? 'page' : undefined"
     >
-      <Puzzle :size="19" /> {{ tx('Extensions') }}
+      <Puzzle :size="19" /> {{ $t('ui.extensions') }}
     </RouterLink>
   </nav>
 </template>
 <script setup lang="ts">
 import { Compass, Puzzle } from 'lucide-vue-next'
-import { tx } from '@/utils/locale'
+
 defineProps<{ active: 'sources' | 'extensions' }>()
 </script>
 <style scoped>

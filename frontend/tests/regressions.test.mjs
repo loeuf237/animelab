@@ -6,6 +6,26 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { tempModuleUrl } from './_temp-module.mjs'
 
+const frUi = JSON.parse(
+  await readFile(new URL('../../animelab/locales/fr/ui.json', import.meta.url), 'utf8'),
+)
+const frCommon = JSON.parse(
+  await readFile(new URL('../../animelab/locales/fr/common.json', import.meta.url), 'utf8'),
+)
+globalThis.__regressionT = (key, params) => {
+  let msg = key.startsWith('ui.') ? (frUi[key.slice(3)] ?? key) : (frCommon[key] ?? key)
+  if (params && typeof params === 'object') {
+    for (const [k, v] of Object.entries(params)) {
+      msg = msg.replaceAll(`{${k}}`, String(v ?? ''))
+    }
+  }
+  return msg
+}
+const vueI18nStubUrl = tempModuleUrl(
+  'export const useI18n=()=>({t:globalThis.__regressionT});',
+  'vue-i18n-stub',
+)
+
 // Load the actual TypeScript modules with the same dependencies as the app.
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
   const source = transform(await readFile(new URL(path, import.meta.url), 'utf8'))
@@ -17,6 +37,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     code = code.replaceAll(`"${name}"`, JSON.stringify(url))
   }
   code = code
+    .replaceAll("'vue-i18n'", JSON.stringify(vueI18nStubUrl))
+    .replaceAll('"vue-i18n"', JSON.stringify(vueI18nStubUrl))
     .replaceAll("'@/utils/locale'", JSON.stringify(localeUrl))
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
@@ -28,11 +50,19 @@ const localeSource = await readFile(new URL('../src/utils/locale.ts', import.met
 const english = JSON.parse(
   await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'),
 )
+const manifestData = JSON.parse(
+  await readFile(new URL('../../animelab/locales/manifest.json', import.meta.url), 'utf8'),
+)
+const manifestStubUrl = tempModuleUrl(
+  `export default ${JSON.stringify(manifestData)};`,
+  'manifest-stub',
+)
 const localeCode = ts
   .transpileModule(localeSource, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   })
   .outputText.replace("'vue'", JSON.stringify(import.meta.resolve('vue')))
+  .replace("'@locales/manifest.json'", JSON.stringify(manifestStubUrl))
   .replace("import english from '@/locales/en.json';", `const english=${JSON.stringify(english)};`)
 const localeUrl = tempModuleUrl(localeCode, 'locale')
 // The preference module needs only the already initialized locale.
@@ -571,29 +601,28 @@ test('verified media and failed exports retain independent display states', asyn
   )
   const { createSSRApp } = await import('vue')
   const { renderToString } = await import('vue/server-renderer')
-  const failed = await renderToString(
-    createSSRApp(component.default, { task: store.tasks[0], native: true }),
-  )
+  const renderNotice = (props) => {
+    const app = createSSRApp(component.default, props)
+    app.config.globalProperties.$t = globalThis.__regressionT
+    return renderToString(app)
+  }
+  const failed = await renderNotice({ task: store.tasks[0], native: true })
   assert.match(failed, /Export à reprendre/)
   assert.match(failed, /vidéo vérifiée reste disponible/)
   assert.doesNotMatch(failed, /Exporté vers le stockage/)
-  const unknown = await renderToString(
-    createSSRApp(component.default, {
-      task: { status: 'completed', exportStatus: 'NOT_REQUESTED' },
-      native: true,
-    }),
-  )
+  const unknown = await renderNotice({
+    task: { status: 'completed', exportStatus: 'NOT_REQUESTED' },
+    native: true,
+  })
   assert.match(unknown, /Export non renseigné/)
-  const done = await renderToString(
-    createSSRApp(component.default, {
-      task: {
-        status: 'completed',
-        exportStatus: 'EXPORTED',
-        exportDestination: 'Downloads/AnimeLab',
-      },
-      native: true,
-    }),
-  )
+  const done = await renderNotice({
+    task: {
+      status: 'completed',
+      exportStatus: 'EXPORTED',
+      exportDestination: 'Downloads/AnimeLab',
+    },
+    native: true,
+  })
   assert.match(done, /Exporté vers le stockage/)
   assert.match(done, /Downloads\/AnimeLab/)
 })
@@ -766,7 +795,8 @@ test('verification store honors server preferredMode hint before falling back to
 test('HomeView exposes a discreet verification button directly without forcing a search', async () => {
   const src = await readFile(new URL('../src/views/HomeView.vue', import.meta.url), 'utf8')
   assert.match(src, /class="source-feed-verify"/)
-  assert.match(src, /Vérifier l’accès/)
+  assert.match(src, /\$t\(['"]ui\.verify_access['"]\)/)
+  assert.equal(frUi.verify_access, 'Vérifier l’accès')
   assert.match(src, /startHomeVerification\(challenge\.domain\)/)
   assert.doesNotMatch(src, /Lancez une recherche pour voir les options d’accès/)
 })

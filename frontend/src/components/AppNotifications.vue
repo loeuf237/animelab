@@ -18,12 +18,12 @@
         :disabled="item.busy"
         @click="notifications.act(item.id)"
       >
-        {{ tx(item.busy ? 'En cours…' : item.action.label) }}
+        {{ item.busy ? $t('ui.working_2') : tx(item.action.label) }}
       </button>
       <button
         type="button"
         class="notification-close"
-        :aria-label="tx('Fermer la notification')"
+        :aria-label="$t('ui.dismiss_notification')"
         :disabled="item.busy"
         @click="notifications.dismiss(item.id)"
       >

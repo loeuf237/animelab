@@ -13,6 +13,7 @@ import pytest
 
 from animelab.desktop.launcher_model import LauncherModel
 from animelab.desktop.options import DEFAULTS, engine_environment, normalize_config
+from animelab.i18n import SUPPORTED_LANGUAGES
 from animelab.desktop.state import load_config
 from animelab.desktop.supervisor import Supervisor, choose_port
 
@@ -28,12 +29,18 @@ def model(tmp_path, monkeypatch):
 @pytest.mark.parametrize('values', [
     {'connectTimeout': 0}, {'readTimeout': float('nan')}, {'mediaWorkers': True},
     {'maxConcurrentDownloads': 0}, {'globalSpeedLimit': -1}, {'downloadDir': 'relative'},
-    {'language': 'es'}, {'startPage': 'http://remote.test'}, {'openUi': 'true'},
+    {'language': 'xx'}, {'startPage': 'http://remote.test'}, {'openUi': 'true'},
     {'ANIMAN_ALLOWED_HOSTS': '*'},
 ])
 def test_native_preferences_reject_unsupported_or_invalid_values(values):
     with pytest.raises(ValueError):
         normalize_config({'port': 8080, 'browser': True, 'launcher': values})
+
+
+@pytest.mark.parametrize('lang', ['auto', *SUPPORTED_LANGUAGES])
+def test_native_preferences_accept_all_manifest_languages(lang):
+    normalized = normalize_config({'port': 8080, 'browser': True, 'launcher': {'language': lang}})
+    assert normalized['launcher']['language'] == lang
 
 
 def test_viewing_preferences_does_not_create_config_or_database(model):

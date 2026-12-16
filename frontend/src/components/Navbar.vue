@@ -39,7 +39,7 @@
           <input
             v-model="searchQuery"
             type="text"
-            :placeholder="tx('Rechercher un animé (ex: Solo Leveling, One Piece)...')"
+            :placeholder="$t('ui.search_anime_e_g_solo_leveling_one_piece')"
             class="search-input"
             @input="onSearchInput"
             @focus="isSearchDropdownOpen = true"
@@ -54,9 +54,9 @@
           class="search-dropdown glass-panel"
         >
           <div class="dropdown-header">
-            <span>{{ tx('Résultats de recherche') }}</span>
+            <span>{{ $t('ui.search_results') }}</span>
             <span class="results-count"
-              >{{ tx(searchStore.searchResults.length) }} {{ tx('animés') }}</span
+              >{{ tx(searchStore.searchResults.length) }} {{ $t('ui.anime') }}</span
             >
           </div>
           <div class="results-list">
@@ -88,10 +88,10 @@
       <!-- Navigation Links -->
       <nav class="nav-links">
         <router-link to="/" class="nav-item" active-class="active">
-          {{ tx('Accueil') }}
+          {{ $t('ui.home') }}
         </router-link>
         <router-link to="/favorites" class="nav-item" active-class="active">
-          {{ tx('Favoris') }}
+          {{ $t('ui.favorites') }}
         </router-link>
         <router-link to="/sources" class="nav-item" active-class="active"> Sources </router-link>
         <router-link to="/extensions" class="nav-item" active-class="active">
@@ -118,7 +118,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <span>{{ tx('Téléchargements') }}</span>
+          <span>{{ $t('ui.downloads') }}</span>
           <span v-if="downloadStore.stats.activeCount > 0" class="dl-count-badge">
             {{ tx(downloadStore.stats.activeCount) }}
           </span>

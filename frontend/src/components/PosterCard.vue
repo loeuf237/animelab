@@ -26,7 +26,7 @@
           class="poster-card-scrim"
         >
           <slot name="badges">
-            <span v-if="favorite" class="fav-badge">{{ tx('Favori') }}</span>
+            <span v-if="favorite" class="fav-badge">{{ $t('ui.favorite') }}</span>
             <span v-if="autoDownload" class="chip chip-auto">Auto-DL</span>
             <span v-if="version" class="version-badge">{{ tx(version) }}</span>
             <span v-if="episodeInfo" class="ep-badge">{{ tx(episodeInfo) }}</span>

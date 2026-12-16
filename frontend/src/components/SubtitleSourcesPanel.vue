@@ -1,54 +1,48 @@
 <template>
   <details class="subtitle-sources" @toggle="initialize">
-    <summary>{{ tx('Ajouter des sous-titres') }}</summary>
+    <summary>{{ $t('ui.add_subtitles') }}</summary>
     <p v-if="error" role="alert" class="subtitle-error">{{ error }}</p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <fieldset :disabled="busy">
-      <legend>{{ tx('Importer un fichier local') }}</legend>
+      <legend>{{ $t('ui.import_a_local_file') }}</legend>
       <p>
-        {{ tx('SRT, VTT, ASS, ZIP ou GZIP · 10 Mo maximum. Choisissez ensuite le bon épisode.') }}
+        {{ $t('ui.srt_vtt_ass_zip_or_gzip_10_mb_maximum_then_choos') }}
       </p>
       <label
-        >{{ tx('Encodage du fichier') }}
+        >{{ $t('ui.file_encoding') }}
         <select v-model="encoding" class="input-premium">
-          <option value="auto">{{ tx('Détection UTF-8 / UTF-16') }}</option>
+          <option value="auto">{{ $t('ui.detect_utf_8_utf_16') }}</option>
           <option value="windows-1252">Windows-1252</option>
           <option value="iso-8859-1">ISO-8859-1</option>
         </select>
       </label>
       <label
-        >{{ tx('Fichier de sous-titres ou archive') }}
+        >{{ $t('ui.subtitle_file_or_archive') }}
         <input type="file" accept=".srt,.vtt,.ass,.ssa,.zip,.gz" @change="upload" />
       </label>
     </fieldset>
     <details v-if="provider" class="provider-settings">
       <summary>
-        <span>{{ tx('Compte OpenSubtitles') }}</span> / SubDL
+        <span>{{ $t('ui.opensubtitles_account') }}</span> / SubDL
       </summary>
       <label
-        >{{ tx('Fournisseur à configurer') }}
+        >{{ $t('ui.provider_to_configure') }}
         <select v-model="providerName" class="input-premium" @change="switchProvider">
           <option value="opensubtitles">OpenSubtitles</option>
           <option value="subdl">SubDL v2</option>
         </select>
       </label>
       <p v-if="providerName === 'subdl'">
-        {{ tx('SubDL utilise uniquement une clé API transmise dans un en-tête sécurisé.') }}
+        {{ $t('ui.subdl_uses_only_an_api_key_sent_in_a_secure_head') }}
       </p>
       <p v-if="providerName === 'opensubtitles'">
-        {{
-          tx(
-            'Vos identifiants sont envoyés uniquement à OpenSubtitles. Aucun mot de passe n’est conservé dans le navigateur.',
-          )
-        }}
+        {{ $t('ui.your_credentials_are_sent_only_to_opensubtitles') }}
       </p>
       <p>
         {{
-          tx(
-            provider.remember
-              ? 'Identifiants sauvegardés avec une clé de chiffrement externe.'
-              : 'Identifiants en mémoire uniquement ; reconnectez-vous après le redémarrage du serveur.',
-          )
+          provider.remember
+            ? $t('ui.credentials_saved_with_an_external_encryption_ke')
+            : $t('ui.credentials_are_held_in_memory_only_reconnect_af')
         }}
       </p>
       <a
@@ -61,26 +55,26 @@
         rel="noopener noreferrer"
         >{{
           providerName === 'subdl'
-            ? tx('Créer une clé API SubDL')
-            : tx('Créer une clé API OpenSubtitles')
+            ? $t('ui.create_a_subdl_api_key')
+            : $t('ui.create_an_opensubtitles_api_key')
         }}</a
       >
       <fieldset :disabled="busy">
         <label
-          >{{ tx(providerName === 'subdl' ? 'Clé API SubDL' : 'Clé API OpenSubtitles')
+          >{{ providerName === 'subdl' ? $t('ui.subdl_api_key') : $t('ui.opensubtitles_api_key')
           }}<input
             v-model="apiKey"
             class="input-premium"
             type="password"
             autocomplete="off"
-            :placeholder="provider.configured ? tx('Vide : conserver la clé actuelle') : ''"
+            :placeholder="provider.configured ? $t('ui.empty_keep_the_current_key') : ''"
         /></label>
         <label v-if="providerName === 'opensubtitles'"
-          >{{ tx('Nom d’utilisateur OpenSubtitles (facultatif)')
+          >{{ $t('ui.opensubtitles_username_optional')
           }}<input v-model="username" class="input-premium" autocomplete="off"
         /></label>
         <label v-if="providerName === 'opensubtitles'"
-          >{{ tx('Mot de passe OpenSubtitles')
+          >{{ $t('ui.opensubtitles_password')
           }}<input v-model="password" class="input-premium" type="password" autocomplete="off"
         /></label>
         <label class="check-label"
@@ -88,23 +82,23 @@
             v-model="remember"
             type="checkbox"
             :disabled="!provider.secureStorageAvailable"
-          />{{ tx('Mémoriser les identifiants chiffrés') }}</label
+          />{{ $t('ui.remember_encrypted_credentials') }}</label
         >
         <small v-if="!provider.secureStorageAvailable">{{
-          tx('La mémorisation nécessite une clé externe configurée par l’opérateur.')
+          $t('ui.remembering_credentials_requires_an_external_key')
         }}</small>
         <div class="subtitle-actions">
           <button class="btn btn-sm" type="button" @click="configure">
-            {{ tx(providerName === 'subdl' ? 'Connecter SubDL' : 'Connecter OpenSubtitles') }}
+            {{ providerName === 'subdl' ? $t('ui.connect_subdl') : $t('ui.connect_opensubtitles') }}
           </button>
           <button class="btn btn-sm" type="button" @click="forget">
-            {{ tx('Oublier les identifiants') }}
+            {{ $t('ui.forget_credentials') }}
           </button>
         </div>
       </fieldset>
     </details>
     <fieldset :disabled="busy">
-      <legend>{{ tx('Rechercher des sous-titres') }}</legend>
+      <legend>{{ $t('ui.search_subtitles') }}</legend>
       <label class="check-label"
         ><input
           v-model="query.providers"
@@ -119,38 +113,38 @@
         {{ failure.provider }} : {{ failure.message }}
       </p>
       <p v-if="video">
-        {{ tx('Vidéo locale') }} : {{ video.fps ?? tx('Inconnu') }} FPS ·
-        {{ video.duration ?? tx('Inconnu') }} s
+        {{ $t('ui.local_video') }} : {{ video.fps ?? $t('ui.unknown') }} FPS ·
+        {{ video.duration ?? $t('ui.unknown') }} s
       </p>
       <p v-if="provider?.quota.downloads">
-        SubDL · {{ tx('Téléchargements restants') }} :
-        {{ provider.quota.downloads.remaining ?? tx('Inconnu') }}
+        SubDL · {{ $t('ui.remaining_downloads') }} :
+        {{ provider.quota.downloads.remaining ?? $t('ui.unknown') }}
       </p>
       <p v-if="provider?.quota.remaining != null">
-        {{ tx('Téléchargements restants') }} : {{ provider.quota.remaining }}
+        {{ $t('ui.remaining_downloads') }} : {{ provider.quota.remaining }}
         <span v-if="provider.quota.reset_time_utc">· {{ provider.quota.reset_time_utc }}</span>
       </p>
       <p v-else-if="provider?.quota.allowed_downloads != null">
-        {{ tx('Quota du compte') }} : {{ provider.quota.allowed_downloads }}
+        {{ $t('ui.account_quota') }} : {{ provider.quota.allowed_downloads }}
       </p>
       <p v-if="provider?.retryAfter">
-        {{ tx('Patientez avant de réessayer (secondes)') }} : {{ provider.retryAfter }}
+        {{ $t('ui.wait_before_retrying_seconds') }} : {{ provider.retryAfter }}
       </p>
       <label
-        >{{ tx('Titre de la série ou du film')
+        >{{ $t('ui.series_or_movie_title')
         }}<input v-model="query.query" class="input-premium" maxlength="200"
       /></label>
       <div class="subtitle-grid">
         <label
-          >{{ tx('Langues (fr,en…)')
+          >{{ $t('ui.languages_fr_en')
           }}<input v-model="query.languages" class="input-premium" maxlength="30"
         /></label>
         <label
-          >{{ tx('Type d’identifiant')
+          >{{ $t('ui.identifier_type')
           }}<select v-model="query.idType" class="input-premium">
-            <option value="series">{{ tx('Série') }}</option>
-            <option value="episode">{{ tx('Épisode précis') }}</option>
-            <option value="movie">{{ tx('Film') }}</option>
+            <option value="series">{{ $t('ui.series') }}</option>
+            <option value="episode">{{ $t('ui.specific_episode') }}</option>
+            <option value="movie">{{ $t('ui.movie') }}</option>
           </select></label
         >
         <label>IMDb<input v-model="query.imdbId" class="input-premium" placeholder="tt…" /></label>
@@ -160,30 +154,32 @@
       </div>
       <template v-if="query.idType === 'series'">
         <label class="check-label"
-          ><input v-model="absolute" type="checkbox" />{{ tx('Numérotation absolue') }}</label
+          ><input v-model="absolute" type="checkbox" />{{
+            $t('ui.absolute_episode_numbering')
+          }}</label
         >
         <div v-if="!absolute" class="subtitle-grid">
           <label
-            >{{ tx('Saison (si connue)')
+            >{{ $t('ui.season_if_known')
             }}<input v-model="query.season" type="number" min="0" class="input-premium"
           /></label>
           <label
-            >{{ tx('Épisode recherché')
+            >{{ $t('ui.episode_to_search_for')
             }}<input v-model="query.episode" type="number" min="0" class="input-premium"
           /></label>
         </div>
         <label v-else
-          >{{ tx('Numéro absolu de l’épisode')
+          >{{ $t('ui.absolute_episode_number')
           }}<input v-model="query.absoluteEpisode" type="number" min="1" class="input-premium"
         /></label>
       </template>
       <label
-        >{{ tx('Release attendue (facultatif)')
+        >{{ $t('ui.expected_release_optional')
         }}<input v-model="query.expectedRelease" class="input-premium" maxlength="255"
       /></label>
       <div class="subtitle-grid">
         <label
-          >{{ tx('FPS attendus (facultatif)')
+          >{{ $t('ui.expected_fps_optional')
           }}<input
             v-model="query.expectedFps"
             type="number"
@@ -193,7 +189,7 @@
             class="input-premium"
         /></label>
         <label
-          >{{ tx('Durée vidéo attendue en secondes (facultatif)')
+          >{{ $t('ui.expected_video_duration_in_seconds_optional')
           }}<input
             v-model="query.expectedDuration"
             type="number"
@@ -203,11 +199,7 @@
         /></label>
       </div>
       <p>
-        {{
-          tx(
-            'Vérifiez les identifiants, la saison, l’épisode et la release. Aucun résultat n’est choisi automatiquement.',
-          )
-        }}
+        {{ $t('ui.check_identifiers_season_episode_and_release_no') }}
       </p>
       <button
         type="button"
@@ -215,12 +207,10 @@
         :disabled="!query.providers?.length"
         @click="search(1)"
       >
-        {{ tx('Rechercher les sous-titres') }}
+        {{ $t('ui.search_subtitles_2') }}
       </button>
       <p>
-        {{
-          tx('L’aperçu télécharge le sous-titre et peut consommer une unité de quota fournisseur.')
-        }}
+        {{ $t('ui.preview_downloads_the_subtitle_and_may_consume_a') }}
       </p>
       <div class="subtitle-results">
         <article v-for="result in results" :key="result.id" class="subtitle-result">
@@ -235,26 +225,24 @@
               >· S{{ result.feature.season_number }} E{{ result.feature.episode_number }}</span
             >
           </p>
-          <small v-if="result.hearingImpaired">{{ tx('Sourds et malentendants') }}</small>
-          <small v-if="result.forced">{{ tx('Forcé') }}</small>
+          <small v-if="result.hearingImpaired">{{ $t('ui.hearing_impaired') }}</small>
+          <small v-if="result.forced">{{ $t('ui.forced') }}</small>
           <p v-for="check in result.checks" :key="check.field">
-            {{ check.field }} : {{ check.actual ?? tx('Inconnu') }} · {{ tx('Attendu') }}
+            {{ check.field }} : {{ check.actual ?? $t('ui.unknown') }} · {{ $t('ui.expected') }}
             {{ check.expected }} ·
             {{
-              tx(
-                check.state === 'match'
-                  ? 'Correspondance'
-                  : check.state === 'mismatch'
-                    ? 'Différent de la recherche'
-                    : 'Non vérifié',
-              )
+              check.state === 'match'
+                ? $t('ui.match')
+                : check.state === 'mismatch'
+                  ? $t('ui.different_from_the_search')
+                  : $t('ui.not_verified')
             }}
           </p>
           <p v-for="warning in result.warnings" :key="warning" class="subtitle-warning">
             {{ tx(warning) }}
           </p>
           <label v-if="result.alternatives && result.alternatives.length > 1"
-            >{{ tx('Provenance à télécharger') }}
+            >{{ $t('ui.download_from_provider') }}
             <select v-model="alternatives[result.id]" class="input-premium">
               <option v-for="source in result.alternatives" :key="source.id" :value="source.id">
                 {{ source.provider }}
@@ -262,13 +250,13 @@
             </select>
           </label>
           <button type="button" class="btn btn-sm" @click="preview(result)">
-            {{ tx('Télécharger et prévisualiser') }}
+            {{ $t('ui.download_and_preview') }}
           </button>
         </article>
       </div>
       <div v-if="totalPages > 1" class="subtitle-actions">
         <button type="button" class="btn btn-sm" :disabled="page <= 1" @click="search(page - 1)">
-          {{ tx('Précédent') }}
+          {{ $t('ui.back') }}
         </button>
         <span>{{ page }} / {{ totalPages }}</span>
         <button
@@ -277,16 +265,16 @@
           :disabled="page >= totalPages"
           @click="search(page + 1)"
         >
-          {{ tx('Suivant') }}
+          {{ $t('ui.next') }}
         </button>
       </div>
     </fieldset>
     <fieldset v-if="imported" :disabled="busy">
-      <legend>{{ tx('Aperçu et sélection du fichier') }}</legend>
+      <legend>{{ $t('ui.file_preview_and_selection') }}</legend>
       <label
-        >{{ tx('Fichier dans l’import')
+        >{{ $t('ui.file_in_import')
         }}<select v-model="entryId" class="input-premium" @change="confirmed = false">
-          <option disabled value="">{{ tx('Choisir un fichier dans l’archive') }}</option>
+          <option disabled value="">{{ $t('ui.choose_a_file_in_the_archive') }}</option>
           <option v-for="entry in imported.entries" :key="entry.id" :value="entry.id">
             {{ entry.name }}
           </option>
@@ -294,42 +282,38 @@
       >
       <template v-if="entry">
         <p>
-          {{ entry.cues }} {{ tx('répliques') }} · {{ entry.firstCue.toFixed(1) }}–{{
+          {{ entry.cues }} {{ $t('ui.cues') }} · {{ entry.firstCue.toFixed(1) }}–{{
             entry.lastCue.toFixed(1)
           }}
           s
         </p>
         <p v-if="entry.numbering">
-          {{ tx('Numérotation du fichier') }} : S{{ entry.numbering.season }} E{{
+          {{ $t('ui.file_numbering') }} : S{{ entry.numbering.season }} E{{
             entry.numbering.episode
           }}
         </p>
         <p v-if="wrongEpisode" role="status" class="subtitle-warning">
-          {{ tx('Attention : le numéro du fichier diffère de celui de la tâche.') }}
+          {{ $t('ui.warning_file_numbering_differs_from_the_task') }}
         </p>
         <pre class="subtitle-preview" tabindex="0">{{ entry.preview }}</pre>
         <details class="timing-settings">
-          <summary>{{ tx('Corriger la synchronisation') }}</summary>
+          <summary>{{ $t('ui.correct_subtitle_timing') }}</summary>
           <p>
-            {{
-              tx(
-                'Une nouvelle copie est créée. L’original reste disponible ; une correction de timing ne vérifie pas le contenu des répliques.',
-              )
-            }}
+            {{ $t('ui.a_new_copy_is_created_the_original_remains_avail') }}
           </p>
           <label
-            >{{ tx('Méthode de correction')
+            >{{ $t('ui.correction_method')
             }}<select v-model="timingMethod" class="input-premium">
-              <option value="manual">{{ tx('Décalage et cadence manuels') }}</option>
+              <option value="manual">{{ $t('ui.manual_offset_and_frame_rate') }}</option>
               <option value="alass" :disabled="!syncCaps?.alass">Alass 2.0.0</option>
             </select></label
           >
           <p v-if="!syncCaps?.alass">
-            {{ syncCaps?.reason || tx('Synchronisation automatique indisponible') }}
+            {{ syncCaps?.reason || $t('ui.automatic_synchronization_unavailable') }}
           </p>
           <template v-if="timingMethod === 'manual'">
             <label
-              >{{ tx('Décalage à appliquer (secondes)')
+              >{{ $t('ui.offset_to_apply_seconds')
               }}<input
                 v-model="timingOffset"
                 type="number"
@@ -340,7 +324,7 @@
             /></label>
             <div class="subtitle-grid">
               <label
-                >{{ tx('Cadence du sous-titre (facultatif)')
+                >{{ $t('ui.subtitle_frame_rate_optional')
                 }}<input
                   v-model="sourceFps"
                   type="number"
@@ -349,7 +333,7 @@
                   max="240"
                   class="input-premium" /></label
               ><label
-                >{{ tx('Cadence de la vidéo (facultatif)')
+                >{{ $t('ui.video_frame_rate_optional')
                 }}<input
                   v-model="targetFps"
                   type="number"
@@ -362,9 +346,9 @@
           </template>
           <template v-else>
             <label
-              >{{ tx('Piste locale de référence')
+              >{{ $t('ui.local_reference_track')
               }}<select v-model="referenceId" class="input-premium">
-                <option disabled value="">{{ tx('Choisir une référence') }}</option>
+                <option disabled value="">{{ $t('ui.choose_a_reference') }}</option>
                 <option v-for="track in referenceTracks" :key="track.id" :value="track.id">
                   {{ track.label }} · {{ track.lang }}
                 </option>
@@ -372,20 +356,16 @@
             >
             <label class="check-label"
               ><input v-model="referenceConfirmed" type="checkbox" />{{
-                tx('Cette référence est déjà synchronisée avec cette vidéo.')
+                $t('ui.this_reference_is_already_synchronized_with_this')
               }}</label
             >
             <label class="check-label"
               ><input v-model="allowSplits" type="checkbox" />{{
-                tx('Autoriser plusieurs décalages (montage différent ; contrôle manuel nécessaire)')
+                $t('ui.allow_multiple_offsets_different_edit_manual_rev')
               }}</label
             >
             <p>
-              {{
-                tx(
-                  'Le recouvrement mesure les timings, pas la justesse des dialogues. Aucun alignement universel n’est garanti.',
-                )
-              }}
+              {{ $t('ui.overlap_measures_timing_not_dialogue_accuracy_un') }}
             </p>
           </template>
           <button
@@ -394,53 +374,51 @@
             :disabled="timingMethod === 'alass' && (!referenceId || !referenceConfirmed)"
             @click="correctTiming"
           >
-            {{ tx('Créer une copie corrigée') }}
+            {{ $t('ui.create_a_corrected_copy') }}
           </button>
           <p v-if="comparison" role="status">
-            {{ tx('Correction créée') }} :
+            {{ $t('ui.correction_created') }} :
             {{
-              tx(
-                comparison.kind === 'drift'
-                  ? 'Dérive de cadence'
-                  : comparison.kind === 'nonuniform'
-                    ? 'Correction non uniforme'
-                    : 'Décalage constant',
-              )
+              comparison.kind === 'drift'
+                ? $t('ui.frame_rate_drift')
+                : comparison.kind === 'nonuniform'
+                  ? $t('ui.non_uniform_correction')
+                  : $t('ui.constant_offset')
             }}
-            · {{ comparison.correctedCues }} {{ tx('répliques')
+            · {{ comparison.correctedCues }} {{ $t('ui.cues')
             }}<span v-if="comparison.overlapAfter != null">
-              · {{ tx('Recouvrement des timings') }}
+              · {{ $t('ui.timing_overlap') }}
               {{ Math.round(comparison.overlapAfter * 100) }} %</span
             >
           </p>
           <button v-if="originalId" type="button" class="btn btn-sm" @click="undoTiming">
-            {{ tx('Revenir au sous-titre original') }}
+            {{ $t('ui.return_to_original_subtitle') }}
           </button>
         </details>
         <div class="subtitle-grid">
           <label
-            >{{ tx('Langue du sous-titre')
+            >{{ $t('ui.subtitle_language')
             }}<input v-model="selectedLanguage" class="input-premium" maxlength="10"
           /></label>
           <label
-            >{{ tx('Nom de la piste')
+            >{{ $t('ui.track_name')
             }}<input v-model="selectedLabel" class="input-premium" maxlength="255"
           /></label>
         </div>
         <label class="check-label"
           ><input v-model="confirmed" type="checkbox" />{{
-            tx('Je confirme que ce fichier correspond au bon épisode et à cette vidéo.')
+            $t('ui.i_confirm_that_this_file_matches_the_correct_epi')
           }}</label
         >
         <button type="button" class="btn btn-sm" :disabled="!confirmed" @click="attach">
-          {{ tx('Ajouter cette piste') }}
+          {{ $t('ui.add_this_track') }}
         </button>
       </template>
     </fieldset>
     <button v-if="syncBusy" class="btn btn-sm" type="button" @click="cancelTiming">
-      {{ tx('Interrompre la synchronisation') }}
+      {{ $t('ui.cancel_synchronization') }}
     </button>
-    <p v-if="busy" role="status">{{ tx('Opération de sous-titres en cours…') }}</p>
+    <p v-if="busy" role="status">{{ $t('ui.subtitle_operation_in_progress') }}</p>
   </details>
 </template>
 
@@ -457,6 +435,9 @@ import type {
   SubtitleSearchQuery,
   SubtitleSearchResult,
 } from '@/types/subtitles'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const props = withDefaults(
   defineProps<{ task: DownloadTask; referenceTracks?: OutputMediaTrack[] }>(),
   { referenceTracks: () => [] },
@@ -556,8 +537,7 @@ async function perform(action: () => Promise<void>) {
     await action()
   } catch (cause) {
     if (alive)
-      error.value =
-        cause instanceof Error ? cause.message : tx('Opération de sous-titres impossible')
+      error.value = cause instanceof Error ? cause.message : t('ui.subtitle_operation_failed')
   } finally {
     busy.value = false
     emit('busy', false)
@@ -597,11 +577,10 @@ async function configure() {
     } finally {
       apiKey.value = password.value = ''
     }
-    notice.value = tx(
+    notice.value =
       providerName.value === 'subdl'
-        ? 'Connexion SubDL enregistrée.'
-        : 'Connexion OpenSubtitles enregistrée.',
-    )
+        ? t('ui.subdl_connection_saved')
+        : t('ui.opensubtitles_connection_saved')
   })
 }
 async function forget() {
@@ -639,7 +618,7 @@ async function search(targetPage: number) {
     setProviders(data)
     searchErrors.value = data.errors || []
     alternatives.value = Object.fromEntries(data.results.map((row) => [row.id, row.id]))
-    if (!data.results.length) notice.value = tx('Aucun sous-titre trouvé avec ces critères.')
+    if (!data.results.length) notice.value = t('ui.no_subtitles_found_with_these_criteria')
   })
 }
 function showImport(data: SubtitleImport) {
@@ -656,7 +635,7 @@ async function upload(event: Event) {
     file = input.files?.[0]
   if (!file) return
   await perform(async () => {
-    if (file.size > 10 * 1024 * 1024) throw new Error(tx('Import limité à 10 Mo compressés'))
+    if (file.size > 10 * 1024 * 1024) throw new Error(t('ui.import_limited_to_10_mb_compressed'))
     showImport(await api.uploadSubtitles(props.task.id, file, encoding.value))
   })
   input.value = ''
@@ -707,7 +686,7 @@ async function cancelTiming() {
   try {
     await api.cancelSubtitleSync(props.task.id)
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : tx('Interruption impossible')
+    error.value = cause instanceof Error ? cause.message : t('ui.cannot_cancel_synchronization')
   }
 }
 async function attach() {
@@ -722,9 +701,7 @@ async function attach() {
     })
     emit('added', result.trackId)
     imported.value = null
-    notice.value = tx(
-      'Piste ajoutée. Choisissez son format et son décalage, puis produisez le fichier.',
-    )
+    notice.value = t('ui.track_added_choose_its_format_and_offset_then_cr')
   })
 }
 </script>

@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [
     vue(),
     VueI18nPlugin({
-      include: [fileURLToPath(new URL('../animelab/locales/**/*.json', import.meta.url))],
+      include: [fileURLToPath(new URL('../animelab/locales/*/*.json', import.meta.url))],
       compositionOnly: true,
       fullInstall: false,
     }),

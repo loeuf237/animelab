@@ -2,26 +2,26 @@
   <div class="history-container">
     <div class="page-header">
       <div>
-        <h1 class="page-title">{{ tx('Historique de Visionnage & Téléchargements') }}</h1>
+        <h1 class="page-title">{{ $t('ui.watch_download_history') }}</h1>
         <p class="page-sub">
-          {{ tx('Retrouvez vos animés récemment visionnés et vos téléchargements passés.') }}
+          {{ $t('ui.find_recently_watched_anime_and_past_downloads') }}
         </p>
       </div>
 
       <div style="display: flex; gap: 10px">
         <button v-if="historyItems.length > 0" class="btn btn-danger" @click="clearAllHistory">
-          {{ tx("Effacer l'historique") }}
+          {{ $t('ui.clear_history') }}
         </button>
-        <button class="btn btn-primary" @click="fetchHistory">{{ tx('Actualiser') }}</button>
+        <button class="btn btn-primary" @click="fetchHistory">{{ $t('ui.refresh') }}</button>
       </div>
     </div>
 
     <!-- Empty State -->
     <div v-if="!isLoading && historyItems.length === 0" class="empty-state">
-      <h3>{{ tx('Aucun historique enregistré') }}</h3>
-      <p>{{ tx('Vos épisodes regardés ou téléchargés apparaîtront ici.') }}</p>
+      <h3>{{ $t('ui.no_history_yet') }}</h3>
+      <p>{{ $t('ui.watched_or_downloaded_episodes_will_appear_here') }}</p>
       <router-link to="/" class="btn btn-primary" style="margin-top: 14px">{{
-        tx("Retour à l'accueil")
+        $t('ui.back_to_home')
       }}</router-link>
     </div>
 
@@ -30,12 +30,16 @@
       <div v-for="item in historyItems" :key="item.id" class="history-card">
         <div class="history-info">
           <strong class="history-anime">{{
-            tx(item.animeName || item.animeTitle || 'Animé')
+            item.animeName || item.animeTitle
+              ? tx(item.animeName || item.animeTitle)
+              : $t('ui.anime_singular')
           }}</strong>
           <div class="history-meta">
-            <span class="badge badge-source">{{ tx('Épisode') }} {{ tx(item.episodeNumber) }}</span>
+            <span class="badge badge-source"
+              >{{ $t('ui.episode') }} {{ tx(item.episodeNumber) }}</span
+            >
             <span v-if="item.source" style="color: var(--muted); font-size: 13px"
-              >{{ tx('Source :') }} {{ tx(item.source) }}</span
+              >{{ $t('ui.source') }} {{ tx(item.source) }}</span
             >
             <span
               v-if="item.createdAt || item.updatedAt"
@@ -48,13 +52,13 @@
 
         <div style="display: flex; gap: 8px; align-items: center">
           <span class="badge" :class="item.status === 'completed' ? 'badge-success' : ''">
-            {{ tx(item.status || 'Terminé') }}
+            {{ item.status ? tx(item.status) : $t('ui.finished_singular') }}
           </span>
 
           <button
             class="icon-button"
-            :title="tx('Supprimer cette entrée')"
-            :aria-label="tx('Supprimer cette entrée')"
+            :title="$t('ui.remove_entry')"
+            :aria-label="$t('ui.remove_entry')"
             @click="deleteEntry(item.id)"
           >
             <Trash2 :size="16" aria-hidden="true" />
@@ -65,14 +69,14 @@
 
     <ConfirmDialog
       :open="clearConfirmOpen"
-      :title="tx('Effacer l’historique ?')"
-      :confirm-label="tx('Effacer')"
+      :title="$t('ui.clear_watch_history')"
+      :confirm-label="$t('ui.clear_2')"
       :busy="clearingHistory"
       danger
       @cancel="clearConfirmOpen = false"
       @confirm="confirmClearAllHistory"
     >
-      <p>{{ tx("Voulez-vous vraiment effacer l'ensemble de l'historique ?") }}</p>
+      <p>{{ $t('ui.clear_all_history') }}</p>
     </ConfirmDialog>
   </div>
 </template>

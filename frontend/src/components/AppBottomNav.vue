@@ -1,49 +1,49 @@
 <template>
-  <nav class="bottom-nav" :aria-label="tx('Navigation mobile')">
+  <nav class="bottom-nav" :aria-label="$t('ui.mobile_navigation')">
     <router-link
       to="/"
       class="bottom-nav-link"
       :class="{ active: isTabActive('home') }"
-      :aria-label="tx('Accueil')"
+      :aria-label="$t('ui.home')"
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
         <Home :size="20" />
       </div>
-      <span>{{ tx('Accueil') }}</span>
+      <span>{{ $t('ui.home') }}</span>
     </router-link>
 
     <router-link
       to="/library"
       class="bottom-nav-link"
       :class="{ active: isTabActive('library') }"
-      :aria-label="tx('Bibliothèque')"
+      :aria-label="$t('ui.library_2')"
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
         <Library :size="20" />
       </div>
-      <span>{{ tx('Biblio.') }}</span>
+      <span>{{ $t('ui.library') }}</span>
     </router-link>
 
     <router-link
       to="/sources"
       class="bottom-nav-link"
       :class="{ active: isTabActive('explore') }"
-      :aria-label="tx('Explorer')"
+      :aria-label="$t('ui.explore')"
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
         <Compass :size="20" />
       </div>
-      <span>{{ tx('Explorer') }}</span>
+      <span>{{ $t('ui.explore') }}</span>
     </router-link>
 
     <router-link
       to="/downloads"
       class="bottom-nav-link"
       :class="{ active: isTabActive('downloads') }"
-      :aria-label="tx('Téléchargements')"
+      :aria-label="$t('ui.downloads')"
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
@@ -52,20 +52,20 @@
           {{ tx(downloadStore.stats.activeCount) }}
         </span>
       </div>
-      <span>{{ tx('Téléch.') }}</span>
+      <span>{{ $t('ui.queue') }}</span>
     </router-link>
 
     <router-link
       to="/more"
       class="bottom-nav-link"
       :class="{ active: isTabActive('more') }"
-      :aria-label="tx('Plus')"
+      :aria-label="$t('ui.more')"
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
         <Menu :size="20" />
       </div>
-      <span>{{ tx('Plus') }}</span>
+      <span>{{ $t('ui.more') }}</span>
     </router-link>
   </nav>
 </template>

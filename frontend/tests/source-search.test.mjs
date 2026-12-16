@@ -25,11 +25,19 @@ const localeSource = await readFile(new URL('../src/utils/locale.ts', import.met
 const english = JSON.parse(
   await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'),
 )
+const manifestData = JSON.parse(
+  await readFile(new URL('../../animelab/locales/manifest.json', import.meta.url), 'utf8'),
+)
+const manifestStubUrl = tempModuleUrl(
+  `export default ${JSON.stringify(manifestData)};`,
+  'manifest-stub',
+)
 const localeCode = ts
   .transpileModule(localeSource, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   })
   .outputText.replace("'vue'", JSON.stringify(import.meta.resolve('vue')))
+  .replace("'@locales/manifest.json'", JSON.stringify(manifestStubUrl))
   .replace("import english from '@/locales/en.json';", `const english=${JSON.stringify(english)};`)
 const localeUrl = tempModuleUrl(localeCode, 'locale')
 // The preference module needs only the already initialized locale.

@@ -1,12 +1,8 @@
 <template>
   <div style="margin-top: 16px">
-    <h3>{{ tx('Historique des recettes') }}</h3>
+    <h3>{{ $t('ui.recipe_history') }}</h3>
     <p>
-      {{
-        tx(
-          'Les 20 dernières recettes sont conservées. Restaurer une recette crée une nouvelle révision.',
-        )
-      }}
+      {{ $t('ui.the_last_20_recipes_are_retained_restoring_a_rec') }}
     </p>
     <p v-if="message" role="status">{{ tx(message) }}</p>
     <ul style="padding-left: 20px">
@@ -22,7 +18,7 @@
           :disabled="busy || revision.revision === revisions[0]?.revision"
           @click="restore(revision.revision)"
         >
-          {{ tx('Restaurer') }}
+          {{ $t('ui.restore') }}
         </button>
       </li>
     </ul>

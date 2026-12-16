@@ -3,56 +3,46 @@
     <aside class="startup-intro" aria-hidden="true">
       <img :src="brandIcon" alt="" />
       <span class="intro-eyebrow">ANIMELAB</span>
-      <h2>{{ tx('Votre bibliothèque. Votre rythme.') }}</h2>
-      <p>{{ tx('Un espace pour vos séries, vos téléchargements et vos prochains épisodes.') }}</p>
-      <span class="intro-caption">{{ tx('Android · Ordinateur · Navigateur') }}</span>
+      <h2>{{ $t('ui.your_library_your_pace') }}</h2>
+      <p>{{ $t('ui.a_home_for_your_series_downloads_and_next_episod') }}</p>
+      <span class="intro-caption">{{ $t('ui.android_desktop_browser') }}</span>
     </aside>
-    <section
-      class="setup-window"
-      :aria-label="tx('Configuration d’AnimeLab')"
-      :aria-busy="flow.saving"
-    >
+    <section class="setup-window" :aria-label="$t('ui.set_up_animelab')" :aria-busy="flow.saving">
       <header class="setup-top">
         <button
           v-if="canGoBack"
           class="setup-back"
           type="button"
-          :aria-label="tx('Retour')"
+          :aria-label="$t('ui.back_2')"
           @click="back"
         >
           <ArrowLeft />
         </button>
         <span v-else class="setup-wordmark">AnimeLab</span>
         <span v-if="stepIndex >= 0" class="setup-step-label">{{
-          tx('Étape {0} sur {1}')
-            .replace('{0}', String(stepIndex + 1))
-            .replace('{1}', String(steps.length))
+          $t('ui.step_of', { p0: stepIndex + 1, p1: steps.length })
         }}</span>
         <span v-else class="setup-step-label">{{ flow.snapshot?.currentVersion }}</span>
       </header>
       <main class="setup-content" id="setup-content" tabindex="-1">
         <template v-if="flow.screen === 'loading'">
           <RefreshCw class="setup-hero-icon checking-icon" aria-hidden="true" />
-          <h1>{{ tx('Un instant…') }}</h1>
+          <h1>{{ $t('ui.just_a_moment') }}</h1>
           <p class="setup-description" role="status">
             {{
-              tx(
-                flow.engineStarting
-                  ? 'Démarrage du moteur…'
-                  : flow.checking
-                    ? 'Recherche d’une nouvelle version…'
-                    : 'Préparation de votre espace…',
-              )
+              flow.engineStarting
+                ? $t('ui.starting_the_engine')
+                : flow.checking
+                  ? $t('ui.checking_for_a_new_version')
+                  : $t('ui.preparing_your_space')
             }}
           </p>
           <div class="setup-card">
             <p>
               {{
-                tx(
-                  flow.engineStarting
-                    ? 'Le moteur local démarre en arrière-plan…'
-                    : 'La vérification ne télécharge que les informations de version. Aucun fichier d’installation n’est téléchargé sans votre accord.',
-                )
+                flow.engineStarting
+                  ? $t('ui.the_local_engine_is_starting_in_the_background')
+                  : $t('ui.the_check_only_retrieves_release_information_no')
               }}
             </p>
           </div>
@@ -62,16 +52,16 @@
           <h1>
             {{
               flow.screen === 'update'
-                ? tx('Nouvelle version disponible !')
-                : tx('Version {0} installée').replace('{0}', flow.snapshot?.currentVersion || '')
+                ? $t('ui.new_version_available')
+                : $t('ui.updated_to_version', { p0: flow.snapshot?.currentVersion || '' })
             }}
           </h1>
           <p class="setup-description">
             {{ displayRelease?.version }}
             <span class="release-chip">{{
-              tx(
-                flow.snapshot?.preferences.updateChannel === 'beta' ? 'Canal bêta' : 'Canal stable',
-              )
+              flow.snapshot?.preferences.updateChannel === 'beta'
+                ? $t('ui.beta_channel')
+                : $t('ui.stable_channel')
             }}</span>
           </p>
           <div class="release-notes">
@@ -89,11 +79,11 @@
               :href="displayRelease.url"
               target="_blank"
               rel="noopener noreferrer"
-              >{{ tx('Voir les nouveautés') }} <ExternalLink
+              >{{ $t('ui.what_s_new') }} <ExternalLink
             /></a>
           </div>
           <label v-if="flow.screen === 'update' && downloadLinks.length > 1" class="setup-field"
-            >{{ tx('Choisir un téléchargement')
+            >{{ $t('ui.choose_a_download')
             }}<select v-model="selectedAsset">
               <option v-for="asset in downloadLinks" :key="asset.url" :value="asset.url">
                 {{ asset.label }}
@@ -108,7 +98,9 @@
             role="status"
           >
             <div class="update-progress-header">
-              <span>{{ tx(flow.installStatus.message || 'Installation en cours…') }}</span>
+              <span>{{
+                flow.installStatus.message ? tx(flow.installStatus.message) : $t('ui.installing')
+              }}</span>
               <span v-if="flow.installStatus.percent > 0">{{ flow.installStatus.percent }}%</span>
             </div>
             <div class="update-progress-track" aria-hidden="true">
@@ -128,44 +120,35 @@
             </p>
           </div>
           <p v-if="flow.screen === 'update'" class="setup-fine-print">
-            {{
-              tx(
-                'Téléchargez la version, puis suivez les étapes d’installation de votre système. Votre bibliothèque est conservée.',
-              )
-            }}
+            {{ $t('ui.download_the_release_then_follow_your_system_s_i') }}
           </p>
         </template>
         <template v-else>
           <Rocket class="setup-hero-icon" aria-hidden="true" />
-          <h1>{{ tx('Bienvenue !') }}</h1>
+          <h1>{{ $t('ui.welcome') }}</h1>
           <p class="setup-description">
-            {{
-              tx(
-                'Commençons par quelques réglages. Vous pourrez les modifier plus tard dans les paramètres.',
-              )
-            }}
+            {{ $t('ui.let_s_set_some_things_up_first_you_can_always_ch') }}
           </p>
           <div v-if="flow.screen === 'theme'" class="setup-card appearance-card">
-            <h2>{{ tx('À votre image') }}</h2>
+            <h2>{{ $t('ui.make_it_yours') }}</h2>
             <ThemePicker />
             <label class="setup-field language-field"
-              >{{ tx('Langue de l’interface')
+              >{{ $t('ui.interface_language')
               }}<select :value="i18n.currentLang" @change="changeLanguage">
-                <option value="fr">Français</option>
-                <option value="en">English</option>
+                <option v-for="loc in i18n.languages" :key="loc.code" :value="loc.code">
+                  {{ loc.nativeName }}
+                </option>
               </select></label
             >
           </div>
           <div v-else-if="flow.screen === 'storage'" class="setup-card">
             <FolderOpen class="setup-card-icon" aria-hidden="true" />
-            <h2>{{ tx('Un dossier pour vos épisodes') }}</h2>
+            <h2>{{ $t('ui.a_folder_for_your_episodes') }}</h2>
             <p>
               {{
-                tx(
-                  native?.android
-                    ? 'Choisissez où enregistrer vos vidéos terminées et leurs sous-titres. Un dossier dédié est recommandé.'
-                    : 'Choisissez le dossier où le moteur AnimeLab enregistrera vos téléchargements.',
-                )
+                native?.android
+                  ? $t('ui.choose_where_to_save_completed_videos_and_their')
+                  : $t('ui.choose_where_the_animelab_engine_will_save_your')
               }}
             </p>
             <div class="chosen-folder">
@@ -179,7 +162,7 @@
                 @click="nativeAction('choose_directory')"
               >
                 {{
-                  tx(native.selectionPending ? 'Sélection en cours…' : 'Sélectionner un dossier')
+                  native.selectionPending ? $t('ui.selecting_a_folder') : $t('ui.select_a_folder')
                 }}
               </button>
               <button
@@ -187,17 +170,15 @@
                 :disabled="busy || native.selectionPending"
                 @click="nativeAction('use_downloads')"
               >
-                {{ tx('Utiliser Downloads/AnimeLab') }}
+                {{ $t('ui.use_downloads_animelab') }}
               </button>
               <p v-if="native.selectionPending" role="status">
-                {{
-                  tx('Choisissez un sous-dossier dans la fenêtre Android, puis confirmez l’accès.')
-                }}
+                {{ $t('ui.choose_a_subfolder_in_the_android_window_then_co') }}
               </p>
             </template>
             <template v-else-if="flow.snapshot?.storageEditable">
               <label class="setup-field"
-                >{{ tx('Dossier des téléchargements')
+                >{{ $t('ui.download_directory')
                 }}<input
                   v-model="directory"
                   type="text"
@@ -211,34 +192,26 @@
                 :disabled="busy"
                 @click="chooseDesktopDirectory"
               >
-                {{ tx('Sélectionner un dossier') }}
+                {{ $t('ui.select_a_folder') }}
               </button>
               <button class="setup-primary" :disabled="busy" @click="confirmDirectory">
-                {{ tx('Utiliser ce dossier') }}
+                {{ $t('ui.use_this_folder') }}
               </button>
             </template>
             <template v-else>
               <p>
-                {{
-                  tx(
-                    'Le stockage est géré par le serveur. Ce navigateur ne peut pas choisir un dossier sur la machine distante.',
-                  )
-                }}
+                {{ $t('ui.storage_is_managed_by_the_server_this_browser_ca') }}
               </p>
               <button class="setup-primary" @click="storageConfirmed = true">
-                {{ tx('Utiliser le dossier du serveur') }}
+                {{ $t('ui.use_the_server_s_folder') }}
               </button>
             </template>
             <details class="storage-guide">
-              <summary>{{ tx('Guide du stockage') }}</summary>
+              <summary>{{ $t('ui.storage_guide') }}</summary>
               <p>
-                {{
-                  tx(
-                    'Sur Android, choisissez un sous-dossier comme Documents/AnimeLab ou une carte SD. Certaines racines sont interdites par Android. La bibliothèque et les fichiers en cours restent privés ; les vidéos terminées sont exportées dans le dossier choisi.',
-                  )
-                }}
+                {{ $t('ui.on_android_choose_a_subfolder_such_as_documents') }}
               </p>
-              <p>{{ tx('Changer de dossier ne déplace ni ne supprime vos anciens fichiers.') }}</p>
+              <p>{{ $t('ui.changing_folders_does_not_move_or_delete_your_ex') }}</p>
             </details>
             <p v-if="native?.error" role="alert">{{ tx(native.error) }}</p>
           </div>
@@ -250,7 +223,7 @@
                 <p>{{ tx(permission.description) }}</p>
               </div>
               <span v-if="permission.granted" class="permission-granted"
-                ><Check />{{ tx('Autorisé') }}</span
+                ><Check />{{ $t('ui.granted') }}</span
               >
               <button
                 v-else
@@ -258,28 +231,20 @@
                 :disabled="busy"
                 @click="nativeAction(permission.action)"
               >
-                {{ tx('Autoriser') }}
+                {{ $t('ui.grant') }}
               </button>
             </div>
             <p class="setup-fine-print">
-              {{
-                tx(
-                  'Ces autorisations sont facultatives. Vous pourrez les accorder plus tard selon vos besoins.',
-                )
-              }}
+              {{ $t('ui.these_permissions_are_optional_you_can_grant_the') }}
             </p>
           </div>
           <div v-if="isLastStep" class="setup-card community-card">
             <div class="community-card-head">
               <MessageCircle class="setup-card-icon" aria-hidden="true" />
               <div>
-                <h2>{{ tx('Communauté & support') }}</h2>
+                <h2>{{ $t('ui.community_support') }}</h2>
                 <p>
-                  {{
-                    tx(
-                      'Rejoignez le groupe Telegram officiel d’AnimeLab pour obtenir de l’aide, suivre les nouveautés et partager vos retours.',
-                    )
-                  }}
+                  {{ $t('ui.join_the_official_animelab_telegram_group_for_su') }}
                 </p>
               </div>
             </div>
@@ -290,15 +255,11 @@
               rel="noopener noreferrer"
             >
               <MessageCircle aria-hidden="true" />
-              <span>{{ tx('Rejoindre le groupe Telegram') }}</span>
+              <span>{{ $t('ui.join_the_telegram_group') }}</span>
               <ExternalLink aria-hidden="true" />
             </a>
             <p class="setup-fine-print">
-              {{
-                tx(
-                  'Facultatif — vous pouvez rejoindre le groupe plus tard depuis Paramètres → À propos.',
-                )
-              }}
+              {{ $t('ui.optional_you_can_also_join_later_from_settings_a') }}
             </p>
           </div>
         </template>
@@ -310,21 +271,21 @@
           class="setup-fine-print"
           role="status"
         >
-          {{ tx('Vérification des mises à jour indisponible. Vous pouvez continuer hors ligne.') }}
+          {{ $t('ui.update_checking_is_unavailable_you_can_continue') }}
         </p>
       </main>
       <footer class="setup-footer">
         <template v-if="flow.screen === 'loading'">
           <button v-if="flow.error" class="setup-primary" @click="flow.initialize()">
-            {{ tx('Réessayer') }}
+            {{ $t('ui.retry') }}
           </button>
           <button v-if="!flow.engineStarting" class="setup-outlined" @click="flow.skipCheck()">
-            {{ tx('Continuer sans vérifier') }}
+            {{ $t('ui.continue_without_checking') }}
           </button>
         </template>
         <template v-else-if="flow.screen === 'updated'">
           <button class="setup-primary" :disabled="flow.saving" @click="flow.acknowledgeUpdate()">
-            {{ tx('Continuer') }}
+            {{ $t('ui.continue') }}
           </button>
         </template>
         <template v-else-if="flow.screen === 'update'">
@@ -344,9 +305,7 @@
             :disabled="flow.installing"
             @click="startInAppInstall"
           >
-            <Rocket />{{
-              tx(flow.installing ? 'Installation en cours…' : 'Télécharger et installer')
-            }}
+            <Rocket />{{ flow.installing ? $t('ui.installing') : $t('ui.download_and_install') }}
           </button>
           <a
             :class="selectedAsset ? 'setup-outlined' : 'setup-primary'"
@@ -354,10 +313,10 @@
             target="_blank"
             rel="noopener noreferrer"
             @click="downloadStarted = true"
-            ><Download />{{ tx('Télécharger') }}</a
+            ><Download />{{ $t('ui.download') }}</a
           >
           <button class="setup-outlined" @click="flow.continueStartup()">
-            {{ tx(downloadStarted ? 'Continuer' : 'Pas maintenant') }}
+            {{ downloadStarted ? $t('ui.continue') : $t('ui.not_now') }}
           </button>
         </template>
         <template v-else>
@@ -373,7 +332,7 @@
             :disabled="busy || flow.saving || (flow.screen === 'storage' && !storageReady)"
             @click="next"
           >
-            {{ tx(flow.saving ? 'Enregistrement…' : isLastStep ? 'Commencer' : 'Suivant')
+            {{ flow.saving ? $t('ui.saving_2') : isLastStep ? $t('ui.get_started') : $t('ui.next')
             }}<ArrowRight v-if="!isLastStep" />
           </button>
         </template>
@@ -406,6 +365,9 @@ import { getUpdateApplyActionLabel, useStartupStore } from '@/stores/startup'
 import { useI18nStore } from '@/stores/i18n'
 import { api, type AndroidStorageState } from '@/api/client'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const flow = useStartupStore()
 const applyActionLabel = computed(() => getUpdateApplyActionLabel(flow.installStatus))
 const i18n = useI18nStore()
@@ -484,7 +446,7 @@ const displayRelease = computed(() => {
   return release
 })
 const releaseNotes = computed(() =>
-  (displayRelease.value?.notes || tx('Consultez la page de version pour découvrir les nouveautés.'))
+  (displayRelease.value?.notes || t('ui.see_the_release_page_to_discover_what_s_new'))
     .split('\n')
     .filter(Boolean)
     .slice(0, 140)
@@ -540,7 +502,7 @@ async function next() {
   } else flow.screen = steps.value[stepIndex.value + 1] as 'storage' | 'permissions'
 }
 async function changeLanguage(event: Event) {
-  await i18n.changeLanguage((event.target as HTMLSelectElement).value as 'fr' | 'en')
+  await i18n.changeLanguage((event.target as HTMLSelectElement).value)
 }
 let refreshingNative = false
 async function refreshNative() {

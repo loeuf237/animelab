@@ -6,8 +6,8 @@
         <button
           type="button"
           class="tachiyomi-back-btn"
-          :aria-label="tx('Retour aux résultats')"
-          :title="tx('Retour aux résultats')"
+          :aria-label="$t('ui.back_to_results')"
+          :title="$t('ui.back_to_results')"
           @click="returnToResults"
         >
           <svg viewBox="0 0 24 24">
@@ -31,8 +31,8 @@
           class="tachiyomi-bar-btn"
           :class="{ 'is-spinning': Boolean(animeStore.isDetailRefreshing) }"
           :disabled="Boolean(animeStore.isDetailRefreshing)"
-          :aria-label="tx('Actualiser la fiche')"
-          :title="tx('Actualiser la fiche')"
+          :aria-label="$t('ui.refresh_details')"
+          :title="$t('ui.refresh_details')"
           @click="refreshDetail"
         >
           <RefreshCw :size="18" aria-hidden="true" />
@@ -42,7 +42,7 @@
         <button
           type="button"
           class="tachiyomi-bar-btn"
-          :title="tx('Téléchargement massif')"
+          :title="$t('ui.bulk_download')"
           @click="isBatchMenuOpen = !isBatchMenuOpen"
         >
           <svg viewBox="0 0 24 24">
@@ -60,20 +60,20 @@
         <!-- Menu Déroulant Téléchargement Massif -->
         <div v-if="isBatchMenuOpen" class="tachiyomi-popup-menu" style="display: block">
           <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-1')">
-            <span>{{ tx('Épisode suivant') }}</span>
-            <small style="color: var(--muted)">{{ tx('1 ép.') }}</small>
+            <span>{{ $t('ui.next_episode') }}</span>
+            <small style="color: var(--muted)">{{ $t('ui.k_1_ep') }}</small>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-5')">
-            <span>{{ tx('5 épisodes suivants') }}</span>
-            <small style="color: var(--muted)">{{ tx('5 ép.') }}</small>
+            <span>{{ $t('ui.next_5_episodes') }}</span>
+            <small style="color: var(--muted)">{{ $t('ui.k_5_ep') }}</small>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-10')">
-            <span>{{ tx('10 épisodes suivants') }}</span>
-            <small style="color: var(--muted)">{{ tx('10 ép.') }}</small>
+            <span>{{ $t('ui.next_10_episodes') }}</span>
+            <small style="color: var(--muted)">{{ $t('ui.k_10_ep') }}</small>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-25')">
-            <span>{{ tx('25 épisodes suivants') }}</span>
-            <small style="color: var(--muted)">{{ tx('25 ép.') }}</small>
+            <span>{{ $t('ui.next_25_episodes') }}</span>
+            <small style="color: var(--muted)">{{ $t('ui.k_25_ep') }}</small>
           </button>
           <div class="tachiyomi-menu-divider"></div>
           <button
@@ -81,17 +81,17 @@
             class="tachiyomi-menu-item"
             @click="triggerBatchPreset('unwatched')"
           >
-            <span>{{ tx('Non vus') }}</span>
+            <span>{{ $t('ui.unwatched') }}</span>
           </button>
           <button
             type="button"
             class="tachiyomi-menu-item"
             @click="triggerBatchPreset('not-downloaded')"
           >
-            <span>{{ tx('Non téléchargés') }}</span>
+            <span>{{ $t('ui.not_downloaded') }}</span>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('all')">
-            <span>{{ tx('Tous les épisodes') }}</span>
+            <span>{{ $t('ui.all_episodes') }}</span>
           </button>
         </div>
 
@@ -99,7 +99,7 @@
         <button
           type="button"
           class="tachiyomi-bar-btn"
-          :title="tx('Plus d\'options')"
+          :title="$t('ui.more_options')"
           @click="isOverflowMenuOpen = !isOverflowMenuOpen"
         >
           <svg viewBox="0 0 24 24">
@@ -121,13 +121,13 @@
             :disabled="Boolean(animeStore.isDetailRefreshing)"
             @click="refreshDetail"
           >
-            <span>{{ tx('Actualiser la fiche') }}</span>
+            <span>{{ $t('ui.refresh_details') }}</span>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="markAll(true)">
-            <span>{{ tx('Tout marquer comme vu') }}</span>
+            <span>{{ $t('ui.mark_all_as_watched') }}</span>
           </button>
           <button type="button" class="tachiyomi-menu-item" @click="markAll(false)">
-            <span>{{ tx('Tout marquer comme non vu') }}</span>
+            <span>{{ $t('ui.mark_all_as_unwatched') }}</span>
           </button>
           <div class="tachiyomi-menu-divider"></div>
           <a
@@ -137,7 +137,7 @@
             class="tachiyomi-menu-item"
             style="text-decoration: none"
           >
-            <span>{{ tx('Ouvrir sur le site source') }}</span>
+            <span>{{ $t('ui.open_source_website') }}</span>
           </a>
         </div>
       </div>
@@ -147,15 +147,15 @@
     <!-- Loading -->
     <div v-if="animeStore.isDetailLoading" class="loading-state">
       <div class="spinner"></div>
-      <p>{{ tx("Chargement des métadonnées de l'animé...") }}</p>
+      <p>{{ $t('ui.loading_anime_details') }}</p>
     </div>
 
     <!-- Error -->
     <div v-else-if="animeStore.error" class="error-state">
-      <h3>{{ tx('Impossible de charger cet animé') }}</h3>
+      <h3>{{ $t('ui.unable_to_load_this_anime') }}</h3>
       <p>{{ tx(animeStore.error) }}</p>
       <button class="btn btn-primary" style="margin-top: 14px" @click="fetchDetail">
-        {{ tx('Réessayer') }}
+        {{ $t('ui.retry') }}
       </button>
     </div>
 
@@ -180,11 +180,15 @@
           <h1 class="tachiyomi-main-title">{{ tx(detail.anime.title) }}</h1>
           <div class="tachiyomi-meta-line">
             <Building2 :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span>{{ tx(detail.anime.studio || detail.anime.type || 'Auteur inconnu') }}</span>
+            <span>{{
+              detail.anime.studio || detail.anime.type
+                ? tx(detail.anime.studio || detail.anime.type)
+                : $t('ui.unknown_author')
+            }}</span>
           </div>
           <div class="tachiyomi-meta-line">
             <Languages :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span>{{ tx(detail.anime.version || 'VOSTFR / VF') }}</span>
+            <span>{{ detail.anime.version ? tx(detail.anime.version) : 'VOSTFR / VF' }}</span>
           </div>
           <div class="tachiyomi-meta-line">
             <Clock :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
@@ -200,11 +204,9 @@
             <HardDrive :size="14" class="tachiyomi-meta-icon" aria-hidden="true" />
             <span>
               {{
-                tx(
-                  animeStore.isOfflineSnapshot
-                    ? 'Hors ligne · fiche locale'
-                    : 'Fiche enregistrée localement',
-                )
+                animeStore.isOfflineSnapshot
+                  ? $t('ui.offline_saved_locally')
+                  : $t('ui.saved_locally')
               }}<template v-if="formattedCachedAt"> · {{ formattedCachedAt }}</template>
             </span>
           </div>
@@ -231,7 +233,7 @@
               />
             </svg>
           </div>
-          <span>{{ tx(detail.isFavorite ? 'Dans la bibliothèque' : 'Ajouter') }}</span>
+          <span>{{ detail.isFavorite ? $t('ui.in_library') : $t('ui.add') }}</span>
         </button>
 
         <div class="tachiyomi-action-card">
@@ -249,7 +251,7 @@
               />
             </svg>
           </div>
-          <span>{{ tx(detail.anime.episodes.length) }} {{ tx('ép.') }}</span>
+          <span>{{ tx(detail.anime.episodes.length) }} {{ $t('ui.ep') }}</span>
         </div>
 
         <button
@@ -266,7 +268,7 @@
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
           </div>
-          <span>{{ tx(detail.autoDownload ? 'Auto-DL Actif' : 'Auto-DL Inactif') }}</span>
+          <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
         </button>
 
         <a
@@ -283,7 +285,7 @@
               <line x1="10" y1="14" x2="21" y2="3" />
             </svg>
           </div>
-          <span>{{ tx('Source Web') }}</span>
+          <span>{{ $t('ui.web_source') }}</span>
         </a>
 
         <button
@@ -299,7 +301,7 @@
               <line x1="3" y1="9" x2="21" y2="9" />
             </svg>
           </div>
-          <span>{{ tx('Ouvrir en WebView') }}</span>
+          <span>{{ $t('ui.open_in_webview') }}</span>
         </button>
       </section>
 
@@ -314,7 +316,7 @@
           style="color: var(--accent); font-weight: 600; font-size: 13px; margin-top: 6px"
           @click="isSynopsisExpanded = !isSynopsisExpanded"
         >
-          {{ tx(isSynopsisExpanded ? 'Moins' : 'Plus') }}
+          {{ isSynopsisExpanded ? $t('ui.less') : $t('ui.more') }}
         </button>
       </section>
 
@@ -345,17 +347,17 @@
         >
           <h2 class="section-title" style="margin: 0">
             <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
-            {{ tx(detail.anime.episodes.length) }} {{ tx('Épisodes') }}
+            {{ tx(detail.anime.episodes.length) }} {{ $t('ui.episodes_2') }}
             <small style="color: var(--muted); font-size: 14px; font-weight: 500; margin-left: 8px">
-              ({{ tx(watchedCount) }} {{ tx('vus)') }}
+              ({{ tx(watchedCount) }} {{ $t('ui.watched') }}
             </small>
           </h2>
 
           <input
             v-model="epFilter"
             type="text"
-            :placeholder="tx('Filtrer un n° ou titre…')"
-            :aria-label="tx('Filtrer les épisodes par numéro ou titre')"
+            :placeholder="$t('ui.filter_by_number_or_title')"
+            :aria-label="$t('ui.filter_episodes_by_number_or_title')"
             class="input-premium"
             style="width: 220px; height: 36px; font-size: 13px"
           />
@@ -382,24 +384,24 @@
             style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"
           >
             <button type="button" class="btn btn-sm" @click="selectAllEpisodes">
-              {{ tx('Tout') }}
+              {{ $t('ui.all') }}
             </button>
             <button type="button" class="btn btn-sm" @click="selectUnwatchedEpisodes">
-              {{ tx('Non vus') }}
+              {{ $t('ui.unwatched') }}
             </button>
             <button type="button" class="btn btn-sm" @click="selectNotDownloadedEpisodes">
-              {{ tx('Non téléchargés') }}
+              {{ $t('ui.not_downloaded') }}
             </button>
             <button type="button" class="btn btn-sm" @click="invertSelection">
-              {{ tx('Inverser') }}
+              {{ $t('ui.invert') }}
             </button>
 
             <select
               v-model="versionFilter"
               class="input-premium"
-              :aria-label="tx('Version des épisodes')"
+              :aria-label="$t('ui.episode_version')"
             >
-              <option value="">{{ tx('Toutes les versions') }}</option>
+              <option value="">{{ $t('ui.all_versions') }}</option>
               <option v-for="version in episodeVersions" :key="version" :value="version">
                 {{ tx(version) }}
               </option>
@@ -408,11 +410,11 @@
             <!-- Qualité par lot -->
             <select
               v-model="batchQuality"
-              :aria-label="tx('Qualité demandée')"
+              :aria-label="$t('ui.requested_quality')"
               class="input-premium"
               style="padding: 4px 8px; font-size: 0.8rem; height: 30px"
             >
-              <option value="auto">{{ tx('Qualité : Auto') }}</option>
+              <option value="auto">{{ $t('ui.quality_auto') }}</option>
               <option value="1080p">1080p</option>
               <option value="720p">720p</option>
               <option value="480p">480p</option>
@@ -431,13 +433,13 @@
               "
             >
               <input type="checkbox" v-model="batchSubtitles" @change="toggleBatchSubtitles" />
-              <span>{{ tx('Sous-titres') }}</span>
+              <span>{{ $t('ui.subtitles_2') }}</span>
             </label>
           </div>
 
           <div style="display: flex; align-items: center; gap: 12px">
             <span style="font-size: 0.85rem; color: var(--muted)"
-              >{{ tx(selectedCount) }} {{ tx('sélectionné(s)') }}</span
+              >{{ tx(selectedCount) }} {{ $t('ui.selected') }}</span
             >
             <button
               type="button"
@@ -454,7 +456,7 @@
                 <path d="M5 20h14" />
               </svg>
               <span>{{
-                tx(isBatchDownloading ? 'Lancement...' : 'Télécharger la sélection')
+                isBatchDownloading ? $t('ui.starting') : $t('ui.download_selection')
               }}</span>
             </button>
           </div>
@@ -462,35 +464,29 @@
 
         <p v-if="hiddenSelectedCount" class="selection-hint" role="status">
           {{ tx(hiddenSelectedCount) }}
-          {{
-            tx(
-              'épisode(s) sélectionné(s) sont masqués par le filtre. Ils apparaîtront dans le récapitulatif.',
-            )
-          }}
+          {{ $t('ui.selected_episodes_are_hidden_by_the_filter_they') }}
         </p>
 
         <label class="episode-order"
-          >{{ tx('Ordre des épisodes') }}
+          >{{ $t('ui.episode_order') }}
           <select v-model="episodeOrder">
-            <option value="source">{{ tx('Ordre de la source') }}</option>
-            <option value="asc">{{ tx('Du premier au dernier') }}</option>
-            <option value="desc">{{ tx('Du dernier au premier') }}</option>
+            <option value="source">{{ $t('ui.source_order') }}</option>
+            <option value="asc">{{ $t('ui.oldest_first') }}</option>
+            <option value="desc">{{ $t('ui.newest_first') }}</option>
           </select>
         </label>
         <p v-if="!filteredEpisodes.length" class="episode-empty" role="status">
           {{
-            tx(
-              detail.anime.episodes.length
-                ? 'Aucun épisode ne correspond aux filtres.'
-                : 'La source n’a renvoyé aucun épisode pour cette série.',
-            )
+            detail.anime.episodes.length
+              ? $t('ui.no_episodes_match_your_filters')
+              : $t('ui.the_source_returned_no_episodes_for_this_series')
           }}
           <button
             v-if="!detail.anime.episodes.length"
             class="btn btn-secondary"
             @click="fetchDetail"
           >
-            {{ tx('Réessayer') }}
+            {{ $t('ui.retry') }}
           </button>
         </p>
         <!-- Episodes List (Tachiyomi Style) -->
@@ -514,7 +510,7 @@
                 <input
                   type="checkbox"
                   class="episode-check"
-                  :aria-label="tx(`Sélectionner l’épisode ${ep.number} ${ep.version || ''}`)"
+                  :aria-label="$t('ui.select_episode', { p0: ep.number, p1: ep.version || '' })"
                   :disabled="isEpisodeDownloaded(ep)"
                   :checked="!isEpisodeDownloaded(ep) && selectedEpisodes.has(rowKey(ep))"
                   @click.stop
@@ -538,7 +534,7 @@
 
               <div class="tachiyomi-ep-content">
                 <h3 class="tachiyomi-ep-title" :title="tx(ep.title)">
-                  {{ tx('Épisode') }} {{ tx(ep.number)
+                  {{ $t('ui.episode') }} {{ tx(ep.number)
                   }}<span v-if="ep.title && ep.title !== `Épisode ${ep.number}`">
                     - {{ tx(ep.title) }}</span
                   >
@@ -557,7 +553,7 @@
                   <span
                     v-if="isEpisodeDownloaded(ep)"
                     class="ep-done-badge"
-                    :title="tx('Fichier disponible sur le disque dur')"
+                    :title="$t('ui.file_available_on_disk')"
                   >
                     <svg
                       viewBox="0 0 24 24"
@@ -574,7 +570,7 @@
                         d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
                       />
                     </svg>
-                    {{ tx('Téléchargé') }}
+                    {{ $t('ui.downloaded') }}
                   </span>
 
                   <!-- Pilule interactive Sous-titres -->
@@ -583,16 +579,12 @@
                       type="button"
                       class="ep-sub-chip"
                       :class="{ active: isSubEnabled(ep) }"
-                      :title="
-                        tx(
-                          'Activer / désactiver le téléchargement des sous-titres pour cet épisode',
-                        )
-                      "
+                      :title="$t('ui.enable_disable_subtitles_download_for_this_episo')"
                       @click.stop="toggleEpSub(ep)"
                     >
                       <span class="ep-sub-icon">CC</span>
                       <span class="ep-sub-label">{{
-                        tx(isSubEnabled(ep) ? '✓ Sous-titres' : 'Sous-titres')
+                        isSubEnabled(ep) ? $t('ui.subtitles_3') : $t('ui.subtitles_2')
                       }}</span>
                     </button>
                   </div>
@@ -607,13 +599,11 @@
                 type="button"
                 class="btn btn-icon btn-play-ep"
                 :class="isEpisodeDownloaded(ep) ? 'btn-play-local' : 'btn-play-stream'"
-                :aria-label="tx(`Lire l’épisode ${ep.number} ${ep.version || ''}`)"
+                :aria-label="$t('ui.play_episode', { p0: ep.number, p1: ep.version || '' })"
                 :title="
-                  tx(
-                    isEpisodeDownloaded(ep)
-                      ? 'Lecture locale (Disque dur)'
-                      : 'Streaming direct (En ligne)',
-                  )
+                  isEpisodeDownloaded(ep)
+                    ? $t('ui.local_playback_hard_drive')
+                    : $t('ui.direct_stream_online')
                 "
                 @click.stop="playEpisode(ep)"
               >
@@ -625,8 +615,8 @@
                 type="button"
                 class="btn btn-icon btn-secondary"
                 :disabled="playerStore.externalLaunching"
-                :aria-label="tx(`Ouvrir l’épisode ${ep.number} dans un lecteur externe`)"
-                :title="tx('Ouvrir dans un lecteur externe')"
+                :aria-label="$t('ui.open_episode_in_external_player', { p0: ep.number })"
+                :title="$t('ui.open_in_external_player')"
                 @click.stop="playEpisodeExternal(ep)"
               >
                 <ExternalLink :size="15" aria-hidden="true" />
@@ -639,9 +629,9 @@
                 class="btn btn-icon btn-danger-outline btn-delete-ep"
                 :disabled="deletingEpisodeKey === rowKey(ep)"
                 :aria-label="
-                  tx(`Supprimer le téléchargement de l’épisode ${ep.number} ${ep.version || ''}`)
+                  $t('ui.delete_download_for_episode', { p0: ep.number, p1: ep.version || '' })
                 "
-                :title="tx('Supprimer l’épisode téléchargé')"
+                :title="$t('ui.delete_downloaded_episode')"
                 @click.stop="promptDeleteDownloaded(ep)"
               >
                 <Trash2 :size="15" aria-hidden="true" />
@@ -652,8 +642,8 @@
                 v-if="isEpisodeDownloaded(ep)"
                 class="tachiyomi-circle-btn is-downloaded"
                 role="img"
-                :title="tx('Déjà téléchargé')"
-                :aria-label="tx('Déjà téléchargé')"
+                :title="$t('ui.already_downloaded')"
+                :aria-label="$t('ui.already_downloaded')"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle
@@ -681,8 +671,8 @@
                 class="tachiyomi-circle-btn btn-download-ep"
                 :class="{ 'is-loading': downloadingEpisodes.has(rowKey(ep)) }"
                 :disabled="downloadingEpisodes.has(rowKey(ep))"
-                :aria-label="tx(`Télécharger l’épisode ${ep.number} ${ep.version || ''}`)"
-                :title="tx('Télécharger l\'épisode')"
+                :aria-label="$t('ui.download_episode', { p0: ep.number, p1: ep.version || '' })"
+                :title="$t('ui.download_episode_2')"
                 @click.stop="downloadEp(ep)"
               >
                 <svg v-if="!downloadingEpisodes.has(rowKey(ep))" viewBox="0 0 24 24">
@@ -725,8 +715,8 @@
 
     <ConfirmDialog
       :open="!!pendingBatch"
-      :title="tx('Vérifier le téléchargement')"
-      :confirm-label="tx('Ajouter à la file')"
+      :title="$t('ui.verify_download')"
+      :confirm-label="$t('ui.add_to_queue')"
       :busy="isBatchDownloading"
       @cancel="pendingBatch = null"
       @confirm="confirmBatchDownload"
@@ -741,29 +731,35 @@
             <dd>{{ tx(batchVersionSummary) }}</dd>
           </div>
           <div>
-            <dt>{{ tx('Qualité demandée') }}</dt>
-            <dd>{{ tx(pendingBatch.preferredQuality || 'Automatique') }}</dd>
+            <dt>{{ $t('ui.requested_quality') }}</dt>
+            <dd>
+              {{
+                pendingBatch.preferredQuality
+                  ? tx(pendingBatch.preferredQuality)
+                  : $t('ui.automatic')
+              }}
+            </dd>
           </div>
           <div>
-            <dt>{{ tx('Sous-titres demandés') }}</dt>
+            <dt>{{ $t('ui.requested_subtitles') }}</dt>
             <dd>
               {{ tx(pendingBatch.episodes.filter((ep) => ep.downloadSubtitles).length) }} /
-              {{ tx(pendingBatch.episodes.length) }} {{ tx('épisodes') }}
+              {{ tx(pendingBatch.episodes.length) }} {{ $t('ui.episodes_3') }}
             </dd>
           </div>
         </dl>
         <p v-if="pendingBatch.episodes[0]?.outputProfile" class="source-hint">
-          {{ tx('Format de sortie') }} : {{ pendingBatch.episodes[0].outputProfile.mode }}
+          {{ $t('ui.output_format') }} : {{ pendingBatch.episodes[0].outputProfile.mode }}
         </p>
         <p class="source-hint">
-          {{ tx('La qualité et les sous-titres dépendent des pistes proposées par la source.') }}
+          {{ $t('ui.quality_and_subtitles_depend_on_the_tracks_avail') }}
         </p>
         <ul class="batch-preview-list">
           <li v-for="(ep, index) in pendingBatch.episodes" :key="index">
-            {{ tx('Épisode') }} {{ tx(ep.number) }}
+            {{ $t('ui.episode') }} {{ tx(ep.number) }}
             <span v-if="ep.title">· {{ tx(ep.title) }}</span> ·
-            {{ tx(ep.version || 'Version non précisée') }}
-            <span v-if="ep.downloadSubtitles">{{ tx('· Sous-titres demandés') }}</span>
+            {{ ep.version ? tx(ep.version) : $t('ui.unspecified_version') }}
+            <span v-if="ep.downloadSubtitles">{{ $t('ui.subtitles_requested') }}</span>
           </li>
         </ul>
       </template>
@@ -771,8 +767,8 @@
 
     <ConfirmDialog
       :open="!!pendingDeleteEpisode"
-      :title="tx('Supprimer l’épisode téléchargé')"
-      :confirm-label="tx('Supprimer')"
+      :title="$t('ui.delete_downloaded_episode')"
+      :confirm-label="$t('ui.delete')"
       :busy="!!deletingEpisodeKey"
       :danger="true"
       @cancel="pendingDeleteEpisode = null"
@@ -781,17 +777,14 @@
       <template v-if="pendingDeleteEpisode">
         <p>
           {{
-            tx(
-              `Voulez-vous supprimer définitivement le fichier local de l’épisode ${pendingDeleteEpisode.number}${pendingDeleteEpisode.version ? ` (${pendingDeleteEpisode.version})` : ''} ?`,
-            )
+            $t('ui.permanently_delete_the_local_file_for_episode', {
+              p0: pendingDeleteEpisode.number,
+              p1: pendingDeleteEpisode.version ? ` (${pendingDeleteEpisode.version})` : '',
+            })
           }}
         </p>
         <p class="source-hint">
-          {{
-            tx(
-              'Le fichier vidéo et ses sous-titres locaux seront supprimés du disque dur. Votre progression de visionnage sera conservée.',
-            )
-          }}
+          {{ $t('ui.the_video_file_and_its_local_subtitles_will_be_r') }}
         </p>
       </template>
     </ConfirmDialog>
@@ -825,7 +818,9 @@ import type { Episode, OutputProfile } from '@/types'
 import OutputProfilePicker from '@/components/OutputProfilePicker.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import { useVerificationStore } from '@/stores/verification'
+import { useI18n } from 'vue-i18n'
 
+const { t: tUi } = useI18n()
 const searchContext = useSearchContext()
 const notifications = useNotifications()
 const verification = useVerificationStore()
@@ -1185,12 +1180,12 @@ async function refreshDetail() {
   const res = await animeStore.refreshAnimeDetail(url, source, { silent: false })
   if (res?.updated) {
     if ((res.addedEpisodes ?? 0) > 0) {
-      showToast(tx(`Fiche mise à jour (+${res.addedEpisodes} épisode(s)).`), 'success')
+      showToast(tUi('ui.details_updated_episode_s', { p0: res.addedEpisodes }), 'success')
     } else {
-      showToast(tx('Fiche mise à jour.'), 'success')
+      showToast(tUi('ui.series_details_updated'), 'success')
     }
   } else if (res?.offline && !res?.challenge) {
-    showToast(tx('Impossible d’actualiser la fiche : affichage de la copie locale.'), 'info')
+    showToast(tUi('ui.unable_to_refresh_details_showing_locally_saved'), 'info')
   }
 }
 
@@ -1218,7 +1213,7 @@ async function launchEpisodeExternal(ep: Episode): Promise<boolean> {
       allEpisodes: detail.value.anime.episodes.map(enrichEpisodeForPlayback),
       taskId: playbackEp.isDownloaded ? playbackEp.downloadTaskId : null,
     })
-    showToast(`${tx('Ouverture dans')} ${res.player}`, 'info')
+    showToast(`${tUi('ui.opening_in')} ${res.player}`, 'info')
     return true
   } catch (err) {
     showToast(

@@ -10,9 +10,10 @@ from typing import Literal
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError, field_validator
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.api_errors import Problem, problem_for
+from animelab.i18n import match_supported_language
 from animelab.services.media.output_profiles import OutputProfile
 
 
@@ -117,7 +118,15 @@ class ExportRequest(WireModel):
 
 
 class LanguageRequest(WireModel):
-    language: Literal['fr', 'en']
+    language: str = Field(min_length=2, max_length=32)
+
+    @field_validator('language')
+    @classmethod
+    def _validate_supported_language(cls, value: str) -> str:
+        matched = match_supported_language(value)
+        if not matched:
+            raise ValueError(f"Unsupported language '{value}'")
+        return matched
 
 
 class DownloadTaskResponse(WireModel):
@@ -393,9 +402,20 @@ class ProxyPool(WireModel):
     entries: list[PoolEntry]
 
 
+class LocaleMetadataPayload(WireModel):
+    code: str
+    nativeName: str
+    dir: Literal['ltr', 'rtl'] = 'ltr'
+    fallback: list[str] = Field(default_factory=list)
+    tier: Literal['official', 'community'] = 'community'
+    completion: int = 100
+
+
 class TranslationResponse(WireModel):
     language: str
     supported: list[str]
+    contributeUrl: str = ''
+    languages: list[LocaleMetadataPayload] = Field(default_factory=list)
     translations: dict[str, str]
     all: dict[str, dict[str, str]]
 

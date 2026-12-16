@@ -59,27 +59,32 @@ class TestI18nService:
         assert detect_client_language("fr-CA,fr;q=0.8") == "fr"
         assert detect_client_language("fr") == "fr"
 
-        # Anglophone or other non-francophone
+        # Newly supported languages and regional aliases
         assert detect_client_language("en-US,en;q=0.9") == "en"
-        assert detect_client_language("de-DE,de;q=0.9,es;q=0.8") == "en"
-        assert detect_client_language("ja,en;q=0.5") == "en"
+        assert detect_client_language("de-DE,de;q=0.9,es;q=0.8") == "de"
+        assert detect_client_language("ja,en;q=0.5") == "ja"
+        assert detect_client_language("pt-PT,pt;q=0.9,en;q=0.5") == "pt-BR"
+        assert detect_client_language("zh-CN,zh;q=0.9") == "zh-Hans"
+        assert detect_client_language("ar-MA,fr;q=0.5") == "ar"
+
+        # Unsupported languages fall back to en
+        assert detect_client_language("sv-SE,sv;q=0.9") == "en"
 
     def test_resolve_language_precedence(self):
-        # 1. Query parameter has highest priority
-        lang = resolve_language("en", "fr", "fr-FR")
-        assert lang == "en"
+        # 1. Query parameter has highest priority (including aliases)
+        assert resolve_language("en", "fr", "fr-FR") == "en"
+        assert resolve_language("pt-br", "fr", "fr-FR") == "pt-BR"
 
         # 2. Cookie has second priority
-        lang = resolve_language(None, "en", "fr-FR")
-        assert lang == "en"
+        assert resolve_language(None, "en", "fr-FR") == "en"
+        assert resolve_language(None, "es", "fr-FR") == "es"
 
-        # 3. Accept-Language header francophone detection
-        lang = resolve_language(None, None, "fr-FR,fr;q=0.9,en;q=0.8")
-        assert lang == "fr"
+        # 3. Accept-Language header detection
+        assert resolve_language(None, None, "fr-FR,fr;q=0.9,en;q=0.8") == "fr"
+        assert resolve_language(None, None, "de-DE,de;q=0.9") == "de"
 
-        # 4. Accept-Language header non-francophone detection (defaults to en)
-        lang = resolve_language(None, None, "de-DE,de;q=0.9")
-        assert lang == "en"
+        # 4. Unsupported header falls back to en
+        assert resolve_language(None, None, "nl-NL,nl;q=0.9") == "en"
 
     def test_catalog_key_parity(self):
         fr_keys = set(i18n_service.get_translations("fr").keys())
@@ -98,17 +103,28 @@ class TestI18nApi:
         assert "translations" in data
         assert data["translations"]["nav_home"] == "Home"
 
+    def test_get_i18n_catalog_and_metadata(self, client):
+        resp = client.get("/api/i18n?lang=pt-br")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["language"] == "pt-BR"
+        assert data["contributeUrl"]
+        assert len(data["supported"]) == 10
+        by_code = {item["code"]: item for item in data["languages"]}
+        assert by_code["ar"]["dir"] == "rtl"
+        assert by_code["pt-BR"]["completion"] == 100
+
     def test_set_language_valid(self, client):
-        resp = client.post("/api/i18n/set-language", json={"language": "en"})
+        resp = client.post("/api/i18n/set-language", json={"language": "es"})
         assert resp.status_code == 200
         data = resp.json()
         assert data["success"] is True
-        assert data["language"] == "en"
+        assert data["language"] == "es"
         assert "animan_lang" in resp.cookies
-        assert resp.cookies["animan_lang"] == "en"
+        assert resp.cookies["animan_lang"] == "es"
 
     def test_set_language_invalid(self, client):
-        resp = client.post("/api/i18n/set-language", json={"language": "es"})
+        resp = client.post("/api/i18n/set-language", json={"language": "xx"})
         assert resp.status_code == 400
         assert "error" in resp.json()
 

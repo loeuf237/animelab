@@ -13,7 +13,7 @@
         <div class="confirmation-body"><slot /></div>
         <div class="confirmation-actions">
           <button ref="cancelButton" type="button" class="btn" :disabled="busy" @click="cancel">
-            {{ tx('Annuler') }}
+            {{ $t('ui.cancel') }}
           </button>
           <button
             type="button"
@@ -22,7 +22,7 @@
             :disabled="busy"
             @click="$emit('confirm')"
           >
-            {{ tx(busy ? 'En cours…' : confirmLabel) }}
+            {{ busy ? $t('ui.working_2') : tx(confirmLabel) }}
           </button>
         </div>
       </section>

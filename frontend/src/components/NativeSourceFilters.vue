@@ -34,7 +34,7 @@
         >
           <option
             v-for="(option, i) in filter.type === 'triState'
-              ? [tx('Ignorer'), tx('Inclure'), tx('Exclure')]
+              ? [$t('ui.dismiss'), $t('ui.include'), $t('ui.exclude')]
               : filter.options"
             :key="i"
             :value="i"
@@ -58,12 +58,12 @@
               })
             "
           >
-            <option :value="-1">{{ tx('Ordre par défaut') }}</option>
+            <option :value="-1">{{ $t('ui.default_order') }}</option>
             <option v-for="(option, i) in filter.options" :key="i" :value="i">{{ option }}</option>
           </select>
           <select
             v-if="sortState(filter)"
-            :aria-label="`${filter.name} : ${tx('sens du tri')}`"
+            :aria-label="`${filter.name} : ${$t('ui.sort_direction')}`"
             :value="String(sortState(filter)?.ascending)"
             @change="
               replace(index, {
@@ -74,8 +74,8 @@
               })
             "
           >
-            <option value="true">{{ tx('Croissant') }}</option>
-            <option value="false">{{ tx('Décroissant') }}</option>
+            <option value="true">{{ $t('ui.ascending') }}</option>
+            <option value="false">{{ $t('ui.descending') }}</option>
           </select>
         </template>
       </label>
@@ -84,7 +84,7 @@
 </template>
 <script setup lang="ts">
 import type { NativeFilter } from '@/types/extensions'
-import { tx } from '@/utils/locale'
+
 const props = defineProps<{ modelValue: NativeFilter[] }>()
 const emit = defineEmits<{ 'update:modelValue': [NativeFilter[]] }>()
 const sortState = (filter: NativeFilter) =>
