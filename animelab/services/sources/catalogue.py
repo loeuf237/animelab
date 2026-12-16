@@ -32,7 +32,8 @@ class SourceCatalogueService:
         return (service if isinstance(service, RegisteredSource) else source_registry.describe(source_id, service)).descriptor()
 
     def sources(self):
-        entries = [self.descriptor(sid, self.provider(sid)) for sid in ('voir-anime', 'animepahe', 'french-manga', 'french-stream')]
+        native_ids = list(source_registry.natives().keys()) or ['voir-anime', 'animepahe', 'french-manga', 'french-stream']
+        entries = [self.descriptor(sid, self.provider(sid)) for sid in native_ids]
         active = {source_identity(ext,ext.pkg): ext for ext in extension_service.get_enabled_container_sources()}
         entries += [self.descriptor(sid, ext) for sid, ext in active.items() if not getattr(ext,'metadata',{}).get('hidden')]
         for saved in extension_service.retained_source_descriptors():
@@ -527,7 +528,14 @@ class SourceCatalogueService:
                 html, url = await self.html(service, url or service.base_url + '/anime')
                 items = self.parse_generic(html, url, service)
         else:
-            if mode == 'search' and recipe.runtime.get('search') and not selected and not url:
+            if recipe is None:
+                if mode == 'search':
+                    items = await service.search_anime(query)
+                elif mode == 'popular':
+                    items = await service.get_popular_anime()
+                else:
+                    items = await service.get_latest_releases()
+            elif mode == 'search' and recipe.runtime.get('search') and not selected and not url:
                 items = await service.search_anime(query)
             else:
                 url, method, data, selector, next_selector = self._build_recipe_request(

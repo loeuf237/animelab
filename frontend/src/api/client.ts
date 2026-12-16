@@ -1443,6 +1443,86 @@ export const api = {
       body: JSON.stringify(payload),
     })
   },
+
+  // --- Native Versioned Source & Extractor Plugins ---
+  async getNativePlugins(): Promise<import('@/types/extensions').NativePluginCatalogResponse> {
+    return request('/api/extensions/native')
+  },
+
+  async addNativePluginRepo(payload: {
+    url: string
+    name?: string
+    publicKeyPem?: string
+  }): Promise<{ repositories: import('@/types/extensions').NativePluginRepository[] }> {
+    return request('/api/extensions/native/repositories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async removeNativePluginRepo(
+    url: string,
+  ): Promise<import('@/types/extensions').NativePluginCatalogResponse> {
+    return request(`/api/extensions/native/repositories?url=${encodeURIComponent(url)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async refreshNativePlugins(): Promise<import('@/types/extensions').NativePluginCatalogResponse> {
+    return request('/api/extensions/native/refresh', { method: 'POST' })
+  },
+
+  async installNativePlugin(
+    pluginId: string,
+  ): Promise<import('@/types/extensions').NativePluginInfo> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}/install`, {
+      method: 'POST',
+    })
+  },
+
+  async importLocalPlugin(payload: {
+    format: 'json' | 'python'
+    content: string
+    filename?: string
+    manifest?: Record<string, unknown>
+  }): Promise<import('@/types/extensions').NativePluginInfo> {
+    return request('/api/extensions/native/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async trustNativePlugin(
+    pluginId: string,
+    sha256: string,
+  ): Promise<import('@/types/extensions').NativePluginInfo> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}/trust`, {
+      method: 'POST',
+      body: JSON.stringify({ sha256 }),
+    })
+  },
+
+  async rollbackNativePlugin(
+    pluginId: string,
+  ): Promise<import('@/types/extensions').NativePluginInfo> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}/rollback`, {
+      method: 'POST',
+    })
+  },
+
+  async deleteNativePlugin(pluginId: string): Promise<{ deleted: boolean; id: string }> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}`, { method: 'DELETE' })
+  },
+
+  async diagnoseNativePlugin(
+    pluginId: string,
+    query = 'naruto',
+  ): Promise<import('@/types/extensions').NativePluginDiagnoseResult> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}/diagnose`, {
+      method: 'POST',
+      body: JSON.stringify({ query }),
+    })
+  },
 }
 
 export { ApiError }

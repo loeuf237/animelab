@@ -497,3 +497,134 @@ async def diagnose_seanime_extension_api(ext_id: str, body: SeanimeDiagnoseReque
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# --- Native Versioned Source & Video Extractor Plugins (SDK v1) ---
+
+class NativePluginRepoRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2048)
+    name: str = ""
+    publicKeyPem: str = ""
+
+
+class NativePluginImportRequest(BaseModel):
+    format: str = Field(..., pattern="^(json|python)$")
+    content: str = Field(..., min_length=1, max_length=512_000)
+    filename: str = ""
+    manifest: Optional[dict[str, Any]] = None
+
+
+class NativePluginTrustRequest(BaseModel):
+    sha256: str = Field(..., min_length=16, max_length=128)
+
+
+class NativePluginDiagnoseRequest(BaseModel):
+    query: str = "naruto"
+
+
+@router.get("/api/extensions/native")
+async def list_native_plugins_api():
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    return native_plugin_manager.list_plugins()
+
+
+@router.post("/api/extensions/native/repositories")
+async def add_native_plugin_repo_api(body: NativePluginRepoRequest):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return native_plugin_manager.add_repository(
+            body.url, name=body.name, public_key_pem=body.publicKeyPem
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/api/extensions/native/repositories")
+async def remove_native_plugin_repo_api(url: str = Query(..., min_length=1)):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    return native_plugin_manager.remove_repository(url)
+
+
+@router.post("/api/extensions/native/refresh")
+async def refresh_native_plugins_api():
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    return await native_plugin_manager.refresh_repositories()
+
+
+@router.post("/api/extensions/native/import")
+async def import_local_native_plugin_api(body: NativePluginImportRequest):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        if body.format == "json":
+            fname = body.filename or "source.json"
+            return native_plugin_manager.import_local_json(body.content, filename=fname)
+        fname = body.filename or "source.py"
+        return native_plugin_manager.import_local_python(
+            body.content, manifest_override=body.manifest, filename=fname
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/extensions/native/{plugin_id}/install")
+async def install_native_plugin_api(plugin_id: str):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return await native_plugin_manager.install_from_repository(plugin_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/extensions/native/{plugin_id}/trust")
+async def trust_native_plugin_api(plugin_id: str, body: NativePluginTrustRequest):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return native_plugin_manager.approve_python_plugin(plugin_id, body.sha256)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/extensions/native/{plugin_id}/rollback")
+async def rollback_native_plugin_api(plugin_id: str):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return native_plugin_manager.rollback_to_bundled(plugin_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/extensions/native/{plugin_id}/diagnose")
+async def diagnose_native_plugin_api(plugin_id: str, body: NativePluginDiagnoseRequest | None = None):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    req = body or NativePluginDiagnoseRequest()
+    try:
+        return await native_plugin_manager.diagnose_plugin(plugin_id, query=req.query)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/api/extensions/native/{plugin_id}")
+async def delete_native_plugin_api(plugin_id: str):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return native_plugin_manager.delete_plugin(plugin_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

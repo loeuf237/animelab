@@ -13,6 +13,7 @@ if not (frontend / 'index.html').is_file():
     raise RuntimeError('Build the Vue frontend before packaging AnimeLab')
 datas = [(str(project / 'animelab' / 'static'), 'animelab/static'),
          (str(project / 'animelab' / 'locales'), 'animelab/locales'),
+         (str(project / 'animelab' / 'sources_catalog'), 'animelab/sources_catalog'),
          (str(frontend), 'frontend/dist'),
          (str(project / 'LICENSE'), '.'),
          (str(project / 'NOTICE'), '.'),

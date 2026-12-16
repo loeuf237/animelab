@@ -184,3 +184,61 @@ export interface SeanimeDiagnoseResult {
   logs?: string[]
   duration_ms: number
 }
+
+export interface NativePluginInfo {
+  id: string
+  name: string
+  kind: 'source' | 'extractor'
+  format: 'json' | 'python'
+  version: string
+  bundledVersion: string | null
+  availableVersion: string | null
+  updateAvailable: boolean
+  apiVersion: number
+  lang: string
+  baseUrl: string
+  domains: string[]
+  description: string
+  author: string
+  origin: 'bundled' | 'installed' | 'local'
+  layer: 'bundled' | 'installed' | 'local'
+  isBundled: boolean
+  hasOverride: boolean
+  status: 'active' | 'pending_approval' | 'rolled_back' | 'blocked' | 'error'
+  trusted: boolean
+  pendingApproval: boolean
+  sha256: string
+  error: string
+}
+
+export interface NativePluginRepository {
+  url: string
+  name: string
+  publicKeyPem: string
+}
+
+export interface NativePluginCatalogResponse {
+  sdkApiVersion: number
+  pythonImportAllowed: boolean
+  plugins: NativePluginInfo[]
+  repositories: NativePluginRepository[]
+  errors?: { url: string; error: string }[]
+}
+
+export interface NativePluginDiagnoseStep {
+  step: string
+  ok: boolean
+  durationMs?: number
+  count?: number
+  title?: string
+  episodesCount?: number
+  detail?: string
+  error?: string
+  sample?: { title: string; url: string }[]
+}
+
+export interface NativePluginDiagnoseResult {
+  id: string
+  ok: boolean
+  steps: NativePluginDiagnoseStep[]
+}

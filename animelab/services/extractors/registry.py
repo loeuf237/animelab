@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 class ExtractorRegistry:
     def __init__(self):
         self._extractors: List[BaseVideoExtractor] = []
+        self._overrides: Dict[str, BaseVideoExtractor] = {}
         self._fallback_extractor: Optional[BaseVideoExtractor] = None
         self._loaded = False
         self._load_lock = threading.RLock()
@@ -60,14 +61,32 @@ class ExtractorRegistry:
         self._ensure_loaded()
         self._extractors.append(extractor)
 
+    def register_override(self, plugin_id: str, extractor: BaseVideoExtractor):
+        with self._load_lock:
+            self._overrides[plugin_id] = extractor
+
+    def unregister_override(self, plugin_id: str):
+        with self._load_lock:
+            self._overrides.pop(plugin_id, None)
+
+    def clear_overrides(self):
+        with self._load_lock:
+            self._overrides.clear()
+
     def domains(self):
         self._ensure_loaded()
-        return {domain for extractor in self._extractors for domain in extractor.domains}
+        with self._load_lock:
+            override_domains = {d for ext in self._overrides.values() for d in ext.domains}
+            return override_domains | {domain for extractor in self._extractors for domain in extractor.domains}
 
     def find_extractor(self, url: str) -> Optional[BaseVideoExtractor]:
         if not url:
             return None
         self._ensure_loaded()
+        with self._load_lock:
+            for ext in self._overrides.values():
+                if ext.matches(url):
+                    return ext
         for ext in self._extractors:
             if ext.matches(url):
                 return ext
