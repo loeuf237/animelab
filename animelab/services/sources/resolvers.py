@@ -39,6 +39,16 @@ async def resolve_imported(ctx, task, direct_url, skip_local):
 
     if not matched_container:
         try:
+            from animelab.services.sources.plugins import native_plugin_manager
+            if task.source and task.source not in ("french-manga", "french-stream", "voir-anime", "animepahe"):
+                candidate = native_plugin_manager.get_source_by_id(task.source)
+                if candidate is not None and getattr(candidate, "runtime", "") in ("sdk-json", "sdk-python"):
+                    matched_container = candidate
+        except Exception:
+            pass
+
+    if not matched_container:
+        try:
             from animelab.services.extensions.seanime.service import seanime_service
             if task.source and task.source not in ("french-manga", "french-stream", "voir-anime", "animepahe"):
                 matched_container = seanime_service.get_source_by_id(task.source)

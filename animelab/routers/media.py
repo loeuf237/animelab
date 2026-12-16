@@ -590,6 +590,14 @@ async def resolve_stream(
     container_source = None
     if source not in ("voir-anime", "animepahe", "french-manga", "french-stream"):
         container_source = extension_service.get_container_source_by_id(source)
+        if not container_source and source:
+            try:
+                from animelab.services.sources.plugins import native_plugin_manager
+                sdk_candidate = native_plugin_manager.get_source_by_id(source)
+                if sdk_candidate is not None and getattr(sdk_candidate, "runtime", "") in ("sdk-json", "sdk-python"):
+                    container_source = sdk_candidate
+            except Exception:
+                pass
         if not container_source:
             try:
                 from animelab.services.extensions.seanime.service import seanime_service
