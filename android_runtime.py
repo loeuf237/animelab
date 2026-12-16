@@ -21,7 +21,7 @@ def _ensure_source_http_configured():
         from java import jclass
     except ImportError:
         return
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     verification = jclass("com.animan.app.VerificationBridge")
     source_http.default_user_agent = source_http.valid_user_agent(str(verification.userAgent()))
     _configured_bridges.add("source_http")
@@ -34,7 +34,7 @@ def _ensure_android_extensions_configured():
         from java import jclass
     except ImportError:
         return
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     if jclass("com.animan.app.BuildConfig").EXTENSION_RUNTIME_ENABLED:
         android_extensions.configure(jclass("com.animan.app.ExtensionBridge"))
     _configured_bridges.add("android_extensions")
@@ -47,7 +47,7 @@ def _ensure_seanime_configured():
         from java import jclass
     except ImportError:
         return
-    from animelab.services.seanime_runtime import seanime_runtime
+    from animelab.services.extensions.seanime.runtime import seanime_runtime
     seanime_runtime.configure_android(jclass("com.animan.app.SeanimeJsBridge"))
     _configured_bridges.add("seanime")
 
@@ -59,7 +59,7 @@ def _ensure_browser_verification_configured():
         from java import jclass
     except ImportError:
         return
-    from animelab.services.browser_verification import browser_verification
+    from animelab.services.network.verification.browser import browser_verification
     verification = jclass("com.animan.app.VerificationBridge")
     browser_verification.platform = "android"
     opener = lambda url, auto_close=True: VerificationWindow(url, verification, auto_close=auto_close)
@@ -75,7 +75,7 @@ def _ensure_download_hooks_configured():
     from java import jclass
     from animelab import platform_events
     from animelab.models.download_task import DownloadStatus, ExportStatus
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
 
     hooks = jclass("com.animan.app.NativeHooks")
     storage = jclass("com.animan.app.StorageAccess")
@@ -109,7 +109,7 @@ def seanime_fetch(payload, extension_id=""):
     """Execute one Seanime fetch() call through Python's SSRF-protected transport."""
     _ensure_source_http_configured()
     _ensure_seanime_configured()
-    from animelab.services.seanime_runtime import (
+    from animelab.services.extensions.seanime.runtime import (
         AndroidSeanimeRuntime,
         host_fetch_json_sync,
         seanime_runtime,
@@ -125,7 +125,7 @@ def extension_http(payload):
     """Native default OkHttp gateway: keep the shared URL/cookie/proxy policy."""
     import base64
     _ensure_source_http_configured()
-    from animelab.services.source_http import source_http, VerificationRequired, RateLimited, SourceNetworkError
+    from animelab.services.network.http import source_http, VerificationRequired, RateLimited, SourceNetworkError
     if json.loads(payload).get('action') == 'user_agent':
         return json.dumps({'userAgent':source_http.default_user_agent})
     async def request():
@@ -317,7 +317,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
 
     async def startup_cleanup():
         try:
-            from animelab.services.download_manager import download_manager
+            from animelab.services.downloads.manager import download_manager
             await asyncio.to_thread(
                 download_manager.startup_android_storage_cleanup,
                 lambda uri: bool(hooks.exportedCopyExists(uri)),
@@ -336,7 +336,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
 
         def _on_full_ready():
             engine_host.markFullReady()
-            from animelab.services.extension_service import extension_service
+            from animelab.services.extensions.service import extension_service
 
             async def discover_apks():
                 try:
@@ -372,7 +372,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
 def command(action):
     if _loop is None:
         return False
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     actions = {"pause": download_manager.pause_all_downloads, "resume": download_manager.resume_all_downloads}
     if action not in actions:
         raise ValueError("Unknown Android download action")
@@ -386,7 +386,7 @@ def native_probe(include_media=True):
     from bs4 import BeautifulSoup
     from animelab import media_tools
     from animelab.database import engine
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     from animelab.models.anime import AnimeResult
     assert AnimeResult(id="probe", title="Offline", url="https://example.com").model_dump()["id"] == "probe"
     with engine.connect() as connection:
@@ -395,7 +395,7 @@ def native_probe(include_media=True):
     # Exercise the exact publication step implicated in Errno 13 without
     # relying on ARM-translated FFmpeg command execution in the emulator.
     from animelab.config import settings
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     publish_root = Path(settings.DOWNLOAD_DIR) / "native-publish-probe"
     publish_root.mkdir(parents=True, exist_ok=True)
     original = publish_root / "episode.mkv"
@@ -436,10 +436,10 @@ def media_pipeline_probe():
     from animelab.config import settings
     from animelab.models.download_task import DownloadTask, DownloadStatus
     import importlib
-    media_module = importlib.import_module("animelab.services.download_stages.media")
-    from animelab.services.download_manager import download_manager as manager
-    from animelab.services.download_resume import write_metadata
-    from animelab.services.verification_service import verification_service
+    media_module = importlib.import_module("animelab.services.downloads.stages.media")
+    from animelab.services.downloads.manager import download_manager as manager
+    from animelab.services.downloads.resume import write_metadata
+    from animelab.services.media.integrity import verification_service
     root = Path(settings.DOWNLOAD_DIR) / "native-probe"
     root.mkdir(parents=True, exist_ok=True)
     source = root / "fixture.mp4"

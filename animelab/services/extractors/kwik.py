@@ -1,9 +1,9 @@
-from animelab.services.source_http import VerificationRequired
+from animelab.services.network.http import VerificationRequired
 import logging
 from typing import Optional
 
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
-from animelab.services.animepahe_service import animepahe_service
+from animelab.services.sources.animepahe import animepahe_service
 
 logger = logging.getLogger(__name__)
 

@@ -5,10 +5,10 @@ from fastapi import APIRouter, Request, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from animelab.services.download_manager import download_manager
-from animelab.services.download_subtitles import DownloadSubtitles
-from animelab.services.subtitle_provider import ProviderError, SubtitleQuery, MAX_FILE
-from animelab.services.subtitle_sync import TimingCorrection, capabilities as sync_capabilities
+from animelab.services.downloads.manager import download_manager
+from animelab.services.downloads.subtitles import DownloadSubtitles
+from animelab.services.subtitles.provider import ProviderError, SubtitleQuery, MAX_FILE
+from animelab.services.subtitles.sync import TimingCorrection, capabilities as sync_capabilities
 
 router = APIRouter(prefix='/api/download')
 

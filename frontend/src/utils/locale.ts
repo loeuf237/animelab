@@ -86,6 +86,23 @@ export function tx(value: unknown): string {
   }
   return text
 }
+export interface ProblemMessageInput {
+  i18nKey?: string | null
+  params?: Record<string, string | number | boolean> | null
+  messageKey: string
+}
+export type ProblemTranslator = (problem: ProblemMessageInput) => string | null
+let problemTranslator: ProblemTranslator | null = null
+export function registerProblemTranslator(fn: ProblemTranslator) {
+  problemTranslator = fn
+}
+export function translateProblem(problem: ProblemMessageInput): string {
+  if (problemTranslator) {
+    const translated = problemTranslator(problem)
+    if (translated) return translated
+  }
+  return tx(problem.messageKey)
+}
 export function applyLanguage(lang: Language, persist = false) {
   language.value = lang
   if (typeof document !== 'undefined') {

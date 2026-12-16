@@ -14,3 +14,4 @@ socksio==1.0.0
 beautifulsoup4==4.15.0
 # Source adapters use BeautifulSoup's stdlib html.parser; no native XML stack.
 yt-dlp==2026.3.17
+structlog==26.1.0

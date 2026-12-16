@@ -17,8 +17,7 @@ _HASH_LOCK = threading.BoundedSemaphore(1)  # One 128 MiB computation; no waitin
 LEGACY_SCRYPT = (2 ** 17, 8, 1)
 
 
-class PasswordBusy(Exception):
-    """Password work is temporarily at capacity, without recording a failure."""
+from animelab.errors import PasswordBusy
 
 
 def _derive(password, salt, n, r, p):

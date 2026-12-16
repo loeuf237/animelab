@@ -21,7 +21,7 @@ _desktop_hw_encoder_cache: dict[str, str | None] = {}
 
 def cpu_allocation_percent() -> int:
     try:
-        from animelab.services import app_preferences
+        from animelab.services.app import preferences as app_preferences
         value = app_preferences.load().get('cpuAllocationPercent', DEFAULT_CPU_ALLOCATION_PERCENT)
         return max(MIN_CPU_ALLOCATION_PERCENT, min(MAX_CPU_ALLOCATION_PERCENT, int(value)))
     except Exception:
@@ -30,7 +30,7 @@ def cpu_allocation_percent() -> int:
 
 def hardware_acceleration_enabled() -> bool:
     try:
-        from animelab.services import app_preferences
+        from animelab.services.app import preferences as app_preferences
         return bool(app_preferences.load().get('hardwareAcceleration', True))
     except Exception:
         return True
@@ -115,7 +115,7 @@ def which(name):
 
 def run(args, *, capture_output=True, text=True, timeout=30, check=False, cwd=None, cancel=None, on_event=None):
     if cancel is not None or on_event is not None:
-        from animelab.services.media_execution import run_process, run_native
+        from animelab.services.media.execution import run_process, run_native
         kwargs = dict(timeout=timeout, cancel=cancel or (lambda: False),
                       emit=on_event or (lambda event: None), text=text, check=check, cwd=cwd)
         return run_native(_native_media, args, **kwargs) if is_native() else run_process(args, **kwargs)

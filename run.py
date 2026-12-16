@@ -57,7 +57,7 @@ async def lifespan(app: FastAPI):
 
     repair_task = None
     if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
-        from animelab.services.extension_service import extension_service
+        from animelab.services.extensions.service import extension_service
 
         async def _safe_repair_extensions() -> None:
             try:
@@ -248,14 +248,14 @@ if not PROGRESSIVE_BOOT:
     progressive_loader.mount_all_eager()
 
 _LAZY_RUN_ATTRS = {
-    "source_http": ("animelab.services.source_http", "source_http"),
-    "VerificationRequired": ("animelab.services.source_http", "VerificationRequired"),
-    "browser_verification": ("animelab.services.browser_verification", "browser_verification"),
-    "download_manager": ("animelab.services.download_manager", "download_manager"),
-    "scraping_service": ("animelab.services.scraping_service", "scraping_service"),
-    "voiranime_service": ("animelab.services.voiranime_service", "voiranime_service"),
-    "animepahe_service": ("animelab.services.animepahe_service", "animepahe_service"),
-    "watchdog_service": ("animelab.services.watchdog_service", "watchdog_service"),
+    "source_http": ("animelab.services.network.http", "source_http"),
+    "VerificationRequired": ("animelab.services.network.http", "VerificationRequired"),
+    "browser_verification": ("animelab.services.network.verification.browser", "browser_verification"),
+    "download_manager": ("animelab.services.downloads.manager", "download_manager"),
+    "scraping_service": ("animelab.services.sources.french_manga", "scraping_service"),
+    "voiranime_service": ("animelab.services.sources.voiranime", "voiranime_service"),
+    "animepahe_service": ("animelab.services.sources.animepahe", "animepahe_service"),
+    "watchdog_service": ("animelab.services.library.watchdog", "watchdog_service"),
     "network_router": ("animelab.routers.network", "router"),
     "anime_router": ("animelab.routers.anime", "router"),
     "download_router": ("animelab.routers.download", "router"),

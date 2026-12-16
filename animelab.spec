@@ -12,6 +12,7 @@ frontend = project / 'frontend' / 'dist'
 if not (frontend / 'index.html').is_file():
     raise RuntimeError('Build the Vue frontend before packaging AnimeLab')
 datas = [(str(project / 'animelab' / 'static'), 'animelab/static'),
+         (str(project / 'animelab' / 'locales'), 'animelab/locales'),
          (str(frontend), 'frontend/dist'),
          (str(project / 'LICENSE'), '.'),
          (str(project / 'NOTICE'), '.'),
@@ -23,7 +24,7 @@ datas = [(str(project / 'animelab' / 'static'), 'animelab/static'),
          (str(project / 'animelab/desktop/linux_gtk_window.py'), 'animelab/desktop'),
          (str(project / 'animelab/desktop/linux_verification_webview.py'), 'animelab/desktop'),
          (str(project / 'animelab/shared/web'), 'animelab/shared/web'),
-         (str(project / 'animelab/services/seanime_shim.js'), 'animelab/services'),
+         (str(project / 'animelab/services/extensions/seanime/seanime_shim.js'), 'animelab/services/extensions/seanime'),
          (str(project / 'docs' / 'desktop-distribution.md'), '.')]
 datas += collect_data_files('PySide6', includes=['*.json', 'Qt/translations/qtbase_fr.qm'])
 datas += collect_data_files('webview') + collect_data_files('curl_cffi') + collect_data_files('py_mini_racer')
@@ -38,6 +39,9 @@ hiddenimports = ['uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.loops.asyncio
     'uvicorn.protocols.http.h11_impl', 'uvicorn.protocols.websockets.websockets_impl',
     'uvicorn.lifespan.on', 'sqlalchemy.dialects.sqlite', 'yt_dlp', '_cffi_backend', 'PySide6.QtWidgets']
 hiddenimports += collect_submodules('animelab.models')
+hiddenimports += collect_submodules('animelab.ports')
+hiddenimports += collect_submodules('animelab.errors')
+hiddenimports += collect_submodules('animelab.i18n')
 hiddenimports += collect_submodules('animelab.routers')
 hiddenimports += collect_submodules('animelab.services')
 hiddenimports += [
@@ -48,6 +52,7 @@ hiddenimports += [
     'animelab.sqlite_conn',
     'animelab.version_info',
     'py_mini_racer',
+    'structlog',
 ]
 if sys.platform == 'win32':
     hiddenimports += [

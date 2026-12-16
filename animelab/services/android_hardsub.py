@@ -1,13 +1,5 @@
-"""Absolute subtitle paths for JNI: never change the process working directory."""
-from pathlib import Path
+"""Backward-compatible alias — canonical module is `animelab.services.media.android_hardsub`."""
+import sys
+from animelab.services.media import android_hardsub as _target
 
-
-def filter_path(path):
-    value = str(Path(path).resolve())
-    # Two FFmpeg grammars: option values, then the containing filter graph.
-    value = ''.join('\\' + c if c in "\\': \t\n" else c for c in value)
-    return ''.join('\\' + c if c in "\\'[],; \t\n" else c for c in value)
-
-
-def subtitle_filter(subtitle, fonts):
-    return f'subtitles=filename={filter_path(subtitle)}:fontsdir={filter_path(fonts)}'
+sys.modules[__name__] = _target

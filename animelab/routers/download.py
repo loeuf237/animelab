@@ -1,6 +1,6 @@
 from animelab.api_contracts import ContractRoute
 from animelab.api_errors import APIProblem
-from animelab.services.source_http import VerificationRequired
+from animelab.services.network.http import VerificationRequired
 import asyncio
 import json
 import logging
@@ -10,11 +10,11 @@ from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from animelab.models.download_task import DownloadStatus
-from animelab.services.download_manager import download_manager
-from animelab.services.proxy_service import proxy_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.downloads.manager import download_manager
+from animelab.services.network.proxy import proxy_service
+from animelab.services.sources.voiranime import voiranime_service
 from animelab import platform_events
-from animelab.services.output_profiles import OutputProfile
+from animelab.services.media.output_profiles import OutputProfile
 
 logger = logging.getLogger("animelab.router.download")
 router = APIRouter(route_class=ContractRoute)
@@ -26,7 +26,7 @@ async def start_download(request: Request):
     if storage is not None and not storage.get("authorized"):
         return JSONResponse(status_code=409, content={"error": "Storage access unavailable; authorize a folder in Settings > Storage", "code": "storage_permission_required"})
     body = await request.json()
-    from animelab.services.output_profiles import snapshot, require_available
+    from animelab.services.media.output_profiles import snapshot, require_available
     try:
         require_available(snapshot(body.get('outputProfile'), legacy_subtitles=body.get('downloadSubtitles', False)))
     except ValueError as exc:
@@ -116,7 +116,7 @@ async def set_global_speed_limit(request: Request):
 @router.post("/api/download/batch")
 async def start_batch_download(request: Request):
     body = await request.json()
-    from animelab.services.output_profiles import snapshot, require_available
+    from animelab.services.media.output_profiles import snapshot, require_available
     try:
         for episode in body.get('episodes', []):
             require_available(snapshot(episode.get('outputProfile'), legacy_subtitles=episode.get('downloadSubtitles', False)))
@@ -129,9 +129,9 @@ async def start_batch_download(request: Request):
         return JSONResponse(status_code=400, content={"error": "Aucun épisode sélectionné"})
 
     from bs4 import BeautifulSoup
-    from animelab.services.extension_service import extension_service
-    from animelab.services.aniyomi_container import _safe_select
-    from animelab.services.extension_observability import InvalidSelector,extension_observability
+    from animelab.services.extensions.service import extension_service
+    from animelab.services.extensions.aniyomi.container import _safe_select
+    from animelab.services.extensions.observability import InvalidSelector,extension_observability
     for source_id in {ep.get('source') or source for ep in episodes}:
         container=extension_service.get_container_source_by_id(source_id)
         if container and getattr(container, 'runtime', '') not in ('android-apk', 'seanime'):
@@ -163,7 +163,7 @@ async def start_batch_download(request: Request):
 
 @router.get('/api/download/output-profiles')
 async def get_output_profiles():
-    from animelab.services.output_profiles import available_profiles
+    from animelab.services.media.output_profiles import available_profiles
     return await asyncio.to_thread(available_profiles)
 
 
@@ -321,7 +321,7 @@ async def save_proxy_settings(request: Request):
         previous_proxy = (proxy_service.proxy_enabled, proxy_service.get_active_proxy())
         saved = proxy_service.save_proxy_settings(data)
         if previous_proxy != (proxy_service.proxy_enabled, proxy_service.get_active_proxy()):
-            from animelab.services.source_http import source_http
+            from animelab.services.network.http import source_http
             source_http.apply_proxy_settings()
         return {"success": True, "settings": saved, "message": "Paramètres proxy enregistrés"}
     except VerificationRequired:
@@ -353,8 +353,8 @@ async def test_proxy(request: Request):
 @router.get("/api/episode/servers")
 async def get_episode_servers(url: str = Query(...), source: Optional[str] = Query(None)):
     try:
-        from animelab.services.extension_service import extension_service
-        from animelab.services.android_extensions import AndroidAPKSource
+        from animelab.services.extensions.service import extension_service
+        from animelab.services.extensions.android import AndroidAPKSource
         selected=extension_service.get_container_source_by_id(source) if source else None
         if isinstance(selected,AndroidAPKSource):
             candidates=await selected.get_episode_sources(url)

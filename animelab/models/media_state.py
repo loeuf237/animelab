@@ -30,9 +30,9 @@ artifacts = Table('output_artifact', Base.metadata, Column('id', String, primary
 
 
 def sync_media_state(db, task):
-    from animelab.services.media_contracts import normalize_tracks
-    from animelab.services.output_profiles import private_snapshot
-    from animelab.services.subtitle_service import normalize_subtitles
+    from animelab.services.media.contracts import normalize_tracks
+    from animelab.services.media.output_profiles import private_snapshot
+    from animelab.services.subtitles.service import normalize_subtitles
     info = json.loads(task.mediaJson)
     inventory = normalize_tracks(normalize_subtitles(task.subtitlesJson, task.downloadPageUrl or task.fileUrl), kind='subtitle')
     inventory += normalize_tracks(info.get('audioTracks'), task.downloadPageUrl or task.fileUrl)

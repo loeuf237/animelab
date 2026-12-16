@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import router from './router'
+import { i18n } from './i18n'
 import './style.css'
 import './themes.css'
 import './styles/tokens.css'
@@ -56,6 +57,7 @@ if (typeof window !== 'undefined') {
 const pinia = createPinia()
 
 app.use(pinia)
+app.use(i18n)
 app.use(router)
 
 // Resolve account identity before any store loads private data or opens SSE.

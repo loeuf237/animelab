@@ -1,0 +1,47 @@
+{
+  "category": {
+    "protection": "The site requires verification.",
+    "network": "Connection to the site failed. Please try again.",
+    "rate_limit": "The site is rate-limiting requests. Wait before retrying.",
+    "media": "The media could not be processed. Retry the download.",
+    "permission": "Allow storage access in Settings.",
+    "export": "Publishing failed. Retry from the local copy.",
+    "validation": "Some parameters are invalid.",
+    "conflict": "An operation is already in progress or conflicts with another.",
+    "not_found": "The requested resource was not found.",
+    "internal": "An internal error occurred."
+  },
+  "code": {
+    "extension_reference_budget": "APK reference storage reached its limit; no library reference was removed.",
+    "extension_reference_invalid": "The internal reference provided by this APK extension is invalid.",
+    "extension_reference_too_large": "Internal data from this extension exceeds the APK runtime limit.",
+    "source_operation_unsupported": "This source does not support this operation.",
+    "extension_untrusted": "Approve this APK version and signer before running it.",
+    "extension_abi_incompatible": "Classes or libraries in this APK are incompatible with the current runtime.",
+    "extension_runtime_unavailable": "The APK runtime is unavailable. Retry loading it.",
+    "extension_runtime_timeout": "The extension exceeded the allowed timeout for this operation.",
+    "extension_runtime_busy": "The APK runtime is busy. Wait for current calls to finish.",
+    "extension_runtime_error": "The extension code failed during this operation.",
+    "cancelled": "The extension operation was cancelled.",
+    "verification_route_changed": "The network route changed. Close this window and restart verification.",
+    "verification_cancelled": "This verification session is closed. Open a new window.",
+    "verification_mode_unavailable": "This verification mode is unavailable for this platform or proxy.",
+    "verification_required": "Verification required for {domain}",
+    "rate_limited": "Server rate limit reached",
+    "geo_blocked": "Content unavailable in your country or region.",
+    "storage_permission_required": "Allow storage access in Settings.",
+    "upstream_error": "Connection to the site failed. Please try again."
+  },
+  "health": {
+    "healthy": "Source operational.",
+    "empty": "The source responded without usable content.",
+    "protection": "The site requires verification.",
+    "rate_limited": "The site is rate-limiting requests. Wait before retrying.",
+    "network_error": "Connection to the site failed. Please try again.",
+    "http_error": "The site rejected the request.",
+    "selector_error": "Expected elements are missing or the selector is invalid. Check the recipe.",
+    "parse_error": "The site response does not match the expected format.",
+    "unsupported": "This source does not support this operation.",
+    "internal_error": "An internal error occurred."
+  }
+}

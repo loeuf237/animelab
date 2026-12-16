@@ -67,7 +67,7 @@ def delete_exported_copy(uri: str) -> bool:
 
 def completed_paths(task):
     import json
-    from animelab.services.subtitle_service import normalize_subtitles
+    from animelab.services.subtitles.service import normalize_subtitles
     state = json.loads(task.mediaJson).get('outputState', {})
     if json.loads(task.outputProfileJson).get('strict') and state.get('completed'):
         return [task.savePath, *state.get('sidecars', [])]

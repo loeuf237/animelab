@@ -94,3 +94,37 @@ async def test_tmdb_enrich_graceful_failure():
         result = await tmdb_service.enrich_anime_detail(detail)
         assert result.title == "Unknown Nonexistent Anime 9999"
         assert result.synopsis == "Synopsis original."
+
+
+@pytest.mark.asyncio
+async def test_tmdb_uses_shared_source_http_client(monkeypatch):
+    from contextlib import asynccontextmanager
+    from animelab.services.network.http import source_http
+    from animelab.services.sources.tmdb import TmdbService
+
+    service = TmdbService()
+    monkeypatch.setattr("animelab.config.settings.TMDB_ENABLED", True)
+    monkeypatch.setattr("animelab.config.settings.TMDB_API_KEY", "dummy-key")
+
+    seen_calls = []
+
+    @asynccontextmanager
+    async def fake_async_client(**kwargs):
+        seen_calls.append(kwargs)
+        yield object()
+
+    monkeypatch.setattr(source_http, "async_client", fake_async_client)
+    monkeypatch.setattr(service, "search_anime", AsyncMock(return_value=None))
+
+    detail = AnimeDetail(
+        title="Test Anime",
+        synopsis="Synopsis.",
+        url="https://example.org/test",
+        episodes=[],
+        source="french-manga",
+    )
+    out = await service.enrich_anime_detail(detail)
+    assert out is detail
+    assert len(seen_calls) == 1
+    assert seen_calls[0]["headers"] == {"User-Agent": "Animan/2.0"}
+    assert seen_calls[0]["timeout"] == 3.5

@@ -18,6 +18,9 @@ export interface APIProblem {
   retryAfter?: number | null
   domain?: string | null
   url?: string | null
+  i18nKey?: string | null
+  params?: Record<string, string | number | boolean> | null
+  traceId?: string | null
 }
 export interface ErrorResponse {
   code?: string

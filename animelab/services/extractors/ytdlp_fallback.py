@@ -1,4 +1,4 @@
-from animelab.services.source_http import source_http, VerificationRequired, USER_AGENT
+from animelab.services.network.http import source_http, VerificationRequired, USER_AGENT
 import asyncio
 import io
 import logging

@@ -4,7 +4,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Body, Query, Request
 from fastapi.responses import JSONResponse
 
-from animelab.services.extension_service import extension_service
+from animelab.services.extensions.service import extension_service
 
 logger = logging.getLogger("animelab.router.extensions")
 router = APIRouter(route_class=ContractRoute)
@@ -23,7 +23,7 @@ async def set_extension_source_alias(payload: dict = Body(...)):
 async def backup_extensions_api(include_artifacts: bool = False):
     import asyncio
     from fastapi.responses import Response
-    from animelab.services.extension_backup import export_backup
+    from animelab.services.extensions.backup import export_backup
     try:
         content=await asyncio.to_thread(export_backup,extension_service,include_artifacts)
         return Response(content,media_type='application/zip',headers={'Content-Disposition':'attachment; filename="animelab-extensions.zip"','Cache-Control':'no-store'})
@@ -34,7 +34,7 @@ async def backup_extensions_api(include_artifacts: bool = False):
 @router.post('/api/extensions/backup/restore')
 async def restore_extensions_api(request: Request):
     import asyncio
-    from animelab.services.extension_backup import restore_backup, MAX_BACKUP
+    from animelab.services.extensions.backup import restore_backup, MAX_BACKUP
     raw=bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
@@ -49,7 +49,7 @@ async def restore_extensions_api(request: Request):
 @router.get('/api/extensions/android')
 async def android_extensions_api():
     import asyncio
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     packages = await asyncio.to_thread(extension_service.sync_android_extensions)
     return {'available':android_extensions.available(), 'packages':packages,
             'operations':await extension_service.android_operation_states(), 'securityBoundary':'same-uid-worker',
@@ -59,7 +59,7 @@ async def android_extensions_api():
 @router.post('/api/extensions/android/{pkg}/trust')
 async def trust_android_extension(pkg: str, payload: dict = Body(...)):
     import asyncio, re
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     if payload.get('approved') is not True or not re.fullmatch(r'[0-9a-f]{64}', str(payload.get('signer',''))):
         raise HTTPException(400,'Confirmez explicitement le signataire et la version APK.')
     result = await android_extensions.invoke(pkg,'trust',signer=payload['signer'],versionCode=str(payload.get('versionCode','')))
@@ -71,7 +71,7 @@ async def trust_android_extension(pkg: str, payload: dict = Body(...)):
 
 @router.post('/api/extensions/android/operations/{operation_id}/cancel')
 async def cancel_android_installation(operation_id: str):
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     try:
         return {'operation': await android_extensions.cancel_installation(operation_id)}
     except Exception as error:
@@ -80,7 +80,7 @@ async def cancel_android_installation(operation_id: str):
 
 @router.post('/api/extensions/android/operations/{operation_id}/confirm')
 async def confirm_android_installation(operation_id: str):
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     try:
         return {'operation': await android_extensions.confirm_operation(operation_id)}
     except Exception as error:
@@ -90,7 +90,7 @@ async def confirm_android_installation(operation_id: str):
 @router.post('/api/extensions/android/{pkg}/revoke')
 async def revoke_android_extension(pkg: str):
     import asyncio
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     result = await android_extensions.invoke(pkg,'revoke')
     await asyncio.to_thread(extension_service.sync_android_extensions)
     return result
@@ -98,7 +98,7 @@ async def revoke_android_extension(pkg: str):
 
 @router.delete('/api/extensions/android/{pkg}')
 async def uninstall_android_extension(pkg: str):
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     return {'operation':await android_extensions.uninstall(pkg),'shared':True}
 
 
@@ -106,8 +106,8 @@ async def uninstall_android_extension(pkg: str):
 async def import_android_apk(request: Request):
     import hashlib, tempfile
     from pathlib import Path
-    from animelab.services import android_extensions
-    from animelab.services.extension_service import APKS_DIR
+    from animelab.services.extensions import android as android_extensions
+    from animelab.services.extensions.service import APKS_DIR
     if not android_extensions.available():
         raise HTTPException(400,'Installation APK réservée à Android.')
     path = None
@@ -135,7 +135,7 @@ async def import_android_apk(request: Request):
 
 @router.post('/api/extensions/android/sources/{source_id}/{operation}')
 async def call_android_source(source_id: str, operation: str, payload: dict = Body(default={})):
-    from animelab.services import android_extensions
+    from animelab.services.extensions import android as android_extensions
     if operation == 'state':
         import asyncio
         try:
@@ -337,7 +337,7 @@ async def list_seanime_extensions_api(
     supported_only: bool = False,
     search: str | None = None,
 ):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     return seanime_service.list_extensions(
         repo_id=repo_id,
@@ -350,14 +350,14 @@ async def list_seanime_extensions_api(
 
 @router.get("/api/extensions/seanime/repositories")
 async def list_seanime_repositories_api():
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     return {"repositories": seanime_service.list_repositories()}
 
 
 @router.post("/api/extensions/seanime/repositories")
 async def import_seanime_repository_api(body: SeanimeRepoRequest):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return await seanime_service.import_repository(body.url, name=body.name)
@@ -367,7 +367,7 @@ async def import_seanime_repository_api(body: SeanimeRepoRequest):
 
 @router.post("/api/extensions/seanime/repositories/{repo_id}/toggle")
 async def toggle_seanime_repository_api(repo_id: int, body: SeanimeToggleRequest):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return seanime_service.set_repository_enabled(repo_id, body.enabled)
@@ -377,7 +377,7 @@ async def toggle_seanime_repository_api(repo_id: int, body: SeanimeToggleRequest
 
 @router.delete("/api/extensions/seanime/repositories/{repo_id}")
 async def delete_seanime_repository_api(repo_id: int):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         seanime_service.delete_repository(repo_id)
@@ -388,14 +388,14 @@ async def delete_seanime_repository_api(repo_id: int):
 
 @router.post("/api/extensions/seanime/refresh")
 async def refresh_seanime_repositories_api(repo_id: int | None = None):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     return await seanime_service.refresh_repositories(repo_id=repo_id)
 
 
 @router.post("/api/extensions/seanime/install-manifest")
 async def install_seanime_manifest_api(body: SeanimeManifestInstallRequest):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return await seanime_service.install_from_manifest_url(body.manifest_url, enable=body.enable)
@@ -405,21 +405,21 @@ async def install_seanime_manifest_api(body: SeanimeManifestInstallRequest):
 
 @router.post("/api/extensions/seanime/check-updates")
 async def check_seanime_updates_api():
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     return await seanime_service.check_updates()
 
 
 @router.post("/api/extensions/seanime/update-all")
 async def update_all_seanime_extensions_api():
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     return await seanime_service.update_all_extensions()
 
 
 @router.post("/api/extensions/seanime/{ext_id}/install")
 async def install_seanime_extension_api(ext_id: str, body: SeanimeInstallRequest | None = None):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     req = body or SeanimeInstallRequest()
     try:
@@ -432,7 +432,7 @@ async def install_seanime_extension_api(ext_id: str, body: SeanimeInstallRequest
 
 @router.post("/api/extensions/seanime/{ext_id}/toggle")
 async def toggle_seanime_extension_api(ext_id: str, body: SeanimeToggleRequest):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return seanime_service.toggle_extension(ext_id, body.enabled)
@@ -444,7 +444,7 @@ async def toggle_seanime_extension_api(ext_id: str, body: SeanimeToggleRequest):
 
 @router.delete("/api/extensions/seanime/{ext_id}")
 async def uninstall_seanime_extension_api(ext_id: str):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return seanime_service.uninstall_extension(ext_id)
@@ -454,7 +454,7 @@ async def uninstall_seanime_extension_api(ext_id: str):
 
 @router.post("/api/extensions/seanime/{ext_id}/update")
 async def update_seanime_extension_api(ext_id: str):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return await seanime_service.update_extension(ext_id)
@@ -466,7 +466,7 @@ async def update_seanime_extension_api(ext_id: str):
 
 @router.get("/api/extensions/seanime/{ext_id}/config")
 async def get_seanime_extension_config_api(ext_id: str):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return seanime_service.get_user_config(ext_id)
@@ -476,7 +476,7 @@ async def get_seanime_extension_config_api(ext_id: str):
 
 @router.put("/api/extensions/seanime/{ext_id}/config")
 async def save_seanime_extension_config_api(ext_id: str, body: SeanimeConfigRequest):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     try:
         return seanime_service.save_user_config(ext_id, body.values)
@@ -488,7 +488,7 @@ async def save_seanime_extension_config_api(ext_id: str, body: SeanimeConfigRequ
 
 @router.post("/api/extensions/seanime/{ext_id}/diagnose")
 async def diagnose_seanime_extension_api(ext_id: str, body: SeanimeDiagnoseRequest | None = None):
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     req = body or SeanimeDiagnoseRequest()
     try:

@@ -1,0 +1,47 @@
+{
+  "category": {
+    "protection": "Le site demande une vérification.",
+    "network": "La connexion au site a échoué. Réessayez.",
+    "rate_limit": "Le site limite les requêtes. Patientez avant de réessayer.",
+    "media": "Le média ne peut pas être traité. Réessayez le téléchargement.",
+    "permission": "Autorisez le stockage dans les paramètres.",
+    "export": "La publication a échoué. Réessayez depuis la copie locale.",
+    "validation": "Certains paramètres sont invalides.",
+    "conflict": "Une opération est déjà en cours ou entre en conflit.",
+    "not_found": "La ressource demandée est introuvable.",
+    "internal": "Une erreur interne est survenue."
+  },
+  "code": {
+    "extension_reference_budget": "Le stockage des références APK a atteint sa limite ; aucune référence de bibliothèque n’a été supprimée.",
+    "extension_reference_invalid": "La référence interne fournie par cette extension APK est invalide.",
+    "extension_reference_too_large": "Les données internes de cette extension dépassent la limite du moteur APK.",
+    "source_operation_unsupported": "Cette source ne propose pas cette fonctionnalité.",
+    "extension_untrusted": "Approuvez la version et le signataire de cet APK avant son exécution.",
+    "extension_abi_incompatible": "Les classes ou bibliothèques de cet APK sont incompatibles avec le moteur actuel.",
+    "extension_runtime_unavailable": "Le moteur APK est indisponible. Réessayez son chargement.",
+    "extension_runtime_timeout": "L’extension a dépassé le délai autorisé pour cette opération.",
+    "extension_runtime_busy": "Le moteur APK est occupé. Attendez la fin des appels en cours.",
+    "extension_runtime_error": "Le code de l’extension a échoué pendant cette opération.",
+    "cancelled": "L’opération de l’extension a été annulée.",
+    "verification_route_changed": "La route réseau a changé. Fermez cette fenêtre et recommencez la vérification.",
+    "verification_cancelled": "Cette vérification est fermée. Ouvrez une nouvelle fenêtre.",
+    "verification_mode_unavailable": "Ce mode de vérification est indisponible pour cette plateforme ou ce proxy.",
+    "verification_required": "Vérification nécessaire pour {domain}",
+    "rate_limited": "Limitation de débit du serveur",
+    "geo_blocked": "Contenu indisponible dans votre pays ou région.",
+    "storage_permission_required": "Autorisez le stockage dans les paramètres.",
+    "upstream_error": "La connexion au site a échoué. Réessayez."
+  },
+  "health": {
+    "healthy": "Source opérationnelle.",
+    "empty": "La source a répondu sans contenu exploitable.",
+    "protection": "Le site demande une vérification.",
+    "rate_limited": "Le site limite les requêtes. Patientez avant de réessayer.",
+    "network_error": "La connexion au site a échoué. Réessayez.",
+    "http_error": "Le site a refusé la requête.",
+    "selector_error": "Les éléments attendus sont absents ou le sélecteur est invalide. Vérifiez la recette.",
+    "parse_error": "La réponse du site ne correspond pas au format attendu.",
+    "unsupported": "Cette source ne propose pas cette fonctionnalité.",
+    "internal_error": "Une erreur interne est survenue."
+  }
+}

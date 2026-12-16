@@ -136,3 +136,43 @@ test('automatic verification completion refreshes pending searches without a man
   assert.equal(store.job, null)
   store.$dispose()
 })
+
+test('API client captures traceId/i18nKey and delegates problem translation when available', async () => {
+  const clientWithI18nUrl = compiled(
+    await readFile(new URL('../src/api/client.ts', import.meta.url), 'utf8'),
+    {
+      '@/utils/locale': inline(
+        "export const language={value:'en'}; export const tx=s=>s; export const translateProblem=p=>p.i18nKey==='errors.code.verification_required'?`Verify ${p.params?.domain}`:p.messageKey;",
+      ),
+    },
+  )
+  const { api: localizedApi, ApiError: LocalizedApiError } = await import(clientWithI18nUrl)
+  const previous = globalThis.fetch
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        error: 'raw french fallback',
+        problem: {
+          code: 'verification_required',
+          category: 'protection',
+          messageKey: 'Vérification nécessaire pour example.com',
+          i18nKey: 'errors.code.verification_required',
+          params: { domain: 'example.com' },
+          action: 'verify',
+        },
+      }),
+      { status: 409, headers: { 'X-Request-ID': 'trace-hdr-99' } },
+    )
+  try {
+    await assert.rejects(localizedApi.getDownloadTasks(), (error) => {
+      assert(error instanceof LocalizedApiError)
+      assert.equal(error.message, 'Verify example.com')
+      assert.equal(error.code, 'verification_required')
+      assert.equal(error.i18nKey, 'errors.code.verification_required')
+      assert.equal(error.traceId, 'trace-hdr-99')
+      return true
+    })
+  } finally {
+    globalThis.fetch = previous
+  }
+})

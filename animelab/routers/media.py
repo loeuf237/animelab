@@ -1,6 +1,6 @@
 from animelab.api_contracts import ContractRoute
 from animelab.api_errors import APIProblem
-from animelab.services.source_http import source_http, VerificationRequired
+from animelab.services.network.http import source_http, VerificationRequired
 import asyncio
 import json
 import logging
@@ -19,8 +19,8 @@ from animelab.config import settings
 from animelab.security import is_safe_url, is_safe_url_async, is_safe_path
 from animelab.media_policy import validate_media_url
 from animelab.routers.network import is_local
-from animelab.services.download_manager import download_manager
-from animelab.services.external_player import (
+from animelab.services.downloads.manager import download_manager
+from animelab.services.media.external_player import (
     append_media_ticket,
     build_player_command,
     external_media_tickets,
@@ -32,20 +32,20 @@ from animelab.services.external_player import (
     valid_ticket_format,
     validate_local_media_url,
 )
-from animelab.services.proxy_service import proxy_service
-from animelab.services.library_service import library_service
-from animelab.services.local_media import discover_sidecar_subtitles, local_media
-from animelab.services.voiranime_service import voiranime_service, normalize_voiranime_url
-from animelab.services.scraping_service import scraping_service
+from animelab.services.network.proxy import proxy_service
+from animelab.services.library.service import library_service
+from animelab.services.media.local import discover_sidecar_subtitles, local_media
+from animelab.services.sources.voiranime import voiranime_service, normalize_voiranime_url
+from animelab.services.sources.french_manga import scraping_service
 from animelab.services.extractors.lulustream import is_lulu_cdn_url, is_lulu_url, lulu_cdn_headers
-from animelab.services.subtitle_service import fetch_hls_webvtt, is_hls_playlist
-from animelab.services.french_stream_service import (
+from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist
+from animelab.services.sources.french_stream import (
     french_stream_service,
     is_french_stream_host,
     is_french_stream_url,
 )
-from animelab.services.animepahe_service import animepahe_service
-from animelab.services.extension_service import extension_service
+from animelab.services.sources.animepahe import animepahe_service
+from animelab.services.extensions.service import extension_service
 from animelab.services.extractors import extractor_registry
 
 import hashlib
@@ -159,8 +159,8 @@ def _get_media_async_client(timeout: float = 10.0) -> httpx.AsyncClient:
 
 @router.api_route('/api/media/extension-resource/{token}', methods=['GET', 'HEAD'])
 async def extension_resource(token: str, request: Request):
-    from animelab.services.extension_media import extension_media
-    from animelab.services.subtitle_service import to_webvtt
+    from animelab.services.extensions.media import extension_media
+    from animelab.services.subtitles.service import to_webvtt
     try:
         resource = extension_media.get(token)
     except ValueError as error:
@@ -592,7 +592,7 @@ async def resolve_stream(
         container_source = extension_service.get_container_source_by_id(source)
         if not container_source:
             try:
-                from animelab.services.seanime_service import seanime_service
+                from animelab.services.extensions.seanime.service import seanime_service
                 if source:
                     container_source = seanime_service.get_source_by_id(source)
                 else:
@@ -656,7 +656,7 @@ async def resolve_stream(
 
             # Priorité au serveur demandé s'il est spécifié
             candidates = list(container_sources)
-            from animelab.services.extension_media import prioritize_candidates
+            from animelab.services.extensions.media import prioritize_candidates
             candidates = prioritize_candidates(candidates, server, quality)
 
             candidate_failures = []
@@ -854,7 +854,7 @@ async def resolve_stream(
 
     # Si le flux provient de Kwik / Owocdn HLS, le router via le proxy HLS local
     if native_media:
-        from animelab.services.extension_media import extension_media
+        from animelab.services.extensions.media import extension_media
         if native_media.get('unsupportedArguments'):
             raise HTTPException(422, 'Cette vidéo exige des options de lecteur non prises en charge.')
         if urllib.parse.urlsplit(video_url).path.lower().endswith('.mpd'):

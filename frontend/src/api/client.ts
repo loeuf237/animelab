@@ -26,7 +26,22 @@ import type {
   DeleteDownloadedEpisodeRequest,
   DeleteDownloadedEpisodeResponse,
 } from '@/types/api'
-import { language, tx } from '@/utils/locale'
+import * as localeUtils from '@/utils/locale'
+
+const { language, tx } = localeUtils
+
+function resolveProblemMessage(problem?: ErrorResponse['problem'] | null, fallback = ''): string {
+  if (!problem) return fallback
+  const translateProblem = (
+    localeUtils as {
+      translateProblem?: (p: NonNullable<ErrorResponse['problem']>) => string
+    }
+  ).translateProblem
+  if (typeof translateProblem === 'function') {
+    return translateProblem(problem)
+  }
+  return tx(problem.messageKey)
+}
 import type {
   AppPreferences,
   StartupSnapshot,
@@ -107,12 +122,23 @@ import type {
 class ApiError extends Error {
   status: number
   data: ErrorResponse | null
+  code: string | null
+  i18nKey: string | null
+  traceId: string | null
 
-  constructor(message: string, status: number, data: ErrorResponse | null) {
+  constructor(
+    message: string,
+    status: number,
+    data: ErrorResponse | null,
+    traceId: string | null = null,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.data = data
+    this.code = data?.problem?.code || data?.code || null
+    this.i18nKey = data?.problem?.i18nKey || null
+    this.traceId = data?.problem?.traceId || traceId
   }
 }
 
@@ -120,12 +146,13 @@ async function parseErrorResponse(response: Response): Promise<never> {
   if (response.status === 401 && response.headers.get('X-AnimeLab-Shared') === '1') {
     window.location.replace('/auth/login')
   }
+  const headerTraceId = response.headers.get('X-Request-ID') || null
   let errorDetail = response.statusText
   let data: ErrorResponse | null = null
   try {
     const raw: unknown = await response.json()
     data = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as ErrorResponse) : null
-    if (data?.problem) errorDetail = tx(data.problem.messageKey)
+    if (data?.problem) errorDetail = resolveProblemMessage(data.problem, errorDetail)
     else if (data && data.detail) {
       errorDetail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
     } else if (data && data.error) {
@@ -134,7 +161,7 @@ async function parseErrorResponse(response: Response): Promise<never> {
   } catch {
     // Body not JSON
   }
-  throw new ApiError(errorDetail, response.status, data)
+  throw new ApiError(errorDetail, response.status, data, headerTraceId)
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -489,7 +516,9 @@ export const api = {
         nextCursor = event.nextCursor ?? null
         queryScope = event.queryScope || 'catalogue'
       } else if (event.type === 'error') {
-        const message = tx(event.problem?.messageKey || event.error || 'Catalogue indisponible.')
+        const message = event.problem
+          ? resolveProblemMessage(event.problem, event.error || 'Catalogue indisponible.')
+          : tx(event.error || 'Catalogue indisponible.')
         throw new ApiError(message, event.status || 502, event as ErrorResponse)
       }
     }
