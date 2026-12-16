@@ -1523,6 +1523,16 @@ export const api = {
       body: JSON.stringify({ query }),
     })
   },
+
+  async toggleNativePlugin(
+    pluginId: string,
+    enabled: boolean,
+  ): Promise<import('@/types/extensions').NativePluginInfo> {
+    return request(`/api/extensions/native/${encodeURIComponent(pluginId)}/toggle`, {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    })
+  },
 }
 
 export { ApiError }

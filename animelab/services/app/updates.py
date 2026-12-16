@@ -23,6 +23,7 @@ from animelab.config import IS_ANDROID, settings
 from animelab.diagnostics import telemetry
 from animelab.environment import getenv
 from animelab.security import is_safe_url_async
+from animelab.services.sources.plugins.trust import verify_ed25519_signature
 from animelab.version_info import VERSION, current_version, version_key
 
 logger = logging.getLogger(__name__)
@@ -30,6 +31,20 @@ logger = logging.getLogger(__name__)
 GITHUB_FEED = 'https://api.github.com/repos/loeuf237/animelab/releases?per_page=10'
 MAX_FEED_BYTES = 512 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
+
+RELEASE_SIGNING_PUBLIC_KEY_PEM = (
+    '-----BEGIN PUBLIC KEY-----\n'
+    'MCowBQYDK2VwAyEA+GK+yJRLrQE3wd7B1vg+ZJzRXAu/HZXUbMZKm8GmqAI=\n'
+    '-----END PUBLIC KEY-----'
+)
+
+
+def get_release_signing_public_key_pem() -> bytes:
+    """Return the Ed25519 public key PEM verifying release `SHA256SUMS.txt.sig`."""
+    override = (os.getenv('ANIMELAB_UPDATE_PUBLIC_KEY_PEM') or '').strip()
+    if override:
+        return (override.replace('\\n', '\n').rstrip() + '\n').encode('utf-8')
+    return RELEASE_SIGNING_PUBLIC_KEY_PEM.encode('utf-8')
 
 
 def public_https(value):
@@ -71,6 +86,7 @@ def normalize_feed(payload, channel):
             continue
         assets = []
         checksums_url = None
+        checksums_sig_url = None
         raw_assets = row.get('assets')
         for asset in (raw_assets if isinstance(raw_assets, list) else [])[:100]:
             if not isinstance(asset, dict):
@@ -79,6 +95,8 @@ def normalize_feed(payload, channel):
             name = str(asset.get('name', ''))[:250]
             if public_https(link) and name == 'SHA256SUMS.txt':
                 checksums_url = link
+            elif public_https(link) and name == 'SHA256SUMS.txt.sig':
+                checksums_sig_url = link
             elif public_https(link) and name.lower().endswith(('.apk', '.zip', '.tar.gz', '.exe', '.dmg', '.appimage')):
                 assets.append({'name': name, 'label': str(asset.get('label') or name)[:250], 'url': link,
                                'size': asset.get('size') if type(asset.get('size')) is int and asset['size'] >= 0 else None})
@@ -86,6 +104,8 @@ def normalize_feed(payload, channel):
                  'url': url, 'assets': assets}
         if checksums_url:
             entry['checksumsUrl'] = checksums_url
+        if checksums_sig_url:
+            entry['checksumsSignatureUrl'] = checksums_sig_url
         releases.append((key, entry))
     return max(releases, key=lambda item: item[0])[1] if releases else None
 
@@ -426,15 +446,31 @@ class AppUpdates:
                     return bytes(buf)
         raise ValueError('Too many redirects while downloading update')
 
-    async def _fetch_expected_sha256(self, checksums_url: str, asset_name: str) -> str | None:
-        raw_sums = (await self._download_redirect_checked(checksums_url, 64 * 1024)).decode(
+    async def _fetch_verified_sha256(
+        self,
+        checksums_url: str | None,
+        checksums_sig_url: str | None,
+        asset_name: str,
+    ) -> str:
+        if not checksums_url:
+            raise ValueError('Release is missing mandatory SHA256SUMS.txt')
+        if not checksums_sig_url:
+            raise ValueError('Release is missing mandatory SHA256SUMS.txt.sig')
+
+        raw_sums_bytes = await self._download_redirect_checked(checksums_url, 64 * 1024)
+        sig_text = (await self._download_redirect_checked(checksums_sig_url, 4096)).decode(
             'utf-8', errors='replace'
-        )
+        ).strip()
+        sums_sha256 = hashlib.sha256(raw_sums_bytes).hexdigest()
+        if not verify_ed25519_signature(sums_sha256, sig_text, get_release_signing_public_key_pem()):
+            raise ValueError('Ed25519 signature verification failed for SHA256SUMS.txt')
+
+        raw_sums = raw_sums_bytes.decode('utf-8', errors='replace')
         for line in raw_sums.splitlines():
             parts = line.strip().split()
-            if len(parts) >= 2 and parts[-1].lstrip('*') == asset_name:
+            if len(parts) >= 2 and parts[-1].lstrip('*') == asset_name and re.fullmatch(r'[0-9a-fA-F]{64}', parts[0]):
                 return parts[0].lower()
-        return None
+        raise ValueError(f'Asset {asset_name!r} missing from SHA256SUMS.txt')
 
     async def start_install(self, url: str | None = None, channel: str = 'beta') -> dict:
         if self._install_task is not None and not self._install_task.done():
@@ -484,20 +520,21 @@ class AppUpdates:
         part_path = dest_path.with_name(dest_path.name + '.part')
         digest = hashlib.sha256()
         checksums_url = release.get('checksumsUrl')
-        expected_sha256: str | None = None
+        checksums_sig_url = release.get('checksumsSignatureUrl')
         try:
+            self._install_state['state'] = 'verifying'
+            self._install_state['message'] = 'Vérification de la signature officielle de la version…'
+            expected_sha256 = await self._fetch_verified_sha256(
+                checksums_url, checksums_sig_url, asset['name']
+            )
             already_verified = False
-            if checksums_url and dest_path.is_file() and dest_path.stat().st_size > 0:
-                self._install_state['state'] = 'verifying'
-                self._install_state['message'] = 'Vérification de l’intégrité du paquet…'
-                expected_sha256 = await self._fetch_expected_sha256(checksums_url, asset['name'])
-                if expected_sha256:
-                    existing_sha = await asyncio.to_thread(_file_sha256, dest_path)
-                    if existing_sha.lower() == expected_sha256:
-                        already_verified = True
-                        size = dest_path.stat().st_size
-                        self._install_state['downloadedBytes'] = size
-                        self._install_state['totalBytes'] = size
+            if dest_path.is_file() and dest_path.stat().st_size > 0:
+                existing_sha = await asyncio.to_thread(_file_sha256, dest_path)
+                if existing_sha.lower() == expected_sha256:
+                    already_verified = True
+                    size = dest_path.stat().st_size
+                    self._install_state['downloadedBytes'] = size
+                    self._install_state['totalBytes'] = size
 
             if not already_verified:
                 self._install_state['state'] = 'downloading'
@@ -537,14 +574,11 @@ class AppUpdates:
                                         self._install_state['percent'] = min(99, int((downloaded * 100) / total))
                             break
 
+                self._install_state['state'] = 'verifying'
+                self._install_state['message'] = 'Vérification de l’intégrité du paquet…'
                 actual_sha256 = digest.hexdigest()
-                if checksums_url:
-                    self._install_state['state'] = 'verifying'
-                    self._install_state['message'] = 'Vérification de l’intégrité du paquet…'
-                    if expected_sha256 is None:
-                        expected_sha256 = await self._fetch_expected_sha256(checksums_url, asset['name'])
-                    if expected_sha256 and actual_sha256.lower() != expected_sha256:
-                        raise ValueError('Checksum verification failed for downloaded update')
+                if actual_sha256.lower() != expected_sha256:
+                    raise ValueError('Checksum verification failed for downloaded update')
 
                 part_path.replace(dest_path)
 

@@ -131,6 +131,82 @@ def _resolve_dns(hostname: str) -> list[str]:
         logger.debug("DNS resolution failed for '%s': %s", hostname, e)
         return []
 
+def resolve_safe_url(
+    url: str,
+    allowed_domains: Optional[Iterable[str]] = None,
+    allow_private: bool = False,
+    require_dns: bool = True,
+) -> tuple[bool, str, int, list[str]]:
+    """Validate *url* against SSRF and return `(is_safe, hostname, port, validated_ips)`."""
+    if not url or not isinstance(url, str):
+        return False, "", 0, []
+
+    url = url.strip()
+    try:
+        parsed = urlparse(url)
+    except Exception:
+        return False, "", 0, []
+
+    if parsed.scheme not in ("http", "https"):
+        return False, "", 0, []
+
+    hostname = parsed.hostname
+    if not hostname:
+        return False, "", 0, []
+
+    hostname = hostname.lower().strip()
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+
+    if allowed_domains is not None:
+        domain_match = False
+        for d in allowed_domains:
+            d = d.lower().strip()
+            if hostname == d or hostname.endswith("." + d):
+                domain_match = True
+                break
+        if not domain_match:
+            logger.warning("SSRF blocked: Hostname '%s' not in allowed domains", hostname)
+            return False, hostname, port, []
+
+    validated_ips: list[str] = []
+    if not allow_private:
+        try:
+            ip = ipaddress.ip_address(hostname)
+            if is_ip_blocked(ip):
+                logger.warning("SSRF blocked: IP '%s' is private/loopback", ip)
+                return False, hostname, port, []
+            return True, hostname, port, [str(ip)]
+        except ValueError:
+            if (
+                hostname == "localhost"
+                or hostname.endswith(".localhost")
+                or hostname.endswith(".local")
+            ):
+                logger.warning("SSRF blocked: Local hostname '%s'", hostname)
+                return False, hostname, port, []
+            if not require_dns:
+                return True, hostname, port, []
+            resolved_ips = _resolve_dns(hostname)
+            if not resolved_ips:
+                logger.debug("DNS resolution empty for '%s'", hostname)
+                return False, hostname, port, []
+            seen_ips: set[str] = set()
+            for ip_str in resolved_ips:
+                try:
+                    ip = ipaddress.ip_address(ip_str)
+                    if is_ip_blocked(ip):
+                        logger.warning("SSRF blocked: Resolved IP '%s' for '%s' is private/loopback", ip, hostname)
+                        return False, hostname, port, []
+                    normalized_ip = str(ip)
+                    if normalized_ip not in seen_ips:
+                        seen_ips.add(normalized_ip)
+                        validated_ips.append(normalized_ip)
+                except ValueError:
+                    return False, hostname, port, []
+
+    return True, hostname, port, validated_ips
+
+
 def is_safe_url(
     url: str,
     allowed_domains: Optional[Iterable[str]] = None,
@@ -144,68 +220,13 @@ def is_safe_url(
     - Résolution DNS filtrée (aucune IP privée/locale sauf si explicitement autorisée)
     - Filtrage optionnel par liste de domaines
     """
-    if not url or not isinstance(url, str):
-        return False
-
-    url = url.strip()
-    try:
-        parsed = urlparse(url)
-    except Exception:
-        return False
-
-    if parsed.scheme not in ("http", "https"):
-        return False
-
-    hostname = parsed.hostname
-    if not hostname:
-        return False
-
-    hostname = hostname.lower().strip()
-
-    # Vérification des domaines autorisés si spécifiés
-    if allowed_domains is not None:
-        domain_match = False
-        for d in allowed_domains:
-            d = d.lower().strip()
-            if hostname == d or hostname.endswith("." + d):
-                domain_match = True
-                break
-        if not domain_match:
-            logger.warning("SSRF blocked: Hostname '%s' not in allowed domains", hostname)
-            return False
-
-    if not allow_private:
-        # Vérification si le hostname est directement une IP
-        try:
-            ip = ipaddress.ip_address(hostname)
-            if is_ip_blocked(ip):
-                logger.warning("SSRF blocked: IP '%s' is private/loopback", ip)
-                return False
-        except ValueError:
-            if (
-                hostname == "localhost"
-                or hostname.endswith(".localhost")
-                or hostname.endswith(".local")
-            ):
-                logger.warning("SSRF blocked: Local hostname '%s'", hostname)
-                return False
-            if not require_dns:
-                return True
-            # Nom de domaine : résolution DNS pour inspecter les adresses réelles
-            resolved_ips = _resolve_dns(hostname)
-            if not resolved_ips:
-                logger.debug("DNS resolution empty for '%s'", hostname)
-                return False
-            for ip_str in resolved_ips:
-                try:
-                    ip = ipaddress.ip_address(ip_str)
-                    if is_ip_blocked(ip):
-                        logger.warning("SSRF blocked: Resolved IP '%s' for '%s' is private/loopback", ip, hostname)
-                        return False
-                except ValueError:
-                    return False
-
-    return True
+    ok, _host, _port, _ips = resolve_safe_url(
+        url,
+        allowed_domains=allowed_domains,
+        allow_private=allow_private,
+        require_dns=require_dns,
+    )
+    return ok
 
 async def is_safe_url_async(
     url: str,

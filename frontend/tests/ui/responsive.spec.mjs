@@ -118,9 +118,15 @@ for (const width of [320, 360, 390, 412, 768, 769, 900, 1024, 1440])
           'proxy',
           'about',
         ].entries()) {
-          if (width <= 768)
-            await page.locator('.settings-section-select select').selectOption(section)
-          else await page.locator('.settings-nav-tab').nth(index).click()
+          if (width <= 768) {
+            await page.goto('/app/settings')
+            await expect(page.locator('.settings-mobile-hub')).toBeVisible()
+            await noOverflow(page)
+            await page.locator('.m3-hub-row').nth(index).click()
+            await expect(page).toHaveURL(new RegExp(`tab=${section}`))
+          } else {
+            await page.locator('.settings-nav-tab').nth(index).click()
+          }
           await expect(page.locator('.settings-tab-pane.active')).toBeVisible()
           await noOverflow(page)
           if (section === 'sources')
@@ -175,7 +181,12 @@ for (const width of [320, 360, 390, 412, 768, 769, 900, 1024, 1440])
         await capture(page, 'extensions', width, lang, theme)
         await noOverflow(page)
         await page.goto('/app/more')
-        await expect(page.locator('#main-content h1')).toBeVisible()
+        if (width <= 768) {
+          await expect(page.locator('.more-identity-card')).toBeVisible()
+          await expect(page.locator('.topbar-mobile-title')).toBeVisible()
+        } else {
+          await expect(page.locator('#main-content h1')).toBeVisible()
+        }
         await noOverflow(page)
         expect(errors).toEqual([])
       })
@@ -257,7 +268,7 @@ test('export failures and rotation preserve readable text, settings and working 
     .poll(() => requests.some((r) => r.path === '/api/download/settings' && r.method === 'POST'))
     .toBe(true)
   await page.goto('/app/settings')
-  await page.locator('.settings-section-select select').selectOption('sources')
+  await page.locator('.m3-hub-row').nth(2).click()
   await page.locator('.source-tab-btn').nth(2).click()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.evaluate(
@@ -268,7 +279,8 @@ test('export failures and rotation preserve readable text, settings and working 
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
   )
-  await expect(page.locator('.settings-section-select select')).toHaveValue('sources')
+  await expect(page.locator('.topbar-mobile-title')).toHaveText('Sources')
+  await expect(page.locator('.settings-tab-pane.active')).toBeVisible()
   await noOverflow(page)
 })
 
