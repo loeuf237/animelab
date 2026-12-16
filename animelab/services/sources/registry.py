@@ -219,6 +219,10 @@ class SourceRegistry:
     def get(self, source_id: str) -> RegisteredSource:
         source_id = source_id.strip().lower()
         service = self.natives().get(source_id)
+        if service is None and self._natives is None:
+            from animelab.services.sources.plugins import native_plugin_manager
+
+            service = native_plugin_manager.get_source_by_id(source_id, include_disabled=True)
         if service is None:
             service = self.extensions().get_container_source_by_id(source_id)
         if service is None:

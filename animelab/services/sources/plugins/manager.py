@@ -43,6 +43,25 @@ _MAX_PLUGIN_ARCHIVE_BYTES = 5 * 1024 * 1024
 _SLUG_SANITIZE_RE = re.compile(r"[^a-z0-9_-]+")
 _BUILTIN_SOURCE_ORDER = ("french-manga", "french-stream", "voir-anime", "animepahe")
 
+OFFICIAL_REPOSITORY_NAME = "AnimeLab Official Sources"
+OFFICIAL_REPOSITORY_URL = "https://raw.githubusercontent.com/loeuf237/animelab-sources/repo/index.min.json"
+OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM = (
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MCowBQYDK2VwAyEAxfVHkmX4qLfmiul2zzxRDByiF1XStSEE4wgpUMLh32Y=\n"
+    "-----END PUBLIC KEY-----"
+)
+
+
+def default_repositories() -> list[dict[str, str]]:
+    """Return the preconfigured official signed sources repository."""
+    return [
+        {
+            "url": OFFICIAL_REPOSITORY_URL,
+            "name": OFFICIAL_REPOSITORY_NAME,
+            "publicKeyPem": OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM,
+        }
+    ]
+
 
 def resolve_catalog_dir() -> Path:
     """Locate bundled `animelab/sources_catalog` in source tree or PyInstaller bundle."""
@@ -103,7 +122,9 @@ class NativePluginManager:
         self._trust: TrustStore | None = None
         self._bundled_manifests: dict[str, PluginManifest] = {}
         self._active_sources: dict[str, SourceProvider] = {}
+        self._all_sources: dict[str, SourceProvider] = {}
         self._active_extractors: dict[str, ExtractorPlugin] = {}
+        self._disabled_ids: set[str] = set()
         self._records: dict[str, dict[str, Any]] = {}
         self._repositories: list[dict[str, str]] = []
         self._remote_index: dict[str, dict[str, Any]] = {}
@@ -136,6 +157,32 @@ class NativePluginManager:
     def _index_cache_file(self) -> Path:
         return self.plugins_dir / "index_cache.json"
 
+    def _state_file(self) -> Path:
+        return self.plugins_dir / "state.json"
+
+    def _load_state(self) -> None:
+        state_file = self._state_file()
+        if state_file.is_file():
+            try:
+                raw = json.loads(state_file.read_text(encoding="utf-8"))
+                disabled = raw.get("disabled") if isinstance(raw, dict) else []
+                self._disabled_ids = {
+                    str(item).strip().lower() for item in (disabled or []) if str(item).strip()
+                }
+                return
+            except Exception as exc:
+                logger.warning("Failed to read plugin state: %s", exc)
+        self._disabled_ids = set()
+
+    def _save_state(self) -> None:
+        self.plugins_dir.mkdir(parents=True, exist_ok=True)
+        tmp = self._state_file().with_suffix(".tmp")
+        tmp.write_text(
+            json.dumps({"disabled": sorted(self._disabled_ids)}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        tmp.replace(self._state_file())
+
     def _ensure_loaded(self) -> None:
         with self._lock:
             if not self._initialized:
@@ -160,7 +207,7 @@ class NativePluginManager:
                 logger.warning("Failed to read plugin repositories: %s", exc)
                 self._repositories = []
         else:
-            self._repositories = []
+            self._repositories = default_repositories()
 
         cache_file = self._index_cache_file()
         if cache_file.is_file():
@@ -340,6 +387,7 @@ class NativePluginManager:
         """Scan bundled, installed, and local layers, applying overrides & automatic rollback."""
         with self._lock:
             self.trust_store.load()
+            self._load_state()
             self._load_repositories_and_index()
             self._bundled_manifests = self._scan_bundled()
             installed = self._scan_override_layer(self.installed_dir)
@@ -350,6 +398,7 @@ class NativePluginManager:
                 raw_ids - set(_BUILTIN_SOURCE_ORDER)
             )
             new_sources: dict[str, SourceProvider] = {}
+            new_all_sources: dict[str, SourceProvider] = {}
             new_extractors: dict[str, ExtractorPlugin] = {}
             new_records: dict[str, dict[str, Any]] = {}
 
@@ -396,9 +445,12 @@ class NativePluginManager:
                             status = "active"
                             trusted = True
                             if isinstance(inst, ExtractorPlugin):
-                                new_extractors[pid] = inst
+                                if pid not in self._disabled_ids:
+                                    new_extractors[pid] = inst
                             else:
-                                new_sources[pid] = inst  # type: ignore[assignment]
+                                new_all_sources[pid] = inst  # type: ignore[assignment]
+                                if pid not in self._disabled_ids:
+                                    new_sources[pid] = inst  # type: ignore[assignment]
                         else:
                             pending_approval = inst_status == "pending_approval"
                             trusted = inst_trusted
@@ -411,11 +463,17 @@ class NativePluginManager:
 
                 if active_origin == "bundled" and bundled_manifest is not None:
                     active_manifest = active_manifest or bundled_manifest
-                    if bundled_manifest.kind == "source" and pid not in new_sources:
-                        new_sources[pid] = _load_builtin_source(pid)
+                    if bundled_manifest.kind == "source" and pid not in new_all_sources:
+                        builtin_inst = _load_builtin_source(pid)
+                        new_all_sources[pid] = builtin_inst
+                        if pid not in self._disabled_ids:
+                            new_sources[pid] = builtin_inst
 
                 if active_manifest is None:
                     continue
+
+                is_enabled = pid not in self._disabled_ids
+                record_status = "disabled" if (not is_enabled and status == "active") else status
 
                 remote = self._remote_index.get(pid)
                 available_ver = str(remote.get("version", "")) if isinstance(remote, dict) else ""
@@ -441,7 +499,8 @@ class NativePluginManager:
                     "layer": selected_origin if selected_tuple is not None else "bundled",
                     "isBundled": bundled_manifest is not None,
                     "hasOverride": selected_tuple is not None,
-                    "status": status,
+                    "enabled": is_enabled,
+                    "status": record_status,
                     "trusted": trusted,
                     "pendingApproval": pending_approval,
                     "sha256": sha256,
@@ -449,6 +508,7 @@ class NativePluginManager:
                 }
 
             self._active_sources = new_sources
+            self._all_sources = new_all_sources
             self._active_extractors = new_extractors
             self._records = new_records
             self._initialized = True
@@ -466,10 +526,30 @@ class NativePluginManager:
         with self._lock:
             return dict(self._active_sources)
 
-    def get_source_by_id(self, source_id: str) -> SourceProvider | None:
+    def get_source_by_id(
+        self, source_id: str, *, include_disabled: bool = False
+    ) -> SourceProvider | None:
         self._ensure_loaded()
+        sid = source_id.strip().lower()
         with self._lock:
-            return self._active_sources.get(source_id.strip().lower())
+            found = self._active_sources.get(sid)
+            if found is None and include_disabled:
+                found = self._all_sources.get(sid)
+            return found
+
+    def set_enabled(self, plugin_id: str, enabled: bool) -> dict[str, Any]:
+        self._ensure_loaded()
+        pid = plugin_id.strip().lower()
+        with self._lock:
+            if pid not in self._records:
+                raise KeyError(f"Plugin '{pid}' introuvable")
+            if enabled:
+                self._disabled_ids.discard(pid)
+            else:
+                self._disabled_ids.add(pid)
+            self._save_state()
+            self.reload()
+            return dict(self._records[pid])
 
     def is_bundled_source(self, source_id: str) -> bool:
         self._ensure_loaded()
@@ -792,7 +872,7 @@ class NativePluginManager:
             )
             return {"id": pid, "ok": extractor is not None, "steps": steps}
 
-        source = self._active_sources.get(pid)
+        source = self._active_sources.get(pid) or self._all_sources.get(pid)
         if source is None:
             return {
                 "id": pid,
@@ -851,7 +931,11 @@ native_plugin_manager = NativePluginManager()
 
 __all__ = [
     "NativePluginManager",
+    "OFFICIAL_REPOSITORY_NAME",
+    "OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM",
+    "OFFICIAL_REPOSITORY_URL",
     "default_plugins_dir",
+    "default_repositories",
     "native_plugin_manager",
     "resolve_catalog_dir",
 ]

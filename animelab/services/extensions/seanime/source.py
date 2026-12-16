@@ -738,7 +738,8 @@ class SeanimeSource:
         payload = str((state or {}).get("payload") or "")
         language = str((state or {}).get("language") or "javascript")
 
-        syntax_ok, syntax_err = self._runtime.validate_syntax(
+        syntax_ok, syntax_err = await asyncio.to_thread(
+            self._runtime.validate_syntax,
             payload,
             language=language,
             extension_id=self.extension_id,

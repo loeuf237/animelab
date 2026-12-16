@@ -53,6 +53,16 @@ import hashlib
 logger = logging.getLogger("animelab.router.media")
 router = APIRouter(route_class=ContractRoute)
 
+
+def _active_builtin(source_id: str, fallback):
+    """Prefer a hot-installed SDK plugin override over the bundled singleton when available."""
+    try:
+        from animelab.services.sources.plugins import native_plugin_manager
+
+        return native_plugin_manager.get_source_by_id(source_id) or fallback
+    except Exception:
+        return fallback
+
 import os
 from collections import OrderedDict
 
@@ -305,7 +315,7 @@ async def proxy_image(url: str):
             elif any(host == d or host.endswith("." + d) for d in va_domains):
                 referer = f"{settings.VOIR_ANIME_URL.rstrip('/')}/"
             elif is_french_stream_host(host):
-                referer = f"{french_stream_service.base_url.rstrip('/')}/"
+                referer = f"{_active_builtin('french-stream', french_stream_service).base_url.rstrip('/')}/"
             else:
                 referer = "https://french-manga.net/"
                 for cs in extension_service.get_enabled_container_sources():
@@ -321,7 +331,7 @@ async def proxy_image(url: str):
                             pass
 
             if is_animepahe and os.getenv('ANIMELAB_SHARED_WORKER') != '1':
-                media_data = await animepahe_service.fetch_media_bytes(url, referer=referer)
+                media_data = await _active_builtin("animepahe", animepahe_service).fetch_media_bytes(url, referer=referer)
                 if media_data:
                     final_bytes, ctype = media_data
                     if len(final_bytes) > MAX_IMAGE_SIZE:
@@ -718,7 +728,7 @@ async def resolve_stream(
         pref_srv = server if (server and server != "auto") else None
         pref_q = quality if (quality and quality != "auto") else None
         info = await asyncio.to_thread(
-            voiranime_service.extract_download_info,
+            _active_builtin("voir-anime", voiranime_service).extract_download_info,
             episodeUrl,
             preferred_server=pref_srv,
             preferred_quality=pref_q,
@@ -748,6 +758,7 @@ async def resolve_stream(
             })
     elif source == "animepahe" or "animepahe" in episodeUrl or "kwik." in episodeUrl or "pahe." in episodeUrl:
         # AnimePahe
+        ap_service = _active_builtin("animepahe", animepahe_service)
         server_type = "kwik"
         pref_srv = server if (server and server != "auto") else None
         pref_q = quality if (quality and quality != "auto") else None
@@ -755,17 +766,17 @@ async def resolve_stream(
         if ("kwik." in episodeUrl or "pahe." in episodeUrl) and (
             "/e/" in episodeUrl or "/f/" in episodeUrl or "/d/" in episodeUrl or "pahe.win" in episodeUrl
         ):
-            extracted = await animepahe_service.extract_kwik_stream(episodeUrl)
+            extracted = await ap_service.extract_kwik_stream(episodeUrl)
             if extracted:
                 video_url = extracted
                 selected_quality = pref_q or "HD"
         elif pref_srv and ("kwik." in pref_srv or "pahe." in pref_srv):
-            extracted = await animepahe_service.extract_kwik_stream(pref_srv)
+            extracted = await ap_service.extract_kwik_stream(pref_srv)
             if extracted:
                 video_url = extracted
                 selected_quality = pref_q or "HD"
         else:
-            sources = await animepahe_service.get_episode_sources(episodeUrl)
+            sources = await ap_service.get_episode_sources(episodeUrl)
             if sources:
                 target_src = None
                 for s in sources:
@@ -783,11 +794,11 @@ async def resolve_stream(
                     selected_quality = target_src.get("name") or target_src.get("quality", "HD")
                     target_kwik_url = target_src.get("url", "")
                     if target_kwik_url:
-                        video_url = await animepahe_service.extract_kwik_stream(target_kwik_url) or ""
+                        video_url = await ap_service.extract_kwik_stream(target_kwik_url) or ""
     elif source == "french-stream" or is_french_stream_url(episodeUrl):
         ep_lower = episodeUrl.lower()
         if any(h in ep_lower for h in ("vidzy", "luluvdo")) or "/d/" in ep_lower:
-            info = await asyncio.to_thread(scraping_service.extract_download_info, episodeUrl)
+            info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, episodeUrl)
             video_url = info.get("videoUrl") or info.get("directUrl") or ""
             server_type = "vidzy"
             sub_url = info.get("subtitleUrl")
@@ -801,9 +812,10 @@ async def resolve_stream(
                 })
         else:
             try:
+                fs_service = _active_builtin("french-stream", french_stream_service)
                 resolved = await download_manager.resolve_imported_video_stream(
                     episodeUrl,
-                    referer=f"{french_stream_service.base_url.rstrip('/')}/",
+                    referer=f"{fs_service.base_url.rstrip('/')}/",
                     preferred_quality=quality,
                 )
                 if resolved and resolved.get("videoUrl"):
@@ -816,7 +828,7 @@ async def resolve_stream(
                 logger.debug("[media] French-Stream resolve error: %s", ex)
     elif source == "french-manga" or "french-manga" in episodeUrl or "vidzy" in episodeUrl.lower():
         # french-manga
-        info = await asyncio.to_thread(scraping_service.extract_download_info, episodeUrl)
+        info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, episodeUrl)
         video_url = info.get("videoUrl") or info.get("directUrl") or ""
         server_type = "Lulustream" if is_lulu_url(episodeUrl) else "vidzy"
         sub_url = info.get("subtitleUrl")

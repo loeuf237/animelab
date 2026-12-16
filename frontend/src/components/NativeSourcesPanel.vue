@@ -1,146 +1,117 @@
 <template>
-  <section class="native-plugins-panel">
-    <!-- Header card -->
-    <div class="settings-card-pro native-plugins-header">
-      <div>
-        <h2>{{ $t('ui.native_plugins_title') }}</h2>
-        <p class="muted">{{ $t('ui.native_plugins_subtitle') }}</p>
+  <section class="native-plugins-panel" data-testid="native-plugins-panel">
+    <!-- Top Status & Global Actions Bar -->
+    <div class="glass-panel native-status-bar">
+      <div class="native-status-info">
+        <div class="native-title-row">
+          <h2>{{ $t('ui.native_plugins_title') }}</h2>
+          <span class="native-pill accent">{{
+            $t('ui.native_sdk_version', { p0: sdkApiVersion })
+          }}</span>
+        </div>
+        <p class="native-subtitle">{{ $t('ui.native_plugins_subtitle') }}</p>
       </div>
-      <div class="native-plugins-head-actions">
-        <span class="badge">{{ $t('ui.native_sdk_version', { p0: sdkApiVersion }) }}</span>
+
+      <div class="native-global-actions">
         <a
           href="https://github.com/loeuf237/animelab/blob/main/docs/CREATING_SOURCES.md"
           target="_blank"
           rel="noopener noreferrer"
           class="btn btn-secondary btn-sm"
         >
-          {{ $t('ui.native_docs_link') }} ↗
+          <ExternalLink :size="15" />
+          {{ $t('ui.native_docs_link') }}
         </a>
         <button
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="busy"
+          data-testid="native-check-updates"
           @click="refreshRepositories"
         >
-          {{ $t('ui.refresh_all') }}
+          <RefreshCw :size="15" :class="{ 'spin-icon': busy }" />
+          {{ $t('ui.check_for_updates') }}
         </button>
       </div>
     </div>
 
-    <!-- Local Import Card (.json / .py) -->
-    <div class="settings-card-pro native-plugins-card">
-      <h3>{{ $t('ui.native_import_title') }}</h3>
-      <p class="muted" style="margin-bottom: 12px">{{ $t('ui.native_import_desc') }}</p>
+    <!-- Main Sources List (above the fold on Desktop & Android) -->
+    <section class="glass-panel native-section-card" data-testid="native-sources-section">
+      <header class="native-section-header">
+        <div class="native-section-title">
+          <h3>{{ $t('ui.native_sources_section') }}</h3>
+          <span class="native-pill">{{ sourcePlugins.length }}</span>
+        </div>
+      </header>
 
-      <div class="native-import-controls">
-        <label class="native-import-field">
-          <span>{{ $t('ui.native_import_format') }}</span>
-          <select v-model="importFormat" class="input-premium">
-            <option value="json">JSON</option>
-            <option value="python" :disabled="!pythonImportAllowed">Python (SDK v1)</option>
-          </select>
-        </label>
-
-        <label class="btn btn-secondary btn-sm" style="cursor: pointer">
-          <input type="file" accept=".json,.py" style="display: none" @change="onFileSelected" />
-          <span>{{ $t('ui.native_import_file') }}</span>
-        </label>
-        <span v-if="importFilename" class="muted">{{ importFilename }}</span>
-      </div>
-
-      <p v-if="!pythonImportAllowed && importFormat === 'python'" class="source-hint" role="status">
-        {{ $t('ui.native_python_disabled') }}
-      </p>
-
-      <textarea
-        v-model="importContent"
-        rows="7"
-        class="input-premium native-import-textarea"
-        :placeholder="$t('ui.native_import_placeholder')"
-      ></textarea>
-
-      <div class="native-import-actions">
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="
-            busy || !importContent.trim() || (!pythonImportAllowed && importFormat === 'python')
-          "
-          @click="submitLocalImport"
+      <div class="native-plugin-list">
+        <article
+          v-for="plugin in sourcePlugins"
+          :key="plugin.id"
+          class="native-plugin-row"
+          :class="{ 'is-disabled': plugin.enabled === false }"
+          :data-testid="`native-source-${plugin.id}`"
         >
-          {{ $t('ui.native_import_submit') }}
-        </button>
-      </div>
-    </div>
-
-    <!-- Repositories Card -->
-    <details class="settings-card-pro native-plugins-card">
-      <summary style="cursor: pointer; font-weight: 600">
-        {{ $t('ui.native_repos_title') }} ({{ repositories.length }})
-      </summary>
-      <div class="native-repo-form">
-        <input
-          v-model="repoUrl"
-          type="url"
-          class="input-premium"
-          :placeholder="$t('ui.native_repo_url_placeholder')"
-        />
-        <input
-          v-model="repoPublicKey"
-          type="text"
-          class="input-premium"
-          :placeholder="$t('ui.native_repo_pubkey_placeholder')"
-        />
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="busy || !repoUrl.trim()"
-          @click="addRepository"
-        >
-          {{ $t('ui.add') }}
-        </button>
-      </div>
-      <ul v-if="repositories.length" class="native-repo-list">
-        <li v-for="repo in repositories" :key="repo.url">
-          <span class="native-repo-url">{{ repo.url }}</span>
-          <button
-            type="button"
-            class="btn btn-danger btn-sm"
-            :disabled="busy"
-            @click="removeRepository(repo.url)"
-          >
-            {{ $t('ui.remove') }}
-          </button>
-        </li>
-      </ul>
-    </details>
-
-    <!-- Sources List -->
-    <div class="settings-card-pro native-plugins-card">
-      <h3>{{ $t('ui.native_sources_section') }} ({{ sourcePlugins.length }})</h3>
-      <div class="native-plugin-grid">
-        <article v-for="plugin in sourcePlugins" :key="plugin.id" class="native-plugin-item">
-          <div class="native-plugin-top">
-            <div>
-              <strong>{{ plugin.name }}</strong>
-              <span class="badge">{{ plugin.version }}</span>
-              <span class="badge">{{ originLabel(plugin.origin) }}</span>
-              <span class="badge">{{ plugin.format.toUpperCase() }}</span>
-              <span v-if="plugin.lang" class="badge">{{ plugin.lang.toUpperCase() }}</span>
-            </div>
-            <span v-if="plugin.pendingApproval" class="badge badge-warn">
-              {{ $t('ui.native_pending_approval') }}
-            </span>
-            <span v-else-if="plugin.status === 'rolled_back'" class="badge badge-warn">
-              {{ $t('ui.native_rolled_back') }}
-            </span>
+          <div class="native-plugin-avatar" aria-hidden="true">
+            <span>{{ sourceMonogram(plugin.name) }}</span>
           </div>
 
-          <p v-if="plugin.description" class="muted">{{ plugin.description }}</p>
-          <p v-if="plugin.sha256" class="native-plugin-sha">SHA-256: {{ plugin.sha256 }}</p>
-          <p v-if="plugin.error" class="storage-access-error" role="alert">
-            {{ tx(plugin.error) }}
-          </p>
+          <div class="native-plugin-body">
+            <div class="native-plugin-heading">
+              <strong>{{ plugin.name }}</strong>
+              <span class="native-pill">{{ plugin.version }}</span>
+              <span class="native-pill" :class="originPillClass(plugin.origin)">
+                {{ originLabel(plugin.origin) }}
+              </span>
+              <span class="native-pill muted">{{ plugin.format.toUpperCase() }}</span>
+              <span v-if="plugin.lang" class="native-pill muted">{{
+                plugin.lang.toUpperCase()
+              }}</span>
+              <span v-if="plugin.pendingApproval" class="native-pill warn">
+                <ShieldAlert :size="12" />
+                {{ $t('ui.native_pending_approval') }}
+              </span>
+              <span v-else-if="plugin.status === 'rolled_back'" class="native-pill warn">
+                <RotateCcw :size="12" />
+                {{ $t('ui.native_rolled_back') }}
+              </span>
+              <span v-else-if="plugin.enabled === false" class="native-pill muted">
+                {{ $t('ui.inactive') }}
+              </span>
+            </div>
+
+            <p v-if="plugin.description" class="native-plugin-desc">{{ plugin.description }}</p>
+
+            <div v-if="plugin.sha256" class="native-plugin-meta">
+              <code class="native-sha-chip" :title="plugin.sha256">
+                SHA-256: {{ shortHash(plugin.sha256) }}
+              </code>
+            </div>
+
+            <p v-if="plugin.error" class="native-error-banner" role="alert">
+              {{ tx(plugin.error) }}
+            </p>
+
+            <div v-if="diagnoseReports[plugin.id]" class="native-diagnose-box">
+              <div
+                v-for="step in diagnoseReports[plugin.id]!.steps"
+                :key="step.step"
+                class="native-diagnose-step"
+              >
+                <span class="native-pill" :class="step.ok ? 'ok' : 'danger'">
+                  <CheckCircle2 v-if="step.ok" :size="12" />
+                  <XCircle v-else :size="12" />
+                  {{ step.ok ? 'OK' : 'FAIL' }}
+                </span>
+                <strong>{{ step.step }}</strong>
+                <span v-if="step.count !== undefined" class="muted">({{ step.count }})</span>
+                <span v-if="step.durationMs !== undefined" class="muted">
+                  · {{ step.durationMs }} ms
+                </span>
+                <span v-if="step.error" class="native-diagnose-error">— {{ tx(step.error) }}</span>
+              </div>
+            </div>
+          </div>
 
           <div class="native-plugin-actions">
             <button
@@ -150,6 +121,7 @@
               :disabled="busy"
               @click="trustPlugin(plugin)"
             >
+              <ShieldCheck :size="14" />
               {{ $t('ui.native_trust_button') }}
             </button>
             <button
@@ -159,6 +131,7 @@
               :disabled="busy"
               @click="installPlugin(plugin.id)"
             >
+              <Download :size="14" />
               {{ $t('ui.update') }} ({{ plugin.availableVersion }})
             </button>
             <button
@@ -167,6 +140,7 @@
               :disabled="busy || plugin.pendingApproval"
               @click="diagnosePlugin(plugin.id)"
             >
+              <Play :size="14" />
               {{ $t('ui.native_test_button') }}
             </button>
             <button
@@ -176,92 +150,272 @@
               :disabled="busy"
               @click="rollbackPlugin(plugin.id)"
             >
+              <RotateCcw :size="14" />
               {{ $t('ui.native_rollback_button') }}
             </button>
             <button
               v-if="plugin.hasOverride && !plugin.isBundled"
               type="button"
-              class="btn btn-danger btn-sm"
+              class="btn btn-secondary btn-sm danger-btn"
               :disabled="busy"
+              :title="$t('ui.delete')"
               @click="deletePlugin(plugin.id)"
             >
+              <Trash2 :size="14" />
               {{ $t('ui.delete') }}
             </button>
-          </div>
-
-          <div v-if="diagnoseReports[plugin.id]" class="native-diagnose-box">
-            <div v-for="step in diagnoseReports[plugin.id]!.steps" :key="step.step">
-              <strong>{{ step.step }}:</strong>
-              <span>{{ step.ok ? 'OK' : 'FAIL' }}</span>
-              <span v-if="step.count !== undefined"> ({{ step.count }})</span>
-              <span v-if="step.durationMs !== undefined"> · {{ step.durationMs }} ms</span>
-              <span v-if="step.error"> — {{ tx(step.error) }}</span>
-            </div>
+            <label class="native-toggle-switch" :title="plugin.name">
+              <input
+                type="checkbox"
+                role="switch"
+                :checked="plugin.enabled !== false"
+                :disabled="busy || plugin.pendingApproval"
+                :aria-label="plugin.name"
+                :data-testid="`native-toggle-${plugin.id}`"
+                @change="togglePlugin(plugin, ($event.target as HTMLInputElement).checked)"
+              />
+              <span class="native-toggle-slider"></span>
+            </label>
           </div>
         </article>
       </div>
-    </div>
+    </section>
 
-    <!-- Extractors List -->
-    <details class="settings-card-pro native-plugins-card">
-      <summary style="cursor: pointer; font-weight: 600">
-        {{ $t('ui.native_extractors_section') }} ({{ extractorPlugins.length }})
+    <!-- Collapsible Local Import Drawer (.json / .py) -->
+    <details class="native-drawer" data-testid="native-import-drawer">
+      <summary class="native-drawer-summary">
+        <span class="native-drawer-title">
+          <Upload :size="16" />
+          {{ $t('ui.native_import_title') }}
+        </span>
       </summary>
-      <div class="native-plugin-grid" style="margin-top: 12px">
-        <article v-for="plugin in extractorPlugins" :key="plugin.id" class="native-plugin-item">
-          <div class="native-plugin-top">
-            <div>
-              <strong>{{ plugin.name }}</strong>
-              <span class="badge">{{ plugin.version }}</span>
-              <span class="badge">{{ originLabel(plugin.origin) }}</span>
+
+      <div class="native-drawer-body">
+        <p class="native-subtitle">{{ $t('ui.native_import_desc') }}</p>
+
+        <div class="native-import-controls">
+          <label class="native-import-field">
+            <span>{{ $t('ui.native_import_format') }}</span>
+            <select v-model="importFormat" class="input-premium native-format-select">
+              <option value="json">JSON</option>
+              <option value="python" :disabled="!pythonImportAllowed">Python (SDK v1)</option>
+            </select>
+          </label>
+
+          <label class="btn btn-secondary btn-sm native-file-btn">
+            <FileCode2 :size="15" />
+            <input type="file" accept=".json,.py" class="sr-only-input" @change="onFileSelected" />
+            <span>{{ $t('ui.native_import_file') }}</span>
+          </label>
+
+          <span v-if="importFilename" class="native-pill accent">{{ importFilename }}</span>
+        </div>
+
+        <p
+          v-if="!pythonImportAllowed && importFormat === 'python'"
+          class="source-hint"
+          role="status"
+        >
+          {{ $t('ui.native_python_disabled') }}
+        </p>
+
+        <textarea
+          v-model="importContent"
+          rows="7"
+          class="input-premium native-import-textarea"
+          :placeholder="$t('ui.native_import_placeholder')"
+        ></textarea>
+
+        <div class="native-import-actions">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="
+              busy || !importContent.trim() || (!pythonImportAllowed && importFormat === 'python')
+            "
+            @click="submitLocalImport"
+          >
+            <Upload :size="15" />
+            {{ $t('ui.native_import_submit') }}
+          </button>
+        </div>
+      </div>
+    </details>
+
+    <!-- Collapsible Repositories Drawer -->
+    <details
+      class="native-drawer"
+      :open="repositories.length === 0"
+      data-testid="native-repos-drawer"
+    >
+      <summary class="native-drawer-summary">
+        <span class="native-drawer-title">
+          <Package :size="16" />
+          {{ $t('ui.native_repos_title') }}
+          <span class="native-pill">{{ repositories.length }}</span>
+        </span>
+      </summary>
+
+      <div class="native-drawer-body">
+        <form class="native-repo-form" @submit.prevent="addRepository">
+          <input
+            v-model="repoUrl"
+            type="url"
+            class="input-premium"
+            :placeholder="$t('ui.native_repo_url_placeholder')"
+          />
+          <input
+            v-model="repoPublicKey"
+            type="text"
+            class="input-premium"
+            :placeholder="$t('ui.native_repo_pubkey_placeholder')"
+          />
+          <button
+            type="submit"
+            class="btn btn-secondary btn-sm"
+            :disabled="busy || !repoUrl.trim()"
+          >
+            <Plus :size="15" />
+            {{ $t('ui.add') }}
+          </button>
+        </form>
+
+        <div v-if="repositories.length" class="native-repo-list">
+          <div v-for="repo in repositories" :key="repo.url" class="native-repo-item">
+            <div class="native-repo-meta">
+              <div class="native-repo-heading">
+                <strong>{{ repoDisplayName(repo) }}</strong>
+                <span v-if="repo.publicKeyPem" class="native-pill ok">
+                  <ShieldCheck :size="12" />
+                  Ed25519
+                </span>
+              </div>
+              <small class="native-repo-url">{{ repo.url }}</small>
             </div>
-            <span v-if="plugin.pendingApproval" class="badge badge-warn">
-              {{ $t('ui.native_pending_approval') }}
-            </span>
-          </div>
-          <p class="muted">{{ plugin.domains.join(', ') }}</p>
-          <p v-if="plugin.error" class="storage-access-error" role="alert">
-            {{ tx(plugin.error) }}
-          </p>
-          <div class="native-plugin-actions">
             <button
-              v-if="plugin.pendingApproval"
               type="button"
-              class="btn btn-primary btn-sm"
+              class="btn btn-secondary btn-sm danger-btn"
               :disabled="busy"
-              @click="trustPlugin(plugin)"
+              :title="$t('ui.delete_repository')"
+              @click="removeRepository(repo.url)"
             >
-              {{ $t('ui.native_trust_button') }}
-            </button>
-            <button
-              v-if="plugin.updateAvailable"
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="busy"
-              @click="installPlugin(plugin.id)"
-            >
-              {{ $t('ui.update') }} ({{ plugin.availableVersion }})
-            </button>
-            <button
-              v-if="plugin.hasOverride && plugin.isBundled"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busy"
-              @click="rollbackPlugin(plugin.id)"
-            >
-              {{ $t('ui.native_rollback_button') }}
+              <Trash2 :size="14" />
+              {{ $t('ui.delete') }}
             </button>
           </div>
-        </article>
+        </div>
+      </div>
+    </details>
+
+    <!-- Collapsible Extractors Drawer -->
+    <details class="native-drawer" data-testid="native-extractors-drawer">
+      <summary class="native-drawer-summary">
+        <span class="native-drawer-title">
+          <FileCode2 :size="16" />
+          {{ $t('ui.native_extractors_section') }}
+          <span class="native-pill">{{ extractorPlugins.length }}</span>
+        </span>
+      </summary>
+
+      <div class="native-drawer-body">
+        <div class="native-extractor-grid">
+          <article
+            v-for="plugin in extractorPlugins"
+            :key="plugin.id"
+            class="native-extractor-card"
+            :data-testid="`native-extractor-${plugin.id}`"
+          >
+            <div class="native-extractor-top">
+              <div class="native-plugin-heading">
+                <strong>{{ plugin.name }}</strong>
+                <span class="native-pill">{{ plugin.version }}</span>
+                <span class="native-pill" :class="originPillClass(plugin.origin)">
+                  {{ originLabel(plugin.origin) }}
+                </span>
+              </div>
+              <span v-if="plugin.pendingApproval" class="native-pill warn">
+                <ShieldAlert :size="12" />
+                {{ $t('ui.native_pending_approval') }}
+              </span>
+            </div>
+
+            <div v-if="plugin.domains.length" class="native-domain-chips">
+              <code v-for="domain in plugin.domains" :key="domain" class="native-domain-chip">
+                {{ domain }}
+              </code>
+            </div>
+
+            <p v-if="plugin.error" class="native-error-banner" role="alert">
+              {{ tx(plugin.error) }}
+            </p>
+
+            <div
+              v-if="
+                plugin.pendingApproval ||
+                plugin.updateAvailable ||
+                (plugin.hasOverride && plugin.isBundled)
+              "
+              class="native-plugin-actions"
+            >
+              <button
+                v-if="plugin.pendingApproval"
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="busy"
+                @click="trustPlugin(plugin)"
+              >
+                <ShieldCheck :size="14" />
+                {{ $t('ui.native_trust_button') }}
+              </button>
+              <button
+                v-if="plugin.updateAvailable"
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="busy"
+                @click="installPlugin(plugin.id)"
+              >
+                <Download :size="14" />
+                {{ $t('ui.update') }} ({{ plugin.availableVersion }})
+              </button>
+              <button
+                v-if="plugin.hasOverride && plugin.isBundled"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="busy"
+                @click="rollbackPlugin(plugin.id)"
+              >
+                <RotateCcw :size="14" />
+                {{ $t('ui.native_rollback_button') }}
+              </button>
+            </div>
+          </article>
+        </div>
       </div>
     </details>
   </section>
 </template>
 
 <script setup lang="ts">
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  FileCode2,
+  Package,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
+import { useAnimeStore } from '@/stores/anime'
 import { useNotifications } from '@/stores/notifications'
 import type {
   NativePluginDiagnoseResult,
@@ -271,6 +425,7 @@ import type {
 import { tx } from '@/utils/locale'
 
 const { t } = useI18n()
+const animeStore = useAnimeStore()
 const notifications = useNotifications()
 
 const plugins = ref<NativePluginInfo[]>([])
@@ -288,6 +443,38 @@ const diagnoseReports = ref<Record<string, NativePluginDiagnoseResult>>({})
 
 const sourcePlugins = computed(() => plugins.value.filter((p) => p.kind === 'source'))
 const extractorPlugins = computed(() => plugins.value.filter((p) => p.kind === 'extractor'))
+
+function sourceMonogram(name: string): string {
+  const tokens = name
+    .trim()
+    .split(/[\s-]+/)
+    .filter(Boolean)
+  if (tokens.length >= 2) {
+    return (tokens[0]![0]! + tokens[1]![0]!).toUpperCase()
+  }
+  const clean = name.replace(/[^a-zA-Z0-9]/g, '')
+  return (clean.slice(0, 2) || 'PL').toUpperCase()
+}
+
+function shortHash(sha: string): string {
+  return sha.length > 16 ? `${sha.slice(0, 12)}…${sha.slice(-6)}` : sha
+}
+
+function repoDisplayName(repo: NativePluginRepository): string {
+  if (repo.name && repo.name.trim() && repo.name.trim() !== repo.url) {
+    return repo.name.trim()
+  }
+  try {
+    return new URL(repo.url).hostname || repo.url
+  } catch {
+    return repo.url
+  }
+}
+
+function originPillClass(origin: NativePluginInfo['origin']): string {
+  if (origin === 'local' || origin === 'installed') return 'accent'
+  return 'ok'
+}
 
 function originLabel(origin: NativePluginInfo['origin']): string {
   if (origin === 'local') return t('ui.native_origin_local')
@@ -378,6 +565,14 @@ async function diagnosePlugin(pluginId: string) {
   })
 }
 
+async function togglePlugin(plugin: NativePluginInfo, enabled: boolean) {
+  await runAction(async () => {
+    await api.toggleNativePlugin(plugin.id, enabled)
+    animeStore.homeFeed = null
+    await fetchCatalog()
+  })
+}
+
 async function addRepository() {
   await runAction(async () => {
     await api.addNativePluginRepo({
@@ -414,123 +609,525 @@ onMounted(() => {
 .native-plugins-panel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
-.native-plugins-header {
+
+.native-status-bar {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
   flex-wrap: wrap;
-  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
 }
-.native-plugins-head-actions {
+
+.native-status-info {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.native-title-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.native-title-row h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.native-subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.native-global-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.native-section-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.native-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.native-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.native-section-title h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+
+.native-plugin-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.native-plugin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.native-plugin-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+
+.native-plugin-row.is-disabled {
+  opacity: 0.65;
+}
+
+.native-toggle-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.native-toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+  position: absolute;
+}
+
+.native-toggle-slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.native-toggle-slider::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  transform: translateY(-50%);
+  transition: transform 0.18s ease;
+}
+
+.native-toggle-switch input:checked + .native-toggle-slider {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.native-toggle-switch input:checked + .native-toggle-slider::before {
+  background: #ffffff;
+  transform: translate(18px, -50%);
+}
+
+.native-toggle-switch input:disabled + .native-toggle-slider {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.native-plugin-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.native-plugin-body {
+  flex: 1 1 min(260px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.native-plugin-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.native-plugin-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.87rem;
+  line-height: 1.4;
+}
+
+.native-plugin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.native-sha-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.native-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.native-pill.ok {
+  color: #16a34a;
+  border-color: rgba(22, 163, 74, 0.35);
+}
+
+.native-pill.accent {
+  color: var(--accent);
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.native-pill.warn {
+  color: #d97706;
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+.native-pill.danger {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.native-pill.muted {
+  color: var(--muted);
+}
+
+.native-plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.native-error-banner {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  font-size: 0.82rem;
+}
+
+.native-diagnose-box {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.native-diagnose-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.native-diagnose-error {
+  color: #ef4444;
+  overflow-wrap: anywhere;
+}
+
+/* Collapsible drawers (matching ExtensionManagement details styling) */
+.native-drawer {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.native-drawer-summary {
+  cursor: pointer;
+  padding: 14px 18px;
+  color: var(--accent);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  user-select: none;
+}
+
+.native-drawer-summary::-webkit-details-marker {
+  display: none;
+}
+
+.native-drawer-summary::after {
+  content: '▾';
+  font-size: 0.9rem;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.native-drawer:not([open]) > .native-drawer-summary::after {
+  transform: rotate(-90deg);
+}
+
+.native-drawer[open] > .native-drawer-summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.native-drawer-title {
+  display: inline-flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  min-width: 0;
 }
-.native-plugins-card h3 {
-  margin: 0 0 8px;
+
+.native-drawer-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
+
 .native-import-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
-  margin-bottom: 10px;
 }
+
 .native-import-field {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-size: 0.88rem;
+  color: var(--muted);
 }
+
+.native-format-select {
+  width: auto;
+  min-width: 140px;
+}
+
+.native-file-btn {
+  cursor: pointer;
+  position: relative;
+}
+
+.sr-only-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
 .native-import-textarea {
   width: 100%;
-  font-family: monospace;
-  font-size: 12.5px;
-  margin-bottom: 10px;
+  min-height: 150px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  resize: vertical;
 }
+
 .native-import-actions {
   display: flex;
   justify-content: flex-end;
 }
+
 .native-repo-form {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
-  gap: 8px;
-  margin-top: 10px;
+  gap: 10px;
+  align-items: center;
 }
+
 .native-repo-list {
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
-.native-repo-list li {
+
+.native-repo-item {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+
+.native-repo-meta {
+  flex: 1 1 min(220px, 100%);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.native-repo-heading {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
+
 .native-repo-url {
-  font-size: 12.5px;
-  word-break: break-all;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
 }
-.native-plugin-grid {
+
+.native-extractor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+
+.native-extractor-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
-.native-plugin-item {
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--bg-soft, rgba(255, 255, 255, 0.02));
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.native-plugin-top {
+
+.native-extractor-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px;
 }
-.native-plugin-top > div {
+
+.native-domain-chips {
   display: flex;
   flex-wrap: wrap;
+  gap: 5px;
+}
+
+.native-domain-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 7px;
+  overflow-wrap: anywhere;
+}
+
+.btn-sm {
+  padding: 6px 11px;
+  font-size: 0.84rem;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.native-plugin-sha {
-  font-family: monospace;
-  font-size: 11px;
-  color: var(--muted);
-  word-break: break-all;
-  margin: 0;
+
+.danger-btn:hover {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.45);
 }
-.native-plugin-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+
+.spin-icon {
+  animation: spin 0.9s linear infinite;
 }
-.native-diagnose-box {
-  margin-top: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  font-size: 12.5px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
+
 @media (max-width: 720px) {
   .native-repo-form {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .native-status-bar,
+  .native-section-card {
+    padding: 14px 14px;
+  }
+  .native-drawer-summary,
+  .native-drawer-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .native-plugin-actions {
+    width: 100%;
   }
 }
 </style>

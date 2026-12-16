@@ -917,5 +917,16 @@
   "your_credentials_are_sent_only_to_opensubtitles": "تُرسل بيانات اعتمادك إلى OpenSubtitles فقط. لا يتم الاحتفاظ بأي كلمة مرور في المتصفح.",
   "your_followed_series_recent_activity_and_latest": "مسلسلاتك المتابَعة ونشاطك الأخير وأحدث الإصدارات.",
   "your_library_your_pace": "مكتبتك. على وتيرتك.",
-  "your_saved_anime_monitored_for_automatic_downloa": "الأنمي المحفوظ لديك والمراقَب للتنزيل التلقائي."
+  "your_saved_anime_monitored_for_automatic_downloa": "الأنمي المحفوظ لديك والمراقَب للتنزيل التلقائي.",
+  "search_settings": "ابحث في الإعدادات…",
+  "no_settings_found": "لا توجد إعدادات مطابقة",
+  "unsaved_changes": "تغييرات غير محفوظة",
+  "tools_and_configuration": "الأدوات والإعدادات",
+  "direct_connection": "اتصال مباشر",
+  "concurrent_tasks_short": "{p0} متزامنة",
+  "unlimited_speed": "غير محدود",
+  "theme_system": "النظام",
+  "theme_light": "فاتح",
+  "theme_dark": "داكن",
+  "results": "النتائج"
 }

@@ -917,5 +917,16 @@
   "your_credentials_are_sent_only_to_opensubtitles": "認証情報は OpenSubtitles にのみ送信されます。ブラウザー内にパスワードが保存されることはありません。",
   "your_followed_series_recent_activity_and_latest": "フォロー中のシリーズ、最近のアクティビティ、最新リリース。",
   "your_library_your_pace": "あなたのライブラリを、あなたのペースで。",
-  "your_saved_anime_monitored_for_automatic_downloa": "自動ダウンロードのために監視されている保存済みアニメ。"
+  "your_saved_anime_monitored_for_automatic_downloa": "自動ダウンロードのために監視されている保存済みアニメ。",
+  "search_settings": "設定を検索…",
+  "no_settings_found": "一致する設定がありません",
+  "unsaved_changes": "未保存の変更があります",
+  "tools_and_configuration": "ツールと設定",
+  "direct_connection": "直接接続",
+  "concurrent_tasks_short": "同時 {p0} 件",
+  "unlimited_speed": "無制限",
+  "theme_system": "システム",
+  "theme_light": "ライト",
+  "theme_dark": "ダーク",
+  "results": "検索結果"
 }

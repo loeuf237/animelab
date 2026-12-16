@@ -7,6 +7,8 @@ const CHROME_COLORS: Record<'dark' | 'light', Record<Palette, { bg: string; nav:
   dark: {
     classic: { bg: '#1b1b1f', nav: '#211f26' },
     teal: { bg: '#0b1517', nav: '#0f1b1e' },
+    sarcelle: { bg: '#0c1314', nav: '#10191b' },
+    indigo: { bg: '#0f1117', nav: '#151821' },
     lavender: { bg: '#15121d', nav: '#191622' },
     ember: { bg: '#1c1510', nav: '#211913' },
     amoled: { bg: '#000000', nav: '#000000' },
@@ -14,6 +16,8 @@ const CHROME_COLORS: Record<'dark' | 'light', Record<Palette, { bg: string; nav:
   light: {
     classic: { bg: '#fefbff', nav: '#f3edf7' },
     teal: { bg: '#f5fafb', nav: '#eaf2f3' },
+    sarcelle: { bg: '#f6f9f9', nav: '#eef4f5' },
+    indigo: { bg: '#f5f7fc', nav: '#edf1fa' },
     lavender: { bg: '#f8f6fc', nav: '#eee8f6' },
     ember: { bg: '#fcf7f4', nav: '#f2e7df' },
     amoled: { bg: '#ffffff', nav: '#f5f5f5' },
@@ -24,7 +28,9 @@ const saved = readPreference('theme')
 export const themeMode = ref<ThemeMode>(saved === 'light' || saved === 'system' ? saved : 'dark')
 const savedPalette = readPreference('palette')
 export const palette = ref<Palette>(
-  ['classic', 'teal', 'lavender', 'ember', 'amoled'].includes(savedPalette || '')
+  ['classic', 'teal', 'sarcelle', 'indigo', 'lavender', 'ember', 'amoled'].includes(
+    savedPalette || '',
+  )
     ? (savedPalette as Palette)
     : 'teal',
 )

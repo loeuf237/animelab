@@ -664,3 +664,57 @@ async def test_stream_still_rejects_actual_html_and_non_html_403(transport):
             pass
     assert exc_info.value.response.status_code == 403
     assert 'Réponse HTML reçue à la place du média' not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_source_http_and_stream_pin_validated_dns_ips(tmp_path, monkeypatch):
+    from curl_cffi.const import CurlOpt
+    from animelab import security
+
+    monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
+    monkeypatch.setattr(security, '_resolve_dns', lambda host: ['93.184.216.34'] if host == 'pinned.example' else ['2606:4700:4700::1111'])
+    ok, host, port, ips = security.resolve_safe_url('https://pinned.example:8443/ep1')
+    assert ok and host == 'pinned.example' and port == 8443 and ips == ['93.184.216.34']
+
+    # Private/rebinding IPs must fail resolve_safe_url
+    monkeypatch.setattr(security, '_resolve_dns', lambda _h: ['93.184.216.34', '127.0.0.1'])
+    bad_ok, *_ = security.resolve_safe_url('https://rebind.example/')
+    assert bad_ok is False
+
+    # Validated IPv4 and IPv6 pinning on both SourceHTTPService.request and SourceStream
+    monkeypatch.setattr(security, '_resolve_dns', lambda host: ['93.184.216.34'] if host == 'v4.example' else ['2606:4700:4700::1111'])
+    setopt_calls = []
+
+    class FakeCurl:
+        def setopt(self, opt, val):
+            setopt_calls.append((opt, list(val)))
+
+    class PinnedSession(FakeSession):
+        def __init__(self, handler, **options):
+            super().__init__(handler, **options)
+            self.curl = FakeCurl()
+
+    def ok_handler(session, method, url, kwargs):
+        assert (CurlOpt.RESOLVE, ['v4.example:443:93.184.216.34']) in setopt_calls or (
+            CurlOpt.RESOLVE, ['v6.example:443:[2606:4700:4700::1111]']
+        ) in setopt_calls
+        return RedirectRaw(url, 200, {'content-type': 'video/mp4'})
+
+    svc = SourceHTTPService(storage=tmp_path, min_interval=0, session_factory=lambda **kw: PinnedSession(ok_handler, **kw))
+    try:
+        res = svc.client().get('https://v4.example/page')
+        assert res.status_code == 200
+        assert setopt_calls == [
+            (CurlOpt.RESOLVE, ['v4.example:443:93.184.216.34']),
+            (CurlOpt.RESOLVE, ['-v4.example:443']),
+        ]
+
+        setopt_calls.clear()
+        async with svc.async_client().stream('GET', 'https://v6.example/media.mp4') as stream_resp:
+            assert stream_resp.status_code == 200
+        assert setopt_calls == [
+            (CurlOpt.RESOLVE, ['v6.example:443:[2606:4700:4700::1111]']),
+            (CurlOpt.RESOLVE, ['-v6.example:443']),
+        ]
+    finally:
+        svc.close()

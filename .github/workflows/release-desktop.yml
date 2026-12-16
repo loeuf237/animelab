@@ -188,7 +188,11 @@ jobs:
           name: Android-release
           path: release-assets
       - name: Require all platforms and calculate checksums
-        run: python scripts/desktop_release.py checksums release-assets --include-android
+        env:
+          ANIMELAB_RELEASE_SIGNING_KEY: ${{ secrets.ANIMELAB_RELEASE_SIGNING_KEY }}
+        run: |
+          python -m pip install cryptography
+          python scripts/desktop_release.py checksums release-assets --include-android
       - name: Publish platform archives and manifests together
         uses: softprops/action-gh-release@v2
         with:

@@ -80,6 +80,30 @@ const variants: PaletteVariant[] = [
     },
   },
   {
+    id: 'sarcelle',
+    label: 'Sarcelle',
+    dark: { bg: '#0c1314', card: '#141f21', nav: '#10191b', heading: '#e8f1f2', accent: '#67d4dc' },
+    light: {
+      bg: '#f6f9f9',
+      card: '#ffffff',
+      nav: '#eef4f5',
+      heading: '#111c1e',
+      accent: '#0f6d74',
+    },
+  },
+  {
+    id: 'indigo',
+    label: 'Indigo',
+    dark: { bg: '#0f1117', card: '#181b24', nav: '#151821', heading: '#eef1f7', accent: '#8ab4f8' },
+    light: {
+      bg: '#f5f7fc',
+      card: '#ffffff',
+      nav: '#edf1fa',
+      heading: '#111827',
+      accent: '#2563eb',
+    },
+  },
+  {
     id: 'lavender',
     label: 'Violet',
     dark: { bg: '#15121d', card: '#252131', nav: '#191622', heading: '#dce7e9', accent: '#c6b5ff' },
@@ -167,7 +191,7 @@ function choose(mode: ThemeMode, variant: Palette) {
 }
 .theme-variants {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 10px;
   margin-top: 28px;
 }
@@ -253,7 +277,7 @@ function choose(mode: ThemeMode, variant: Palette) {
   color: var(--on-accent);
   border-radius: 99px;
 }
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .theme-variants {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;

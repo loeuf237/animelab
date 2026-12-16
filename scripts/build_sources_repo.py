@@ -137,6 +137,13 @@ def _cmd_build(catalog_dir: Path, out_dir: Path, base_url: str, sign_key_path: P
 
     index_path = out_dir / "index.json"
     index_path.write_text(json.dumps(index_payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    min_text = json.dumps(index_payload, separators=(",", ":"), ensure_ascii=False)
+    (out_dir / "index.min.json").write_text(min_text, encoding="utf-8")
+    if priv_pem is not None:
+        min_sha = compute_bytes_sha256(min_text.encode("utf-8"))
+        (out_dir / "index.min.json.sig").write_text(
+            sign_digest(min_sha, priv_pem) + "\n", encoding="utf-8"
+        )
     print(f"Built {len(entries)} plugin package(s) -> {index_path}")
     return 0
 

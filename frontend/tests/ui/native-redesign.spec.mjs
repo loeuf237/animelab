@@ -6,6 +6,8 @@ const PALETTE_CHROME = {
   dark: {
     classic: { bg: '#1b1b1f', nav: '#211f26' },
     teal: { bg: '#0b1517', nav: '#0f1b1e' },
+    sarcelle: { bg: '#0c1314', nav: '#10191b' },
+    indigo: { bg: '#0f1117', nav: '#151821' },
     lavender: { bg: '#15121d', nav: '#191622' },
     ember: { bg: '#1c1510', nav: '#211913' },
     amoled: { bg: '#000000', nav: '#000000' },
@@ -13,6 +15,8 @@ const PALETTE_CHROME = {
   light: {
     classic: { bg: '#fefbff', nav: '#f3edf7' },
     teal: { bg: '#f5fafb', nav: '#eaf2f3' },
+    sarcelle: { bg: '#f6f9f9', nav: '#eef4f5' },
+    indigo: { bg: '#f5f7fc', nav: '#edf1fa' },
     lavender: { bg: '#f8f6fc', nav: '#eee8f6' },
     ember: { bg: '#fcf7f4', nav: '#f2e7df' },
     amoled: { bg: '#ffffff', nav: '#f5f5f5' },
@@ -22,6 +26,8 @@ const PALETTE_CHROME = {
 const PALETTE_LABELS = {
   classic: 'Classique',
   teal: 'Turquoise',
+  sarcelle: 'Sarcelle',
+  indigo: 'Indigo',
   lavender: 'Violet',
   ember: 'Ambre',
   amoled: 'AMOLED',
@@ -52,7 +58,15 @@ test('design tokens override purple button defaults across all 5 palettes x dark
       .locator('.theme-modes')
       .getByRole('button', { name: theme === 'light' ? 'Clair' : 'Sombre' })
       .click()
-    for (const palette of ['classic', 'teal', 'lavender', 'ember', 'amoled']) {
+    for (const palette of [
+      'classic',
+      'teal',
+      'sarcelle',
+      'indigo',
+      'lavender',
+      'ember',
+      'amoled',
+    ]) {
       await page
         .locator('.theme-variants')
         .getByRole('button', { name: PALETTE_LABELS[palette] })
@@ -124,7 +138,7 @@ test('design tokens override purple button defaults across all 5 palettes x dark
       seenAccents.add(`${theme}:${palette}:${result.actual}`)
     }
   }
-  expect(seenAccents.size).toBe(10)
+  expect(seenAccents.size).toBe(14)
 })
 
 test('platform attributes, desktop 2-col settings, collapsible rail, and back handler work', async ({
@@ -178,7 +192,7 @@ test('mobile 5-tab navigation, /more hub, and contextual sub-page back button wo
   await mkdir('../artifacts/mobile-ui', { recursive: true })
   await navLinks.nth(4).click()
   await expect(page).toHaveURL(/\/app\/more/)
-  await expect(page.locator('#main-content h1')).toHaveText('Plus')
+  await expect(page.locator('.topbar-mobile-title')).toHaveText('Plus')
   await page.screenshot({ path: '../artifacts/mobile-ui/redesign-more-360.png' })
   await expect(page.locator('.topbar-mobile-leading button')).toHaveCount(0)
 
@@ -204,9 +218,11 @@ test('settings AppUpdateSettings aligns with setting rows at desktop and mobile'
   ]) {
     await page.setViewportSize({ width, height })
     await mockApp(page, { theme: 'light' })
-    await page.goto('/app/settings')
+    await page.goto(width <= 768 ? '/app/settings?tab=general' : '/app/settings')
     const updateHeading = page.locator('.app-update-settings h2')
-    const firstRowLabel = page.locator('.setting-row-pro .setting-meta-pro').first()
+    const firstRowLabel = page
+      .locator('.settings-tab-pane.active .setting-row-pro:visible .setting-meta-pro')
+      .first()
     await expect(updateHeading).toBeVisible()
     await expect(firstRowLabel).toBeVisible()
     const [uBox, rBox] = await Promise.all([

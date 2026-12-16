@@ -15,8 +15,14 @@ from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.routers.extensions import router as extensions_router
 from animelab.sdk import SDK_API_VERSION
 from animelab.services.extractors.registry import ExtractorRegistry
-from animelab.services.sources.plugins.manager import NativePluginManager, resolve_catalog_dir
+from animelab.services.sources.plugins.manager import (
+    NativePluginManager,
+    OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM,
+    OFFICIAL_REPOSITORY_URL,
+    resolve_catalog_dir,
+)
 from animelab.services.sources.plugins.trust import (
+    compute_bytes_sha256,
     compute_directory_sha256,
     generate_ed25519_keypair,
     sign_digest,
@@ -238,6 +244,25 @@ def test_ed25519_signing_and_repo_builder(tmp_path: Path) -> None:
     for entry in index["plugins"]:
         assert verify_ed25519_signature(entry["sha256"], entry["signature"], pub_pem)
 
+    min_path = repo_out / "index.min.json"
+    sig_path = repo_out / "index.min.json.sig"
+    assert min_path.is_file()
+    assert sig_path.is_file()
+    min_sha = compute_bytes_sha256(min_path.read_bytes())
+    assert verify_ed25519_signature(min_sha, sig_path.read_text(encoding="utf-8").strip(), pub_pem)
+
+
+def test_official_repository_preconfigured_and_removal_persists(tmp_path: Path) -> None:
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    repos = mgr.list_plugins()["repositories"]
+    assert len(repos) == 1
+    assert repos[0]["url"] == OFFICIAL_REPOSITORY_URL
+    assert repos[0]["publicKeyPem"].strip() == OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM.strip()
+
+    mgr.remove_repository(OFFICIAL_REPOSITORY_URL)
+    mgr2 = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    assert mgr2.list_plugins()["repositories"] == []
+
 
 @pytest.mark.asyncio
 async def test_extractor_plugin_hot_override_in_extractor_registry(tmp_path: Path) -> None:
@@ -322,3 +347,64 @@ async def test_native_plugin_rest_api_and_cli_tools(tmp_path: Path) -> None:
     assert cli.main(["validate", str(work / "my-cli-src")]) == 0
     assert cli.main(["pack", str(work / "my-cli-src"), "--out", str(work / "dist")]) == 0
     assert (work / "dist" / "my-cli-src-1.0.0.zip").is_file()
+
+
+def test_native_source_disable_persists_across_reloads_and_catalogue(tmp_path: Path) -> None:
+    from animelab.services.sources.catalogue import SourceCatalogueService
+
+    plugins_dir = tmp_path / "plugins"
+    mgr = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=resolve_catalog_dir())
+    assert "french-manga" in mgr.get_active_sources()
+
+    disabled = mgr.set_enabled("french-manga", False)
+    assert disabled["enabled"] is False
+    assert disabled["status"] == "disabled"
+    assert "french-manga" not in mgr.get_active_sources()
+
+    # Persisted across fresh manager instances
+    mgr_reloaded = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=resolve_catalog_dir())
+    assert "french-manga" not in mgr_reloaded.get_active_sources()
+    rec = next(p for p in mgr_reloaded.list_plugins()["plugins"] if p["id"] == "french-manga")
+    assert rec["enabled"] is False
+    assert rec["status"] == "disabled"
+
+    with patch("animelab.services.sources.plugins.native_plugin_manager", mgr_reloaded):
+        reg = SourceRegistry()
+        assert "french-manga" not in [s.id for s in reg.all()]
+        assert reg.get("french-manga").id == "french-manga"
+
+        cat = SourceCatalogueService()
+        assert "french-manga" not in [s["id"] for s in cat.sources()]
+
+        # Disabling all 4 built-in sources must leave zero built-in entries in catalogue
+        for sid in ("french-stream", "voir-anime", "animepahe"):
+            mgr_reloaded.set_enabled(sid, False)
+        native_entries = [s for s in cat.sources() if s.get("type") == "native"]
+        assert native_entries == []
+
+    reenabled = mgr_reloaded.set_enabled("french-manga", True)
+    assert reenabled["enabled"] is True
+    assert reenabled["status"] == "active"
+    assert "french-manga" in mgr_reloaded.get_active_sources()
+
+
+def test_native_source_toggle_rest_endpoint(tmp_path: Path) -> None:
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    app = FastAPI()
+    app.router.route_class = ContractRoute
+    app.include_router(extensions_router)
+
+    with patch("animelab.services.sources.plugins.native_plugin_manager", mgr):
+        with TestClient(app) as client:
+            res_off = client.post("/api/extensions/native/french-manga/toggle", json={"enabled": False})
+            assert res_off.status_code == 200
+            assert res_off.json()["enabled"] is False
+            assert res_off.json()["status"] == "disabled"
+
+            res_on = client.post("/api/extensions/native/french-manga/toggle", json={"enabled": True})
+            assert res_on.status_code == 200
+            assert res_on.json()["enabled"] is True
+            assert res_on.json()["status"] == "active"
+
+            missing = client.post("/api/extensions/native/does-not-exist/toggle", json={"enabled": False})
+            assert missing.status_code == 404

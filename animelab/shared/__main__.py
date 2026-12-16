@@ -38,9 +38,11 @@ def main():
     try:
         if args.command == 'serve':
             import uvicorn
-            from animelab.shared.gateway import SharedConfig, create_app
+            from animelab.shared.gateway import SharedConfig, create_app, proxy_configuration_warnings
             config = SharedConfig(args.data_dir, args.public_url, args.max_engines, args.session_hours,
                                   args.idle_minutes, tuple(args.trusted_proxy))
+            for warning in proxy_configuration_warnings(config):
+                print(f'WARNING: {warning}', file=sys.stderr)
             uvicorn.run(create_app(config, accounts=store), host=args.host, port=args.port,
                 proxy_headers=False, access_log=False, timeout_graceful_shutdown=25)
             return

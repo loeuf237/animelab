@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -611,7 +612,8 @@ class SeanimeExtensionService:
         for k, v in defaults.items():
             saved_config.setdefault(k, v)
 
-        ok, syntax_err = self.runtime.validate_syntax(
+        ok, syntax_err = await asyncio.to_thread(
+            self.runtime.validate_syntax,
             full["payload"],
             language=full["language"],
             extension_id=full["ext_id"],

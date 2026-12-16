@@ -1,37 +1,63 @@
 <template>
   <section class="app-update-settings">
     <h2>{{ $t('ui.application_and_updates') }}</h2>
-    <p>{{ $t('ui.installed_version', { p0: flow.snapshot?.currentVersion || '—' }) }}</p>
-    <label class="update-switch"
-      ><input
-        type="checkbox"
-        :checked="flow.snapshot?.preferences.checkUpdates ?? true"
-        @change="changeAutomatic"
-      />{{ $t('ui.check_for_updates_on_startup') }}</label
-    >
-    <label class="update-channel"
-      >{{ $t('ui.update_channel')
-      }}<select
+    <p class="update-version-text">
+      {{ $t('ui.installed_version', { p0: flow.snapshot?.currentVersion || '—' }) }}
+    </p>
+
+    <div class="update-switch-row">
+      <span class="update-row-label">{{ $t('ui.check_for_updates_on_startup') }}</span>
+      <label class="toggle-switch">
+        <input
+          type="checkbox"
+          :checked="flow.snapshot?.preferences.checkUpdates ?? true"
+          :aria-label="$t('ui.check_for_updates_on_startup')"
+          @change="changeAutomatic"
+        />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+
+    <label class="update-channel update-channel-desktop">
+      <span>{{ $t('ui.update_channel') }}</span>
+      <select
         class="input-premium"
         :value="flow.snapshot?.preferences.updateChannel || 'beta'"
-        @change="changeChannel"
+        @change="changeChannel(($event.target as HTMLSelectElement).value)"
       >
         <option value="stable">{{ $t('ui.stable') }}</option>
         <option value="beta">{{ $t('ui.beta') }}</option>
-      </select></label
+      </select>
+    </label>
+
+    <button
+      type="button"
+      class="update-channel-mobile"
+      :aria-label="$t('ui.update_channel')"
+      @click="channelSheetOpen = true"
     >
+      <span class="update-channel-mobile-text">
+        <span class="update-row-label">{{ $t('ui.update_channel') }}</span>
+        <small class="update-channel-mobile-val">{{ currentChannelLabel }}</small>
+      </span>
+      <ChevronRight :size="18" class="update-chevron" aria-hidden="true" />
+    </button>
+
     <div class="update-actions">
-      <button class="btn btn-primary" :disabled="flow.checking" @click="check">
+      <button type="button" class="btn btn-primary" :disabled="flow.checking" @click="check">
         {{ flow.checking ? $t('ui.checking') : $t('ui.check_now') }}
       </button>
-      <button class="btn btn-secondary" @click="flow.screen = 'theme'">
+      <button type="button" class="btn btn-secondary" @click="flow.screen = 'theme'">
         {{ $t('ui.run_setup_again') }}
       </button>
     </div>
+
     <p v-if="status" role="status">{{ tx(status) }}</p>
+
     <div v-if="flow.update?.status === 'available'" class="update-actions" style="margin-top: 10px">
       <button
         v-if="applyActionLabel"
+        type="button"
         class="btn btn-primary"
         :disabled="flow.installing"
         @click="flow.applyInstalledUpdate()"
@@ -40,6 +66,7 @@
       </button>
       <button
         v-else
+        type="button"
         class="btn btn-primary"
         :disabled="flow.installing"
         @click="flow.installUpdate()"
@@ -47,10 +74,11 @@
         {{ flow.installing ? $t('ui.installing') : $t('ui.download_and_install') }}
         {{ flow.update.release?.version }}
       </button>
-      <button class="btn btn-secondary" @click="flow.screen = 'update'">
+      <button type="button" class="btn btn-secondary" @click="flow.screen = 'update'">
         {{ $t('ui.view_the_new_release') }} {{ flow.update.release?.version }}
       </button>
     </div>
+
     <p
       v-if="flow.installStatus && flow.installStatus.state !== 'idle'"
       role="status"
@@ -63,10 +91,20 @@
       {{ flow.installStatus.error }}
     </p>
     <p v-if="error || flow.error" role="alert">{{ tx(error || flow.error) }}</p>
+
+    <MobileOptionSheet
+      v-model:open="channelSheetOpen"
+      :title="$t('ui.update_channel')"
+      :model-value="flow.snapshot?.preferences.updateChannel || 'beta'"
+      :options="channelOptions"
+      @select="(val) => changeChannel(val)"
+    />
   </section>
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { ChevronRight } from 'lucide-vue-next'
+import MobileOptionSheet from '@/components/MobileOptionSheet.vue'
 import { getUpdateApplyActionLabel, useStartupStore } from '@/stores/startup'
 import { tx } from '@/utils/locale'
 import { useI18n } from 'vue-i18n'
@@ -76,6 +114,17 @@ const flow = useStartupStore()
 const applyActionLabel = computed(() => getUpdateApplyActionLabel(flow.installStatus))
 const status = ref('')
 const error = ref('')
+const channelSheetOpen = ref(false)
+
+const currentChannelLabel = computed(() =>
+  (flow.snapshot?.preferences.updateChannel || 'beta') === 'stable' ? t('ui.stable') : t('ui.beta'),
+)
+
+const channelOptions = computed(() => [
+  { value: 'stable', label: t('ui.stable') },
+  { value: 'beta', label: t('ui.beta') },
+])
+
 onMounted(() => {
   if (
     ['downloading', 'verifying', 'installing', 'waiting_user', 'permission_required'].includes(
@@ -85,6 +134,7 @@ onMounted(() => {
     void flow.refreshInstallStatus()
   }
 })
+
 async function check() {
   await flow.checkUpdates(true)
   status.value =
@@ -96,6 +146,7 @@ async function check() {
           ? 'Aucune version disponible sur ce canal.'
           : 'Vérification indisponible. Réessayez plus tard.'
 }
+
 async function changeAutomatic(event: Event) {
   error.value = ''
   try {
@@ -104,11 +155,12 @@ async function changeAutomatic(event: Event) {
     error.value = t('ui.could_not_save_preferences')
   }
 }
-async function changeChannel(event: Event) {
+
+async function changeChannel(nextChannel: string) {
   error.value = ''
   try {
     await flow.save({
-      updateChannel: (event.target as HTMLSelectElement).value as 'stable' | 'beta',
+      updateChannel: nextChannel as 'stable' | 'beta',
     })
     await check()
   } catch {
@@ -121,31 +173,35 @@ async function changeChannel(event: Event) {
   padding: 22px 24px;
   border-bottom: 1px solid var(--line);
 }
-@media (max-width: 768px) {
-  .app-update-settings {
-    padding: 14px;
-  }
-}
 .app-update-settings h2 {
-  font-size: 18px;
-  margin: 0 0 12px;
+  font-size: 16px;
+  margin: 0 0 6px;
   font-weight: 600;
 }
-.app-update-settings p {
+.update-version-text {
   color: var(--muted);
   font-size: 13px;
+  margin: 0 0 12px;
 }
-.update-switch,
+.update-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0;
+}
+.update-row-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
 .update-channel {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin: 18px 0;
+  margin: 14px 0 16px;
   font-size: 14px;
-}
-.update-switch input {
-  accent-color: var(--accent);
 }
 .update-channel select {
   color: var(--text);
@@ -154,12 +210,53 @@ async function changeChannel(event: Event) {
   border: 1px solid var(--line-strong);
   border-radius: 12px;
 }
+.update-channel-mobile {
+  display: none;
+}
 .update-actions {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+  margin-top: 8px;
 }
 .update-actions .btn {
   white-space: normal;
+}
+
+@media (max-width: 768px) {
+  .app-update-settings {
+    padding: 14px 4px;
+  }
+  .update-channel-desktop {
+    display: none;
+  }
+  .update-channel-mobile {
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 0;
+    margin: 4px 0 12px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .update-channel-mobile-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .update-channel-mobile-val {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .update-chevron {
+    color: var(--faint);
+    flex-shrink: 0;
+  }
 }
 </style>

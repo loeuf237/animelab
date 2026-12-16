@@ -1,6 +1,9 @@
 <template>
-  <div class="settings-dashboard-pro settings-page-layout fade-in">
-    <!-- Header principal -->
+  <div
+    class="settings-dashboard-pro settings-page-layout fade-in"
+    :class="{ 'has-mobile-dirty-bar': isMobileViewport && !showMobileHub && hasUnsavedChanges }"
+  >
+    <!-- Header principal (Desktop) -->
     <header class="settings-header-pro">
       <div>
         <h1 class="page-title" style="margin: 0">{{ $t('ui.settings') }}</h1>
@@ -15,19 +18,72 @@
       </button>
     </header>
 
-    <!-- Sous-onglets horizontaux de paramètres -->
-    <label class="settings-section-select">
-      <span>{{ $t('ui.section') }}</span>
-      <select v-model="currentTab" class="input-premium">
-        <option value="general">{{ $t('ui.general') }}</option>
-        <option value="downloads">{{ $t('ui.downloads') }}</option>
-        <option value="sources">Sources</option>
-        <option value="storage">{{ $t('ui.system_storage') }}</option>
-        <option value="proxy">{{ $t('ui.proxy_network') }}</option>
-        <option value="about">{{ $t('ui.about') }}</option>
-      </select>
-    </label>
-    <div class="settings-layout-grid">
+    <!-- Proposition A : Hub Material 3 natif sur mobile (/settings sans ?tab=...) -->
+    <section v-if="showMobileHub" class="settings-mobile-hub" :aria-label="$t('ui.settings')">
+      <div class="m3-hub-search-wrap">
+        <Search :size="17" class="m3-hub-search-icon" aria-hidden="true" />
+        <input
+          v-model="settingsSearchQuery"
+          type="search"
+          class="m3-hub-search-input"
+          :placeholder="$t('ui.search_settings')"
+          :aria-label="$t('ui.search_settings')"
+        />
+        <button
+          v-if="settingsSearchQuery"
+          type="button"
+          class="icon-button m3-hub-search-clear"
+          :aria-label="$t('ui.close')"
+          @click="settingsSearchQuery = ''"
+        >
+          <X :size="16" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div v-if="settingsSearchQuery.trim()" class="m3-hub-results">
+        <h2 class="m3-hub-section-label">{{ $t('ui.results') }}</h2>
+        <div v-if="filteredSettingHits.length === 0" class="m3-hub-empty">
+          {{ $t('ui.no_settings_found') }}
+        </div>
+        <button
+          v-for="hit in filteredSettingHits"
+          :key="hit.id"
+          type="button"
+          class="m3-hub-row"
+          @click="openMobileSection(hit.tab)"
+        >
+          <span class="m3-hub-row-icon">
+            <component :is="hit.icon" :size="20" aria-hidden="true" />
+          </span>
+          <span class="m3-hub-row-text">
+            <strong class="m3-hub-row-title">{{ hit.title }}</strong>
+            <small class="m3-hub-row-sub">{{ hit.subtitle }}</small>
+          </span>
+          <ChevronRight :size="18" class="m3-hub-chevron" aria-hidden="true" />
+        </button>
+      </div>
+
+      <nav v-else class="m3-hub-list" :aria-label="$t('ui.section')">
+        <button
+          v-for="sec in mobileHubSections"
+          :key="sec.id"
+          type="button"
+          class="m3-hub-row"
+          @click="openMobileSection(sec.id)"
+        >
+          <span class="m3-hub-row-icon">
+            <component :is="sec.icon" :size="20" aria-hidden="true" />
+          </span>
+          <span class="m3-hub-row-text">
+            <strong class="m3-hub-row-title">{{ sec.title }}</strong>
+            <small class="m3-hub-row-sub">{{ sec.summary }}</small>
+          </span>
+          <ChevronRight :size="18" class="m3-hub-chevron" aria-hidden="true" />
+        </button>
+      </nav>
+    </section>
+
+    <div v-else class="settings-layout-grid">
       <nav class="settings-nav-tabs" :aria-label="$t('ui.section')">
         <button
           type="button"
@@ -116,8 +172,8 @@
               </div>
             </div>
 
-            <!-- Langue -->
-            <div class="setting-row-pro">
+            <!-- Langue (Desktop select + Mobile Bottom Sheet) -->
+            <div class="setting-row-pro setting-row-lang-desktop">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
                   $t('ui.interface_language_2')
@@ -164,10 +220,23 @@
               </div>
             </div>
 
+            <button
+              type="button"
+              class="setting-row-lang-mobile"
+              :aria-label="$t('ui.interface_language_2')"
+              @click="langSheetOpen = true"
+            >
+              <span class="setting-row-lang-mobile-meta">
+                <span class="setting-title-pro">{{ $t('ui.interface_language_2') }}</span>
+                <span class="setting-desc-pro">{{ i18nStore.currentMeta.nativeName }}</span>
+              </span>
+              <ChevronRight :size="18" class="m3-hub-chevron" aria-hidden="true" />
+            </button>
+
             <AppUpdateSettings />
 
             <!-- Thème d'affichage -->
-            <div class="setting-row-pro">
+            <div class="setting-row-pro setting-row-theme-picker">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
                   $t('ui.display_theme')
@@ -944,7 +1013,7 @@
               </div>
             </div>
 
-            <div class="setting-row-pro">
+            <div class="setting-row-pro about-links-setting-row">
               <div class="setting-meta-pro">
                 <div class="setting-title-pro">{{ $t('ui.community_support') }}</div>
                 <div class="setting-desc-pro">
@@ -974,7 +1043,7 @@
               </div>
             </div>
 
-            <div class="setting-row-pro" style="border-bottom: none">
+            <div class="setting-row-pro about-links-setting-row" style="border-bottom: none">
               <div class="setting-meta-pro">
                 <div class="setting-title-pro">{{ $t('ui.useful_links_license') }}</div>
                 <div class="setting-desc-pro">GNU General Public License v3 (GPL-3.0-only)</div>
@@ -1023,14 +1092,56 @@
       </div>
     </div>
 
+    <!-- Mobile Contextual Save Bar (visible uniquement si modifications en attente) -->
+    <Teleport to="body">
+      <div
+        v-if="isMobileViewport && !showMobileHub && hasUnsavedChanges"
+        class="mobile-dirty-save-bar"
+      >
+        <span class="mobile-dirty-label">{{ $t('ui.unsaved_changes') }}</span>
+        <div class="mobile-dirty-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="isSaving"
+            @click="discardUnsavedChanges"
+          >
+            {{ $t('ui.cancel') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="isSaving"
+            @click="saveAll"
+          >
+            {{ isSaving ? $t('ui.saving') : $t('ui.save') }}
+          </button>
+        </div>
+      </div>
+    </Teleport>
+
+    <MobileOptionSheet
+      v-model:open="langSheetOpen"
+      :title="$t('ui.interface_language_2')"
+      :model-value="i18nStore.currentLang"
+      :options="languageOptions"
+      :footer-link="{
+        label: $t('ui.contribute_translations'),
+        href: i18nStore.contributeUrl,
+      }"
+      @select="(code) => onLanguageChange(code)"
+    />
+
     <!-- Toast Notification -->
   </div>
 </template>
 
 <script setup lang="ts">
 import DiagnosticsExport from '@/components/DiagnosticsExport.vue'
+import MobileOptionSheet from '@/components/MobileOptionSheet.vue'
 import brandIcon from '@/assets/brand-icon.png'
 import {
+  ChevronRight,
   Download,
   ExternalLink,
   Film,
@@ -1040,13 +1151,15 @@ import {
   MessageCircle,
   Network,
   Save,
+  Search,
+  X,
 } from 'lucide-vue-next'
 import { tx } from '@/utils/locale'
 import { themeMode, palette } from '@/stores/appearance'
 import ThemePicker from '@/components/ThemePicker.vue'
 import AppUpdateSettings from '@/components/AppUpdateSettings.vue'
 import { useNotifications } from '@/stores/notifications'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { api } from '@/api/client'
 import { useI18nStore } from '@/stores/i18n'
 import { useStartupStore } from '@/stores/startup'
@@ -1054,17 +1167,69 @@ import ProxyPoolSettings from '@/components/ProxyPoolSettings.vue'
 import BrowserVerificationSettings from '@/components/BrowserVerificationSettings.vue'
 import AndroidStorageSettings from '@/components/AndroidStorageSettings.vue'
 import ExternalPlayerSettings from '@/components/ExternalPlayerSettings.vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 
+type SettingsTab = 'general' | 'downloads' | 'sources' | 'storage' | 'proxy' | 'about'
+const VALID_TABS: readonly SettingsTab[] = [
+  'general',
+  'downloads',
+  'sources',
+  'storage',
+  'proxy',
+  'about',
+]
+
+const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const i18nStore = useI18nStore()
 const startupStore = useStartupStore()
 
-const currentTab = ref<'general' | 'downloads' | 'sources' | 'storage' | 'proxy' | 'about'>(
-  'general',
+function parseTab(raw: unknown): SettingsTab | null {
+  const val = String(raw || '')
+  return (VALID_TABS as readonly string[]).includes(val) ? (val as SettingsTab) : null
+}
+
+const currentTab = ref<SettingsTab>(parseTab(route.query.tab) || 'general')
+const activeMobileTab = computed(() => parseTab(route.query.tab))
+
+const isMobileViewport = ref(
+  typeof window !== 'undefined' ? window.matchMedia('(max-width: 768px)').matches : false,
 )
-if (useRoute().query.tab === 'proxy') currentTab.value = 'proxy'
-if (useRoute().query.tab === 'storage') currentTab.value = 'storage'
-if (useRoute().query.tab === 'about') currentTab.value = 'about'
+let mobileMediaQuery: MediaQueryList | null = null
+function onViewportChange(event: MediaQueryListEvent) {
+  isMobileViewport.value = event.matches
+}
+
+const showMobileHub = computed(() => isMobileViewport.value && activeMobileTab.value === null)
+const settingsSearchQuery = ref('')
+const langSheetOpen = ref(false)
+
+watch(
+  () => route.query.tab,
+  (nextTab) => {
+    const parsed = parseTab(nextTab)
+    if (parsed) currentTab.value = parsed
+  },
+)
+
+function openMobileSection(tab: SettingsTab) {
+  currentTab.value = tab
+  settingsSearchQuery.value = ''
+  void router.push({ path: '/settings', query: { tab } })
+}
+
+const languageOptions = computed(() =>
+  i18nStore.languages.map((loc) => ({
+    value: loc.code,
+    label: loc.nativeName,
+    description:
+      loc.completion !== undefined && loc.completion < 100
+        ? t('ui.translation_coverage', { p0: loc.completion })
+        : undefined,
+  })),
+)
 
 const platformLabel = computed(() => {
   const parts = [startupStore.snapshot?.runtime, startupStore.snapshot?.os].filter(Boolean)
@@ -1155,6 +1320,190 @@ const effectiveProxyUrl = computed(() => {
   return `${type}://${auth}${proxySettings.value.host}:${port}`
 })
 
+const savedSnapshot = ref('')
+
+function buildEditableSnapshot(): string {
+  return JSON.stringify({
+    uaSelection: uaSelection.value,
+    customUa: customUa.value,
+    plexOrganization: plexOrganization.value,
+    maxConcurrentDownloads: maxConcurrentDownloads.value,
+    globalSpeedKb: globalSpeedKb.value,
+    cpuAllocationPercent: cpuAllocationPercent.value,
+    hardwareAcceleration: hardwareAcceleration.value,
+    voiranimeDefaultServer: voiranimeDefaultServer.value,
+    proxy: proxySettings.value,
+  })
+}
+
+const currentSnapshot = computed(() => buildEditableSnapshot())
+const hasUnsavedChanges = computed(
+  () => savedSnapshot.value !== '' && currentSnapshot.value !== savedSnapshot.value,
+)
+
+function discardUnsavedChanges() {
+  if (!savedSnapshot.value) return
+  try {
+    const prev = JSON.parse(savedSnapshot.value)
+    uaSelection.value = prev.uaSelection
+    customUa.value = prev.customUa
+    plexOrganization.value = prev.plexOrganization
+    maxConcurrentDownloads.value = prev.maxConcurrentDownloads
+    globalSpeedKb.value = prev.globalSpeedKb
+    cpuAllocationPercent.value = prev.cpuAllocationPercent
+    hardwareAcceleration.value = prev.hardwareAcceleration
+    voiranimeDefaultServer.value = prev.voiranimeDefaultServer
+    proxySettings.value = { ...prev.proxy }
+  } catch {
+    // ignore malformed snapshot
+  }
+}
+
+const mobileHubSections = computed(() => {
+  const modeKey =
+    themeMode.value === 'light'
+      ? 'ui.theme_light'
+      : themeMode.value === 'system'
+        ? 'ui.theme_system'
+        : 'ui.theme_dark'
+  const channelKey =
+    (startupStore.snapshot?.preferences.updateChannel || 'beta') === 'stable'
+      ? 'ui.stable'
+      : 'ui.beta'
+  const speedSummary =
+    globalSpeedKb.value > 0 ? `${globalSpeedKb.value} Ko/s` : t('ui.unlimited_speed')
+  const freeDisk = storageInfo.value?.freeBytes ? `${storageFreeGb.value} Go` : ''
+  const proxySummary = proxySettings.value.enabled
+    ? effectiveProxyUrl.value
+    : t('ui.direct_connection')
+
+  return [
+    {
+      id: 'general' as SettingsTab,
+      title: t('ui.general'),
+      icon: Globe,
+      summary: `${i18nStore.currentMeta.nativeName} · ${t(modeKey)} · ${t(channelKey)}`,
+    },
+    {
+      id: 'downloads' as SettingsTab,
+      title: t('ui.downloads'),
+      icon: Download,
+      summary: `${t('ui.concurrent_tasks_short', { p0: maxConcurrentDownloads.value })} · ${speedSummary}`,
+    },
+    {
+      id: 'sources' as SettingsTab,
+      title: 'Sources',
+      icon: Film,
+      summary: `${voiranimeDefaultServer.value} · VoirAnime · AnimePahe · French-Manga`,
+    },
+    {
+      id: 'storage' as SettingsTab,
+      title: t('ui.system_storage'),
+      icon: HardDrive,
+      summary: [startupStore.snapshot?.downloadDirectory || '', freeDisk]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    {
+      id: 'proxy' as SettingsTab,
+      title: t('ui.proxy_network'),
+      icon: Network,
+      summary: proxySummary,
+    },
+    {
+      id: 'about' as SettingsTab,
+      title: t('ui.about'),
+      icon: Info,
+      summary: `${startupStore.snapshot?.currentVersion || '0.4.0'} · Telegram · GitHub`,
+    },
+  ]
+})
+
+const filteredSettingHits = computed(() => {
+  const q = settingsSearchQuery.value.trim().toLowerCase()
+  const entries = [
+    {
+      id: 'lang',
+      tab: 'general' as SettingsTab,
+      icon: Globe,
+      title: t('ui.interface_language_2'),
+      subtitle: `${t('ui.general')} · ${i18nStore.currentMeta.nativeName}`,
+    },
+    {
+      id: 'updates',
+      tab: 'general' as SettingsTab,
+      icon: Globe,
+      title: t('ui.application_and_updates'),
+      subtitle: `${t('ui.general')} · ${startupStore.snapshot?.currentVersion || '0.4.0'}`,
+    },
+    {
+      id: 'theme',
+      tab: 'general' as SettingsTab,
+      icon: Globe,
+      title: t('ui.display_theme'),
+      subtitle: `${t('ui.general')} · ${t('ui.color_palette')}`,
+    },
+    {
+      id: 'plex',
+      tab: 'general' as SettingsTab,
+      icon: Globe,
+      title: t('ui.plex_jellyfin_organization'),
+      subtitle: t('ui.general'),
+    },
+    {
+      id: 'dl_concurrent',
+      tab: 'downloads' as SettingsTab,
+      icon: Download,
+      title: t('ui.maximum_concurrent_downloads'),
+      subtitle: `${t('ui.downloads')} · ${t('ui.concurrent_tasks_short', { p0: maxConcurrentDownloads.value })}`,
+    },
+    {
+      id: 'dl_speed',
+      tab: 'downloads' as SettingsTab,
+      icon: Download,
+      title: t('ui.downloads_bandwidth'),
+      subtitle: t('ui.downloads'),
+    },
+    {
+      id: 'sources_cfg',
+      tab: 'sources' as SettingsTab,
+      icon: Film,
+      title: t('ui.source_settings'),
+      subtitle: 'Sources · VoirAnime / French-Manga / AnimePahe',
+    },
+    {
+      id: 'storage_dir',
+      tab: 'storage' as SettingsTab,
+      icon: HardDrive,
+      title: t('ui.download_directory_2'),
+      subtitle: t('ui.system_storage'),
+    },
+    {
+      id: 'storage_ffmpeg',
+      tab: 'storage' as SettingsTab,
+      icon: HardDrive,
+      title: t('ui.ffmpeg_transcoding_tools'),
+      subtitle: t('ui.system_storage'),
+    },
+    {
+      id: 'proxy_cfg',
+      tab: 'proxy' as SettingsTab,
+      icon: Network,
+      title: t('ui.manual_your_proxy_server'),
+      subtitle: t('ui.proxy_network'),
+    },
+    {
+      id: 'about_links',
+      tab: 'about' as SettingsTab,
+      icon: Info,
+      title: t('ui.about_animelab'),
+      subtitle: `${t('ui.about')} · Telegram / GitHub / GPL-3.0`,
+    },
+  ]
+  if (!q) return entries
+  return entries.filter((item) => `${item.title} ${item.subtitle}`.toLowerCase().includes(q))
+})
+
 async function onThemeChange() {
   try {
     await api.saveAppPreferences({ theme: themeMode.value, palette: palette.value })
@@ -1230,6 +1579,8 @@ async function loadSettings() {
   } catch (e) {
     console.debug('Failed to load storage info:', e)
   }
+
+  savedSnapshot.value = buildEditableSnapshot()
 }
 
 async function testProxyConnection() {
@@ -1280,6 +1631,7 @@ async function saveAll() {
 
     await api.saveProxySettings(proxySettings.value)
 
+    savedSnapshot.value = buildEditableSnapshot()
     showToast('Tous les paramètres ont été enregistrés avec succès !', 'success')
   } catch (e: any) {
     showToast(e.message || 'Erreur lors de la sauvegarde.', 'error')
@@ -1289,7 +1641,16 @@ async function saveAll() {
 }
 
 onMounted(() => {
+  if (typeof window !== 'undefined') {
+    mobileMediaQuery = window.matchMedia('(max-width: 768px)')
+    isMobileViewport.value = mobileMediaQuery.matches
+    mobileMediaQuery.addEventListener('change', onViewportChange)
+  }
   loadSettings()
+})
+
+onUnmounted(() => {
+  mobileMediaQuery?.removeEventListener('change', onViewportChange)
 })
 </script>
 
@@ -1304,37 +1665,158 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 16px;
 }
-.settings-section-select {
+.setting-row-lang-mobile {
   display: none;
 }
 @media (max-width: 768px) {
   .settings-dashboard-pro {
     padding: 0;
-    gap: 16px;
+    gap: 8px;
   }
-  .settings-header-pro {
-    gap: 12px;
+  .settings-dashboard-pro.has-mobile-dirty-bar {
+    padding-bottom: 72px;
   }
-  .settings-header-pro .page-sub {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .settings-header-pro > button {
-    width: 100%;
-  }
-  .settings-nav-tabs {
+  .settings-header-pro,
+  .settings-card-header-pro,
+  .settings-nav-tabs,
+  .setting-row-lang-desktop {
     display: none;
   }
-  .settings-section-select {
-    display: grid;
-    gap: 6px;
+  .setting-row-lang-mobile {
+    width: 100%;
+    min-height: 58px;
+    padding: 12px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .setting-row-lang-mobile-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .settings-panes-col :deep(.settings-card-pro) {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .settings-panes-col :deep(.setting-row-pro) {
+    padding: 14px 4px;
+    background: transparent;
+  }
+  .settings-mobile-hub {
+    display: flex;
+    flex-direction: column;
+    margin: -6px -12px 0;
+  }
+  .m3-hub-search-wrap {
+    margin: 10px 14px 6px;
+    padding: 0 12px;
+    height: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .m3-hub-search-icon {
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .m3-hub-search-input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font-size: 14.5px;
+    outline: none;
+  }
+  .m3-hub-search-clear {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    min-height: 30px;
+  }
+  .m3-hub-section-label {
+    margin: 0;
+    padding: 12px 18px 6px;
     font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .m3-hub-empty {
+    padding: 28px 18px;
+    text-align: center;
+    font-size: 14px;
     color: var(--muted);
   }
-  .settings-section-select select {
+  .m3-hub-list,
+  .m3-hub-results {
+    display: flex;
+    flex-direction: column;
+  }
+  .m3-hub-row {
     width: 100%;
+    min-height: 64px;
+    padding: 14px 16px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: background var(--transition);
+  }
+  .m3-hub-row:hover {
+    background: var(--panel-subtle);
+  }
+  .m3-hub-row-icon {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .m3-hub-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
     min-width: 0;
-    min-height: 44px;
+  }
+  .m3-hub-row-title {
+    font-size: 15.5px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.25;
+  }
+  .m3-hub-row-sub {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .m3-hub-chevron {
+    color: var(--faint);
+    flex-shrink: 0;
   }
   .source-tabs-container {
     flex-wrap: wrap;
@@ -1418,16 +1900,48 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
+.setting-row-pro.about-links-setting-row {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 24px;
+}
+
 .about-links-row {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  align-content: flex-start;
+  flex: 1 1 280px;
+  min-width: 0;
+  max-width: 100%;
   gap: 10px;
 }
 
 .about-link-btn {
   text-decoration: none;
-  white-space: normal;
-  min-height: 44px;
+  white-space: nowrap;
+  max-width: 100%;
+  min-height: 40px;
+}
+
+@media (max-width: 820px) {
+  .setting-row-pro.about-links-setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .about-links-row {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .about-link-btn {
+    white-space: normal;
+  }
 }
 
 .cpu-ctrl-group {
@@ -1467,5 +1981,47 @@ onMounted(() => {
   color: var(--on-accent-container);
   background: var(--accent-container);
   border-color: var(--accent);
+}
+
+.setting-row-pro.setting-row-theme-picker {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.setting-row-pro.setting-row-theme-picker .setting-ctrl-pro {
+  width: 100%;
+  max-width: 100%;
+}
+</style>
+
+<style>
+.mobile-dirty-save-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+  z-index: 95;
+  padding: 10px 14px;
+  background: var(--panel-strong);
+  border-top: 1px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.mobile-dirty-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mobile-dirty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 </style>
