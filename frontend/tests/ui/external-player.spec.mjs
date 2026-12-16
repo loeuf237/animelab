@@ -36,7 +36,7 @@ for (const width of [360, 1440]) {
       },
     })
 
-    await page.goto('/app/settings')
+    await page.goto(width <= 768 ? '/app/settings?tab=general' : '/app/settings')
     const card = page.locator('.ext-player-card')
     await expect(card).toBeVisible()
     await card.locator('#external-player-preset').selectOption('mpv')
