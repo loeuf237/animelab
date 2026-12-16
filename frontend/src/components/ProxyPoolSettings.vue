@@ -2,13 +2,9 @@
   <section class="settings-card-pro proxy-auto-card">
     <header class="settings-card-header-pro">
       <div>
-        <h2 class="settings-card-title-pro">{{ tx('Auto · Liste de proxys publics') }}</h2>
+        <h2 class="settings-card-title-pro">{{ $t('ui.auto_public_proxy_list') }}</h2>
         <p class="settings-card-sub-pro">
-          {{
-            tx(
-              'La liste est actualisée au lancement. Seuls les proxys ayant réussi un test HTTPS récent sont utilisés pour la rotation.',
-            )
-          }}
+          {{ $t('ui.the_list_refreshes_at_startup_only_proxies_that') }}
         </p>
       </div>
     </header>
@@ -21,20 +17,12 @@
           @change="setAutomatic"
         />
         <span
-          ><strong>{{ tx('Rotation automatique en cas de blocage géographique') }}</strong
-          ><small>{{
-            tx(
-              'Uniquement si la source indique une restriction de pays ou de région. Aucun changement pour un CAPTCHA, un refus HTTP ordinaire ou une panne réseau.',
-            )
-          }}</small></span
+          ><strong>{{ $t('ui.automatically_rotate_proxies_for_geographic_bloc') }}</strong
+          ><small>{{ $t('ui.only_when_the_source_reports_a_country_or_region') }}</small></span
         >
       </label>
       <p class="proxy-help">
-        {{
-          tx(
-            'Les proxys publics peuvent être lents ou refusés par un site. Une rotation ne garantit pas la résolution d’un captcha.',
-          )
-        }}
+        {{ $t('ui.public_proxies_may_be_slow_or_rejected_by_a_webs') }}
       </p>
       <div class="proxy-toolbar">
         <button
@@ -42,17 +30,17 @@
           :disabled="busy || pool?.refreshing || pool?.checking"
           @click="perform(api.refreshProxyPool)"
         >
-          {{ tx('Actualiser les listes') }}
+          {{ $t('ui.refresh_lists') }}
         </button>
         <button
           class="btn btn-secondary"
           :disabled="busy || !pool?.total || pool?.refreshing || pool?.checking"
           @click="perform(api.checkProxyPool)"
         >
-          {{ tx('Tester un échantillon') }}
+          {{ $t('ui.test_a_sample') }}
         </button>
         <label class="btn btn-secondary proxy-import" :class="{ disabled: busy }"
-          >{{ tx('Importer un JSON')
+          >{{ $t('ui.import_json')
           }}<input
             type="file"
             accept="application/json,.json"
@@ -65,19 +53,19 @@
           :disabled="busy"
           @click="perform(api.clearImportedProxies)"
         >
-          {{ tx('Retirer la liste importée') }}
+          {{ $t('ui.remove_imported_list') }}
         </button>
       </div>
       <p v-if="busy || pool?.refreshing || pool?.checking" role="status">
-        {{ tx('Actualisation ou tests en cours…') }}
+        {{ $t('ui.refreshing_or_testing') }}
       </p>
       <p v-if="error" class="proxy-error" role="alert">{{ tx(error) }}</p>
       <p v-if="notice" role="status">{{ tx(notice) }}</p>
       <p v-if="pool" class="proxy-summary">
-        <strong>{{ pool.healthy }} {{ tx('proxys HTTPS disponibles') }}</strong> · {{ pool.total }}
-        {{ tx('adresses dans le catalogue')
+        <strong>{{ pool.healthy }} {{ $t('ui.available_https_proxies') }}</strong> ·
+        {{ pool.total }} {{ $t('ui.addresses_in_the_catalog')
         }}<span v-if="pool.lastRefresh">
-          · {{ tx('Actualisé :') }} {{ new Date(pool.lastRefresh * 1000).toLocaleString() }}</span
+          · {{ $t('ui.updated') }} {{ new Date(pool.lastRefresh * 1000).toLocaleString() }}</span
         >
       </p>
       <ul class="proxy-providers">
@@ -86,59 +74,49 @@
             provider.name
           }}</a>
           <span
-            >{{ provider.count || 0 }} {{ tx('adresses') }} ·
+            >{{ provider.count || 0 }} {{ $t('ui.addresses') }} ·
             {{
-              tx(
-                provider.status === 'ok'
-                  ? 'Liste actualisée'
-                  : provider.status === 'error'
-                    ? 'Fournisseur indisponible'
-                    : 'En attente',
-              )
+              provider.status === 'ok'
+                ? $t('ui.list_refreshed')
+                : provider.status === 'error'
+                  ? $t('ui.provider_unavailable')
+                  : $t('ui.pending')
             }}</span
           >
           <small v-if="provider.error">{{ tx(provider.error) }}</small>
         </li>
       </ul>
       <details>
-        <summary>{{ tx('Format du fichier JSON') }}</summary>
+        <summary>{{ $t('ui.json_file_format') }}</summary>
         <p>
-          {{
-            tx(
-              'Tableau d’URL de proxys, ou objet avec une liste proxies/data. Les objets peuvent contenir ip, port et protocol. Limites : 1 Mo, 1 000 adresses IP publiques. Les adresses locales et les noms de domaine se configurent dans Manuel.',
-            )
-          }}
+          {{ $t('ui.an_array_of_proxy_urls_or_an_object_with_a_proxi') }}
         </p>
       </details>
       <details v-if="pool?.entries.length" class="proxy-catalogue">
-        <summary>{{ tx('Voir les adresses de proxy') }}</summary>
-        <div class="proxy-list" role="list" :aria-label="tx('Catalogue des proxys')">
+        <summary>{{ $t('ui.show_proxy_addresses') }}</summary>
+        <div class="proxy-list" role="list" :aria-label="$t('ui.proxy_catalog')">
           <div v-for="entry in pool.entries" :key="entry.url" class="proxy-entry" role="listitem">
             <code>{{ entry.url }}</code
             ><span>{{ entry.country || '—' }} · {{ entry.provider }}</span>
             <span :class="{ 'proxy-available': entry.usable }"
               >{{
-                tx(
-                  entry.usable
-                    ? 'Disponible'
-                    : entry.status === 'ok'
-                      ? 'Test expiré'
-                      : entry.status === 'failed'
-                        ? 'Échec du test'
-                        : 'Non testé',
-                )
+                entry.usable
+                  ? $t('ui.available')
+                  : entry.status === 'ok'
+                    ? $t('ui.test_expired')
+                    : entry.status === 'failed'
+                      ? $t('ui.test_failed')
+                      : $t('ui.untested')
               }}<template v-if="entry.usable"> · {{ entry.latencyMs }} ms</template></span
             >
           </div>
         </div>
         <small v-if="pool && pool.total > pool.entries.length">{{
-          tx('Les 100 premières adresses sont affichées, avec les proxys disponibles en premier.')
+          $t('ui.the_first_100_addresses_are_shown_with_available')
         }}</small>
       </details>
       <p v-if="pool && !pool.total">
-        {{
-          tx('Aucune liste disponible. Actualisez les fournisseurs ou importez votre fichier JSON.')
-        }}
+        {{ $t('ui.no_list_available_refresh_the_providers_or_impor') }}
       </p>
     </div>
   </section>

@@ -2,38 +2,30 @@
   <section
     v-if="challenges.length"
     class="verification-prompt"
-    :aria-label="tx('Accès au site bloqué')"
+    :aria-label="$t('ui.website_access_blocked')"
   >
-    <strong>{{ tx('Le site demande une vérification ou bloque l’accès') }}</strong>
+    <strong>{{ $t('ui.the_website_requires_verification_or_has_blocked') }}</strong>
     <p>
-      {{
-        tx(
-          'Ouvrez le site, effectuez la vérification si elle est proposée, puis revenez dans AnimeLab pour réessayer. Une visite manuelle ne transfère pas automatiquement les cookies à l’application.',
-        )
-      }}
+      {{ $t('ui.open_the_website_complete_verification_if_offere') }}
     </p>
     <div v-for="challenge in unique" :key="challenge.domain" class="verification-actions">
       <template v-if="verification.job?.domain === challenge.domain">
         <p class="verification-pending-hint">
-          {{
-            tx(
-              'Fenêtre de vérification ouverte — fermez ou cliquez sur « J’ai terminé la vérification » une fois l’accès débloqué.',
-            )
-          }}
+          {{ $t('ui.verification_window_open_close_it_or_click_i_hav') }}
         </p>
         <button
           class="btn btn-primary"
           :disabled="verification.busy"
           @click="verification.complete"
         >
-          {{ tx('J’ai terminé la vérification') }}
+          {{ $t('ui.i_have_completed_verification') }}
         </button>
         <button
           class="btn btn-secondary"
           :disabled="verification.busy"
           @click="verification.cancel"
         >
-          {{ tx('Fermer la fenêtre') }}
+          {{ $t('ui.close_window') }}
         </button>
       </template>
       <template v-else>
@@ -55,19 +47,19 @@
           :disabled="verification.busy"
           @click="verification.retry(challenge.domain)"
         >
-          {{ tx('Je suis revenu, réessayer') }}
+          {{ $t('ui.i_m_back_retry') }}
         </button>
         <a
           class="verification-site-link"
           :href="siteUrl(challenge)"
           target="_blank"
           rel="noopener noreferrer"
-          >{{ tx('Ouvrir dans un nouvel onglet')
+          >{{ $t('ui.open_in_a_new_tab')
           }}<template v-if="currentBrowser.name"> ({{ currentBrowser.name }})</template> :
           {{ siteUrl(challenge) }}</a
         >
         <details class="managed-verification">
-          <summary>{{ tx('Modes de vérification disponibles') }}</summary>
+          <summary>{{ $t('ui.available_verification_methods') }}</summary>
           <div class="verification-actions">
             <template
               v-for="mode in verification.modes(challenge.domain).filter((m) => m.id !== 'manual')"
@@ -75,18 +67,16 @@
             >
               <div class="verification-mode">
                 <strong>{{
-                  tx(
-                    mode.id === 'browser'
-                      ? 'Navigateur installé sur le serveur'
-                      : 'WebView de l’application',
-                  )
+                  mode.id === 'browser'
+                    ? $t('ui.browser_installed_on_the_server')
+                    : $t('ui.in_app_webview')
                 }}</strong>
                 <span v-if="!mode.available">{{ tx(modeReason(mode.reason)) }}</span>
                 <template v-else>
                   <select
                     v-if="mode.id === 'browser'"
                     v-model="verification.browser"
-                    :aria-label="tx('Navigateur installé pour la vérification')"
+                    :aria-label="$t('ui.installed_browser_for_verification')"
                   >
                     <option
                       v-for="item in verification.browsers"
@@ -107,13 +97,11 @@
                     "
                   >
                     {{
-                      tx(
-                        mode.headless
-                          ? 'Démarrer la vérification sans fenêtre'
-                          : mode.id === 'webview'
-                            ? 'Vérifier dans la WebView'
-                            : 'Ouvrir une fenêtre de vérification',
-                      )
+                      mode.headless
+                        ? $t('ui.start_headless_verification')
+                        : mode.id === 'webview'
+                          ? $t('ui.verify_in_webview')
+                          : $t('ui.open_verification_window')
                     }}
                   </button>
                 </template>
@@ -126,9 +114,9 @@
 
     <p v-if="verification.error" role="alert">{{ tx(verification.error) }}</p>
     <p v-if="verification.job && !unique.some((c) => c.domain === verification.job?.domain)">
-      {{ tx('Une vérification est déjà ouverte pour') }} {{ tx(verification.job.domain) }}.
+      {{ $t('ui.a_verification_window_is_already_open_for') }} {{ tx(verification.job.domain) }}.
       <button class="btn btn-secondary" :disabled="verification.busy" @click="verification.cancel">
-        {{ tx('Fermer cette vérification') }}
+        {{ $t('ui.close_this_verification') }}
       </button>
     </p>
   </section>

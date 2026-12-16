@@ -1,0 +1,47 @@
+{
+  "category": {
+    "conflict": "Un'operazione è già in corso o è in conflitto con un'altra.",
+    "export": "Pubblicazione non riuscita. Riprova dalla copia locale.",
+    "internal": "Si è verificato un errore interno.",
+    "media": "Impossibile elaborare il file multimediale. Riprova il download.",
+    "network": "Connessione al sito non riuscita. Riprova.",
+    "not_found": "La risorsa richiesta non è stata trovata.",
+    "permission": "Consenti l'accesso all'archiviazione nelle Impostazioni.",
+    "protection": "Il sito richiede una verifica.",
+    "rate_limit": "Il sito sta limitando le richieste. Attendi prima di riprovare.",
+    "validation": "Alcuni parametri non sono validi."
+  },
+  "code": {
+    "cancelled": "L'operazione dell'estensione è stata annullata.",
+    "extension_abi_incompatible": "Classi o librerie in questo APK sono incompatibili con il runtime attuale.",
+    "extension_reference_budget": "L'archiviazione dei riferimenti APK ha raggiunto il limite; nessun riferimento della libreria è stato rimosso.",
+    "extension_reference_invalid": "Il riferimento interno fornito da questa estensione APK non è valido.",
+    "extension_reference_too_large": "I dati interni di questa estensione superano il limite del runtime APK.",
+    "extension_runtime_busy": "Il runtime APK è occupato. Attendi il completamento delle chiamate in corso.",
+    "extension_runtime_error": "Il codice dell'estensione ha riscontrato un errore durante questa operazione.",
+    "extension_runtime_timeout": "L'estensione ha superato il timeout consentito per questa operazione.",
+    "extension_runtime_unavailable": "Il runtime APK non è disponibile. Riprova a caricarlo.",
+    "extension_untrusted": "Approva questa versione APK e il firmatario prima di eseguirla.",
+    "geo_blocked": "Contenuto non disponibile nel tuo Paese o nella tua regione.",
+    "rate_limited": "Limite di richieste del server raggiunto",
+    "source_operation_unsupported": "Questa fonte non supporta questa operazione.",
+    "storage_permission_required": "Consenti l'accesso all'archiviazione nelle Impostazioni.",
+    "upstream_error": "Connessione al sito non riuscita. Riprova.",
+    "verification_cancelled": "Questa sessione di verifica è chiusa. Apri una nuova finestra.",
+    "verification_mode_unavailable": "Questa modalità di verifica non è disponibile per questa piattaforma o proxy.",
+    "verification_required": "Verifica richiesta per {domain}",
+    "verification_route_changed": "Il percorso di rete è cambiato. Chiudi questa finestra e riavvia la verifica."
+  },
+  "health": {
+    "empty": "La fonte ha risposto senza contenuto utilizzabile.",
+    "healthy": "Fonte operativa.",
+    "http_error": "Il sito ha rifiutato la richiesta.",
+    "internal_error": "Si è verificato un errore interno.",
+    "network_error": "Connessione al sito non riuscita. Riprova.",
+    "parse_error": "La risposta del sito non corrisponde al formato atteso.",
+    "protection": "Il sito richiede una verifica.",
+    "rate_limited": "Il sito sta limitando le richieste. Attendi prima di riprovare.",
+    "selector_error": "Gli elementi attesi mancano o il selettore non è valido. Controlla la ricetta.",
+    "unsupported": "Questa fonte non supporta questa operazione."
+  }
+}

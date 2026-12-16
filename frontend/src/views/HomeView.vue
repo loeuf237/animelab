@@ -3,31 +3,31 @@
     <!-- Native Media Header & Quick Status -->
     <header class="page-header home-top-header fade-in">
       <div>
-        <h1 class="page-title">{{ tx('Accueil') }}</h1>
+        <h1 class="page-title">{{ $t('ui.home') }}</h1>
         <p class="page-sub">
-          {{ tx('Vos séries suivies, activités récentes et dernières sorties.') }}
+          {{ $t('ui.your_followed_series_recent_activity_and_latest') }}
         </p>
       </div>
 
       <div class="home-header-tools">
         <div class="native-summary-pills">
           <router-link to="/library" class="metric-pill">
-            <strong>{{ tx(animeStore.homeFeed ? favoritesCount : '…') }}</strong>
-            <span>{{ tx('Favoris') }}</span>
+            <strong>{{ animeStore.homeFeed ? favoritesCount : '…' }}</strong>
+            <span>{{ $t('ui.favorites') }}</span>
           </router-link>
           <router-link to="/sources" class="metric-pill">
-            <strong>{{ tx(animeStore.homeFeed ? activeSourcesCount : '…') }}</strong>
-            <span>{{ tx('Sources') }}</span>
+            <strong>{{ animeStore.homeFeed ? activeSourcesCount : '…' }}</strong>
+            <span>{{ $t('ui.sources') }}</span>
           </router-link>
           <router-link to="/downloads" class="metric-pill">
             <strong>{{ tx(downloadStore.stats.activeCount) }}</strong>
-            <span>{{ tx('Actifs') }}</span>
+            <span>{{ $t('ui.active_2') }}</span>
           </router-link>
         </div>
 
         <button type="button" class="btn btn-primary" @click="emitOpenPalette">
           <Search :size="16" aria-hidden="true" />
-          <span>{{ tx('Rechercher') }}</span>
+          <span>{{ $t('ui.search') }}</span>
         </button>
       </div>
     </header>
@@ -37,9 +37,9 @@
       <div class="home-section-head">
         <h2 class="section-title" style="margin: 0">
           <Clock :size="18" aria-hidden="true" />
-          {{ tx('Reprendre et récents') }}
+          {{ $t('ui.resume_recent') }}
         </h2>
-        <router-link to="/history" class="btn btn-sm">{{ tx('Historique') }}</router-link>
+        <router-link to="/history" class="btn btn-sm">{{ $t('ui.history') }}</router-link>
       </div>
 
       <div class="native-shelf-row">
@@ -57,15 +57,19 @@
           class="native-shelf-card"
         >
           <div class="shelf-card-top">
-            <span class="badge badge-source">{{ tx(item.source || 'Animé') }}</span>
+            <span class="badge badge-source">{{
+              item.source ? tx(item.source) : $t('ui.anime_singular')
+            }}</span>
             <span v-if="item.episodeNumber" class="ep-badge">
-              {{ tx('Ép.') }} {{ tx(item.episodeNumber) }}
+              {{ $t('ui.ep_2') }} {{ tx(item.episodeNumber) }}
             </span>
           </div>
           <strong class="shelf-card-title">{{
-            tx(item.animeName || item.animeTitle || 'Animé')
+            item.animeName || item.animeTitle
+              ? tx(item.animeName || item.animeTitle)
+              : $t('ui.anime_singular')
           }}</strong>
-          <span class="shelf-card-sub">{{ tx(item.status || 'Récent') }}</span>
+          <span class="shelf-card-sub">{{ item.status ? tx(item.status) : $t('ui.recent') }}</span>
         </router-link>
       </div>
     </section>
@@ -75,9 +79,9 @@
       <div class="home-section-head">
         <h2 class="section-title" style="margin: 0">
           <Bookmark :size="18" aria-hidden="true" />
-          {{ tx('Accès rapide aux favoris') }}
+          {{ $t('ui.quick_access_to_favorites') }}
         </h2>
-        <router-link to="/library" class="btn btn-sm">{{ tx('Voir tout') }}</router-link>
+        <router-link to="/library" class="btn btn-sm">{{ $t('ui.view_all') }}</router-link>
       </div>
       <div class="results-grid">
         <PosterCard
@@ -97,27 +101,27 @@
     <section class="section fade-in" style="margin-top: 0">
       <p v-if="animeStore.error" role="alert">
         {{ tx(animeStore.error) }}
-        <button class="btn" @click="refreshFeed">{{ tx('Réessayer') }}</button>
+        <button class="btn" @click="refreshFeed">{{ $t('ui.retry') }}</button>
       </p>
 
       <div class="releases-tabs-header home-releases-head">
         <h2 class="section-title">
           <Sparkles :size="18" aria-hidden="true" />
-          {{ tx('Dernières Sorties') }}
+          {{ $t('ui.latest_releases') }}
         </h2>
         <div class="home-releases-controls">
           <SourceSelector
             v-model="releaseTab"
             :sources="sourceOptions"
-            :label="tx('Sorties de')"
+            :label="$t('ui.releases_from')"
             :include-all="false"
             @update:model-value="preferences.setDefault"
           />
           <button
             type="button"
             class="icon-button"
-            :title="tx('Actualiser le flux')"
-            :aria-label="tx('Actualiser le flux')"
+            :title="$t('ui.refresh_stream')"
+            :aria-label="$t('ui.refresh_stream')"
             @click="refreshFeed"
           >
             <RefreshCw :size="16" aria-hidden="true" />
@@ -125,7 +129,7 @@
         </div>
       </div>
 
-      <div class="source-filter-chips" role="tablist" :aria-label="tx('Sources')">
+      <div class="source-filter-chips" role="tablist" :aria-label="$t('ui.sources')">
         <button
           v-for="src in sourceOptions"
           :key="src.id"
@@ -150,11 +154,9 @@
             <ShieldCheck :size="15" aria-hidden="true" />
             <span>
               {{
-                tx(
-                  verification.job?.domain === challenge.domain
-                    ? 'Vérification en cours…'
-                    : 'Cette source demande une vérification.',
-                )
+                verification.job?.domain === challenge.domain
+                  ? $t('ui.verification_in_progress')
+                  : $t('ui.this_source_requires_verification')
               }}
             </span>
           </span>
@@ -166,7 +168,7 @@
                 :disabled="verification.busy"
                 @click="verification.complete()"
               >
-                {{ tx('Terminer') }}
+                {{ $t('ui.done') }}
               </button>
               <button
                 type="button"
@@ -174,7 +176,7 @@
                 :disabled="verification.busy"
                 @click="verification.cancel()"
               >
-                {{ tx('Annuler') }}
+                {{ $t('ui.cancel') }}
               </button>
             </template>
             <template v-else-if="verification.preferredMode(challenge.domain)">
@@ -184,7 +186,7 @@
                 :disabled="verification.busy || !!verification.job"
                 @click="startHomeVerification(challenge.domain)"
               >
-                {{ tx('Vérifier l’accès') }}
+                {{ $t('ui.verify_access') }}
               </button>
             </template>
             <template v-else>
@@ -194,7 +196,7 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {{ tx('Ouvrir le site') }}
+                {{ $t('ui.open_website') }}
               </a>
               <button
                 type="button"
@@ -202,7 +204,7 @@
                 :disabled="verification.busy"
                 @click="verification.retry(challenge.domain)"
               >
-                {{ tx('Réessayer') }}
+                {{ $t('ui.retry') }}
               </button>
             </template>
           </div>
@@ -214,9 +216,9 @@
       <p v-for="warning in feedErrors" :key="warning.source" role="alert">
         {{ tx(warning.message) }}
         <a v-if="warning.url" :href="warning.url" target="_blank" rel="noopener noreferrer">{{
-          tx('Ouvrir le site')
+          $t('ui.open_website')
         }}</a>
-        <button class="btn" @click="refreshFeed">{{ tx('Réessayer') }}</button>
+        <button class="btn" @click="refreshFeed">{{ $t('ui.retry') }}</button>
         <ProxyRotationButton v-if="warning.domain" :domain="warning.domain" :retry="refreshFeed" />
       </p>
 
@@ -224,7 +226,7 @@
       <SkeletonGrid
         v-if="isLoadingReleases"
         :count="10"
-        :label="tx('Chargement des dernières sorties…')"
+        :label="$t('ui.loading_latest_releases')"
       />
 
       <div v-else-if="currentReleases.length > 0" class="results-grid animate-fade-in">
@@ -244,10 +246,10 @@
         v-else-if="!feedChallenges.length && !feedErrors.length && !animeStore.error"
         class="empty-state"
       >
-        <h3>{{ tx('Aucune sortie trouvée pour cette source') }}</h3>
-        <p>{{ tx('Actualisez le flux ou essayez une autre source ci-dessus.') }}</p>
+        <h3>{{ $t('ui.no_releases_found_for_this_source') }}</h3>
+        <p>{{ $t('ui.refresh_the_feed_or_try_another_source_above') }}</p>
         <button class="btn btn-primary" style="margin-top: 12px" @click="refreshFeed">
-          {{ tx('Actualiser le flux') }}
+          {{ $t('ui.refresh_stream') }}
         </button>
       </div>
     </section>

@@ -4,7 +4,7 @@
     <div class="glass-panel seanime-status-bar">
       <div class="seanime-status-info">
         <div class="seanime-title-row">
-          <h2>{{ tx('Extensions Seanime') }}</h2>
+          <h2>{{ $t('ui.seanime_extensions') }}</h2>
           <span
             class="seanime-engine-pill"
             :class="{ ok: runtimeAvailable, warn: !runtimeAvailable }"
@@ -13,18 +13,14 @@
             {{
               runtimeAvailable
                 ? engine === 'android-webview'
-                  ? tx('Moteur WebView Android')
-                  : tx('Moteur V8 (mini-racer)')
-                : tx('Moteur JS indisponible')
+                  ? $t('ui.android_webview_engine')
+                  : $t('ui.v8_engine_mini_racer')
+                : $t('ui.js_engine_unavailable')
             }}
           </span>
         </div>
         <p class="seanime-subtitle">
-          {{
-            tx(
-              'Importez des Marketplaces ou dépôts Seanime à côté d’Aniyomi. Les extensions de streaming vidéo (onlinestream-provider) s’exécutent directement dans AnimeLab.',
-            )
-          }}
+          {{ $t('ui.import_seanime_marketplaces_or_repositories_alon') }}
         </p>
       </div>
 
@@ -37,7 +33,7 @@
           @click="handleCheckUpdates"
         >
           <RefreshCw :size="15" />
-          {{ tx(isCheckingUpdates ? 'Vérification…' : 'Vérifier les mises à jour') }}
+          {{ isCheckingUpdates ? $t('ui.checking') : $t('ui.check_for_updates') }}
         </button>
         <button
           v-if="updatesCount > 0"
@@ -48,7 +44,7 @@
           @click="handleUpdateAll"
         >
           <Download :size="15" />
-          {{ tx('Tout mettre à jour') }} ({{ updatesCount }})
+          {{ $t('ui.update_all') }} ({{ updatesCount }})
         </button>
       </div>
     </div>
@@ -59,7 +55,9 @@
       :open="repositories.length === 0"
       data-testid="seanime-repositories-details"
     >
-      <summary>{{ tx('Dépôts & Marketplaces Seanime') }} ({{ repositories.length }})</summary>
+      <summary>
+        {{ $t('ui.seanime_repositories_marketplaces') }} ({{ repositories.length }})
+      </summary>
 
       <div class="glass-panel seanime-import-card">
         <form class="seanime-import-row" @submit.prevent="handleImportRepo">
@@ -67,7 +65,7 @@
             v-model="repoUrl"
             type="url"
             class="input-premium seanime-url-input"
-            :placeholder="tx('URL Marketplace Main.json, dépôt {urls:[...]} ou manifest.json')"
+            :placeholder="$t('ui.marketplace_main_json_url_urls_repo_or_manifest')"
             aria-label="URL du dépôt ou Marketplace Seanime"
             data-testid="seanime-repo-url-input"
           />
@@ -78,7 +76,7 @@
             data-testid="seanime-import-repo-btn"
           >
             <Download :size="15" />
-            {{ tx(isImporting ? 'Importation…' : 'Importer le dépôt') }}
+            {{ isImporting ? $t('ui.importing') : $t('ui.import_repository') }}
           </button>
           <button
             type="button"
@@ -87,7 +85,7 @@
             data-testid="seanime-import-bas1874-btn"
             @click="importBas1874Marketplace"
           >
-            {{ tx('Bas1874 Seanime Marketplace') }}
+            {{ $t('ui.bas1874_seanime_marketplace') }}
           </button>
         </form>
 
@@ -99,7 +97,7 @@
             v-model="manifestUrl"
             type="url"
             class="input-premium seanime-url-input"
-            :placeholder="tx('Installer directement depuis une URL de manifeste (.json)')"
+            :placeholder="$t('ui.install_directly_from_a_manifest_url_json')"
             aria-label="URL de manifeste Seanime"
             data-testid="seanime-manifest-url-input"
           />
@@ -109,7 +107,7 @@
             :disabled="isInstallingManifest || !manifestUrl.trim()"
             data-testid="seanime-install-manifest-btn"
           >
-            {{ tx(isInstallingManifest ? 'Installation…' : 'Installer le manifeste') }}
+            {{ isInstallingManifest ? $t('ui.installing_2') : $t('ui.install_manifest') }}
           </button>
         </form>
 
@@ -125,8 +123,8 @@
                 <strong>{{ repo.name }}</strong>
                 <span class="seanime-pill">{{ repoKindLabel(repo.kind) }}</span>
                 <span class="seanime-pill">
-                  {{ repo.extension_count }} {{ tx('ext.') }} · {{ repo.installed_count }}
-                  {{ tx('inst.') }}
+                  {{ repo.extension_count }} {{ $t('ui.ext') }} · {{ repo.installed_count }}
+                  {{ $t('ui.inst') }}
                 </span>
               </div>
               <small class="seanime-repo-url">{{ repo.url }}</small>
@@ -138,12 +136,12 @@
                 class="btn btn-secondary btn-sm"
                 @click="handleToggleRepo(repo, !repo.is_active)"
               >
-                {{ tx(repo.is_active ? 'Actif' : 'Inactif') }}
+                {{ repo.is_active ? $t('ui.active') : $t('ui.inactive') }}
               </button>
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
-                :title="tx('Actualiser ce dépôt')"
+                :title="$t('ui.refresh_repository')"
                 @click="handleRefreshRepo(repo.id)"
               >
                 <RefreshCw :size="14" />
@@ -151,7 +149,7 @@
               <button
                 type="button"
                 class="btn btn-secondary btn-sm danger-btn"
-                :title="tx('Supprimer ce dépôt')"
+                :title="$t('ui.delete_repository')"
                 @click="handleDeleteRepo(repo.id)"
               >
                 <Trash2 :size="14" />
@@ -165,14 +163,14 @@
     <!-- Search & filter toolbar -->
     <div class="seanime-toolbar">
       <label class="explorer-search seanime-search-label">
-        <span>{{ tx('Rechercher dans Seanime') }}</span>
+        <span>{{ $t('ui.search_seanime') }}</span>
         <div class="seanime-search-box">
           <Search :size="15" class="seanime-search-icon" />
           <input
             v-model="searchQuery"
             type="search"
             class="input-premium"
-            :placeholder="tx('Nom, identifiant, auteur ou description')"
+            :placeholder="$t('ui.name_id_author_or_description')"
             data-testid="seanime-search-input"
           />
         </div>
@@ -187,7 +185,7 @@
             data-testid="seanime-filter-streaming"
             @click="viewFilter = 'streaming'"
           >
-            {{ tx('Streaming vidéo') }} ({{ streamingCount }})
+            {{ $t('ui.video_streaming') }} ({{ streamingCount }})
           </button>
           <button
             type="button"
@@ -196,7 +194,7 @@
             data-testid="seanime-filter-installed"
             @click="viewFilter = 'installed'"
           >
-            {{ tx('Installées') }} ({{ installedCount }})
+            {{ $t('ui.installed') }} ({{ installedCount }})
           </button>
           <button
             type="button"
@@ -205,7 +203,7 @@
             data-testid="seanime-filter-updates"
             @click="viewFilter = 'updates'"
           >
-            {{ tx('Mises à jour') }} ({{ updatesCount }})
+            {{ $t('ui.updates') }} ({{ updatesCount }})
           </button>
           <button
             type="button"
@@ -214,7 +212,7 @@
             data-testid="seanime-filter-all"
             @click="viewFilter = 'all'"
           >
-            {{ tx('Tout le catalogue') }} ({{ extensions.length }})
+            {{ $t('ui.full_catalog') }} ({{ extensions.length }})
           </button>
         </div>
 
@@ -224,7 +222,7 @@
           aria-label="Filtrer par langue"
           data-testid="seanime-lang-filter"
         >
-          <option value="all">{{ tx('Toutes les langues') }}</option>
+          <option value="all">{{ $t('ui.all_languages') }}</option>
           <option v-for="code in availableLanguages" :key="code" :value="code">
             {{ code.toUpperCase() }}
           </option>
@@ -234,17 +232,13 @@
 
     <!-- Loading & empty state -->
     <div v-if="isLoading && extensions.length === 0" class="seanime-empty-state">
-      {{ tx('Chargement du catalogue Seanime…') }}
+      {{ $t('ui.loading_seanime_catalog') }}
     </div>
     <div v-else-if="filteredExtensions.length === 0" class="glass-panel seanime-empty-state">
       <p v-if="extensions.length === 0">
-        {{
-          tx(
-            'Aucun dépôt Seanime importé. Cliquez sur « Bas1874 Seanime Marketplace » ou collez une URL ci-dessus pour commencer.',
-          )
-        }}
+        {{ $t('ui.no_seanime_repository_imported_click_bas1874_sea') }}
       </p>
-      <p v-else>{{ tx('Aucune extension Seanime ne correspond à ces filtres.') }}</p>
+      <p v-else>{{ $t('ui.no_seanime_extensions_match_these_filters') }}</p>
     </div>
 
     <!-- Extensions list -->
@@ -282,16 +276,12 @@
             <span
               v-if="ext.marketplace_meta?.workingTag"
               class="seanime-pill ok"
-              :title="
-                tx(
-                  'Étiquette déclarée dans l’index distant du Marketplace Seanime (non vérifiée localement).',
-                )
-              "
+              :title="$t('ui.tag_declared_in_the_remote_seanime_marketplace_i')"
             >
-              {{ tx('Tag marketplace : OK') }}
+              {{ $t('ui.marketplace_tag_ok') }}
             </span>
             <span v-if="ext.marketplace_meta?.brokenTag" class="seanime-pill warn">
-              {{ tx('Signalée cassée') }}
+              {{ $t('ui.reported_broken') }}
             </span>
             <span
               v-if="ext.installed && ext.health?.last_diagnose"
@@ -299,21 +289,23 @@
               :class="ext.health.last_diagnose.ok ? 'ok' : 'warn'"
               :title="
                 ext.health.last_diagnose.ok
-                  ? `${tx('Dernier test local réussi')} (${ext.health.last_diagnose.stream_count} ${tx('flux')})`
-                  : ext.health.last_diagnose.error || tx('Dernier test local en échec')
+                  ? `${$t('ui.last_local_test_succeeded')} (${ext.health.last_diagnose.stream_count} ${$t('ui.streams')})`
+                  : ext.health.last_diagnose.error || $t('ui.last_local_test_failed')
               "
             >
-              {{ tx(ext.health.last_diagnose.ok ? 'Test local : OK' : 'Test local : Échec') }}
+              {{
+                ext.health.last_diagnose.ok ? $t('ui.local_test_ok') : $t('ui.local_test_failed')
+              }}
             </span>
             <span v-if="ext.needs_config && ext.installed" class="seanime-pill warn">
-              {{ tx('Configuration requise') }}
+              {{ $t('ui.config_required') }}
             </span>
           </div>
 
           <p v-if="ext.description" class="seanime-ext-desc">{{ ext.description }}</p>
 
           <div class="seanime-ext-sub">
-            <span v-if="ext.author">{{ tx('Auteur :') }} {{ ext.author }}</span>
+            <span v-if="ext.author">{{ $t('ui.author') }} {{ ext.author }}</span>
             <span v-if="ext.repo_name">· {{ ext.repo_name }}</span>
             <a
               v-if="ext.website"
@@ -322,7 +314,7 @@
               rel="noopener noreferrer"
               class="seanime-ext-link"
             >
-              <Globe :size="13" /> {{ tx('Site') }}
+              <Globe :size="13" /> {{ $t('ui.website') }}
             </a>
           </div>
 
@@ -334,13 +326,9 @@
             <span
               class="seanime-non-exec-badge"
               data-testid="seanime-non-executable-badge"
-              :title="
-                tx(
-                  'Seules les extensions Seanime de type onlinestream-provider sont exécutées dans AnimeLab.',
-                )
-              "
+              :title="$t('ui.only_seanime_extensions_of_type_onlinestream_pro')"
             >
-              {{ tx('Non exécutable (streaming uniquement)') }}
+              {{ $t('ui.non_executable_streaming_only') }}
             </span>
           </template>
           <template v-else-if="!ext.installed">
@@ -352,7 +340,7 @@
               @click="handleInstallExtension(ext)"
             >
               <Download :size="14" />
-              {{ tx(busyIds.has(ext.ext_id) ? 'Installation…' : 'Installer') }}
+              {{ busyIds.has(ext.ext_id) ? $t('ui.installing_2') : $t('ui.install') }}
             </button>
           </template>
           <template v-else>
@@ -364,7 +352,7 @@
               :data-testid="`seanime-toggle-${ext.ext_id}`"
               @click="handleToggleExtension(ext, !ext.enabled)"
             >
-              {{ tx(ext.enabled ? 'Activée' : 'Désactivée') }}
+              {{ ext.enabled ? $t('ui.enabled') : $t('ui.disabled') }}
             </button>
 
             <router-link
@@ -377,7 +365,7 @@
               class="btn btn-secondary btn-sm"
             >
               <Search :size="14" />
-              {{ tx('Rechercher') }}
+              {{ $t('ui.search') }}
             </router-link>
 
             <button
@@ -388,7 +376,7 @@
               @click="openConfigModal(ext)"
             >
               <Settings2 :size="14" />
-              {{ tx('Configurer') }}
+              {{ $t('ui.configure') }}
             </button>
 
             <button
@@ -399,7 +387,7 @@
               @click="handleDiagnoseExtension(ext)"
             >
               <Zap :size="14" />
-              {{ tx('Tester') }}
+              {{ $t('ui.test') }}
             </button>
 
             <button
@@ -410,7 +398,7 @@
               :data-testid="`seanime-update-${ext.ext_id}`"
               @click="handleUpdateExtension(ext)"
             >
-              {{ tx('Mettre à jour') }}
+              {{ $t('ui.update') }}
             </button>
 
             <button
@@ -421,7 +409,7 @@
               @click="handleUninstallExtension(ext)"
             >
               <Trash2 :size="14" />
-              {{ tx('Désinstaller') }}
+              {{ $t('ui.uninstall') }}
             </button>
           </template>
         </div>
@@ -429,8 +417,8 @@
 
       <div v-if="filteredExtensions.length > visibleLimit" class="seanime-load-more">
         <button type="button" class="btn btn-secondary" @click="visibleLimit += 60">
-          {{ tx('Afficher plus') }} ({{ filteredExtensions.length - visibleLimit }}
-          {{ tx('restantes') }})
+          {{ $t('ui.show_more') }} ({{ filteredExtensions.length - visibleLimit }}
+          {{ $t('ui.remaining') }})
         </button>
       </div>
     </div>
@@ -445,7 +433,7 @@
     >
       <div class="glass-panel seanime-modal">
         <header class="seanime-modal-header">
-          <h3>{{ tx('Configuration :') }} {{ configModal.name }}</h3>
+          <h3>{{ $t('ui.settings_2') }} {{ configModal.name }}</h3>
           <button type="button" class="btn btn-secondary btn-sm" @click="configModal = null">
             <X :size="16" />
           </button>
@@ -478,7 +466,7 @@
                     : 'false'
                 "
               />
-              <span>{{ tx('Activé') }}</span>
+              <span>{{ $t('ui.enabled_2') }}</span>
             </label>
             <input
               v-else
@@ -491,7 +479,7 @@
           </div>
           <div class="seanime-modal-footer">
             <button type="button" class="btn btn-secondary" @click="configModal = null">
-              {{ tx('Annuler') }}
+              {{ $t('ui.cancel') }}
             </button>
             <button
               type="submit"
@@ -499,7 +487,7 @@
               :disabled="isSavingConfig"
               data-testid="seanime-config-save"
             >
-              {{ tx(isSavingConfig ? 'Enregistrement…' : 'Enregistrer') }}
+              {{ isSavingConfig ? $t('ui.saving_2') : $t('ui.save') }}
             </button>
           </div>
         </form>
@@ -516,34 +504,34 @@
     >
       <div class="glass-panel seanime-modal">
         <header class="seanime-modal-header">
-          <h3>{{ tx('Diagnostic :') }} {{ diagnoseResult.extension_id }}</h3>
+          <h3>{{ $t('ui.diagnostics_2') }} {{ diagnoseResult.extension_id }}</h3>
           <button type="button" class="btn btn-secondary btn-sm" @click="diagnoseResult = null">
             <X :size="16" />
           </button>
         </header>
         <div class="seanime-diagnose-body">
           <p>
-            <strong>{{ tx('Statut :') }}</strong>
-            {{ diagnoseResult.ok ? tx('OK') : tx('Échec') }} · <strong>{{ tx('Moteur :') }}</strong>
-            {{ diagnoseResult.engine }} · <strong>{{ tx('Durée :') }}</strong>
-            {{ diagnoseResult.duration_ms }} ms
+            <strong>{{ $t('ui.status') }}</strong>
+            {{ diagnoseResult.ok ? $t('ui.ok') : $t('ui.failed') }} ·
+            <strong>{{ $t('ui.engine') }}</strong> {{ diagnoseResult.engine }} ·
+            <strong>{{ $t('ui.duration') }}</strong> {{ diagnoseResult.duration_ms }} ms
           </p>
           <p>
-            <strong>{{ tx('Compilation JS/TS :') }}</strong>
-            {{ diagnoseResult.syntax_ok ? tx('OK') : tx('Échec') }}
+            <strong>{{ $t('ui.js_ts_compilation') }}</strong>
+            {{ diagnoseResult.syntax_ok ? $t('ui.ok') : $t('ui.failed') }}
           </p>
           <p v-if="diagnoseResult.settings">
-            <strong>{{ tx('Serveurs détectés :') }}</strong>
+            <strong>{{ $t('ui.detected_servers') }}</strong>
             {{ diagnoseResult.settings.episodeServers.join(', ') || '—' }}
           </p>
           <p>
-            <strong>{{ tx('Résultats de recherche :') }}</strong>
-            {{ diagnoseResult.search_count }} · <strong>{{ tx('Épisodes :') }}</strong>
-            {{ diagnoseResult.episode_count }} · <strong>{{ tx('Flux vidéo :') }}</strong>
+            <strong>{{ $t('ui.search_results_2') }}</strong>
+            {{ diagnoseResult.search_count }} · <strong>{{ $t('ui.episodes') }}</strong>
+            {{ diagnoseResult.episode_count }} · <strong>{{ $t('ui.video_streams') }}</strong>
             {{ diagnoseResult.stream_count }}
           </p>
           <p v-if="diagnoseResult.sample_titles?.length">
-            <strong>{{ tx('Exemples :') }}</strong> {{ diagnoseResult.sample_titles.join(' · ') }}
+            <strong>{{ $t('ui.samples') }}</strong> {{ diagnoseResult.sample_titles.join(' · ') }}
           </p>
           <p v-if="diagnoseResult.error" class="seanime-error-text">
             {{ diagnoseResult.error }}
@@ -551,7 +539,7 @@
         </div>
         <div class="seanime-modal-footer">
           <button type="button" class="btn btn-primary" @click="diagnoseResult = null">
-            {{ tx('Fermer') }}
+            {{ $t('ui.close') }}
           </button>
         </div>
       </div>
@@ -571,8 +559,10 @@ import type {
   SeanimeExtension,
   SeanimeRepository,
 } from '@/types/extensions'
-import { tx } from '@/utils/locale'
 
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const BAS1874_URL =
   'https://raw.githubusercontent.com/Bas1874/Seanime-Marketplace/refs/heads/main/Marketplace/Main.json'
 
@@ -646,7 +636,7 @@ function initials(name: string): string {
 
 function repoKindLabel(kind: string): string {
   if (kind === 'marketplace') return 'Marketplace'
-  if (kind === 'repository') return tx('Dépôt')
+  if (kind === 'repository') return t('ui.repository')
   return 'Manifeste'
 }
 

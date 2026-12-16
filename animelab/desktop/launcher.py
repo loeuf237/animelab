@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QFrame, QMessageBox)
 
 from animelab.diagnostics import redact_text
+from animelab.i18n import SUPPORTED_LANGUAGES
 from .launcher_i18n import language, TEXT
 from .launcher_model import LauncherModel
 from .launcher_panels import build_page, TABS
@@ -379,7 +380,7 @@ def open_launcher(directory, probe=False):
                 font = QRawFont.fromFont(ui.font())
                 if not font.isValid() or not all(font.supportsCharacter(ord(c)) for c in 'éÀœ’…'):
                     raise RuntimeError('Launcher outline font lacks required Unicode glyphs')
-                for lang in ('fr', 'en'):
+                for lang in SUPPORTED_LANGUAGES:
                     ui.variables['language'].set(lang)
                     QTest.qWait(50)
                     for page in TABS:

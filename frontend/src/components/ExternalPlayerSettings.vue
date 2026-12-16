@@ -5,14 +5,12 @@
         <ExternalLink :size="20" aria-hidden="true" />
       </div>
       <div>
-        <h2 class="settings-card-title-pro">{{ tx('Lecteur vidéo externe') }}</h2>
+        <h2 class="settings-card-title-pro">{{ $t('ui.external_video_player') }}</h2>
         <p class="settings-card-sub-pro">
           {{
-            tx(
-              config.platform === 'android'
-                ? 'Ouvre vos épisodes dans VLC, mpv-android ou MX Player via le sélecteur Android.'
-                : 'Lancez vos épisodes locaux ou en streaming dans mpv, VLC ou un lecteur personnalisé.',
-            )
+            config.platform === 'android'
+              ? $t('ui.open_episodes_in_vlc_mpv_android_or_mx_player_th')
+              : $t('ui.launch_local_or_streamed_episodes_in_mpv_vlc_or')
           }}
         </p>
       </div>
@@ -22,7 +20,7 @@
       <template v-if="config.platform === 'desktop'">
         <div class="ext-field-group">
           <label class="setting-title-pro" for="external-player-preset">
-            {{ tx('Lecteur externe') }}
+            {{ $t('ui.external_player') }}
           </label>
           <div class="ext-preset-row">
             <select
@@ -31,16 +29,16 @@
               class="input-premium ext-select"
               :disabled="saving"
             >
-              <option value="none">{{ tx('Lecteur intégré uniquement') }}</option>
+              <option value="none">{{ $t('ui.built_in_player_only') }}</option>
               <option v-if="hasSystemOpener || form.preset === 'system'" value="system">
-                {{ tx('Lecteur par défaut du système') }}
+                {{ $t('ui.default_system_player') }}
               </option>
               <option value="mpv">{{ optionLabel('mpv', 'mpv') }}</option>
               <option value="vlc">{{ optionLabel('vlc', 'VLC') }}</option>
               <option v-for="extra in extraDetectedPlayers" :key="extra.id" :value="extra.id">
-                {{ extra.label }} ({{ tx('détecté') }})
+                {{ extra.label }} ({{ $t('ui.detected') }})
               </option>
-              <option value="custom">{{ tx('Chemin personnalisé') }}</option>
+              <option value="custom">{{ $t('ui.custom_path') }}</option>
             </select>
             <div v-if="config.detected.length" class="ext-detected-chips">
               <button
@@ -56,24 +54,20 @@
             </div>
           </div>
           <p v-if="!config.detected.length" class="setting-desc-pro">
-            {{
-              tx(
-                'Aucun lecteur détecté automatiquement : indiquez un chemin personnalisé si mpv ou VLC est installé ailleurs.',
-              )
-            }}
+            {{ $t('ui.no_player_auto_detected_enter_a_custom_path_if_m') }}
           </p>
           <p v-else-if="form.preset === 'none'" class="setting-desc-pro">
             {{
-              tx(
-                `Le bouton « Lecteur externe » utilisera automatiquement ${config.detected[0].label}. Choisissez un lecteur ci-dessus si vous voulez l’utiliser par défaut à la lecture.`,
-              )
+              $t('ui.the_external_player_button_will_automatically_us', {
+                p0: config.detected[0].label,
+              })
             }}
           </p>
         </div>
 
         <div v-if="form.preset === 'custom'" class="ext-field-group">
           <label class="setting-title-pro" for="external-player-path">
-            {{ tx('Chemin de l’exécutable') }}
+            {{ $t('ui.executable_path') }}
           </label>
           <div class="ext-path-row">
             <input
@@ -81,7 +75,7 @@
               v-model="form.customPath"
               type="text"
               class="input-premium ext-path-input"
-              :placeholder="tx('/usr/bin/mpv ou C:\\Program Files\\mpv\\mpv.exe')"
+              :placeholder="$t('ui.usr_bin_mpv_or_c_program_files_mpv_mpv_exe')"
               :disabled="saving"
               autocomplete="off"
             />
@@ -92,27 +86,27 @@
               :disabled="saving"
               @click="browseExecutable"
             >
-              {{ tx('Parcourir…') }}
+              {{ $t('ui.browse') }}
             </button>
           </div>
         </div>
 
         <label v-if="form.preset !== 'none'" class="ext-toggle-row">
           <input v-model="form.preferExternal" type="checkbox" :disabled="saving" />
-          <span>{{ tx('Ouvrir les épisodes par défaut dans le lecteur externe') }}</span>
+          <span>{{ $t('ui.open_episodes_in_the_external_player_by_default') }}</span>
         </label>
       </template>
 
       <template v-else>
         <label class="ext-toggle-row">
           <input v-model="form.preferExternal" type="checkbox" :disabled="saving" />
-          <span>{{ tx('Ouvrir les épisodes par défaut dans un lecteur externe') }}</span>
+          <span>{{ $t('ui.open_episodes_in_an_external_player_by_default') }}</span>
         </label>
       </template>
 
       <div class="ext-actions-row">
         <button type="button" class="btn btn-secondary" :disabled="saving" @click="save">
-          {{ tx(saving ? 'Enregistrement...' : 'Enregistrer le lecteur') }}
+          {{ saving ? $t('ui.saving') : $t('ui.save_player') }}
         </button>
         <p v-if="statusMessage" role="status" class="ext-status-msg" :class="{ isError }">
           {{ tx(statusMessage) }}
@@ -130,7 +124,9 @@ import { usePlayerStore } from '@/stores/player'
 import type { ExternalPlayerSettings } from '@/types/api'
 import { chooseDesktopExternalPlayer } from '@/utils/platform'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 const playerStore = usePlayerStore()
 const loaded = ref(false)
 const saving = ref(false)
@@ -176,7 +172,7 @@ const canBrowseDesktop = computed(() => {
 
 function optionLabel(id: string, name: string): string {
   const found = config.value.detected.some((item) => item.id === id)
-  return found ? `${name} (${tx('détecté')})` : `${name} (${tx('introuvable')})`
+  return found ? `${name} (${t('ui.detected')})` : `${name} (${t('ui.not_found')})`
 }
 
 function applySnapshot(snapshot: ExternalPlayerSettings) {

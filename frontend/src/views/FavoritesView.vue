@@ -2,26 +2,26 @@
   <div class="favorites-view">
     <div class="view-header">
       <div>
-        <h1>{{ tx('Mes Favoris') }}</h1>
+        <h1>{{ $t('ui.my_favorites') }}</h1>
         <p class="subtitle">
-          {{ tx('Vos animés enregistrés et suivis pour le téléchargement automatique.') }}
+          {{ $t('ui.your_saved_anime_monitored_for_automatic_downloa') }}
         </p>
       </div>
       <button class="btn-secondary" @click="libraryStore.fetchFavorites">
-        {{ tx('Actualiser') }}
+        {{ $t('ui.refresh') }}
       </button>
     </div>
 
     <!-- Loading -->
     <div v-if="libraryStore.isLoading && !libraryStore.favorites.length" class="loading-state">
       <div class="spinner"></div>
-      <p>{{ tx('Chargement des favoris...') }}</p>
+      <p>{{ $t('ui.loading_favorites') }}</p>
     </div>
 
     <!-- Empty State -->
     <div v-else-if="!libraryStore.favorites.length" class="empty-state glass-panel">
-      <p>{{ tx("Vous n'avez aucun animé en favori pour l'instant.") }}</p>
-      <router-link to="/" class="btn-primary">{{ tx('Découvrir les sorties') }}</router-link>
+      <p>{{ $t('ui.you_have_no_favorite_anime_yet') }}</p>
+      <router-link to="/" class="btn-primary">{{ $t('ui.discover_releases') }}</router-link>
     </div>
 
     <!-- Favorites Grid -->
@@ -44,17 +44,17 @@
                 :checked="fav.autoDownload"
                 @change="libraryStore.toggleAutoDownload(fav.url, fav.autoDownload)"
               />
-              <span>{{ tx('Téléchargement auto') }}</span>
+              <span>{{ $t('ui.auto_download') }}</span>
             </label>
           </div>
 
           <div class="card-actions">
             <button class="btn-primary btn-sm" @click="openAnime(fav)">
-              {{ tx('Voir la fiche') }}
+              {{ $t('ui.view_details') }}
             </button>
             <button
               class="btn-icon"
-              :title="tx('Retirer des favoris')"
+              :title="$t('ui.remove_from_favorites')"
               @click="removeFavorite(fav)"
             >
               🗑

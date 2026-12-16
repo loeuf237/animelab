@@ -1,31 +1,31 @@
 <template>
   <section class="app-update-settings">
-    <h2>{{ tx('Application et mises à jour') }}</h2>
-    <p>{{ tx('Version installée : {0}').replace('{0}', flow.snapshot?.currentVersion || '—') }}</p>
+    <h2>{{ $t('ui.application_and_updates') }}</h2>
+    <p>{{ $t('ui.installed_version', { p0: flow.snapshot?.currentVersion || '—' }) }}</p>
     <label class="update-switch"
       ><input
         type="checkbox"
         :checked="flow.snapshot?.preferences.checkUpdates ?? true"
         @change="changeAutomatic"
-      />{{ tx('Vérifier les mises à jour au démarrage') }}</label
+      />{{ $t('ui.check_for_updates_on_startup') }}</label
     >
     <label class="update-channel"
-      >{{ tx('Canal des mises à jour')
+      >{{ $t('ui.update_channel')
       }}<select
         class="input-premium"
         :value="flow.snapshot?.preferences.updateChannel || 'beta'"
         @change="changeChannel"
       >
-        <option value="stable">{{ tx('Stable') }}</option>
-        <option value="beta">{{ tx('Bêta') }}</option>
+        <option value="stable">{{ $t('ui.stable') }}</option>
+        <option value="beta">{{ $t('ui.beta') }}</option>
       </select></label
     >
     <div class="update-actions">
       <button class="btn btn-primary" :disabled="flow.checking" @click="check">
-        {{ tx(flow.checking ? 'Vérification…' : 'Vérifier maintenant') }}
+        {{ flow.checking ? $t('ui.checking') : $t('ui.check_now') }}
       </button>
       <button class="btn btn-secondary" @click="flow.screen = 'theme'">
-        {{ tx('Reprendre la configuration') }}
+        {{ $t('ui.run_setup_again') }}
       </button>
     </div>
     <p v-if="status" role="status">{{ tx(status) }}</p>
@@ -44,11 +44,11 @@
         :disabled="flow.installing"
         @click="flow.installUpdate()"
       >
-        {{ tx(flow.installing ? 'Installation en cours…' : 'Télécharger et installer') }}
+        {{ flow.installing ? $t('ui.installing') : $t('ui.download_and_install') }}
         {{ flow.update.release?.version }}
       </button>
       <button class="btn btn-secondary" @click="flow.screen = 'update'">
-        {{ tx('Voir la nouvelle version') }} {{ flow.update.release?.version }}
+        {{ $t('ui.view_the_new_release') }} {{ flow.update.release?.version }}
       </button>
     </div>
     <p
@@ -56,7 +56,7 @@
       role="status"
       style="margin-top: 8px"
     >
-      {{ tx(flow.installStatus.message || 'Installation en cours…') }}
+      {{ flow.installStatus.message ? tx(flow.installStatus.message) : $t('ui.installing') }}
       <span v-if="flow.installStatus.percent > 0">({{ flow.installStatus.percent }}%)</span>
     </p>
     <p v-if="flow.installStatus?.state === 'failed' && flow.installStatus.error" role="alert">
@@ -69,6 +69,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { getUpdateApplyActionLabel, useStartupStore } from '@/stores/startup'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const flow = useStartupStore()
 const applyActionLabel = computed(() => getUpdateApplyActionLabel(flow.installStatus))
 const status = ref('')
@@ -98,7 +101,7 @@ async function changeAutomatic(event: Event) {
   try {
     await flow.save({ checkUpdates: (event.target as HTMLInputElement).checked })
   } catch {
-    error.value = tx('Impossible d’enregistrer les préférences.')
+    error.value = t('ui.could_not_save_preferences')
   }
 }
 async function changeChannel(event: Event) {
@@ -109,7 +112,7 @@ async function changeChannel(event: Event) {
     })
     await check()
   } catch {
-    error.value = tx('Impossible d’enregistrer les préférences.')
+    error.value = t('ui.could_not_save_preferences')
   }
 }
 </script>

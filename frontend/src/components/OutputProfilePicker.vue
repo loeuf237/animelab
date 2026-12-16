@@ -1,9 +1,9 @@
 <template>
   <div class="output-profile">
     <label class="output-profile-choice">
-      <span>{{ tx('Format de sortie') }}</span>
+      <span>{{ $t('ui.output_format') }}</span>
       <select class="input-premium" :value="modelValue?.mode || ''" @change="change">
-        <option value="">{{ tx('Selon le choix de sous-titres') }}</option>
+        <option value="">{{ $t('ui.follow_subtitle_preference') }}</option>
         <option
           v-for="profile in profiles"
           :key="profile.mode"
@@ -17,11 +17,11 @@
     </label>
     <label v-if="modelValue && modelValue.mode !== 'ORIGINAL'" class="output-retention">
       <input type="checkbox" :checked="modelValue.keepOriginals" @change="retention" />
-      <span>{{ tx('Conserver les originaux et la copie de travail') }}</span>
+      <span>{{ $t('ui.keep_originals_and_the_working_copy') }}</span>
     </label>
     <small v-if="error" role="status">{{ error }}</small>
     <small v-if="modelValue?.mode === 'MP4_HARD'">{{
-      tx('Réencodage complet ; une interruption recommence la conversion.')
+      $t('ui.full_re_encoding_an_interruption_restarts_conver')
     }}</small>
   </div>
 </template>
@@ -31,7 +31,9 @@ import { onMounted, ref } from 'vue'
 import { api } from '@/api/client'
 import type { OutputProfile, OutputProfileCapability } from '@/types'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 const props = defineProps<{ modelValue?: OutputProfile }>()
 const emit = defineEmits<{ 'update:modelValue': [value: OutputProfile | undefined] }>()
 const profiles = ref<OutputProfileCapability[]>([])
@@ -46,7 +48,7 @@ onMounted(async () => {
   try {
     profiles.value = await api.getOutputProfiles()
   } catch {
-    error.value = tx('Les formats disponibles ne peuvent pas être vérifiés pour le moment.')
+    error.value = t('ui.available_formats_cannot_be_checked_right_now')
   }
 })
 function change(event: Event) {

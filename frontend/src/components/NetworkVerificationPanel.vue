@@ -1,7 +1,7 @@
 <template>
   <div v-if="verification.notice" class="verification-notice" role="status">
     {{ tx(verification.notice) }}
-    <button class="btn btn-secondary" @click="verification.notice = ''">{{ tx('Masquer') }}</button>
+    <button class="btn btn-secondary" @click="verification.notice = ''">{{ $t('ui.hide') }}</button>
   </div>
 </template>
 <script setup lang="ts">

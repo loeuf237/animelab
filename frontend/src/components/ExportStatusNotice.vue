@@ -2,14 +2,12 @@
   <div v-if="visible" class="export-notice" :class="{ 'export-warning': retryable }" role="status">
     <strong>{{ tx(label) }}</strong>
     <details v-if="task.exportDestination">
-      <summary>{{ tx('Voir l’emplacement') }}</summary>
+      <summary>{{ $t('ui.view_location') }}</summary>
       <span>{{ task.exportDestination }}</span>
     </details>
-    <span v-if="retryable">{{
-      tx('La vidéo vérifiée reste disponible dans la bibliothèque.')
-    }}</span>
+    <span v-if="retryable">{{ $t('ui.the_verified_video_remains_available_in_the_libr') }}</span>
     <details v-if="task.exportError">
-      <summary>{{ tx('Détail de l’export') }}</summary>
+      <summary>{{ $t('ui.export_details') }}</summary>
       {{ tx(task.exportError) }}
     </details>
   </div>

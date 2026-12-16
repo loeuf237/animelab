@@ -9,15 +9,17 @@
             <span
               v-if="playerStore.isDownloaded"
               class="local-badge"
-              :title="tx('Fichier disponible sur le disque dur')"
+              :title="$t('ui.file_available_on_disk')"
             >
               <HardDrive :size="13" aria-hidden="true" />
               <span>Local</span>
             </span>
           </div>
           <span class="episode-title">
-            {{ tx('Épisode') }} {{ tx(playerStore.currentEpisode?.number) }} -
-            {{ tx(playerStore.currentEpisode?.title || 'Streaming') }}
+            {{ $t('ui.episode') }} {{ tx(playerStore.currentEpisode?.number) }} -
+            {{
+              playerStore.currentEpisode?.title ? tx(playerStore.currentEpisode.title) : 'Streaming'
+            }}
           </span>
         </div>
 
@@ -27,22 +29,22 @@
           <div v-if="playerStore.subtitles.length > 0" class="select-group">
             <label style="display: inline-flex; align-items: center; gap: 5px">
               <Subtitles :size="15" aria-hidden="true" />
-              <span>{{ tx('Sous-titres :') }}</span>
+              <span>{{ $t('ui.subtitles') }}</span>
             </label>
             <select
               :value="playerStore.selectedSubtitle || ''"
               class="header-select"
               @change="onSubtitleChange($event)"
             >
-              <option value="">{{ tx('Désactivés') }}</option>
+              <option value="">{{ $t('ui.disabled_2') }}</option>
               <option v-for="sub in playerStore.subtitles" :key="sub.src" :value="sub.src">
-                {{ tx(sub.label || 'Français') }}
+                {{ sub.label ? tx(sub.label) : $t('ui.french_lang') }}
               </option>
             </select>
           </div>
 
           <div v-if="playerStore.audioTracks.length > 1" class="select-group">
-            <label>{{ tx('Audio :') }}</label>
+            <label>{{ $t('ui.audio') }}</label>
             <select
               class="header-select"
               :value="playerStore.selectedAudio || ''"
@@ -59,7 +61,7 @@
           </div>
           <!-- Server Selector -->
           <div v-if="playerStore.availableServers.length > 1" class="select-group">
-            <label>{{ tx('Serveur :') }}</label>
+            <label>{{ $t('ui.server') }}</label>
             <select
               :value="playerStore.selectedServer"
               class="header-select"
@@ -73,7 +75,7 @@
 
           <!-- Quality Selector -->
           <div v-if="hasQualities" class="select-group">
-            <label>{{ tx('Qualité :') }}</label>
+            <label>{{ $t('ui.quality') }}</label>
             <select
               :value="playerStore.selectedQuality"
               class="header-select"
@@ -92,18 +94,18 @@
             type="button"
             class="btn btn-secondary btn-sm player-external-btn"
             :disabled="playerStore.externalLaunching"
-            :title="tx('Ouvrir dans un lecteur externe')"
+            :title="$t('ui.open_in_external_player')"
             @click="openInExternalPlayer"
           >
             <ExternalLink :size="15" aria-hidden="true" />
-            <span class="player-external-label">{{ tx('Lecteur externe') }}</span>
+            <span class="player-external-label">{{ $t('ui.external_player') }}</span>
           </button>
 
           <button
             type="button"
             class="btn-icon player-close-btn"
-            :title="tx('Fermer (Échap)')"
-            :aria-label="tx('Fermer (Échap)')"
+            :title="$t('ui.close_escape')"
+            :aria-label="$t('ui.close_escape')"
             @click="playerStore.closePlayer"
           >
             <X :size="18" aria-hidden="true" />
@@ -133,7 +135,7 @@
             v-for="(sub, i) in playerStore.subtitles"
             :key="sub.src || i"
             :kind="sub.kind || 'captions'"
-            :label="tx(sub.label || 'Français')"
+            :label="sub.label ? tx(sub.label) : $t('ui.french_lang')"
             :srclang="sub.srclang || 'fr'"
             :src="sub.src"
             :default="playerStore.selectedSubtitle === sub.src"
@@ -144,7 +146,7 @@
         <!-- Loading overlay -->
         <div v-if="playerStore.isLoading" class="player-state-overlay">
           <div class="spinner"></div>
-          <p>{{ tx('Résolution du flux vidéo...') }}</p>
+          <p>{{ $t('ui.resolving_video_stream') }}</p>
         </div>
 
         <!-- Error overlay -->
@@ -164,7 +166,7 @@
           <p>{{ tx(playerStore.error) }}</p>
           <div class="player-error-actions">
             <button type="button" class="btn btn-primary" @click="retryPlayback">
-              {{ tx('Réessayer') }}
+              {{ $t('ui.retry') }}
             </button>
             <button
               v-if="
@@ -176,7 +178,7 @@
               @click="openInExternalPlayer"
             >
               <ExternalLink :size="15" aria-hidden="true" />
-              {{ tx('Ouvrir dans le lecteur externe') }}
+              {{ $t('ui.open_in_external_player_2') }}
             </button>
           </div>
         </div>
@@ -187,7 +189,7 @@
       </p>
       <div v-if="playerStore.pendingExternalWatch" class="external-watch-bar" role="status">
         <span>
-          {{ tx('Lecture dans le lecteur externe') }} ({{
+          {{ $t('ui.playing_in_external_player') }} ({{
             tx(playerStore.pendingExternalWatch.playerName)
           }})
         </span>
@@ -199,14 +201,14 @@
             @click="markExternalEpisodeWatched"
           >
             <Check :size="14" aria-hidden="true" />
-            {{ tx('Marquer comme vu') }}
+            {{ $t('ui.mark_as_watched') }}
           </button>
           <button
             type="button"
             class="btn btn-secondary btn-sm"
             @click="playerStore.dismissExternalWatch"
           >
-            {{ tx('Fermer') }}
+            {{ $t('ui.close') }}
           </button>
         </div>
       </div>
@@ -225,12 +227,12 @@
           @click="playerStore.playPrev"
         >
           <SkipBack :size="15" aria-hidden="true" />
-          {{ tx('Épisode précédent') }}
+          {{ $t('ui.previous_episode') }}
         </button>
 
         <span class="source-tag">
-          {{ tx('Source :') }} {{ tx(playerStore.source) }} •
-          {{ tx(playerStore.serverType || 'Direct') }}
+          {{ $t('ui.source') }} {{ tx(playerStore.source) }} •
+          {{ playerStore.serverType ? tx(playerStore.serverType) : 'Direct' }}
         </span>
 
         <button
@@ -239,7 +241,7 @@
           :disabled="!playerStore.hasNext"
           @click="playerStore.playNext"
         >
-          {{ tx('Épisode suivant') }}
+          {{ $t('ui.next_episode') }}
           <SkipForward :size="15" aria-hidden="true" />
         </button>
       </div>

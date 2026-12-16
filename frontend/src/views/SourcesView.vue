@@ -3,11 +3,11 @@
     <template v-if="!sourceId">
       <header class="source-heading">
         <div>
-          <h1>{{ tx('Explorer') }}</h1>
-          <p>{{ tx('Parcourez vos catalogues et les extensions installées.') }}</p>
+          <h1>{{ $t('ui.explore') }}</h1>
+          <p>{{ $t('ui.browse_catalogs_and_installed_extensions') }}</p>
         </div>
         <router-link to="/extensions" class="btn btn-secondary">{{
-          tx('Gérer les extensions')
+          $t('ui.manage_extensions')
         }}</router-link>
       </header>
       <ExplorerNavigation active="sources" />
@@ -15,14 +15,14 @@
         v-model="sourceQuery"
         class="input"
         type="search"
-        :placeholder="tx('Filtrer les sources par nom ou langue')"
-        :aria-label="tx('Filtrer les sources')"
+        :placeholder="$t('ui.filter_sources_by_name_or_language')"
+        :aria-label="$t('ui.filter_sources')"
       />
       <p v-if="listError" role="alert">
         {{ tx(listError) }}
-        <button class="btn btn-secondary" @click="loadSources">{{ tx('Réessayer') }}</button>
+        <button class="btn btn-secondary" @click="loadSources">{{ $t('ui.retry') }}</button>
       </p>
-      <p v-if="listLoading" role="status">{{ tx('Chargement des sources…') }}</p>
+      <p v-if="listLoading" role="status">{{ $t('ui.loading_sources') }}</p>
       <section v-for="group in groups" :key="group.type" class="source-group">
         <h2>{{ tx(group.label) }}</h2>
         <div v-if="group.sources.length" class="source-list">
@@ -39,8 +39,8 @@
               </button>
               <details v-if="item.isEnabled" class="source-view-menu">
                 <summary
-                  :aria-label="tx(`Catalogues de ${item.name}`)"
-                  :title="tx(`Catalogues de ${item.name}`)"
+                  :aria-label="$t('ui.catalogs', { p0: item.name })"
+                  :title="$t('ui.catalogs', { p0: item.name })"
                 >
                   <SlidersHorizontal :size="20" />
                 </summary>
@@ -56,16 +56,12 @@
                 </div>
               </details>
               <router-link v-else to="/extensions" class="source-enable">{{
-                tx('Activer')
+                $t('ui.enable')
               }}</router-link>
               <button
                 type="button"
                 class="source-pin"
-                :aria-label="
-                  tx(
-                    `${preferences.pinned.includes(item.id) ? 'Désépingler' : 'Épingler'} ${item.name}`,
-                  )
-                "
+                :aria-label="`${preferences.pinned.includes(item.id) ? 'Désépingler' : 'Épingler'} ${item.name}`"
                 :aria-pressed="preferences.pinned.includes(item.id)"
                 @click="preferences.toggle(item.id)"
               >
@@ -80,22 +76,20 @@
         </div>
         <p v-else class="source-empty">
           {{
-            tx(
-              group.type === 'native'
-                ? 'Aucune source ne correspond.'
-                : 'Aucune extension installée ne correspond. Ajoutez et activez une extension depuis Extensions.',
-            )
+            group.type === 'native'
+              ? $t('ui.no_matching_sources')
+              : $t('ui.no_matching_installed_extensions_add_and_enable')
           }}
         </p>
       </section>
     </template>
 
     <template v-else>
-      <router-link to="/sources" class="source-back">{{ tx('← Toutes les sources') }}</router-link>
+      <router-link to="/sources" class="source-back">{{ $t('ui.all_sources_2') }}</router-link>
       <header class="source-heading">
         <div>
-          <h1>{{ tx(currentSource?.name || 'Catalogue') }}</h1>
-          <p>{{ tx(currentSource ? host(currentSource.baseUrl) : sourceId) }}</p>
+          <h1>{{ currentSource?.name ? tx(currentSource.name) : $t('ui.catalog_2') }}</h1>
+          <p>{{ currentSource ? host(currentSource.baseUrl) : sourceId }}</p>
         </div>
         <div class="source-heading-actions">
           <button
@@ -105,16 +99,16 @@
             :disabled="verification.busy || !!verification.job"
             @click="verification.openWebView(currentSource.baseUrl)"
           >
-            {{ tx('Ouvrir en WebView') }}
+            {{ $t('ui.open_in_webview') }}
           </button>
           <button class="btn btn-secondary" :disabled="loading" @click="refreshCatalogue">
-            {{ tx('Actualiser') }}
+            {{ $t('ui.refresh') }}
           </button>
         </div>
       </header>
       <p v-if="listError" role="alert">{{ tx(listError) }}</p>
       <template v-if="currentSource?.isEnabled">
-        <nav class="catalogue-tabs" :aria-label="tx('Catalogues de la source')">
+        <nav class="catalogue-tabs" :aria-label="$t('ui.source_catalogs')">
           <button
             v-for="view in currentSource.views"
             :key="view.id"
@@ -133,15 +127,13 @@
               class="input"
               type="search"
               :placeholder="
-                tx(
-                  selectedTags.length && !currentSource.multiTags
-                    ? 'Rechercher dans la page filtrée'
-                    : 'Rechercher un animé dans cette source',
-                )
+                selectedTags.length && !currentSource.multiTags
+                  ? $t('ui.search_the_filtered_page')
+                  : $t('ui.search_this_source_for_anime')
               "
-              :aria-label="tx('Rechercher dans cette source')"
+              :aria-label="$t('ui.search_this_source')"
               @input="invalidatePending"
-            /><button class="btn btn-primary" type="submit">{{ tx('Rechercher') }}</button>
+            /><button class="btn btn-primary" type="submit">{{ $t('ui.search') }}</button>
           </div>
           <div v-if="currentSource?.runtime !== 'seanime'" class="catalogue-tools">
             <button
@@ -150,11 +142,11 @@
               :aria-expanded="filtersOpen"
               @click="filtersOpen = !filtersOpen"
             >
-              {{ tx('Genres et filtres')
-              }}{{ tx(selectedTags.length ? ` (${selectedTags.length})` : '') }}
+              {{ $t('ui.genres_and_filters')
+              }}{{ selectedTags.length ? $t('ui.label_2', { p0: selectedTags.length }) : '' }}
             </button>
             <label
-              >{{ tx('Tri') }}
+              >{{ $t('ui.sort') }}
               <select v-model="order" @change="applyFilters">
                 <option v-for="option in filters.orders" :key="option.id" :value="option.id">
                   {{ tx(option.label) }}
@@ -167,21 +159,21 @@
               class="btn btn-secondary"
               @click="resetFilters"
             >
-              {{ tx('Réinitialiser') }}
+              {{ $t('ui.reset') }}
             </button>
           </div>
           <div v-if="filtersOpen" class="source-filters">
-            <p v-if="filtersLoading" role="status">{{ tx('Chargement des filtres…') }}</p>
+            <p v-if="filtersLoading" role="status">{{ $t('ui.loading_filters') }}</p>
             <p v-if="filtersError" role="alert">
               {{ tx(filtersError) }}
               <button class="btn btn-secondary" type="button" @click="loadFilters">
-                {{ tx('Réessayer') }}
+                {{ $t('ui.retry') }}
               </button>
             </p>
             <template v-if="nativeFilters.length">
               <NativeSourceFilters v-model="nativeFilters" />
               <button type="submit" class="btn btn-primary">
-                {{ tx('Appliquer les filtres') }}
+                {{ $t('ui.apply_filters') }}
               </button>
             </template>
             <template v-else-if="filters.tags.length">
@@ -189,11 +181,11 @@
                 v-model="tagQuery"
                 type="search"
                 class="input"
-                :placeholder="tx('Trouver un genre ou un tag')"
-                :aria-label="tx('Rechercher un tag')"
+                :placeholder="$t('ui.find_a_genre_or_tag')"
+                :aria-label="$t('ui.search_tags')"
               />
               <p v-if="!currentSource.multiTags">
-                {{ tx('Cette source accepte un filtre à la fois.') }}
+                {{ $t('ui.this_source_supports_one_filter_at_a_time') }}
               </p>
               <div v-for="group in tagGroups" :key="group.name" class="tag-group">
                 <strong>{{ tx(group.name) }}</strong>
@@ -212,18 +204,18 @@
                 </div>
               </div>
               <button type="submit" class="btn btn-primary">
-                {{ tx('Appliquer les filtres') }}
+                {{ $t('ui.apply_filters') }}
               </button>
             </template>
             <p v-else-if="!filtersLoading && !filtersError">
-              {{ tx('Cette source ne propose pas de filtres par genre ou tag dans ce catalogue.') }}
+              {{ $t('ui.this_source_does_not_offer_genre_or_tag_filters') }}
             </p>
           </div>
         </form>
         <VerificationPrompt :challenges="challenges" />
         <p v-if="pageError" class="catalogue-error" role="alert">
           {{ tx(pageError) }}
-          <button class="btn btn-secondary" @click="refreshCatalogue">{{ tx('Réessayer') }}</button>
+          <button class="btn btn-secondary" @click="refreshCatalogue">{{ $t('ui.retry') }}</button>
           <ProxyRotationButton
             :domain="host(currentSource.baseUrl)"
             :retry="
@@ -234,22 +226,18 @@
           />
         </p>
         <p v-if="queryScope === 'page'" class="source-hint">
-          {{
-            tx(
-              'Le titre est filtré dans la page affichée. Chargez la suite pour parcourir les autres résultats du tag.',
-            )
-          }}
+          {{ $t('ui.title_filtering_applies_to_the_current_page_load') }}
         </p>
         <div class="catalogue-result-heading">
           <h2>{{ tx(currentSource.views.find((v) => v.id === mode)?.label) }}</h2>
           <span>
             <template v-if="loading && results.length">
-              {{ tx(results.length) }} {{ tx('résultat(s) chargé(s)') }} · {{ tx('chargement…') }}
+              {{ tx(results.length) }} {{ $t('ui.results_loaded') }} · {{ $t('ui.loading_2') }}
             </template>
             <template v-else-if="loading">
-              {{ tx('Chargement du catalogue…') }}
+              {{ $t('ui.loading_catalog') }}
             </template>
-            <template v-else> {{ tx(results.length) }} {{ tx('résultat(s) chargé(s)') }} </template>
+            <template v-else> {{ tx(results.length) }} {{ $t('ui.results_loaded') }} </template>
           </span>
         </div>
         <div v-if="loading" class="catalogue-progress-bar" aria-hidden="true">
@@ -258,7 +246,7 @@
         <SkeletonGrid
           v-if="loading && !results.length"
           :count="8"
-          :label="tx('Chargement des animés en cours…')"
+          :label="$t('ui.loading_anime_list')"
         />
         <div v-else-if="results.length || loading" class="anime-grid">
           <AnimeCard
@@ -273,17 +261,15 @@
           class="source-empty"
         >
           {{
-            tx(
-              mode === 'search' && !query.trim() && !selectedTags.length
-                ? currentSource.runtime === 'seanime'
-                  ? "Cette extension Seanime fonctionne par recherche : saisissez le titre d'un animé ci-dessus pour explorer son catalogue."
-                  : 'Saisissez un titre pour lancer la recherche.'
-                : 'Aucun résultat avec ces critères.',
-            )
+            mode === 'search' && !query.trim() && !selectedTags.length
+              ? currentSource.runtime === 'seanime'
+                ? $t('ui.this_seanime_extension_is_search_based_enter_an')
+                : $t('ui.enter_a_title_to_start_searching')
+              : $t('ui.no_results_match_these_criteria')
           }}
         </p>
         <p v-if="hasUnappliedFilters" class="source-hint">
-          {{ tx('Appliquez vos critères pour actualiser les résultats.') }}
+          {{ $t('ui.apply_your_filters_to_refresh_the_results') }}
         </p>
         <button
           v-if="nextCursor && !hasUnappliedFilters"
@@ -291,12 +277,12 @@
           :disabled="loading"
           @click="fetchPage(nextCursor, true)"
         >
-          {{ tx(loading ? 'Chargement…' : 'Charger la suite') }}
+          {{ loading ? $t('ui.loading') : $t('ui.load_more') }}
         </button>
       </template>
       <p v-else-if="!listLoading" role="alert">
-        {{ tx('Cette source est introuvable ou désactivée.') }}
-        <router-link to="/extensions">{{ tx('Gérer les extensions') }}</router-link>
+        {{ $t('ui.this_source_was_not_found_or_is_disabled') }}
+        <router-link to="/extensions">{{ $t('ui.manage_extensions') }}</router-link>
       </p>
     </template>
   </div>

@@ -2,7 +2,7 @@
   <StartupFlow />
   <div v-if="startup.screen === 'app'" class="app-shell">
     <!-- Left Navigation Sidebar -->
-    <a class="skip-link" href="#main-content">{{ tx('Aller au contenu') }}</a>
+    <a class="skip-link" href="#main-content">{{ $t('ui.skip_to_content') }}</a>
     <AppSidebar :inert="isPaletteOpen" />
 
     <!-- Top Action Bar -->

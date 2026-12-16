@@ -1,7 +1,7 @@
 <template>
   <section v-if="repositories.length" class="repositories">
-    <h2>{{ tx('Dépôts d’extensions') }}</h2>
-    <p>{{ tx('Les dépôts coexistent. Les désactiver ne désinstalle pas leurs extensions.') }}</p>
+    <h2>{{ $t('ui.extension_repositories') }}</h2>
+    <p>{{ $t('ui.repositories_coexist_cleanly_disabling_one_does') }}</p>
     <article v-for="repository in repositories" :key="repository.id">
       <label>
         <input
@@ -14,23 +14,23 @@
       </label>
       <p>{{ repository.url }}</p>
       <p v-if="repository.last_error" role="alert">
-        {{ tx('Le dernier rafraîchissement a échoué :') }} {{ repository.last_error }}
+        {{ $t('ui.last_refresh_failed') }} {{ repository.last_error }}
       </p>
       <div v-if="repository.pending_signing_key">
         <p>
-          {{ tx('Le signataire annoncé a changé. Les nouvelles installations sont suspendues.') }}
+          {{ $t('ui.the_advertised_signer_changed_new_installations') }}
         </p>
         <p>{{ repository.signing_key }} → {{ repository.pending_signing_key }}</p>
         <button class="btn btn-secondary" :disabled="busy" @click="approve(repository)">
-          {{ tx('Examiner et approuver la nouvelle clé') }}
+          {{ $t('ui.review_and_approve_new_key') }}
         </button>
       </div>
     </article>
     <p v-if="error" role="alert">{{ error }}</p>
     <ConfirmDialog
       :open="Boolean(pendingApproval)"
-      :title="tx('Approuver ce changement de signataire du dépôt ?')"
-      :confirm-label="tx('Approuver')"
+      :title="$t('ui.approve_this_repository_signer_change')"
+      :confirm-label="$t('ui.approve')"
       :busy="busy"
       @cancel="pendingApproval = null"
       @confirm="confirmApprove"
@@ -48,8 +48,11 @@
 import { onMounted, ref } from 'vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { api } from '@/api/client'
-import { tx } from '@/utils/locale'
+
 import type { ExtensionRepository } from '@/types/api'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const emit = defineEmits<{ changed: [] }>()
 const repositories = ref<ExtensionRepository[]>([])
 const busy = ref(false),
@@ -68,7 +71,7 @@ async function toggle(id: number, enabled: boolean) {
     await reload()
     emit('changed')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : tx('Échec de l’opération.')
+    error.value = failure instanceof Error ? failure.message : t('ui.operation_failed')
   } finally {
     busy.value = false
   }
@@ -89,7 +92,7 @@ async function confirmApprove() {
     await reload()
     emit('changed')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : tx('Échec de l’opération.')
+    error.value = failure instanceof Error ? failure.message : t('ui.operation_failed')
   } finally {
     busy.value = false
   }

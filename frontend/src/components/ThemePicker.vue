@@ -1,6 +1,6 @@
 <template>
   <div class="theme-picker">
-    <div class="theme-modes" role="group" :aria-label="tx('Mode d’affichage')">
+    <div class="theme-modes" role="group" :aria-label="$t('ui.display_mode')">
       <button
         v-for="mode in modes"
         :key="mode.id"
@@ -11,7 +11,7 @@
         <Check v-if="themeMode === mode.id" aria-hidden="true" />{{ tx(mode.label) }}
       </button>
     </div>
-    <div class="theme-variants" role="group" :aria-label="tx('Palette de couleurs')">
+    <div class="theme-variants" role="group" :aria-label="$t('ui.color_palette')">
       <button
         v-for="variant in variants"
         :key="variant.id"

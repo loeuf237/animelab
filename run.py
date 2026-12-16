@@ -23,7 +23,7 @@ import uvicorn
 from animelab.config import IS_ANDROID, settings
 from animelab import __version__
 from animelab.progressive import ProgressiveAppLoader, ProgressiveRouteMiddleware
-from animelab.services.i18n_service import current_request_lang, detect_client_language
+from animelab.i18n import current_request_lang, detect_client_language, match_supported_language
 
 logger = logging.getLogger("animelab")
 
@@ -118,10 +118,12 @@ app.add_middleware(
 
 @app.middleware("http")
 async def i18n_middleware(request: Request, call_next):
-    lang = request.query_params.get("lang")
-    if not lang or lang not in ("fr", "en"):
-        lang = request.cookies.get("animan_lang")
-    if not lang or lang not in ("fr", "en"):
+    raw_query = request.query_params.get("lang")
+    matched_query = match_supported_language(raw_query)
+    lang = matched_query
+    if not lang:
+        lang = match_supported_language(request.cookies.get("animan_lang"))
+    if not lang:
         lang = detect_client_language(request.headers.get("accept-language"))
     
     token = current_request_lang.set(lang)
@@ -136,7 +138,7 @@ async def i18n_middleware(request: Request, call_next):
         path.startswith(("/static", "/assets", "/css", "/js", "/img", "/api/media"))
         or path in ("/favicon.ico", "/manifest.json", "/sw.js", "/offline.html")
     )
-    if "lang" in request.query_params and request.query_params["lang"] in ("fr", "en"):
+    if matched_query:
         response.set_cookie(key="animan_lang", value=lang, max_age=31536000, httponly=False, samesite="lax")
     elif not is_static_or_media and not request.cookies.get("animan_lang"):
         response.set_cookie(key="animan_lang", value=lang, max_age=31536000, httponly=False, samesite="lax")

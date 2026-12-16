@@ -1,0 +1,47 @@
+{
+  "category": {
+    "conflict": "すでに処理が進行中か、別の操作と競合しています。",
+    "export": "公開に失敗しました。ローカルコピーから再試行してください。",
+    "internal": "内部エラーが発生しました。",
+    "media": "メディアを処理できませんでした。ダウンロードを再試行してください。",
+    "network": "サイトへの接続に失敗しました。もう一度お試しください。",
+    "not_found": "要求されたリソースが見つかりません。",
+    "permission": "設定でストレージへのアクセスを許可してください。",
+    "protection": "サイトで認証が必要です。",
+    "rate_limit": "サイトがリクエストを制限しています。しばらく待ってから再試行してください。",
+    "validation": "一部のパラメーターが無効です。"
+  },
+  "code": {
+    "cancelled": "拡張機能の操作がキャンセルされました。",
+    "extension_abi_incompatible": "この APK 内のクラスまたはライブラリは現在のランタイムと互換性がありません。",
+    "extension_reference_budget": "APK 参照ストレージが上限に達しました。ライブラリ参照は削除されませんでした。",
+    "extension_reference_invalid": "この APK 拡張機能が提供する内部参照が無効です。",
+    "extension_reference_too_large": "この拡張機能の内部データが APK ランタイムの上限を超えています。",
+    "extension_runtime_busy": "APK ランタイムがビジー状態です。現在の呼び出しが完了するまでお待ちください。",
+    "extension_runtime_error": "この操作中に拡張機能のコードが失敗しました。",
+    "extension_runtime_timeout": "拡張機能がこの操作の許可されたタイムアウトを超過しました。",
+    "extension_runtime_unavailable": "APK ランタイムが利用できません。読み込みを再試行してください。",
+    "extension_untrusted": "実行する前にこの APK のバージョンと署名者を承認してください。",
+    "geo_blocked": "お住まいの国または地域ではこのコンテンツを利用できません。",
+    "rate_limited": "サーバーのレート制限に達しました",
+    "source_operation_unsupported": "このソースはこの操作に対応していません。",
+    "storage_permission_required": "設定でストレージへのアクセスを許可してください。",
+    "upstream_error": "サイトへの接続に失敗しました。もう一度お試しください。",
+    "verification_cancelled": "この認証セッションは閉じられました。新しいウィンドウを開いてください。",
+    "verification_mode_unavailable": "この認証モードはこのプラットフォームまたはプロキシでは利用できません。",
+    "verification_required": "{domain} の認証が必要です",
+    "verification_route_changed": "ネットワーク経路が変更されました。このウィンドウを閉じて認証をやり直してください。"
+  },
+  "health": {
+    "empty": "ソースから利用可能なコンテンツが返されませんでした。",
+    "healthy": "ソースは正常に動作しています。",
+    "http_error": "サイトがリクエストを拒否しました。",
+    "internal_error": "内部エラーが発生しました。",
+    "network_error": "サイトへの接続に失敗しました。もう一度お試しください。",
+    "parse_error": "サイトの応答が期待される形式と一致しません。",
+    "protection": "サイトで認証が必要です。",
+    "rate_limited": "サイトがリクエストを制限しています。しばらく待ってから再試行してください。",
+    "selector_error": "期待される要素が見つからないか、セレクターが無効です。レシピを確認してください。",
+    "unsupported": "このソースはこの操作に対応していません。"
+  }
+}

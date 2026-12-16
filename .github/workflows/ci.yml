@@ -62,6 +62,7 @@ jobs:
         run: |
           uv export --locked --no-dev --no-hashes --no-emit-project --output-file requirements.txt > /dev/null
           git diff --exit-code -- requirements.txt uv.lock
+      - run: uv run --locked python scripts/i18n_sync.py check
       - run: uv run --locked python -m ruff check .
       - run: uv run --locked python -m mypy
 

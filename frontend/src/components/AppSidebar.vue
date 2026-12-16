@@ -1,9 +1,9 @@
 <template>
-  <aside class="app-sidebar" :aria-label="tx('Navigation principale')">
+  <aside class="app-sidebar" :aria-label="$t('ui.primary_navigation')">
     <div class="sidebar-top-row">
       <router-link to="/" class="brand-mark" aria-label="AnimeLab">
         <span class="brand-icon">
-          <img :src="brandIcon" :alt="tx('AnimeLab Logo')" class="brand-logo-img" />
+          <img :src="brandIcon" :alt="$t('ui.animelab_logo')" class="brand-logo-img" />
         </span>
         <span class="brand-name">Anime<span>Lab</span></span>
       </router-link>
@@ -11,8 +11,8 @@
       <button
         type="button"
         class="sidebar-collapse-btn"
-        :aria-label="tx(collapsed ? 'Déplier la barre latérale' : 'Réduire la barre latérale')"
-        :title="tx(collapsed ? 'Déplier la barre latérale' : 'Réduire la barre latérale')"
+        :aria-label="collapsed ? $t('ui.expand_sidebar') : $t('ui.collapse_sidebar')"
+        :title="collapsed ? $t('ui.expand_sidebar') : $t('ui.collapse_sidebar')"
         :aria-pressed="collapsed"
         @click="toggleCollapse"
       >
@@ -23,48 +23,48 @@
 
     <div class="sidebar-menu">
       <div class="sidebar-group">
-        <span class="sidebar-group-label">{{ tx('Principal') }}</span>
+        <span class="sidebar-group-label">{{ $t('ui.main') }}</span>
         <router-link
           to="/"
-          :aria-label="tx('Accueil')"
-          :title="tx('Accueil')"
+          :aria-label="$t('ui.home')"
+          :title="$t('ui.home')"
           class="side-link"
           active-class="active"
           exact-active-class="active"
         >
           <Home :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_home') || 'Accueil') }}</span>
+          <span>{{ $t('nav_home') }}</span>
         </router-link>
 
         <router-link
           to="/library"
-          :aria-label="tx('Bibliothèque')"
-          :title="tx('Bibliothèque')"
+          :aria-label="$t('ui.library_2')"
+          :title="$t('ui.library_2')"
           class="side-link"
           active-class="active"
         >
           <Library :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_library') || 'Bibliothèque') }}</span>
+          <span>{{ $t('nav_library') }}</span>
         </router-link>
 
         <router-link
           to="/history"
-          :aria-label="tx('Historique')"
-          :title="tx('Historique')"
+          :aria-label="$t('ui.history')"
+          :title="$t('ui.history')"
           class="side-link"
           active-class="active"
         >
           <History :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_history') || 'Historique') }}</span>
+          <span>{{ $t('nav_history') }}</span>
         </router-link>
       </div>
 
       <div class="sidebar-group">
-        <span class="sidebar-group-label">{{ tx('Découverte') }}</span>
+        <span class="sidebar-group-label">{{ $t('ui.discovery') }}</span>
         <router-link
           to="/sources"
           aria-label="Sources"
-          :title="tx('Sources')"
+          :title="$t('ui.sources')"
           class="side-link"
           active-class="active"
         >
@@ -75,40 +75,40 @@
         <router-link
           to="/extensions"
           aria-label="Extensions"
-          :title="tx('Extensions')"
+          :title="$t('ui.extensions')"
           class="side-link"
           active-class="active"
         >
           <Puzzle :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_extensions') || 'Extensions') }}</span>
+          <span>{{ $t('nav_extensions') }}</span>
         </router-link>
       </div>
 
       <div class="sidebar-group">
-        <span class="sidebar-group-label">{{ tx('Application') }}</span>
+        <span class="sidebar-group-label">{{ $t('ui.application') }}</span>
         <router-link
           to="/downloads"
-          :aria-label="tx('Téléchargements')"
-          :title="tx('Téléchargements')"
+          :aria-label="$t('ui.downloads')"
+          :title="$t('ui.downloads')"
           class="side-link"
           active-class="active"
         >
           <Download :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_downloads') || 'Téléchargements') }}</span>
+          <span>{{ $t('nav_downloads') }}</span>
           <span v-if="downloadStore.stats.activeCount > 0" class="side-badge">
-            {{ tx(downloadStore.stats.activeCount) }}
+            {{ downloadStore.stats.activeCount }}
           </span>
         </router-link>
 
         <router-link
           to="/settings"
-          :aria-label="tx('Paramètres')"
-          :title="tx('Paramètres')"
+          :aria-label="$t('ui.settings')"
+          :title="$t('ui.settings')"
           class="side-link"
           active-class="active"
         >
           <Settings :size="19" aria-hidden="true" />
-          <span>{{ tx(i18nStore.t('nav_settings') || 'Paramètres') }}</span>
+          <span>{{ $t('nav_settings') }}</span>
         </router-link>
       </div>
     </div>
@@ -129,12 +129,10 @@ import {
   Settings,
 } from 'lucide-vue-next'
 import brandIcon from '@/assets/brand-icon.png'
-import { readPreference, tx, writePreference } from '@/utils/locale'
+import { readPreference, writePreference } from '@/utils/locale'
 import { useDownloadStore } from '@/stores/downloads'
-import { useI18nStore } from '@/stores/i18n'
 
 const downloadStore = useDownloadStore()
-const i18nStore = useI18nStore()
 
 const collapsed = ref(readPreference('sidebar_collapsed') === '1')
 

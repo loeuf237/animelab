@@ -1,0 +1,47 @@
+{
+  "category": {
+    "conflict": "Ein Vorgang läuft bereits oder steht in Konflikt mit einem anderen.",
+    "export": "Veröffentlichung fehlgeschlagen. Versuchen Sie es erneut über die lokale Kopie.",
+    "internal": "Ein interner Fehler ist aufgetreten.",
+    "media": "Die Mediendatei konnte nicht verarbeitet werden. Wiederholen Sie den Download.",
+    "network": "Verbindung zur Website fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    "not_found": "Die angeforderte Ressource wurde nicht gefunden.",
+    "permission": "Erlauben Sie den Speicherzugriff in den Einstellungen.",
+    "protection": "Die Website erfordert eine Überprüfung.",
+    "rate_limit": "Die Website begrenzt Anfragen. Warten Sie vor einem erneuten Versuch.",
+    "validation": "Einige Parameter sind ungültig."
+  },
+  "code": {
+    "cancelled": "Der Erweiterungsvorgang wurde abgebrochen.",
+    "extension_abi_incompatible": "Klassen oder Bibliotheken in dieser APK sind mit der aktuellen Laufzeitumgebung inkompatibel.",
+    "extension_reference_budget": "Der APK-Referenzspeicher hat sein Limit erreicht; keine Bibliotheksreferenz wurde entfernt.",
+    "extension_reference_invalid": "Die von dieser APK-Erweiterung bereitgestellte interne Referenz ist ungültig.",
+    "extension_reference_too_large": "Interne Daten dieser Erweiterung überschreiten das Limit der APK-Laufzeitumgebung.",
+    "extension_runtime_busy": "Die APK-Laufzeitumgebung ist ausgelastet. Warten Sie, bis aktuelle Aufrufe abgeschlossen sind.",
+    "extension_runtime_error": "Der Erweiterungscode ist während dieses Vorgangs fehlgeschlagen.",
+    "extension_runtime_timeout": "Die Erweiterung hat das zulässige Zeitlimit für diesen Vorgang überschritten.",
+    "extension_runtime_unavailable": "Die APK-Laufzeitumgebung ist nicht verfügbar. Versuchen Sie erneut, sie zu laden.",
+    "extension_untrusted": "Genehmigen Sie diese APK-Version und diesen Signaturgeber vor dem Ausführen.",
+    "geo_blocked": "Inhalt in Ihrem Land oder Ihrer Region nicht verfügbar.",
+    "rate_limited": "Server-Ratenlimit erreicht",
+    "source_operation_unsupported": "Diese Quelle unterstützt diesen Vorgang nicht.",
+    "storage_permission_required": "Erlauben Sie den Speicherzugriff in den Einstellungen.",
+    "upstream_error": "Verbindung zur Website fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    "verification_cancelled": "Diese Überprüfungssitzung ist geschlossen. Öffnen Sie ein neues Fenster.",
+    "verification_mode_unavailable": "Dieser Überprüfungsmodus ist für diese Plattform oder diesen Proxy nicht verfügbar.",
+    "verification_required": "Überprüfung für {domain} erforderlich",
+    "verification_route_changed": "Die Netzwerkroute hat sich geändert. Schließen Sie dieses Fenster und starten Sie die Überprüfung neu."
+  },
+  "health": {
+    "empty": "Die Quelle hat ohne verwertbare Inhalte geantwortet.",
+    "healthy": "Quelle betriebsbereit.",
+    "http_error": "Die Website hat die Anfrage abgelehnt.",
+    "internal_error": "Ein interner Fehler ist aufgetreten.",
+    "network_error": "Verbindung zur Website fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    "parse_error": "Die Antwort der Website entspricht nicht dem erwarteten Format.",
+    "protection": "Die Website erfordert eine Überprüfung.",
+    "rate_limited": "Die Website begrenzt Anfragen. Warten Sie vor einem erneuten Versuch.",
+    "selector_error": "Erwartete Elemente fehlen oder der Selektor ist ungültig. Prüfen Sie das Rezept.",
+    "unsupported": "Diese Quelle unterstützt diesen Vorgang nicht."
+  }
+}

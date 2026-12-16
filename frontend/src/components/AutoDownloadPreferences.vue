@@ -1,43 +1,39 @@
 <template>
   <details class="follow-options">
-    <summary>{{ tx('Réglages du suivi automatique') }}</summary>
+    <summary>{{ $t('ui.automatic_download_settings') }}</summary>
     <div class="follow-fields">
       <label
-        >{{ tx('Version suivie') }}
+        >{{ $t('ui.tracked_version') }}
         <select v-model="version" class="input-premium">
-          <option value="">{{ tx('Version de la fiche (si non ambiguë)') }}</option>
-          <option value="*">{{ tx('Toutes les versions') }}</option>
+          <option value="">{{ $t('ui.series_version_when_unambiguous') }}</option>
+          <option value="*">{{ $t('ui.all_versions') }}</option>
           <option v-for="item in versions" :key="item" :value="item">{{ item }}</option>
         </select>
       </label>
       <label
-        >{{ tx('Qualité demandée') }}
+        >{{ $t('ui.requested_quality') }}
         <select v-model="quality" class="input-premium">
-          <option value="">{{ tx('Automatique') }}</option>
+          <option value="">{{ $t('ui.automatic') }}</option>
           <option v-for="item in qualities" :key="item" :value="item">{{ item }}</option>
         </select>
       </label>
       <label
-        >{{ tx('Lecteur préféré (facultatif)') }}
+        >{{ $t('ui.preferred_player_optional') }}
         <input
           v-model="server"
           class="input-premium"
           maxlength="100"
-          :placeholder="tx('Automatique')"
+          :placeholder="$t('ui.automatic')"
         />
       </label>
       <label class="follow-subtitles"
-        ><input type="checkbox" v-model="subtitles" />{{ tx('Télécharger les sous-titres') }}</label
+        ><input type="checkbox" v-model="subtitles" />{{ $t('ui.download_subtitles') }}</label
       >
       <p class="follow-hint">
-        {{
-          tx(
-            'Les versions non suivies ne sont pas téléchargées. Les anciens épisodes restent disponibles depuis la fiche.',
-          )
-        }}
+        {{ $t('ui.untracked_versions_are_not_downloaded_older_epis') }}
       </p>
       <button type="button" class="btn btn-secondary btn-sm" :disabled="saving" @click="save">
-        {{ tx('Enregistrer le suivi') }}
+        {{ $t('ui.save_tracking_settings') }}
       </button>
       <p v-if="message" role="status">{{ tx(message) }}</p>
     </div>

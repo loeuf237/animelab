@@ -2,51 +2,39 @@
   <section v-if="available" class="settings-card-pro">
     <div class="settings-card-header-pro">
       <div>
-        <h2 class="settings-card-title-pro">{{ tx('Navigateur de vérification') }}</h2>
+        <h2 class="settings-card-title-pro">{{ $t('ui.verification_browser') }}</h2>
         <p class="settings-card-subtitle-pro">
-          {{ tx('Utiliser Chromium installé lorsque la WebView système est indisponible.') }}
+          {{ $t('ui.use_an_installed_chromium_browser_when_the_syste') }}
         </p>
       </div>
     </div>
     <div class="settings-card-body-pro browser-settings">
       <label class="setting-label-pro" for="verification-chromium-path">{{
-        tx('Exécutable Chromium')
+        $t('ui.chromium_executable')
       }}</label>
       <input
         id="verification-chromium-path"
         v-model="values.chromiumPath"
         class="input-premium"
         :disabled="values.managed || busy"
-        :placeholder="tx('Vide : détection automatique')"
+        :placeholder="$t('ui.empty_automatic_detection')"
         autocomplete="off"
       />
       <p class="setting-desc-pro">
-        {{
-          tx(
-            "Indiquez le chemin sur la machine qui exécute le moteur AnimeLab, pas sur l'appareil du navigateur distant.",
-          )
-        }}
+        {{ $t('ui.enter_the_path_on_the_machine_running_the_animel') }}
       </p>
       <label class="headless-option">
         <input v-model="values.headless" type="checkbox" :disabled="values.managed || busy" />
-        {{ tx('Vérification sans fenêtre') }}
+        {{ $t('ui.headless_verification') }}
       </label>
       <p class="setting-desc-pro">
-        {{
-          tx(
-            'Le mode sans fenêtre exécute JavaScript, mais ne permet pas de répondre à un CAPTCHA interactif.',
-          )
-        }}
+        {{ $t('ui.headless_mode_runs_javascript_but_cannot_display') }}
       </p>
       <p v-if="values.managed" role="status">
-        {{
-          tx(
-            'Réglages imposés au lancement : modifiez le launcher ou les options de démarrage, puis redémarrez.',
-          )
-        }}
+        {{ $t('ui.settings_are_controlled_at_startup_update_the_la') }}
       </p>
       <button class="btn btn-secondary" :disabled="busy || values.managed" @click="save">
-        {{ tx('Enregistrer le navigateur') }}
+        {{ $t('ui.save_browser') }}
       </button>
       <p v-if="message" role="status">{{ tx(message) }}</p>
     </div>

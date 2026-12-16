@@ -164,6 +164,17 @@ async function parseErrorResponse(response: Response): Promise<never> {
   throw new ApiError(errorDetail, response.status, data, headerTraceId)
 }
 
+function clientNetworkError(): ApiError {
+  const problem: NonNullable<ErrorResponse['problem']> = {
+    code: 'client_network_error',
+    category: 'network',
+    messageKey: 'La connexion au site a échoué. Réessayez.',
+    i18nKey: 'errors.category.network',
+    action: 'retry',
+  }
+  return new ApiError(resolveProblemMessage(problem), 0, { problem })
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers || {})
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
@@ -182,14 +193,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     response = await fetch(endpoint, config)
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error
-    throw new ApiError(tx('La connexion au site a échoué. Réessayez.'), 0, {
-      problem: {
-        code: 'client_network_error',
-        category: 'network',
-        messageKey: 'La connexion au site a échoué. Réessayez.',
-        action: 'retry',
-      },
-    })
+    throw clientNetworkError()
   }
 
   if (!response.ok) {
@@ -457,14 +461,7 @@ export const api = {
       )
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') throw error
-      throw new ApiError(tx('La connexion au site a échoué. Réessayez.'), 0, {
-        problem: {
-          code: 'client_network_error',
-          category: 'network',
-          messageKey: 'La connexion au site a échoué. Réessayez.',
-          action: 'retry',
-        },
-      })
+      throw clientNetworkError()
     }
 
     const contentType = (response.headers.get('content-type') || '').toLowerCase()
@@ -517,8 +514,16 @@ export const api = {
         queryScope = event.queryScope || 'catalogue'
       } else if (event.type === 'error') {
         const message = event.problem
-          ? resolveProblemMessage(event.problem, event.error || 'Catalogue indisponible.')
-          : tx(event.error || 'Catalogue indisponible.')
+          ? resolveProblemMessage(event.problem, event.error)
+          : event.error
+            ? tx(event.error)
+            : resolveProblemMessage({
+                code: 'catalog_unavailable',
+                category: 'network',
+                action: 'retry',
+                i18nKey: 'ui.catalog_unavailable',
+                messageKey: 'Catalogue indisponible.',
+              })
         throw new ApiError(message, event.status || 502, event as ErrorResponse)
       }
     }
@@ -1015,6 +1020,15 @@ export const api = {
   async getTranslations(lang?: string): Promise<{
     language: string
     supported: string[]
+    contributeUrl?: string
+    languages?: {
+      code: string
+      nativeName: string
+      dir: 'ltr' | 'rtl'
+      fallback: string[]
+      tier: 'official' | 'community'
+      completion?: number
+    }[]
     translations: Record<string, string>
     all?: Record<string, Record<string, string>>
   }> {

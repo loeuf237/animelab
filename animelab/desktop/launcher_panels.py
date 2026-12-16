@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QLineEdit, QSpinBox
     QScrollArea, QPlainTextEdit, QFrame, QMessageBox)
 
 from animelab import __version__
+from animelab.i18n import LOCALE_METADATA
 from .launcher_dialogs import choose_directory, save_file
 from .launcher_widgets import Value
 from .state import write_json
@@ -66,10 +67,15 @@ def field(ui, parent, key, variable, *, readonly=False, spin=None, secret=False)
 
 def choice(ui, parent, key, variable, values):
     combo = QComboBox()
-    for value, name in values.items(): combo.addItem(ui.t(name) if name in ui.catalog else name, value)
-    combo.setCurrentIndex(list(values).index(variable.get()))
+    for value, name in values.items():
+        combo.addItem(ui.t(name) if name in ui.catalog else name, value)
+    items = list(values)
+    current = variable.get()
+    combo.setCurrentIndex(items.index(current) if current in items else 0)
     combo.currentIndexChanged.connect(lambda index: variable.set(combo.itemData(index)))
-    variable.changed.connect(lambda value: combo.setCurrentIndex(list(values).index(value)))
+    variable.changed.connect(
+        lambda value: combo.setCurrentIndex(items.index(value) if value in items else 0)
+    )
     form(ui, parent, key, combo)
 
 
@@ -123,7 +129,13 @@ class Pages:
         choice(ui, frame, 'interface', ui.variables['browser'], {True: 'browser', False: 'native'})
         choice(ui, frame, 'page', ui.variables['startPage'],
                {key: key for key in ('home', 'downloads', 'library', 'sources', 'extensions', 'settings')})
-        choice(ui, frame, 'language', ui.variables['language'], {'auto': 'auto', 'fr': 'Français', 'en': 'English'})
+        choice(
+            ui,
+            frame,
+            'language',
+            ui.variables['language'],
+            {'auto': 'auto', **{code: meta.native_name for code, meta in LOCALE_METADATA.items()}},
+        )
 
     @staticmethod
     def server(ui, frame):

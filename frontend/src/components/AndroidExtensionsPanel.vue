@@ -3,17 +3,13 @@
     <header class="apk-panel-header">
       <div class="apk-panel-heading">
         <h2>
-          {{ tx('Extensions APK Android') }}
+          {{ $t('ui.android_apk_extensions') }}
           <span v-if="state.packages.length" class="apk-count-pill">
             {{ state.packages.length }}
           </span>
         </h2>
         <p>
-          {{
-            tx(
-              'Retrouvez les paquets installés depuis AnimeLab, Aniyomi ou Anikku sur cet appareil.',
-            )
-          }}
+          {{ $t('ui.manage_packages_installed_from_animelab_aniyomi') }}
         </p>
       </div>
       <div class="apk-header-actions">
@@ -25,11 +21,11 @@
           @click="triggerUpdateAll"
         >
           <span v-if="updatingAll" class="spinner-sm" aria-hidden="true"></span>
-          {{ tx('Tout mettre à jour') }} ({{ updateableCatalogueEntries.length }})
+          {{ $t('ui.update_all') }} ({{ updateableCatalogueEntries.length }})
         </button>
         <label class="btn btn-secondary btn-sm apk-import" :class="{ 'is-disabled': busy }">
           <PackagePlus :size="15" aria-hidden="true" />
-          <span>{{ tx('Importer un APK') }}</span>
+          <span>{{ $t('ui.import_apk') }}</span>
           <input
             type="file"
             class="sr-only"
@@ -39,28 +35,20 @@
           />
         </label>
         <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="refresh">
-          {{ tx('Actualiser les APK') }}
+          {{ $t('ui.refresh_apks') }}
         </button>
       </div>
     </header>
 
     <p class="apk-panel-note">
-      {{
-        tx(
-          'Les extensions conservées uniquement dans le stockage privé d’une autre application doivent être exportées ou téléchargées comme APK.',
-        )
-      }}
+      {{ $t('ui.extensions_stored_only_in_another_app_s_private') }}
     </p>
 
     <div v-if="permissionRequiredOps.length > 0" class="apk-banner apk-banner-warn" role="status">
       <div class="apk-banner-copy">
-        <strong>{{ tx('Autorisation d’installation requise') }}</strong>
+        <strong>{{ $t('ui.installation_permission_required') }}</strong>
         <p>
-          {{
-            tx(
-              'Autorisez AnimeLab à installer des applications inconnues dans les paramètres Android, puis revenez ici : l’installation reprendra automatiquement.',
-            )
-          }}
+          {{ $t('ui.allow_animelab_to_install_unknown_apps_in_androi') }}
         </p>
       </div>
       <button
@@ -69,7 +57,7 @@
         :disabled="busy"
         @click="confirmOperation(permissionRequiredOps[0]!.id)"
       >
-        {{ tx('Autoriser dans Android') }}
+        {{ $t('ui.allow_in_android') }}
       </button>
     </div>
 
@@ -77,20 +65,16 @@
       <div class="apk-banner-copy">
         <strong>
           {{ untrustedPackages.length }}
-          {{ tx('extension(s) en attente d’approbation') }}
+          {{ $t('ui.extension_s_awaiting_approval') }}
         </strong>
         <p>
-          {{
-            tx(
-              'Nouvel APK installé : vérifiez sa signature et approuvez-le pour activer ses sources.',
-            )
-          }}
+          {{ $t('ui.new_apk_installed_verify_its_signature_and_appro') }}
         </p>
       </div>
     </div>
 
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <p v-if="busy" role="status" class="apk-working">{{ tx('Opération en cours…') }}</p>
+    <p v-if="busy" role="status" class="apk-working">{{ $t('ui.working') }}</p>
 
     <ul v-if="visibleOperations.length" class="apk-operations" aria-live="polite">
       <li
@@ -108,14 +92,10 @@
             ({{ tx(operationError(operation.error)) }})
           </p>
           <small v-if="operation.state === 'waiting_user'" class="apk-op-hint">
-            {{ tx('Validez la fenêtre système Android pour terminer.') }}
+            {{ $t('ui.confirm_the_android_system_prompt_to_finish') }}
           </small>
           <small v-else-if="operation.error === 'package_installer_conflict'" class="apk-op-hint">
-            {{
-              tx(
-                'La signature diffère de la version installée (ex. changement de dépôt). Désinstallez l’ancienne version puis réinstallez.',
-              )
-            }}
+            {{ $t('ui.the_signature_differs_from_the_installed_version') }}
           </small>
         </div>
         <div class="apk-op-actions">
@@ -126,7 +106,7 @@
             :disabled="busy"
             @click="confirmOperation(operation.id)"
           >
-            {{ tx('Autoriser dans Android') }}
+            {{ $t('ui.allow_in_android') }}
           </button>
           <button
             v-else-if="operation.state === 'waiting_user' && operation.canConfirm"
@@ -135,7 +115,7 @@
             :disabled="busy"
             @click="confirmOperation(operation.id)"
           >
-            {{ tx('Ouvrir la confirmation') }}
+            {{ $t('ui.open_confirmation') }}
           </button>
           <button
             v-if="operation.action === 'install' && activeStates.includes(operation.state)"
@@ -144,7 +124,7 @@
             :disabled="busy"
             @click="cancelOperation(operation.id)"
           >
-            {{ tx('Annuler l’installation') }}
+            {{ $t('ui.cancel_installation') }}
           </button>
           <button
             v-else-if="operation.action === 'uninstall' && activeStates.includes(operation.state)"
@@ -153,7 +133,7 @@
             :disabled="busy"
             @click="cancelOperation(operation.id)"
           >
-            {{ tx('Annuler') }}
+            {{ $t('ui.cancel') }}
           </button>
           <button
             v-if="
@@ -166,7 +146,7 @@
             :disabled="busy"
             @click="uninstall(packageByPkg(operation.pkg)!)"
           >
-            {{ tx('Désinstaller l’ancienne version') }}
+            {{ $t('ui.uninstall_old_version') }}
           </button>
           <button
             v-if="
@@ -178,7 +158,7 @@
             :disabled="busy || busyPackages.has(operation.pkg)"
             @click="retryCatalogueInstall(catalogueEntry(operation.pkg)!)"
           >
-            {{ tx('Réessayer') }}
+            {{ $t('ui.retry') }}
           </button>
           <button
             v-if="!activeStates.includes(operation.state)"
@@ -186,14 +166,14 @@
             class="btn btn-secondary btn-sm"
             @click="dismissOperation(operation.id)"
           >
-            {{ tx('Masquer') }}
+            {{ $t('ui.hide') }}
           </button>
         </div>
       </li>
     </ul>
 
     <p v-if="!state.packages.length && !visibleOperations.length" class="apk-empty">
-      {{ tx('Aucune extension anime installée dans Android.') }}
+      {{ $t('ui.no_anime_extensions_installed_on_android') }}
     </p>
 
     <article v-for="extension in filteredPackages" :key="extension.pkg" class="apk-item">
@@ -230,7 +210,7 @@
             :disabled="busy || busyPackages.has(extension.pkg)"
             @click="installOrUpdatePackage(catalogueEntry(extension.pkg)!)"
           >
-            {{ tx('Mettre à jour') }}
+            {{ $t('ui.update') }}
           </button>
           <button
             v-if="!extension.trusted"
@@ -239,7 +219,7 @@
             :disabled="busy || !extension.compatible"
             @click="trust(extension)"
           >
-            {{ tx('Approuver cet APK') }}
+            {{ $t('ui.approve_this_apk') }}
           </button>
           <RouterLink
             v-else-if="extension.state === 'loaded' && firstEnabledSource(extension)"
@@ -252,24 +232,24 @@
               },
             }"
           >
-            {{ tx('Ouvrir') }}
+            {{ $t('ui.open') }}
           </RouterLink>
         </div>
       </header>
       <p v-if="extension.error" role="alert" class="apk-load-error">
-        {{ tx('Le chargement a échoué :') }} {{ extension.error }}
+        {{ $t('ui.loading_failed') }} {{ extension.error }}
       </p>
       <p
         v-if="catalogueEntry(extension.pkg)?.catalog_state === 'retired'"
         class="apk-retired"
         role="status"
       >
-        {{ tx('Retirée du dépôt : cette extension peut ne plus fonctionner.') }}
+        {{ $t('ui.removed_from_the_repository_this_extension_may_n') }}
       </p>
       <details class="apk-details">
         <summary>
-          {{ tx('Informations et réglages') }} · {{ extension.sources.length }}
-          {{ tx('source(s)') }}
+          {{ $t('ui.information_and_settings') }} · {{ extension.sources.length }}
+          {{ $t('ui.source_s') }}
         </summary>
         <div class="apk-detail-toolbar">
           <button
@@ -279,7 +259,7 @@
             :disabled="busy"
             @click="run(() => api.revokeAndroidExtension(extension.pkg))"
           >
-            {{ tx('Révoquer la confiance') }}
+            {{ $t('ui.revoke_trust') }}
           </button>
           <button
             type="button"
@@ -287,11 +267,11 @@
             :disabled="busy"
             @click="uninstall(extension)"
           >
-            {{ tx('Désinstaller le paquet partagé') }}
+            {{ $t('ui.uninstall_shared_package') }}
           </button>
         </div>
         <p>{{ extension.pkg }}</p>
-        <p>{{ tx('Code de version :') }} {{ extension.versionCode }} · API {{ extension.api }}</p>
+        <p>{{ $t('ui.version_code') }} {{ extension.versionCode }} · API {{ extension.api }}</p>
         <p class="fingerprint">SHA-256 {{ extension.signer }}</p>
         <ul class="apk-source-list">
           <li v-for="source in extension.sources" :key="source.id">
@@ -310,7 +290,7 @@
                     )
                   "
                 />
-                {{ tx('Activer cette source') }}</label
+                {{ $t('ui.enable_this_source') }}</label
               >
             </div>
             <div class="actions">
@@ -321,7 +301,7 @@
                   params: { sourceId: `aniyomi:${source.id}` },
                   query: { mode: source.supportsLatest ? 'latest' : 'popular' },
                 }"
-                >{{ tx('Ouvrir la source') }}</RouterLink
+                >{{ $t('ui.open_source') }}</RouterLink
               >
               <button
                 v-if="source.configurable"
@@ -330,7 +310,7 @@
                 :disabled="busy"
                 @click="editPreferences(source)"
               >
-                {{ tx('Préférences de la source') }}
+                {{ $t('ui.source_preferences') }}
               </button>
               <button
                 v-if="!source.aliases?.includes(extension.pkg)"
@@ -341,16 +321,16 @@
                   run(() => api.setExtensionSourceAlias(extension.pkg, `aniyomi:${source.id}`))
                 "
               >
-                {{ tx('Utiliser pour les anciennes références de ce paquet') }}
+                {{ $t('ui.use_for_legacy_references_of_this_package') }}
               </button>
-              <span v-else>{{ tx('Source choisie pour les anciennes références du paquet') }}</span>
+              <span v-else>{{ $t('ui.selected_source_for_legacy_package_references') }}</span>
             </div>
           </li>
         </ul>
       </details>
     </article>
 
-    <section v-if="editing" class="preferences" :aria-label="tx('Préférences de la source')">
+    <section v-if="editing" class="preferences" :aria-label="$t('ui.source_preferences')">
       <h3>{{ editing.name }}</h3>
       <form @submit.prevent="savePreferences">
         <template v-for="(preference, index) in preferences" :key="preference.key || index">
@@ -384,15 +364,15 @@
                 {{ preference.entries[i] || value }}
               </option>
             </select>
-            <span v-else>{{ tx('Ce contrôle doit être pris en charge par le moteur.') }}</span>
+            <span v-else>{{ $t('ui.this_control_must_be_supported_by_the_engine') }}</span>
           </label>
         </template>
         <div class="actions">
           <button type="submit" class="btn btn-primary" :disabled="busy">
-            {{ tx('Enregistrer') }}
+            {{ $t('ui.save') }}
           </button>
           <button type="button" class="btn btn-secondary" @click="editing = null">
-            {{ tx('Fermer') }}
+            {{ $t('ui.close') }}
           </button>
         </div>
       </form>
@@ -409,11 +389,7 @@
     >
       <template v-if="confirmAction?.kind === 'trust'">
         <p>
-          {{
-            tx(
-              'Cette extension exécutera du code avec accès aux données et au réseau de l’application. Approuver cette version ?',
-            )
-          }}
+          {{ $t('ui.this_extension_will_run_code_with_access_to_app') }}
         </p>
         <p>
           <strong>{{ confirmAction.extension.pkg }}</strong> · v{{
@@ -426,11 +402,7 @@
       </template>
       <template v-else-if="confirmAction?.kind === 'uninstall'">
         <p>
-          {{
-            tx(
-              'Désinstaller ce paquet Android affectera aussi Aniyomi et Anikku. La bibliothèque et les vidéos seront conservées. Continuer ?',
-            )
-          }}
+          {{ $t('ui.uninstalling_this_android_package_will_also_affe') }}
         </p>
       </template>
     </ConfirmDialog>
@@ -452,7 +424,9 @@ import type {
   NativePreference,
   NativeSource,
 } from '@/types/extensions'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 const props = withDefaults(
   defineProps<{
     query?: string
@@ -690,7 +664,7 @@ async function run(work: () => Promise<unknown>) {
     await reload()
     emit('changed')
   } catch (failure) {
-    error.value = failure instanceof Error ? failure.message : tx('Échec de l’opération.')
+    error.value = failure instanceof Error ? failure.message : t('ui.operation_failed')
   } finally {
     busy.value = false
   }
@@ -739,11 +713,11 @@ async function triggerUpdateAll() {
 const confirmAction = ref<{ kind: 'trust' | 'uninstall'; extension: NativeExtension } | null>(null)
 const confirmTitle = computed(() =>
   confirmAction.value?.kind === 'uninstall'
-    ? tx('Désinstaller cette extension ?')
-    : tx('Approuver cette extension Android ?'),
+    ? t('ui.uninstall_this_extension')
+    : t('ui.approve_this_android_extension'),
 )
 const confirmButtonLabel = computed(() =>
-  confirmAction.value?.kind === 'uninstall' ? tx('Désinstaller') : tx('Approuver'),
+  confirmAction.value?.kind === 'uninstall' ? t('ui.uninstall') : t('ui.approve'),
 )
 
 function trust(extension: NativeExtension) {

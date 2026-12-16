@@ -4,7 +4,7 @@
       class="palette-card"
       role="dialog"
       aria-modal="true"
-      :aria-label="tx('Recherche d’animés')"
+      :aria-label="$t('ui.anime_search')"
       @click.stop
     >
       <div class="palette-header">
@@ -18,8 +18,8 @@
             v-model="query"
             type="text"
             class="palette-search-input"
-            :placeholder="tx('Rechercher un animé…')"
-            :aria-label="tx('Titre de l’animé')"
+            :placeholder="$t('ui.search_anime')"
+            :aria-label="$t('ui.anime_title')"
             role="combobox"
             aria-autocomplete="list"
             :aria-expanded="results.length > 0"
@@ -37,7 +37,7 @@
             v-if="query"
             type="button"
             class="palette-clear-btn"
-            :aria-label="tx('Effacer la recherche')"
+            :aria-label="$t('ui.clear_search')"
             @click="clearQuery"
           >
             ✕
@@ -45,10 +45,10 @@
           <button
             type="button"
             class="palette-esc-badge palette-close-button"
-            :aria-label="tx('Fermer la recherche')"
+            :aria-label="$t('ui.close_search')"
             @click="close"
           >
-            {{ tx('Fermer') }}
+            {{ $t('ui.close') }}
           </button>
         </div>
 
@@ -67,7 +67,7 @@
         <p v-for="warning in warnings" :key="warning.source" class="palette-error">
           {{ tx(warning.source) }} : {{ tx(warning.message) }}
           <a v-if="warning.url" :href="warning.url" target="_blank" rel="noopener noreferrer">{{
-            tx('Ouvrir le site')
+            $t('ui.open_website')
           }}</a>
           <ProxyRotationButton
             v-if="warning.domain"
@@ -78,7 +78,7 @@
         <!-- Spinner -->
         <div v-if="isLoading" class="palette-loading" role="status">
           <div class="spinner"></div>
-          <span>{{ tx('Recherche en cours…') }}</span>
+          <span>{{ $t('ui.searching') }}</span>
         </div>
 
         <!-- Results List -->
@@ -86,7 +86,7 @@
           v-else-if="results.length > 0"
           id="search-results"
           role="listbox"
-          :aria-label="tx('Résultats de recherche')"
+          :aria-label="$t('ui.search_results')"
           class="palette-results-list"
         >
           <button
@@ -117,7 +117,7 @@
                 <span v-if="item.type" class="palette-item-type">{{ tx(item.type) }}</span>
               </div>
             </div>
-            <span class="palette-enter-hint">{{ tx('Entrée ↵') }}</span>
+            <span class="palette-enter-hint">{{ $t('ui.enter') }}</span>
           </button>
         </div>
 
@@ -126,14 +126,12 @@
           v-else-if="hasSearched && !challenges.length && !error && !warnings.length"
           class="palette-empty-hint"
         >
-          <p>
-            {{ tx('Aucun résultat trouvé pour "') }}{{ tx(query) }}{{ tx('" sur cette source.') }}
-          </p>
+          <p>{{ $t('ui.no_results_found_for') }}{{ tx(query) }}{{ $t('ui.on_this_source') }}</p>
         </div>
 
         <!-- Initial Hint -->
         <div v-else-if="!hasSearched" class="palette-empty-hint">
-          <p>{{ tx('Tapez au moins 2 lettres pour rechercher dans la sélection de sources.') }}</p>
+          <p>{{ $t('ui.type_at_least_2_characters_to_search_the_selecte') }}</p>
         </div>
       </div>
     </div>

@@ -1,17 +1,17 @@
 <template>
   <ConfirmDialog
     :open="true"
-    :title="tx('Pistes et format')"
-    :confirm-label="tx('Produire le fichier')"
+    :title="$t('ui.tracks_and_format')"
+    :confirm-label="$t('ui.create_file')"
     :busy="loading || saving || sourcesBusy || refreshing"
     @cancel="$emit('close')"
     @confirm="submit"
   >
-    <p>{{ tx('Le traitement utilise le master local, sans retélécharger la vidéo.') }}</p>
+    <p>{{ $t('ui.processing_uses_the_local_master_without_downloa') }}</p>
     <p v-if="error" role="alert" class="output-error">{{ error }}</p>
     <template v-if="!loading">
       <label class="output-field"
-        >{{ tx('Format de sortie') }}
+        >{{ $t('ui.output_format') }}
         <select v-model="mode" class="input-premium" @change="resetChoices">
           <option
             v-for="profile in profiles.filter((p) => p.mode !== 'ORIGINAL')"
@@ -24,14 +24,10 @@
         </select>
       </label>
       <p v-if="mode === 'MP4_HARD'" class="source-hint">
-        {{ tx('Réencodage complet ; une interruption recommence la conversion.') }}
+        {{ $t('ui.full_re_encoding_an_interruption_restarts_conver') }}
       </p>
       <p v-if="mode === 'SIDECAR'" class="source-hint">
-        {{
-          tx(
-            'La vidéo et son audio restent inchangés. Seuls les sous-titres sont sélectionnés ici.',
-          )
-        }}
+        {{ $t('ui.video_and_audio_remain_unchanged_only_subtitles') }}
       </p>
       <div class="output-tracks">
         <section v-for="row in rows" :key="row.id" class="output-track">
@@ -51,7 +47,7 @@
             />
             <span
               >{{ tx(kinds[row.kind]) }} · {{ row.label }} · {{ row.lang }}
-              <small v-if="row.automatic">{{ tx('Automatique') }}</small></span
+              <small v-if="row.automatic">{{ $t('ui.automatic') }}</small></span
             >
           </label>
           <button
@@ -61,7 +57,7 @@
             :disabled="sourcesBusy || refreshing || saving"
             @click="restoreOriginal(row)"
           >
-            {{ tx('Restaurer la piste originale') }}
+            {{ $t('ui.restore_original_track') }}
           </button>
           <div
             v-if="
@@ -72,7 +68,7 @@
             class="output-track-settings"
           >
             <label
-              >{{ tx('Décalage (secondes)')
+              >{{ $t('ui.offset_seconds')
               }}<input
                 v-model.number="row.offset"
                 class="input-premium"
@@ -86,10 +82,10 @@
                 type="checkbox"
                 :checked="row.preferred"
                 @change="prefer(row, ($event.target as HTMLInputElement).checked)"
-              />{{ tx('Par défaut') }}</label
+              />{{ $t('ui.default') }}</label
             >
             <label v-if="row.kind === 'subtitle'"
-              ><input type="checkbox" v-model="row.forced" />{{ tx('Forcé') }}</label
+              ><input type="checkbox" v-model="row.forced" />{{ $t('ui.forced') }}</label
             >
           </div>
         </section>
@@ -105,16 +101,12 @@
       <label class="output-field"
         ><span
           ><input type="checkbox" v-model="keepOriginals" />{{
-            tx('Conserver les originaux et la copie de travail')
+            $t('ui.keep_originals_and_the_working_copy')
           }}</span
         ></label
       >
       <p class="source-hint">
-        {{
-          tx(
-            'Sans conservation, seule la sortie vérifiée est gardée ; les traitements suivants utilisent ses pistes disponibles.',
-          )
-        }}
+        {{ $t('ui.without_retention_only_the_verified_output_is_ke') }}
       </p>
       <p v-for="warning in warnings" :key="warning" role="status">{{ tx(warning) }}</p>
     </template>
@@ -133,7 +125,9 @@ import type {
   OutputProfile,
   OutputProfileCapability,
 } from '@/types'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 type Row = OutputMediaTrack & { checked: boolean; offset: number; preferred: boolean }
 const props = defineProps<{ task: DownloadTask }>()
 const emit = defineEmits<{ close: []; saved: [] }>()
@@ -233,7 +227,7 @@ async function loadInventory(addedId?: string) {
       }
     }
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : tx('Impossible de charger les pistes')
+    error.value = cause instanceof Error ? cause.message : t('ui.unable_to_load_tracks')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -248,7 +242,7 @@ async function restoreOriginal(row: Row) {
     const corrected = rows.value.find((item) => item.id === row.id)
     if (corrected) corrected.checked = false
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : tx('Restauration impossible')
+    error.value = cause instanceof Error ? cause.message : t('ui.cannot_restore_original_track')
   } finally {
     sourcesBusy.value = false
   }
@@ -261,7 +255,7 @@ async function submit() {
       row.checked && row.kind !== 'font' && (mode.value !== 'SIDECAR' || row.kind === 'subtitle'),
   )
   if (mode.value === 'MP4_HARD' && selected.filter((row) => row.kind === 'subtitle').length !== 1) {
-    error.value = tx('Choisissez une seule piste de sous-titres pour l’incrustation.')
+    error.value = t('ui.choose_one_subtitle_track_to_burn_in')
     return
   }
   const profile: OutputProfile = {
@@ -283,7 +277,7 @@ async function submit() {
     await api.reprocessOutput(props.task.id, profile)
     emit('saved')
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : tx('Le traitement a échoué')
+    error.value = cause instanceof Error ? cause.message : t('ui.processing_failed')
   } finally {
     saving.value = false
   }

@@ -4,9 +4,9 @@
       <!-- Header -->
       <div class="drawer-header">
         <div class="header-left">
-          <h2>{{ tx('Téléchargements') }}</h2>
+          <h2>{{ $t('ui.downloads') }}</h2>
           <span class="sse-status" :class="{ connected: downloadStore.isConnected }">
-            {{ tx(downloadStore.isConnected ? '● En direct' : '○ Polling') }}
+            {{ downloadStore.isConnected ? $t('ui.live') : $t('ui.polling') }}
           </span>
         </div>
         <button class="btn-icon" @click="downloadStore.toggleDrawer">✕</button>
@@ -15,15 +15,15 @@
       <!-- Stats Bar -->
       <div class="drawer-stats">
         <div class="stat-item">
-          <span class="stat-label">{{ tx('En cours') }}</span>
+          <span class="stat-label">{{ $t('ui.in_progress') }}</span>
           <span class="stat-value">{{ tx(downloadStore.stats.activeCount) }}</span>
         </div>
         <div class="stat-item">
-          <span class="stat-label">{{ tx('Vitesse') }}</span>
+          <span class="stat-label">{{ $t('ui.speed') }}</span>
           <span class="stat-value">{{ tx(formatSpeed(downloadStore.stats.totalSpeed)) }}</span>
         </div>
         <div class="stat-item">
-          <span class="stat-label">{{ tx('Terminés') }}</span>
+          <span class="stat-label">{{ $t('ui.completed') }}</span>
           <span class="stat-value">{{ tx(downloadStore.stats.completedCount) }}</span>
         </div>
       </div>
@@ -35,10 +35,10 @@
           class="btn-secondary btn-sm"
           @click="downloadStore.cleanCompleted"
         >
-          {{ tx('Nettoyer terminés') }}
+          {{ $t('ui.clear_completed') }}
         </button>
         <button class="btn-secondary btn-sm" @click="downloadStore.fetchTasks">
-          {{ tx('Actualiser') }}
+          {{ $t('ui.refresh') }}
         </button>
       </div>
 
@@ -57,7 +57,7 @@
             <polyline points="7 10 12 15 17 10"></polyline>
             <line x1="12" y1="15" x2="12" y2="3"></line>
           </svg>
-          <p>{{ tx('Aucun téléchargement en cours') }}</p>
+          <p>{{ $t('ui.no_active_downloads') }}</p>
         </div>
 
         <div
@@ -69,7 +69,7 @@
           <div class="task-top">
             <div class="task-info">
               <span class="task-anime">{{ tx(task.animeName) }}</span>
-              <span class="task-ep">{{ tx('Épisode') }} {{ tx(task.episodeNumber) }}</span>
+              <span class="task-ep">{{ $t('ui.episode') }} {{ tx(task.episodeNumber) }}</span>
             </div>
             <span class="badge" :class="getStatusBadgeClass(task.status)">
               {{ tx(formatStatusLabel(task.status)) }}
@@ -102,7 +102,7 @@
               <button
                 v-if="task.status === 'downloading'"
                 class="btn-icon-sm"
-                :title="tx('Mettre en pause')"
+                :title="$t('ui.pause')"
                 @click="downloadStore.pauseDownload(task.id)"
               >
                 ⏸
@@ -110,7 +110,7 @@
               <button
                 v-if="task.status === 'paused'"
                 class="btn-icon-sm"
-                :title="tx('Reprendre')"
+                :title="$t('ui.resume')"
                 @click="downloadStore.resumeDownload(task.id)"
               >
                 ▶
@@ -118,14 +118,14 @@
               <button
                 v-if="task.status === 'error' || task.status === 'failed'"
                 class="btn-icon-sm"
-                :title="tx('Réessayer')"
+                :title="$t('ui.retry')"
                 @click="downloadStore.retryDownload(task.id)"
               >
                 🔄
               </button>
               <button
                 class="btn-icon-sm btn-icon-danger"
-                :title="tx('Supprimer / Annuler')"
+                :title="$t('ui.remove_cancel')"
                 @click="downloadStore.cancelDownload(task.id)"
               >
                 ✕
