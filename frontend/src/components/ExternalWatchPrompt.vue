@@ -8,13 +8,13 @@
     <div class="external-watch-head">
       <div class="external-watch-title-wrap">
         <ExternalLink :size="16" aria-hidden="true" />
-        <strong>{{ tx('Lecture dans le lecteur externe') }} ({{ tx(prompt.playerName) }})</strong>
+        <strong>{{ $t('ui.playing_in_external_player') }} ({{ tx(prompt.playerName) }})</strong>
       </div>
       <button
         type="button"
         class="external-watch-close"
-        :aria-label="tx('Fermer')"
-        :title="tx('Fermer')"
+        :aria-label="$t('ui.close')"
+        :title="$t('ui.close')"
         @click="playerStore.dismissExternalWatch"
       >
         <X :size="15" aria-hidden="true" />
@@ -22,7 +22,7 @@
     </div>
 
     <p class="external-watch-sub">
-      {{ tx(prompt.animeTitle) }} — {{ tx('Épisode') }} {{ tx(prompt.episodeNumber) }}
+      {{ tx(prompt.animeTitle) }} — {{ $t('ui.episode') }} {{ tx(prompt.episodeNumber) }}
     </p>
 
     <div class="external-watch-actions">
@@ -34,7 +34,7 @@
         @click="markAsWatched"
       >
         <Check :size="14" aria-hidden="true" />
-        <span>{{ tx('Marquer comme vu') }}</span>
+        <span>{{ $t('ui.mark_as_watched') }}</span>
       </button>
       <button
         v-if="prompt.fallback"
@@ -42,10 +42,10 @@
         class="btn btn-secondary btn-sm"
         @click="openBuiltinFallback"
       >
-        <span>{{ tx('Lecteur intégré') }}</span>
+        <span>{{ $t('ui.built_in_player') }}</span>
       </button>
       <button type="button" class="btn btn-sm" @click="playerStore.dismissExternalWatch">
-        {{ tx('Fermer') }}
+        {{ $t('ui.close') }}
       </button>
     </div>
   </aside>
@@ -58,7 +58,9 @@ import { useLibraryStore } from '@/stores/library'
 import { useNotifications } from '@/stores/notifications'
 import { usePlayerStore } from '@/stores/player'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 const notifications = useNotifications()
@@ -79,7 +81,7 @@ async function markAsWatched() {
       current.animeTitle,
     )
     notifications.notify(
-      `${current.animeTitle} — ${tx('Épisode')} ${current.episodeNumber} ${tx('marqué comme vu.')}`,
+      `${current.animeTitle} — ${t('ui.episode')} ${current.episodeNumber} ${t('ui.marked_as_watched')}`,
       'success',
     )
     playerStore.dismissExternalWatch()

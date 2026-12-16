@@ -1,0 +1,21 @@
+# Crowdin configuration for AnimeLab open-source localization.
+# Connect the GitHub repository in Crowdin to sync PRs automatically.
+# Source language: en (animelab/locales/en/*.json)
+
+preserve_hierarchy: true
+
+files:
+  - source: /animelab/locales/en/*.json
+    translation: /animelab/locales/%locale%/%original_file_name%
+    update_option: update_as_unapproved
+    languages_mapping:
+      locale:
+        fr: fr
+        es-ES: es
+        pt-BR: pt-BR
+        ar: ar
+        de: de
+        it: it
+        ru: ru
+        ja: ja
+        zh-CN: zh-Hans

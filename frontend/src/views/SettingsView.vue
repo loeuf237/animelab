@@ -3,32 +3,32 @@
     <!-- Header principal -->
     <header class="settings-header-pro">
       <div>
-        <h1 class="page-title" style="margin: 0">{{ tx('Paramètres') }}</h1>
+        <h1 class="page-title" style="margin: 0">{{ $t('ui.settings') }}</h1>
         <p class="page-sub" style="margin: 4px 0 0">
-          {{ tx("Configurez l'interface, les répertoires, les débits et le proxy réseau.") }}
+          {{ $t('ui.configure_the_interface_directories_bandwidth_an') }}
         </p>
       </div>
 
       <button type="button" class="btn btn-primary" :disabled="isSaving" @click="saveAll">
         <Save :size="16" aria-hidden="true" />
-        <span>{{ tx(isSaving ? 'Enregistrement...' : 'Enregistrer les paramètres') }}</span>
+        <span>{{ isSaving ? $t('ui.saving') : $t('ui.save_settings') }}</span>
       </button>
     </header>
 
     <!-- Sous-onglets horizontaux de paramètres -->
     <label class="settings-section-select">
-      <span>{{ tx('Section') }}</span>
+      <span>{{ $t('ui.section') }}</span>
       <select v-model="currentTab" class="input-premium">
-        <option value="general">{{ tx('Général') }}</option>
-        <option value="downloads">{{ tx('Téléchargements') }}</option>
+        <option value="general">{{ $t('ui.general') }}</option>
+        <option value="downloads">{{ $t('ui.downloads') }}</option>
         <option value="sources">Sources</option>
-        <option value="storage">{{ tx('Système & Stockage') }}</option>
-        <option value="proxy">{{ tx('Proxy & Réseau') }}</option>
-        <option value="about">{{ tx('À propos') }}</option>
+        <option value="storage">{{ $t('ui.system_storage') }}</option>
+        <option value="proxy">{{ $t('ui.proxy_network') }}</option>
+        <option value="about">{{ $t('ui.about') }}</option>
       </select>
     </label>
     <div class="settings-layout-grid">
-      <nav class="settings-nav-tabs" :aria-label="tx('Section')">
+      <nav class="settings-nav-tabs" :aria-label="$t('ui.section')">
         <button
           type="button"
           class="settings-nav-tab"
@@ -36,7 +36,7 @@
           @click="currentTab = 'general'"
         >
           <Globe :size="17" aria-hidden="true" />
-          <span>{{ tx('Général') }}</span>
+          <span>{{ $t('ui.general') }}</span>
         </button>
 
         <button
@@ -46,7 +46,7 @@
           @click="currentTab = 'downloads'"
         >
           <Download :size="17" aria-hidden="true" />
-          <span>{{ tx('Téléchargements') }}</span>
+          <span>{{ $t('ui.downloads') }}</span>
         </button>
 
         <button
@@ -66,7 +66,7 @@
           @click="currentTab = 'storage'"
         >
           <HardDrive :size="17" aria-hidden="true" />
-          <span>{{ tx('Système & Stockage') }}</span>
+          <span>{{ $t('ui.system_storage') }}</span>
         </button>
 
         <button
@@ -76,7 +76,7 @@
           @click="currentTab = 'proxy'"
         >
           <Network :size="17" aria-hidden="true" />
-          <span>{{ tx('Proxy & Réseau') }}</span>
+          <span>{{ $t('ui.proxy_network') }}</span>
         </button>
 
         <button
@@ -86,7 +86,7 @@
           @click="currentTab = 'about'"
         >
           <Info :size="17" aria-hidden="true" />
-          <span>{{ tx('À propos') }}</span>
+          <span>{{ $t('ui.about') }}</span>
         </button>
       </nav>
 
@@ -109,9 +109,9 @@
                 </svg>
               </div>
               <div>
-                <h2 class="settings-card-title-pro">{{ tx('Général') }}</h2>
+                <h2 class="settings-card-title-pro">{{ $t('ui.general') }}</h2>
                 <p class="settings-card-sub-pro">
-                  {{ tx("Langue de l'interface, identité HTTP et organisation des médias.") }}
+                  {{ $t('ui.interface_language_http_identity_and_media_organ') }}
                 </p>
               </div>
             </div>
@@ -120,20 +120,46 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx("Langue de l'interface")
+                  $t('ui.interface_language_2')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{ tx("Choisissez la langue d'affichage globale d'AnimeLab.") }}
+                  {{ $t('ui.choose_the_language_of_the_animelab_interface') }}
                 </div>
+                <div v-if="i18nStore.isCommunityLanguage" class="setting-lang-community">
+                  <span class="badge">{{ $t('ui.community_translation_badge') }}</span>
+                  <span
+                    v-if="
+                      i18nStore.currentMeta.completion !== undefined &&
+                      i18nStore.currentMeta.completion < 100
+                    "
+                    class="setting-lang-coverage"
+                  >
+                    {{ $t('ui.translation_coverage', { p0: i18nStore.currentMeta.completion }) }}
+                  </span>
+                </div>
+                <a
+                  :href="i18nStore.contributeUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="setting-lang-contribute"
+                >
+                  {{ $t('ui.contribute_translations') }} ↗
+                </a>
               </div>
               <div class="setting-ctrl-pro">
                 <select
                   :value="i18nStore.currentLang"
                   class="input-premium setting-select-pro"
+                  :aria-label="$t('ui.interface_language_2')"
                   @change="onLanguageChange(($event.target as HTMLSelectElement).value)"
                 >
-                  <option value="fr">{{ tx('Français (French)') }}</option>
-                  <option value="en">{{ tx('English (Anglais)') }}</option>
+                  <option v-for="loc in i18nStore.languages" :key="loc.code" :value="loc.code">
+                    {{
+                      loc.completion !== undefined && loc.completion < 100
+                        ? `${loc.nativeName} (${loc.completion}%)`
+                        : loc.nativeName
+                    }}
+                  </option>
                 </select>
               </div>
             </div>
@@ -144,10 +170,10 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx("Thème d'affichage")
+                  $t('ui.display_theme')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{ tx("Palette de couleurs pour l'interface utilisateur.") }}
+                  {{ $t('ui.interface_color_scheme') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -157,13 +183,9 @@
 
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <label class="setting-title-pro">{{ tx('Profil réseau des sources') }}</label>
+                <label class="setting-title-pro">{{ $t('ui.source_network_profile') }}</label>
                 <div class="setting-desc-pro">
-                  {{
-                    tx(
-                      'Profil Chrome stable ; l’identité HTTP correspond à l’empreinte TLS et reste la même pendant les sessions.',
-                    )
-                  }}
+                  {{ $t('ui.stable_chrome_profile_http_identity_matches_the') }}
                 </div>
               </div>
             </div>
@@ -172,11 +194,11 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx('Organisation Plex / Jellyfin')
+                  $t('ui.plex_jellyfin_organization')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{ tx('Crée une arborescence standard') }}
-                  <code>{{ tx("Nom de l'Anime/Season 01/S01EXX.mp4") }}</code
+                  {{ $t('ui.create_a_standard_directory_structure') }}
+                  <code>{{ $t('ui.anime_name_season_01_s01exx_mp4') }}</code
                   >.
                 </div>
               </div>
@@ -208,10 +230,10 @@
               </div>
               <div>
                 <h2 class="settings-card-title-pro">
-                  {{ tx('Téléchargements & Bande Passante') }}
+                  {{ $t('ui.downloads_bandwidth') }}
                 </h2>
                 <p class="settings-card-sub-pro">
-                  {{ tx("Gérez le débit, le parallélisme et la file d'attente.") }}
+                  {{ $t('ui.manage_bandwidth_parallel_downloads_and_the_queu') }}
                 </p>
               </div>
             </div>
@@ -220,10 +242,10 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx('Téléchargements simultanés max')
+                  $t('ui.maximum_concurrent_downloads')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{ tx('Nombre de tâches de téléchargement exécutées en parallèle (1 à 20).') }}
+                  {{ $t('ui.number_of_parallel_download_tasks_1_20') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -241,10 +263,10 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx('Limite de vitesse globale')
+                  $t('ui.global_speed_limit')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{ tx('Plafond total partagé par tous les téléchargements (0 = illimité).') }}
+                  {{ $t('ui.total_limit_shared_by_all_downloads_0_unlimited') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -257,23 +279,23 @@
                       placeholder="0"
                       min="0"
                     />
-                    <span class="speed-unit-tag">{{ tx('Ko/s') }}</span>
+                    <span class="speed-unit-tag">{{ $t('ui.kb_s') }}</span>
                   </div>
                   <div class="speed-preset-chips">
                     <button type="button" class="speed-preset-chip" @click="globalSpeedKb = 0">
                       0
                     </button>
                     <button type="button" class="speed-preset-chip" @click="globalSpeedKb = 1024">
-                      {{ tx('1 Mo/s') }}
+                      {{ $t('ui.k_1_mb_s') }}
                     </button>
                     <button type="button" class="speed-preset-chip" @click="globalSpeedKb = 3072">
-                      {{ tx('3 Mo/s') }}
+                      {{ $t('ui.k_3_mb_s') }}
                     </button>
                     <button type="button" class="speed-preset-chip" @click="globalSpeedKb = 5120">
-                      {{ tx('5 Mo/s') }}
+                      {{ $t('ui.k_5_mb_s') }}
                     </button>
                     <button type="button" class="speed-preset-chip" @click="globalSpeedKb = 10240">
-                      {{ tx('10 Mo/s') }}
+                      {{ $t('ui.k_10_mb_s') }}
                     </button>
                   </div>
                 </div>
@@ -288,14 +310,10 @@
                   class="setting-title-pro"
                   style="display: block; cursor: pointer"
                 >
-                  {{ tx('Allocation CPU maximale') }}
+                  {{ $t('ui.maximum_cpu_allocation') }}
                 </label>
                 <div class="setting-desc-pro">
-                  {{
-                    tx(
-                      'Limite la part du processeur utilisée pour le traitement vidéo et les sous-titres (40% à 100%, défaut : 80%) afin de garder l’appareil fluide.',
-                    )
-                  }}
+                  {{ $t('ui.limits_the_share_of_cpu_capacity_used_for_video') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -309,11 +327,11 @@
                       min="40"
                       max="100"
                       step="5"
-                      :aria-label="tx('Allocation CPU maximale')"
+                      :aria-label="$t('ui.maximum_cpu_allocation')"
                     />
                     <span class="cpu-value-pill">
                       {{ cpuAllocationPercent }}% · {{ estimatedCpuThreads }} /
-                      {{ detectedCpuCores }} {{ tx('threads') }}
+                      {{ detectedCpuCores }} {{ $t('ui.threads') }}
                     </span>
                   </div>
                   <div class="speed-preset-chips">
@@ -342,19 +360,15 @@
                 >
                   {{
                     isAndroidRuntime
-                      ? tx('Accélération matérielle GPU (MediaCodec)')
-                      : tx('Accélération matérielle GPU')
+                      ? $t('ui.gpu_hardware_acceleration_mediacodec')
+                      : $t('ui.gpu_hardware_acceleration')
                   }}
                 </label>
                 <div class="setting-desc-pro">
                   {{
                     isAndroidRuntime
-                      ? tx(
-                          'Utilise l’encodeur matériel Android (h264_mediacodec) pour incruster les sous-titres plus vite avec moins de chauffe. Bascule automatiquement sur le processeur si nécessaire.',
-                        )
-                      : tx(
-                          'Utilise l’encodeur matériel du GPU (NVENC, VAAPI, QuickSync, VideoToolbox ou AMF) pour incruster les sous-titres plus vite avec moins de charge CPU. Bascule automatiquement sur le processeur si nécessaire.',
-                        )
+                      ? $t('ui.uses_the_android_hardware_encoder_h264_mediacode')
+                      : $t('ui.uses_your_gpu_hardware_encoder_nvenc_vaapi_quick')
                   }}
                 </div>
               </div>
@@ -387,13 +401,9 @@
                 </svg>
               </div>
               <div>
-                <h2 class="settings-card-title-pro">{{ tx('Paramètres par Source') }}</h2>
+                <h2 class="settings-card-title-pro">{{ $t('ui.source_settings') }}</h2>
                 <p class="settings-card-sub-pro">
-                  {{
-                    tx(
-                      'Configuration individualisée pour chaque source (VoirAnime, AnimePahe, French-Manga, French-Stream).',
-                    )
-                  }}
+                  {{ $t('ui.individual_settings_for_each_source_voiranime_an') }}
                 </p>
               </div>
             </div>
@@ -446,19 +456,15 @@
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
                   <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                    tx('Hébergeur tenté en priorité')
+                    $t('ui.preferred_video_host')
                   }}</label>
                   <div class="setting-desc-pro">
-                    {{
-                      tx(
-                        'Serveur vidéo sélectionné par défaut lors de la lecture ou téléchargement.',
-                      )
-                    }}
+                    {{ $t('ui.default_video_server_for_playback_or_downloads') }}
                   </div>
                 </div>
                 <div class="setting-ctrl-pro">
                   <select v-model="voiranimeDefaultServer" class="input-premium setting-select-pro">
-                    <option value="auto">{{ tx('Auto (Défaut / Default)') }}</option>
+                    <option value="auto">{{ $t('ui.auto_default') }}</option>
                     <option value="myTV">myTV (HLS)</option>
                     <option value="stape">Streamtape (Direct MP4)</option>
                     <option value="voe">VOE</option>
@@ -478,7 +484,7 @@
                 AnimePahe (Kwik Stream)
               </div>
               <p>
-                {{ tx('Flux vidéo ultra-rapides et compacts. Aucun paramètre spécifique requis.') }}
+                {{ $t('ui.fast_compact_video_streams_no_additional_setting') }}
               </p>
             </div>
 
@@ -490,7 +496,7 @@
               <div style="font-weight: 600; color: var(--text); margin-bottom: 6px">
                 French-Manga (Vidzy)
               </div>
-              <p>{{ tx('Flux directs Vidzy avec sous-titres FR synchronisés.') }}</p>
+              <p>{{ $t('ui.direct_vidzy_streams_with_synchronized_french_su') }}</p>
             </div>
 
             <!-- French-Stream -->
@@ -502,11 +508,7 @@
                 French-Stream (fstream.net)
               </div>
               <p>
-                {{
-                  tx(
-                    'Films, séries et animés VF / VOSTFR liés à French-Manga, avec mise à jour automatique du miroir depuis fstream.net.',
-                  )
-                }}
+                {{ $t('ui.movies_tv_series_and_anime_in_vf_vostfr_linked_w') }}
               </p>
             </div>
           </section>
@@ -531,9 +533,9 @@
                 </svg>
               </div>
               <div>
-                <h2 class="settings-card-title-pro">{{ tx('Système & Stockage') }}</h2>
+                <h2 class="settings-card-title-pro">{{ $t('ui.system_storage') }}</h2>
                 <p class="settings-card-sub-pro">
-                  {{ tx('Outils système et gestion du stockage local.') }}
+                  {{ $t('ui.system_tools_and_local_storage_management') }}
                 </p>
               </div>
             </div>
@@ -541,9 +543,9 @@
             <!-- FFmpeg status -->
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('FFmpeg & Outils de transcodage') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.ffmpeg_transcoding_tools') }}</div>
                 <div class="setting-desc-pro">
-                  {{ tx('Muxing HLS, assemblage audio/vidéo et encapsulation MP4.') }}
+                  {{ $t('ui.hls_muxing_audio_video_assembly_and_mp4_packagin') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -552,7 +554,7 @@
                   :class="ffmpegAvailable ? 'badge-ok' : 'badge-err'"
                   style="padding: 5px 12px; font-size: 0.82rem; border-radius: 6px"
                 >
-                  {{ tx(ffmpegAvailable ? 'Opérationnel' : 'Non trouvé (Muxing désactivé)') }}
+                  {{ ffmpegAvailable ? $t('ui.operational') : $t('ui.not_found_muxing_disabled') }}
                 </span>
               </div>
             </div>
@@ -560,9 +562,9 @@
             <!-- Répertoire de téléchargement -->
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Répertoire de téléchargement') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.download_directory_2') }}</div>
                 <div class="setting-desc-pro">
-                  {{ tx('Chemin absolu de destination sur le serveur.') }}
+                  {{ $t('ui.absolute_destination_path_on_the_server') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro" style="flex: 1; max-width: 380px">
@@ -588,9 +590,9 @@
               style="flex-direction: column; align-items: stretch; gap: 12px"
             >
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Espace disque') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.disk_space') }}</div>
                 <div class="setting-desc-pro">
-                  {{ tx('Capacité totale et espace disque disponible.') }}
+                  {{ $t('ui.total_capacity_and_available_disk_space') }}
                 </div>
               </div>
               <div class="storage-card-box">
@@ -601,7 +603,7 @@
                     }}%)
                   </span>
                   <span class="storage-stat-muted">
-                    {{ tx(storageFreeGb) }} {{ tx('GB libres') }}
+                    {{ tx(storageFreeGb) }} {{ $t('ui.gb_free') }}
                   </span>
                 </div>
                 <div class="storage-bar-track">
@@ -646,13 +648,9 @@
                 </svg>
               </div>
               <div>
-                <h2 class="settings-card-title-pro">{{ tx('Manuel · Votre serveur proxy') }}</h2>
+                <h2 class="settings-card-title-pro">{{ $t('ui.manual_your_proxy_server') }}</h2>
                 <p class="settings-card-sub-pro">
-                  {{
-                    tx(
-                      'Acheminez vos requêtes via un proxy HTTP/SOCKS pour contourner les blocages FAI.',
-                    )
-                  }}
+                  {{ $t('ui.route_requests_through_an_http_socks_proxy_to_ge') }}
                 </p>
               </div>
             </div>
@@ -661,14 +659,10 @@
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                  tx('Activer le serveur proxy')
+                  $t('ui.enable_proxy_server')
                 }}</label>
                 <div class="setting-desc-pro">
-                  {{
-                    tx(
-                      'Active le routage du scraping et des résolutions vidéo par le proxy configuré.',
-                    )
-                  }}
+                  {{ $t('ui.route_scraping_and_video_resolution_through_the') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -685,18 +679,18 @@
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
                   <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                    tx('Protocole / Type de proxy')
+                    $t('ui.protocol_proxy_type')
                   }}</label>
-                  <div class="setting-desc-pro">{{ tx('Type de serveur proxy utilisé.') }}</div>
+                  <div class="setting-desc-pro">{{ $t('ui.proxy_server_protocol') }}</div>
                 </div>
                 <div class="setting-ctrl-pro">
                   <select
                     v-model="proxySettings.proxy_type"
                     class="input-premium setting-select-pro"
                   >
-                    <option value="socks5">{{ tx('SOCKS5 (Recommandé / Rapide)') }}</option>
+                    <option value="socks5">{{ $t('ui.socks5_recommended_fast') }}</option>
                     <option value="socks5h">
-                      {{ tx('SOCKS5h (DNS Distant / Anti-DNS Leak)') }}
+                      {{ $t('ui.socks5h_remote_dns_dns_leak_protection') }}
                     </option>
                     <option value="http">HTTP</option>
                     <option value="https">HTTPS</option>
@@ -709,10 +703,10 @@
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
                   <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                    tx('Hôte & Port')
+                    $t('ui.host_port')
                   }}</label>
                   <div class="setting-desc-pro">
-                    {{ tx("Adresse IP ou nom de domaine du proxy et son port d'écoute.") }}
+                    {{ $t('ui.proxy_ip_address_or_hostname_and_listening_port') }}
                   </div>
                 </div>
                 <div
@@ -724,7 +718,7 @@
                     type="text"
                     class="input-premium"
                     style="flex: 2; min-width: 0"
-                    :placeholder="tx('127.0.0.1 ou proxy.example.com')"
+                    :placeholder="$t('ui.k_127_0_0_1_or_proxy_example_com')"
                   />
                   <input
                     v-model.number="proxySettings.port"
@@ -741,9 +735,9 @@
               <!-- Authentification -->
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
-                  <div class="setting-title-pro">{{ tx('Authentification (Optionnel)') }}</div>
+                  <div class="setting-title-pro">{{ $t('ui.authentication_optional') }}</div>
                   <div class="setting-desc-pro">
-                    {{ tx("Identifiants d'accès si le proxy exige une authentification.") }}
+                    {{ $t('ui.credentials_if_the_proxy_requires_authentication') }}
                   </div>
                 </div>
                 <div
@@ -755,7 +749,7 @@
                     type="text"
                     class="input-premium"
                     style="flex: 1; min-width: 0"
-                    :placeholder="tx('Nom d\'utilisateur')"
+                    :placeholder="$t('ui.username')"
                     autocomplete="off"
                   />
                   <div
@@ -772,7 +766,7 @@
                       :type="showProxyPassword ? 'text' : 'password'"
                       class="input-premium"
                       style="width: 100%; padding-right: 36px"
-                      :placeholder="tx('Mot de passe')"
+                      :placeholder="$t('ui.password')"
                       autocomplete="new-password"
                     />
                     <button
@@ -808,10 +802,10 @@
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
                   <label class="setting-title-pro" style="display: block; cursor: pointer">{{
-                    tx('URL Brute Personnalisée (Override)')
+                    $t('ui.custom_raw_url_override')
                   }}</label>
                   <div class="setting-desc-pro">
-                    {{ tx("Remplace l'assemblage automatique hôte/port si renseignée.") }}
+                    {{ $t('ui.override_the_automatic_host_port_address_when_pr') }}
                   </div>
                 </div>
                 <div class="setting-ctrl-pro" style="flex: 1; max-width: 440px">
@@ -857,7 +851,7 @@
                     <line x1="12" y1="16" x2="12" y2="12" />
                     <line x1="12" y1="8" x2="12.01" y2="8" />
                   </svg>
-                  <span>{{ tx('URL effective :') }}</span>
+                  <span>{{ $t('ui.effective_url') }}</span>
                   <code style="color: var(--accent); font-weight: 600; word-break: break-all">
                     {{ tx(effectiveProxyUrl) }}
                   </code>
@@ -867,9 +861,9 @@
               <!-- Tester la connexion -->
               <div class="setting-row-pro" style="border-bottom: none">
                 <div class="setting-meta-pro">
-                  <div class="setting-title-pro">{{ tx('Tester la connexion') }}</div>
+                  <div class="setting-title-pro">{{ $t('ui.test_connection') }}</div>
                   <div class="setting-desc-pro">
-                    {{ tx('Envoie une requête HTTP de test via le proxy.') }}
+                    {{ $t('ui.send_a_test_http_request_through_the_proxy') }}
                   </div>
                 </div>
                 <div
@@ -893,7 +887,9 @@
                     >
                       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
                     </svg>
-                    <span>{{ tx(isTestingProxy ? 'Test en cours...' : 'Tester le proxy') }}</span>
+                    <span>{{
+                      isTestingProxy ? $t('ui.testing_connection') : $t('ui.test_proxy')
+                    }}</span>
                   </button>
                   <span
                     v-if="proxyTestResult"
@@ -919,22 +915,18 @@
             <div class="settings-card-header-pro about-header-pro">
               <img :src="brandIcon" alt="" class="about-brand-icon" />
               <div>
-                <h2 class="settings-card-title-pro">{{ tx('À propos d’AnimeLab') }}</h2>
+                <h2 class="settings-card-title-pro">{{ $t('ui.about_animelab') }}</h2>
                 <p class="settings-card-sub-pro">
-                  {{
-                    tx(
-                      'Application multiplateforme pour découvrir, regarder, télécharger et organiser vos animés.',
-                    )
-                  }}
+                  {{ $t('ui.cross_platform_application_to_discover_watch_dow') }}
                 </p>
               </div>
             </div>
 
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Version installée') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.installed_version_2') }}</div>
                 <div class="setting-desc-pro">
-                  {{ tx('Version active du moteur et de l’interface.') }}
+                  {{ $t('ui.active_version_of_the_engine_and_interface') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro">
@@ -944,8 +936,8 @@
 
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Plateforme') }}</div>
-                <div class="setting-desc-pro">{{ tx('Environnement d’exécution actuel.') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.platform') }}</div>
+                <div class="setting-desc-pro">{{ $t('ui.current_runtime_environment') }}</div>
               </div>
               <div class="setting-ctrl-pro">
                 <span class="chip chip-source">{{ platformLabel }}</span>
@@ -954,13 +946,9 @@
 
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Communauté & support') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.community_support') }}</div>
                 <div class="setting-desc-pro">
-                  {{
-                    tx(
-                      'Rejoignez le groupe Telegram officiel d’AnimeLab pour obtenir de l’aide, suivre les nouveautés et partager vos retours.',
-                    )
-                  }}
+                  {{ $t('ui.join_the_official_animelab_telegram_group_for_su') }}
                 </div>
               </div>
               <div class="setting-ctrl-pro about-links-row">
@@ -971,7 +959,7 @@
                   rel="noopener noreferrer"
                 >
                   <MessageCircle :size="16" aria-hidden="true" />
-                  <span>{{ tx('Rejoindre le groupe Telegram') }}</span>
+                  <span>{{ $t('ui.join_the_telegram_group') }}</span>
                   <ExternalLink :size="14" aria-hidden="true" />
                 </a>
                 <a
@@ -980,7 +968,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <span>{{ tx('Chaîne d’annonces Telegram') }}</span>
+                  <span>{{ $t('ui.telegram_announcements_channel') }}</span>
                   <ExternalLink :size="14" aria-hidden="true" />
                 </a>
               </div>
@@ -988,7 +976,7 @@
 
             <div class="setting-row-pro" style="border-bottom: none">
               <div class="setting-meta-pro">
-                <div class="setting-title-pro">{{ tx('Liens utiles & licence') }}</div>
+                <div class="setting-title-pro">{{ $t('ui.useful_links_license') }}</div>
                 <div class="setting-desc-pro">GNU General Public License v3 (GPL-3.0-only)</div>
               </div>
               <div class="setting-ctrl-pro about-links-row">
@@ -1007,7 +995,7 @@
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <span>{{ tx('Versions') }}</span>
+                  <span>{{ $t('ui.versions') }}</span>
                   <ExternalLink :size="14" aria-hidden="true" />
                 </a>
                 <a
@@ -1176,8 +1164,8 @@ async function onThemeChange() {
 }
 
 async function onLanguageChange(lang: string) {
-  await i18nStore.changeLanguage(lang as 'fr' | 'en')
-  showToast('Langue mise à jour.')
+  await i18nStore.changeLanguage(lang)
+  showToast(i18nStore.t('ui.language_updated'))
 }
 
 async function loadSettings() {

@@ -39,12 +39,29 @@ const { usePlayerStore } = await import(storeUrl)
 const { descriptor } = parse(
   await readFile(new URL('../src/components/VideoPlayerModal.vue', import.meta.url), 'utf8'),
 )
+const frUi = JSON.parse(
+  await readFile(new URL('../../animelab/locales/fr/ui.json', import.meta.url), 'utf8'),
+)
+const frCommon = JSON.parse(
+  await readFile(new URL('../../animelab/locales/fr/common.json', import.meta.url), 'utf8'),
+)
+function testT(key, params) {
+  let msg = key.startsWith('ui.') ? (frUi[key.slice(3)] ?? key) : (frCommon[key] ?? key)
+  if (params && typeof params === 'object') {
+    for (const [k, v] of Object.entries(params)) {
+      msg = msg.replaceAll(`{${k}}`, String(v ?? ''))
+    }
+  }
+  return msg
+}
+globalThis.__playbackT = testT
 const component = (
   await import(
     moduleUrl(
       compileScript(descriptor, { id: 'playback-regression', inlineTemplate: true }).content,
       {
         vue,
+        'vue-i18n': inline('export const useI18n=()=>({t:globalThis.__playbackT});'),
         '@/stores/player': storeUrl,
         '@/components/VerificationPrompt.vue': inline(
           'export default {props:["challenges"],render(){return null}};',
@@ -122,6 +139,7 @@ function mountPlayer() {
   })
   const root = node('root'),
     app = renderer.createApp(component)
+  app.config.globalProperties.$t = testT
   app.mount(root)
   return { videos, app, root }
 }

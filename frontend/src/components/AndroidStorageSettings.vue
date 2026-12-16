@@ -1,36 +1,24 @@
 <template>
   <section v-if="state?.android" class="android-storage settings-card-pro" aria-live="polite">
-    <h2>{{ tx('Autorisations Android') }}</h2>
+    <h2>{{ $t('ui.android_permissions') }}</h2>
     <p>
-      {{
-        tx(
-          'Les vidéos terminées sont exportées vers le stockage partagé, puis la copie temporaire privée est libérée automatiquement. Sur Android 10+, AnimeLab utilise l’accès ciblé par dossier (SAF/MediaStore) sans demander l’autorisation globale « Stockage ».',
-        )
-      }}
+      {{ $t('ui.completed_videos_are_exported_to_shared_storage') }}
     </p>
     <div class="storage-access-row">
       <div>
-        <strong>{{ tx('Dossier de destination') }}</strong>
+        <strong>{{ $t('ui.destination_folder') }}</strong>
         <p>{{ state.destination }}</p>
       </div>
       <span :class="state.authorized ? 'badge-ok' : 'badge-err'">{{
-        tx(state.authorized ? 'Accès autorisé' : 'Autorisation requise')
+        state.authorized ? $t('ui.access_granted') : $t('ui.permission_required')
       }}</span>
     </div>
     <p>
-      {{
-        tx(
-          'Downloads/AnimeLab fonctionne sans accès global au stockage. Pour un autre dossier ou une carte SD, utilisez le sélecteur Android pour autoriser l’accès.',
-        )
-      }}
+      {{ $t('ui.downloads_animelab_works_without_access_to_all_f') }}
     </p>
     <p v-if="state.subtitleDestination">
-      {{ tx('Sous-titres séparés :') }} {{ state.subtitleDestination }}.
-      {{
-        tx(
-          'Un dossier autorisé avec le sélecteur Android conserve la vidéo et les sous-titres au même endroit.',
-        )
-      }}
+      {{ $t('ui.separate_subtitles') }} {{ state.subtitleDestination }}.
+      {{ $t('ui.a_folder_authorized_through_the_android_picker_k') }}
     </p>
     <div class="storage-access-actions">
       <button
@@ -39,7 +27,7 @@
         :disabled="busy || state.selectionPending"
         @click="act('choose_directory')"
       >
-        {{ tx('Choisir et autoriser un dossier') }}
+        {{ $t('ui.choose_and_authorize_a_folder') }}
       </button>
       <button
         type="button"
@@ -47,7 +35,7 @@
         :disabled="busy || state.selectionPending"
         @click="act('use_downloads')"
       >
-        {{ tx('Utiliser Downloads/AnimeLab') }}
+        {{ $t('ui.use_downloads_animelab') }}
       </button>
       <button
         type="button"
@@ -55,19 +43,21 @@
         :disabled="busy"
         @click="act('open_downloads')"
       >
-        {{ tx('Ouvrir le dossier') }}
+        {{ $t('ui.open_folder') }}
       </button>
     </div>
     <p v-if="state.selectionPending">
-      {{ tx('Choisissez un sous-dossier dans la fenêtre Android, puis confirmez l’accès.') }}
+      {{ $t('ui.choose_a_subfolder_in_the_android_window_then_co') }}
     </p>
     <p v-if="error || state.error || state.exportError" class="storage-access-error" role="alert">
-      {{ tx(error || state.error || state.exportError || '') }}
+      {{ tx(error || state.error || state.exportError) }}
     </p>
     <div class="storage-access-row">
       <div>
-        <strong>{{ tx('Notifications de téléchargement') }}</strong>
-        <p>{{ tx(state.notificationsGranted ? 'Accès autorisé' : 'Autorisation requise') }}</p>
+        <strong>{{ $t('ui.download_notifications') }}</strong>
+        <p>
+          {{ state.notificationsGranted ? $t('ui.access_granted') : $t('ui.permission_required') }}
+        </p>
       </div>
       <button
         v-if="!state.notificationsGranted"
@@ -76,13 +66,15 @@
         :disabled="busy"
         @click="act('notifications')"
       >
-        {{ tx('Autoriser les notifications') }}
+        {{ $t('ui.allow_notifications') }}
       </button>
     </div>
     <div class="storage-access-row">
       <div>
-        <strong>{{ tx('Installation d’extensions APK') }}</strong>
-        <p>{{ tx(state.installAppsGranted ? 'Accès autorisé' : 'Autorisation requise') }}</p>
+        <strong>{{ $t('ui.apk_extension_installation') }}</strong>
+        <p>
+          {{ state.installAppsGranted ? $t('ui.access_granted') : $t('ui.permission_required') }}
+        </p>
       </div>
       <button
         v-if="!state.installAppsGranted"
@@ -91,13 +83,15 @@
         :disabled="busy"
         @click="act('install_apps')"
       >
-        {{ tx('Autoriser') }}
+        {{ $t('ui.grant') }}
       </button>
     </div>
     <div class="storage-access-row">
       <div>
-        <strong>{{ tx('Téléchargements en arrière-plan') }}</strong>
-        <p>{{ tx(state.batteryUnrestricted ? 'Sans restriction' : 'Optimisée par Android') }}</p>
+        <strong>{{ $t('ui.background_downloads') }}</strong>
+        <p>
+          {{ state.batteryUnrestricted ? $t('ui.unrestricted') : $t('ui.optimized_by_android') }}
+        </p>
       </div>
       <button
         v-if="!state.batteryUnrestricted"
@@ -106,19 +100,15 @@
         :disabled="busy"
         @click="act('battery')"
       >
-        {{ tx('Configurer la batterie') }}
+        {{ $t('ui.configure_battery') }}
       </button>
     </div>
     <div class="storage-access-row storage-private-box">
       <div class="storage-private-meta">
-        <strong>{{ tx('Stockage privé de l’application') }}</strong>
+        <strong>{{ $t('ui.app_private_storage') }}</strong>
         <p>{{ reclaimableSummary }}</p>
         <p class="storage-reassurance">
-          {{
-            tx(
-              'Vos vidéos déjà exportées dans Downloads/AnimeLab, votre bibliothèque et vos réglages sont conservés.',
-            )
-          }}
+          {{ $t('ui.videos_already_exported_to_downloads_animelab_yo') }}
         </p>
       </div>
       <button
@@ -127,16 +117,16 @@
         :disabled="busy || cleaning || (state.reclaimableBytes ?? 0) === 0"
         @click="cleanupPrivateStorage"
       >
-        {{ tx(cleaning ? 'Nettoyage…' : 'Libérer le stockage privé') }}
+        {{ cleaning ? $t('ui.cleaning') : $t('ui.free_private_storage') }}
       </button>
     </div>
     <p v-if="cleanupNotice" class="storage-cleanup-notice" role="status">{{ cleanupNotice }}</p>
     <div class="storage-access-actions">
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="act('app_settings')">
-        {{ tx('Permissions dans les paramètres Android') }}
+        {{ $t('ui.permissions_in_android_settings') }}
       </button>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="refresh">
-        {{ tx('Actualiser les accès') }}
+        {{ $t('ui.refresh_permissions') }}
       </button>
     </div>
   </section>
@@ -146,7 +136,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type AndroidStorageState } from '@/api/client'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 
+const { t } = useI18n()
 const state = ref<AndroidStorageState | null>(null)
 const busy = ref(false)
 const cleaning = ref(false)
@@ -161,8 +153,8 @@ function formatMb(bytes: number): string {
 
 const reclaimableSummary = computed(() => {
   const reclaimable = state.value?.reclaimableBytes ?? 0
-  if (reclaimable <= 0) return tx('Aucun fichier temporaire à nettoyer')
-  return `${formatMb(reclaimable)} ${tx('Mo récupérables')}`
+  if (reclaimable <= 0) return t('ui.no_temporary_files_to_clean')
+  return `${formatMb(reclaimable)} ${t('ui.mb_reclaimable')}`
 })
 
 async function refresh() {
@@ -198,10 +190,9 @@ async function cleanupPrivateStorage() {
     const res = await api.androidCleanupPrivateStorage()
     if (res.storage) state.value = res.storage
     else await refresh()
-    cleanupNotice.value = tx('{0} Mo libérés dans le stockage privé.').replace(
-      '{0}',
-      formatMb(res.freedBytes || 0),
-    )
+    cleanupNotice.value = t('ui.mb_freed_from_private_storage', {
+      p0: formatMb(res.freedBytes || 0),
+    })
   } catch (failure) {
     error.value = failure instanceof Error ? failure.message : String(failure)
   } finally {

@@ -2,31 +2,31 @@
   <div class="more-container fade-in">
     <header class="page-header more-header">
       <div>
-        <h1 class="page-title">{{ tx('Plus') }}</h1>
+        <h1 class="page-title">{{ $t('ui.more') }}</h1>
         <p class="page-sub">
-          {{ tx('Outils, apparence, extensions et réglages de l’application.') }}
+          {{ $t('ui.app_tools_appearance_extensions_and_settings') }}
         </p>
       </div>
     </header>
 
     <section class="more-identity-card">
-      <img :src="brandIcon" :alt="tx('AnimeLab Logo')" class="more-app-icon" />
+      <img :src="brandIcon" :alt="$t('ui.animelab_logo')" class="more-app-icon" />
       <div class="more-app-meta">
         <strong>AnimeLab</strong>
         <span v-if="startup.snapshot?.currentVersion">
-          {{ tx('Version') }} {{ startup.snapshot.currentVersion }}
+          {{ $t('ui.version') }} {{ startup.snapshot.currentVersion }}
         </span>
       </div>
-      <a v-if="sharedUser" href="/auth/account" class="btn btn-sm" :title="tx('Mon compte')">
+      <a v-if="sharedUser" href="/auth/account" class="btn btn-sm" :title="$t('ui.my_account')">
         <User :size="15" aria-hidden="true" />
-        <span>{{ tx('Mon compte') }}</span>
+        <span>{{ $t('ui.my_account') }}</span>
       </a>
     </section>
 
-    <section class="more-quick-card" :aria-label="tx('Apparence et langue')">
+    <section class="more-quick-card" :aria-label="$t('ui.appearance_language')">
       <div class="more-quick-row">
-        <span class="more-quick-label">{{ tx('Mode d’affichage') }}</span>
-        <div class="more-segmented" role="group" :aria-label="tx('Mode d’affichage')">
+        <span class="more-quick-label">{{ $t('ui.display_mode') }}</span>
+        <div class="more-segmented" role="group" :aria-label="$t('ui.display_mode')">
           <button
             v-for="mode in modes"
             :key="mode.id"
@@ -41,34 +41,27 @@
       </div>
 
       <div class="more-quick-row">
-        <span class="more-quick-label">{{ tx('Langue') }}</span>
-        <div class="more-segmented" role="group" :aria-label="tx('Langue')">
-          <button
-            type="button"
-            class="more-seg-btn"
-            :aria-pressed="i18nStore.currentLang === 'fr'"
-            @click="i18nStore.changeLanguage('fr')"
-          >
-            FR
-          </button>
-          <button
-            type="button"
-            class="more-seg-btn"
-            :aria-pressed="i18nStore.currentLang === 'en'"
-            @click="i18nStore.changeLanguage('en')"
-          >
-            EN
-          </button>
-        </div>
+        <label class="more-quick-label" for="more-lang-select">{{ $t('ui.language') }}</label>
+        <select
+          id="more-lang-select"
+          :value="i18nStore.currentLang"
+          class="input-premium more-lang-select"
+          :aria-label="$t('ui.language')"
+          @change="i18nStore.changeLanguage(($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="loc in i18nStore.languages" :key="loc.code" :value="loc.code">
+            {{ loc.nativeName }}
+          </option>
+        </select>
       </div>
     </section>
 
-    <nav class="more-list-card" :aria-label="tx('Raccourcis supplémentaires')">
+    <nav class="more-list-card" :aria-label="$t('ui.more_shortcuts')">
       <router-link to="/history" class="more-list-row">
         <span class="more-row-icon"><History :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
-          <strong>{{ tx('Historique') }}</strong>
-          <small>{{ tx('Épisodes visionnés et téléchargements passés') }}</small>
+          <strong>{{ $t('ui.history') }}</strong>
+          <small>{{ $t('ui.watched_episodes_and_past_downloads') }}</small>
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </router-link>
@@ -76,8 +69,8 @@
       <router-link to="/extensions" class="more-list-row">
         <span class="more-row-icon"><Puzzle :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
-          <strong>{{ tx('Extensions') }}</strong>
-          <small>{{ tx('Dépôts Aniyomi, paquets APK et sources tierces') }}</small>
+          <strong>{{ $t('ui.extensions') }}</strong>
+          <small>{{ $t('ui.aniyomi_repositories_apk_packages_and_third_part') }}</small>
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </router-link>
@@ -85,8 +78,8 @@
       <router-link to="/settings" class="more-list-row">
         <span class="more-row-icon"><Settings :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
-          <strong>{{ tx('Paramètres') }}</strong>
-          <small>{{ tx('Stockage, téléchargements, sources, proxy et mises à jour') }}</small>
+          <strong>{{ $t('ui.settings') }}</strong>
+          <small>{{ $t('ui.storage_downloads_sources_proxy_and_updates') }}</small>
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </router-link>
@@ -94,10 +87,8 @@
       <button type="button" class="more-list-row" @click="startup.screen = 'theme'">
         <span class="more-row-icon"><Palette :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
-          <strong>{{ tx('Thèmes et assistant de démarrage') }}</strong>
-          <small>{{
-            tx('Choisir une palette de couleurs ou revoir la configuration initiale')
-          }}</small>
+          <strong>{{ $t('ui.themes_startup_assistant') }}</strong>
+          <small>{{ $t('ui.choose_a_color_palette_or_revisit_initial_setup') }}</small>
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </button>

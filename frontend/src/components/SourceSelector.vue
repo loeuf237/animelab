@@ -6,13 +6,13 @@
       :value="modelValue"
       @change="$emit('update:modelValue', ($event.target as HTMLSelectElement).value)"
     >
-      <option v-if="includeAll" value="all">{{ tx('Toutes les sources') }}</option>
-      <optgroup v-if="pinned.length" :label="tx('Épinglées')">
+      <option v-if="includeAll" value="all">{{ $t('ui.all_sources') }}</option>
+      <optgroup v-if="pinned.length" :label="$t('ui.pinned')">
         <option v-for="source in pinned" :key="source.id" :value="source.id">
           {{ tx(source.name) }}
         </option>
       </optgroup>
-      <optgroup v-if="others.length" :label="tx('Autres sources')">
+      <optgroup v-if="others.length" :label="$t('ui.other_sources')">
         <option v-for="source in others" :key="source.id" :value="source.id">
           {{ tx(source.name) }}
         </option>

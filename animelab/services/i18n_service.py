@@ -13,6 +13,7 @@ from animelab.i18n import (
     current_lang,
     current_request_lang,
     detect_client_language,
+    match_supported_language,
     resolve_language,
     translator,
 )
@@ -27,7 +28,7 @@ class I18nService:
         self.default_language = DEFAULT_LANGUAGE
 
     def translate(self, key: str, lang: Optional[str] = None, **kwargs) -> str:
-        resolved = lang if lang in SUPPORTED_LANGUAGES else current_lang(self.default_language)
+        resolved = match_supported_language(lang) or current_lang(self.default_language)
         text = translator.t(key, resolved, **kwargs)
         if text == key and "_" in key:
             alt = key.replace("_", ".")
@@ -36,7 +37,7 @@ class I18nService:
         return text
 
     def get_catalog(self, lang: Optional[str] = None) -> Dict[str, str]:
-        resolved = lang if lang in SUPPORTED_LANGUAGES else current_lang(self.default_language)
+        resolved = match_supported_language(lang) or current_lang(self.default_language)
         return translator.get_catalog(resolved)
 
     def get_translations(self, lang: Optional[str] = None) -> Dict[str, str]:

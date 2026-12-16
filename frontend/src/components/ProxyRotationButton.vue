@@ -1,11 +1,11 @@
 <template>
   <span v-if="geoBlocked" class="proxy-rotation-action">
     <button class="btn btn-secondary btn-sm" :disabled="busy" @click="rotate">
-      {{ tx(busy ? 'Rotation en cours…' : 'Changer de proxy et réessayer') }}
+      {{ busy ? $t('ui.rotating_proxy') : $t('ui.change_proxy_and_retry') }}
     </button>
     <span v-if="error" role="alert"
       >{{ tx(error) }}
-      <router-link to="/settings?tab=proxy">{{ tx('Paramètres du proxy') }}</router-link></span
+      <router-link to="/settings?tab=proxy">{{ $t('ui.proxy_settings') }}</router-link></span
     >
   </span>
 </template>

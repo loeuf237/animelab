@@ -13,7 +13,7 @@
     </div>
   </template>
 
-  <div v-else class="skeleton-section" aria-busy="true" :aria-label="label || tx('Chargement…')">
+  <div v-else class="skeleton-section" aria-busy="true" :aria-label="label || $t('ui.loading')">
     <div v-if="label" class="skeleton-status" role="status">
       <span class="skeleton-status-dot" aria-hidden="true" />
       <span>{{ label }}</span>
@@ -35,8 +35,6 @@
 </template>
 
 <script setup lang="ts">
-import { tx } from '@/utils/locale'
-
 withDefaults(defineProps<{ count?: number; label?: string; inline?: boolean }>(), {
   count: 10,
   label: '',

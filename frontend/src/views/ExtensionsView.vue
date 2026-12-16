@@ -30,12 +30,10 @@
             <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
             <line x1="12" y1="22.08" x2="12" y2="12" />
           </svg>
-          {{ tx('Explorer') }}
+          {{ $t('ui.explore') }}
         </h1>
         <p class="page-sub">
-          {{
-            tx('Installez et activez des extensions tierces pour étendre vos sources de streaming.')
-          }}
+          {{ $t('ui.install_and_enable_third_party_extensions_to_add') }}
         </p>
       </div>
 
@@ -52,7 +50,7 @@
             font-weight: 600;
           "
         >
-          🔄 <strong>{{ tx(updatesCount) }}</strong> {{ tx('mise(s) à jour disponible(s)') }}
+          🔄 <strong>{{ tx(updatesCount) }}</strong> {{ $t('ui.update_s_available') }}
         </span>
         <span
           class="badge"
@@ -65,13 +63,14 @@
             font-weight: 500;
           "
         >
-          <strong>{{ tx(enabledCount) }}</strong> / {{ tx(totalCount) }} {{ tx('sources actives') }}
+          <strong>{{ tx(enabledCount) }}</strong> / {{ tx(totalCount) }}
+          {{ $t('ui.active_sources') }}
         </span>
       </div>
     </header>
 
     <ExplorerNavigation active="extensions" />
-    <div class="ecosystem-tabs" role="tablist" :aria-label="tx('Écosystème d’extensions')">
+    <div class="ecosystem-tabs" role="tablist" :aria-label="$t('ui.extension_ecosystem')">
       <button
         type="button"
         role="tab"
@@ -81,7 +80,7 @@
         data-testid="ecosystem-tab-aniyomi"
         @click="setEcosystem('aniyomi')"
       >
-        {{ tx('Aniyomi') }}
+        {{ $t('ui.aniyomi') }}
       </button>
       <button
         type="button"
@@ -92,18 +91,18 @@
         data-testid="ecosystem-tab-seanime"
         @click="setEcosystem('seanime')"
       >
-        {{ tx('Seanime') }}
+        {{ $t('ui.seanime') }}
       </button>
     </div>
 
     <template v-if="ecosystem === 'aniyomi'">
       <label class="explorer-search">
-        <span>{{ tx('Rechercher une extension') }}</span>
+        <span>{{ $t('ui.search_extensions') }}</span>
         <input
           v-model="searchQuery"
           type="search"
           class="input-premium"
-          :placeholder="tx('Nom, langue ou paquet')"
+          :placeholder="$t('ui.name_language_or_package')"
         />
       </label>
       <AndroidExtensionsPanel
@@ -114,7 +113,7 @@
         @changed="fetchExtensions({ silent: true, skipAndroidReload: true })"
       />
       <details class="extension-management">
-        <summary>{{ tx('Dépôts, importation et mises à jour') }}</summary>
+        <summary>{{ $t('ui.repositories_imports_and_updates') }}</summary>
         <ExtensionRepositoriesPanel
           ref="repositoryPanel"
           @changed="fetchExtensions({ silent: true })"
@@ -150,14 +149,10 @@
             </div>
             <div>
               <h2 style="font-size: 1.15rem; font-weight: 600; color: var(--text); margin: 0">
-                {{ tx("Magasin d'extensions Aniyomi") }}
+                {{ $t('ui.aniyomi_extension_store') }}
               </h2>
               <p style="font-size: 0.85rem; color: var(--muted); margin: 2px 0 0 0">
-                {{
-                  tx(
-                    'Ajoutez un dépôt pour synchroniser automatiquement les extensions de visionnage.',
-                  )
-                }}
+                {{ $t('ui.add_a_repository_to_automatically_sync_streaming') }}
               </p>
             </div>
           </div>
@@ -185,9 +180,7 @@
                 "
               >
                 <div v-if="isImporting" class="spinner-sm"></div>
-                <span>{{
-                  tx(isImporting ? 'Importation en cours...' : 'Importer le magasin')
-                }}</span>
+                <span>{{ isImporting ? $t('ui.importing_2') : $t('ui.import_repository_2') }}</span>
               </button>
             </div>
           </form>
@@ -204,7 +197,7 @@
               color: #9ca3af;
             "
           >
-            <span>{{ tx('Dépôts recommandés :') }}</span>
+            <span>{{ $t('ui.recommended_repositories') }}</span>
             <button
               type="button"
               class="speed-preset-chip"
@@ -241,18 +234,10 @@
               color: #bfdbfe;
             "
           >
-            ℹ️ <strong>{{ tx('Règle de visibilité :') }}</strong>
-            {{
-              tx(
-                'Les dépôts activés sont regroupés ici. Les extensions installées restent disponibles même si leur dépôt est désactivé ou les retire. Les nouvelles extensions sont',
-              )
-            }}
-            <strong>{{ tx('désactivées') }}</strong>
-            {{
-              tx(
-                ': activez manuellement uniquement celles que vous souhaitez utiliser dans la recherche et le streaming.',
-              )
-            }}
+            ℹ️ <strong>{{ $t('ui.visibility_rule') }}</strong>
+            {{ $t('ui.enabled_repositories_are_grouped_here_installed') }}
+            <strong>{{ $t('ui.disabled_3') }}</strong>
+            {{ $t('ui.manually_enable_only_those_you_want_to_use_for_s') }}
           </div>
         </section>
 
@@ -291,7 +276,7 @@
                   letter-spacing: 0.05em;
                   color: var(--muted);
                 "
-                >{{ tx('Dernier dépôt consulté :') }}</span
+                >{{ $t('ui.last_visited_repository') }}</span
               >
               <strong style="color: var(--text); margin-left: 6px; font-size: 0.95rem">{{
                 tx(activeRepo.name)
@@ -313,7 +298,7 @@
               :disabled="isCheckingUpdates || isImporting"
               @click="checkUpdates"
             >
-              {{ tx(isCheckingUpdates ? 'Vérification...' : 'Vérifier les mises à jour') }}
+              {{ isCheckingUpdates ? $t('ui.checking_2') : $t('ui.check_for_updates') }}
             </button>
             <button
               v-if="updatesCount > 0"
@@ -321,15 +306,13 @@
               :disabled="isUpdatingAll"
               @click="handleUpdateAll"
             >
-              {{ tx(isUpdatingAll ? 'Mise à jour...' : 'Tout mettre à jour') }} ({{
-                tx(updatesCount)
-              }})
+              {{ isUpdatingAll ? $t('ui.updating') : $t('ui.update_all') }} ({{ tx(updatesCount) }})
             </button>
             <button class="btn btn-sm" :disabled="isImporting" @click="refreshRepo">
-              {{ tx('Actualiser le dépôt') }}
+              {{ $t('ui.refresh_repository_2') }}
             </button>
-            <span>{{ tx('Catalogue :') }} {{ tx(totalCount) }} sources</span>
-            <span>{{ tx('Actives :') }} {{ tx(enabledCount) }}</span>
+            <span>{{ $t('ui.catalog') }} {{ tx(totalCount) }} sources</span>
+            <span>{{ $t('ui.active_3') }} {{ tx(enabledCount) }}</span>
           </div>
         </div>
       </details>
@@ -351,7 +334,7 @@
             :class="{ active: filterLang === 'all' }"
             @click="filterLang = 'all'"
           >
-            {{ tx('Toutes (') }}{{ tx(totalCount) }})
+            {{ $t('ui.all_3') }}{{ tx(totalCount) }})
           </button>
           <button
             type="button"
@@ -359,7 +342,7 @@
             :class="{ active: filterLang === 'fr' }"
             @click="filterLang = 'fr'"
           >
-            {{ tx('🇫🇷 Français (') }}{{ tx(frCount) }})
+            {{ $t('ui.french') }}{{ tx(frCount) }})
           </button>
           <button
             type="button"
@@ -367,7 +350,7 @@
             :class="{ active: filterLang === 'active' }"
             @click="filterLang = 'active'"
           >
-            {{ tx('Sources actives uniquement (') }}{{ tx(enabledCount) }})
+            {{ $t('ui.active_sources_only') }}{{ tx(enabledCount) }})
           </button>
           <button
             type="button"
@@ -375,7 +358,7 @@
             :class="{ active: filterLang === 'updates' }"
             @click="filterLang = 'updates'"
           >
-            {{ tx('🔄 Mises à jour (') }}{{ tx(updatesCount) }})
+            {{ $t('ui.updates_2') }}{{ tx(updatesCount) }})
           </button>
         </div>
       </div>
@@ -391,7 +374,7 @@
       </p>
       <div v-if="isLoading" class="loading-state" style="padding: 60px 20px; text-align: center">
         <div class="spinner" style="margin: 0 auto 16px"></div>
-        <p style="color: var(--muted)">{{ tx('Chargement du catalogue des extensions...') }}</p>
+        <p style="color: var(--muted)">{{ $t('ui.loading_extension_catalog') }}</p>
       </div>
 
       <!-- Grille des extensions compacte et fluide -->
@@ -416,7 +399,7 @@
                         ext.lang === 'fr' ? '#2563eb' : ext.lang === 'all' ? '#7c3aed' : '#4b5563',
                     }"
                   >
-                    {{ tx((ext.lang || 'ALL').toUpperCase()) }}
+                    {{ (ext.lang || 'ALL').toUpperCase() }}
                   </span>
                   <span
                     v-if="hasExtensionUpdate(ext)"
@@ -429,7 +412,7 @@
                       font-weight: 600;
                     "
                   >
-                    {{ tx('Mise à jour dispo') }}
+                    {{ $t('ui.update_available') }}
                   </span>
                 </div>
 
@@ -445,11 +428,11 @@
                   "
                 >
                   <span v-if="hasExtensionUpdate(ext)" style="color: #fbbf24; font-weight: 600">
-                    v{{ tx(ext.installed_version || ext.version || '1.0') }} → v{{
-                      tx(ext.available_version || ext.version || '1.0')
+                    v{{ ext.installed_version || ext.version || '1.0' }} → v{{
+                      ext.available_version || ext.version || '1.0'
                     }}
                   </span>
-                  <span v-else>v{{ tx(ext.installed_version || ext.version || '1.0') }}</span>
+                  <span v-else>v{{ ext.installed_version || ext.version || '1.0' }}</span>
                   <template v-if="ext.base_url || ext.baseUrl">
                     <span>•</span>
                     <a
@@ -488,7 +471,7 @@
                       gap: 3px;
                     "
                   >
-                    <Flame :size="11" aria-hidden="true" /> {{ tx('Populaires') }}
+                    <Flame :size="11" aria-hidden="true" /> {{ $t('ui.popular') }}
                   </span>
                   <span
                     v-if="(ext.capabilities_summary.tags_count || 0) > 0"
@@ -504,7 +487,7 @@
                     "
                   >
                     <Tag :size="11" aria-hidden="true" />
-                    {{ tx(ext.capabilities_summary.tags_count) }} {{ tx('tags') }}
+                    {{ tx(ext.capabilities_summary.tags_count) }} {{ $t('ui.tags') }}
                   </span>
                   <span
                     v-for="feedLabel in (ext.capabilities_summary.custom_feeds || []).slice(0, 2)"
@@ -525,14 +508,12 @@
 
             <div v-if="ext.health?.length" class="extension-health" role="status">
               <strong>{{
-                tx(
-                  ext.health[0]!.recipe_revision === ext.recipe_revision
-                    ? ext.health[0]!.messageKey
-                    : 'Recette modifiée, test nécessaire.',
-                )
+                ext.health[0]!.recipe_revision === ext.recipe_revision
+                  ? tx(ext.health[0]!.messageKey)
+                  : $t('ui.recipe_changed_test_required')
               }}</strong>
               <small
-                >{{ tx('Dernière vérification') }} :
+                >{{ $t('ui.last_checked') }} :
                 {{ new Date(ext.health[0]!.checked_at).toLocaleString() }} ·
                 {{ Math.round(ext.health[0]!.duration_ms) }} ms · r{{
                   ext.health[0]!.recipe_revision
@@ -546,19 +527,19 @@
                 :disabled="busyExtensions.has(ext.id)"
                 @click="handleUpdateExtension(ext)"
               >
-                {{ tx('Mettre à jour') }} (v{{ tx(ext.available_version) }})
+                {{ $t('ui.update') }} (v{{ tx(ext.available_version) }})
               </button>
               <router-link
                 v-if="isExtensionActive(ext) && ext.runtime !== 'android-apk'"
                 :to="{ name: 'sources', params: { sourceId: ext.pkg } }"
                 class="btn btn-sm"
               >
-                {{ tx('Explorer') }}
+                {{ $t('ui.explore') }}
               </router-link>
               <details class="extension-row-tools">
                 <summary
-                  :aria-label="tx(`Réglages de ${ext.name}`)"
-                  :title="tx(`Réglages de ${ext.name}`)"
+                  :aria-label="$t('ui.settings_3', { p0: ext.name })"
+                  :title="$t('ui.settings_3', { p0: ext.name })"
                 >
                   <Settings2 :size="22" />
                 </summary>
@@ -567,7 +548,7 @@
                   :disabled="busyExtensions.has(ext.id)"
                   @click="diagnose(ext)"
                 >
-                  {{ tx('Tester') }}
+                  {{ $t('ui.test') }}
                 </button>
                 <button
                   v-if="ext.runtime !== 'android-apk'"
@@ -575,14 +556,14 @@
                   :disabled="busyExtensions.has(ext.id)"
                   @click="handleRecompileExtension(ext)"
                 >
-                  {{ tx('Recompiler') }}
+                  {{ $t('ui.recompile') }}
                 </button>
                 <button
                   v-if="ext.runtime !== 'android-apk'"
                   class="btn btn-sm"
                   @click="editRecipe(ext)"
                 >
-                  {{ tx('Configurer') }}
+                  {{ $t('ui.configure') }}
                 </button>
               </details>
               <template v-if="androidAvailable">
@@ -593,17 +574,15 @@
                   disabled
                 >
                   <span class="spinner-sm" aria-hidden="true"></span>
-                  <span>{{ tx('Téléchargement…') }}</span>
+                  <span>{{ $t('ui.downloading') }}</span>
                 </button>
                 <div v-else-if="activeAndroidOp(ext.pkg)" class="ext-android-pending">
                   <span class="ext-pending-chip">
                     <span class="spinner-sm" aria-hidden="true"></span>
                     {{
-                      tx(
-                        activeAndroidOp(ext.pkg)!.state === 'permission_required'
-                          ? 'Autorisation requise'
-                          : 'En attente…',
-                      )
+                      activeAndroidOp(ext.pkg)!.state === 'permission_required'
+                        ? $t('ui.permission_required')
+                        : $t('ui.pending_2')
                     }}
                   </span>
                   <button
@@ -611,7 +590,7 @@
                     class="btn btn-sm btn-secondary"
                     @click="androidPanel?.cancelOperation(activeAndroidOp(ext.pkg)!.id)"
                   >
-                    {{ tx('Annuler') }}
+                    {{ $t('ui.cancel') }}
                   </button>
                 </div>
                 <button
@@ -621,17 +600,13 @@
                   @click="handleToggleExtension(ext, true)"
                 >
                   <Download :size="15" aria-hidden="true" />
-                  <span>{{ tx('Installer') }}</span>
+                  <span>{{ $t('ui.install') }}</span>
                 </button>
               </template>
               <label v-else class="toggle-switch">
                 <input
                   type="checkbox"
-                  :aria-label="
-                    tx(
-                      `${isExtensionActive(ext) ? 'Désactiver' : 'Installer ou activer'} ${ext.name}`,
-                    )
-                  "
+                  :aria-label="`${isExtensionActive(ext) ? 'Désactiver' : 'Installer ou activer'} ${ext.name}`"
                   :checked="isExtensionActive(ext)"
                   :disabled="busyExtensions.has(ext.id)"
                   @change="handleToggleExtension(ext, ($event.target as HTMLInputElement).checked)"
@@ -660,20 +635,16 @@
         <div style="font-size: 2.5rem; margin-bottom: 12px">📦</div>
         <h3 style="font-size: 1.25rem; font-weight: 600; color: #f3f4f6; margin-bottom: 6px">
           {{
-            tx(
-              extensions.length === 0
-                ? "Aucun magasin d'extensions actif"
-                : 'Aucune extension ne correspond aux filtres',
-            )
+            extensions.length === 0
+              ? $t('ui.no_active_extension_store')
+              : $t('ui.no_extensions_match_the_filters')
           }}
         </h3>
         <p style="color: #9ca3af; max-width: 460px; margin: 0 auto 20px auto; font-size: 0.9rem">
           {{
-            tx(
-              extensions.length === 0
-                ? "Importez un catalogue d'extensions Aniyomi ci-dessus pour afficher et activer vos sources d'animation préférées."
-                : 'Modifiez votre recherche ou sélectionnez un autre filtre de langue.',
-            )
+            extensions.length === 0
+              ? $t('ui.import_an_aniyomi_extension_catalog_above_to_vie')
+              : $t('ui.modify_your_search_or_select_another_language_fi')
           }}
         </p>
         <button
@@ -683,7 +654,7 @@
           @click="importDefaultRepo"
         >
           <Zap :size="15" aria-hidden="true" />
-          <span>{{ tx('Importer Yuzono Anime Repo en 1 clic') }}</span>
+          <span>{{ $t('ui.import_yuzono_anime_repo_in_one_click') }}</span>
         </button>
       </div>
 
@@ -692,28 +663,24 @@
         class="settings-card-pro"
         style="padding: 20px; margin-top: 20px"
       >
-        <h2>{{ tx('Recette de') }} {{ tx(editingExtension.name) }}</h2>
+        <h2>{{ $t('ui.recipe_for') }} {{ tx(editingExtension.name) }}</h2>
         <p>
-          {{
-            tx(
-              'Modifiez l’adresse du site et ses sélecteurs si son fonctionnement a changé. Les extensions utilisant une API nécessitent un adaptateur compatible.',
-            )
-          }}
+          {{ $t('ui.update_the_website_address_and_selectors_if_it_h') }}
         </p>
         <textarea
           v-model="recipeText"
           class="input-premium"
           style="width: 100%; min-height: 240px"
-          :aria-label="tx('Recette JSON')"
+          :aria-label="$t('ui.json_recipe')"
         ></textarea>
         <button
           class="btn btn-primary"
           :disabled="busyExtensions.has(editingExtension.id)"
           @click="saveRecipe"
         >
-          {{ tx('Enregistrer') }}
+          {{ $t('ui.save') }}
         </button>
-        <button class="btn" @click="editingExtension = null">{{ tx('Fermer') }}</button>
+        <button class="btn" @click="editingExtension = null">{{ $t('ui.close') }}</button>
         <RecipeHistory
           :key="editingExtension.id"
           :extension-id="editingExtension.id"

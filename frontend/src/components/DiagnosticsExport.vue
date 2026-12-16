@@ -1,21 +1,17 @@
 <template>
   <section class="settings-card-pro diagnostics-card">
-    <h2>{{ tx('Diagnostics') }}</h2>
+    <h2>{{ $t('ui.diagnostics') }}</h2>
     <p>
-      {{
-        tx(
-          'Exportez les événements récents et les durées des opérations pour comprendre un problème. Les cookies, mots de passe et adresses vidéo ne sont pas inclus.',
-        )
-      }}
+      {{ $t('ui.export_recent_events_and_operation_timings_to_in') }}
     </p>
     <div class="diagnostics-actions">
       <button type="button" class="btn btn-primary" :disabled="busy" @click="download">
         <Download :size="15" aria-hidden="true" />
-        <span>{{ tx(busy ? 'Export en cours…' : 'Exporter les diagnostics') }}</span>
+        <span>{{ busy ? $t('ui.exporting') : $t('ui.export_diagnostics') }}</span>
       </button>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="copySummary">
         <Copy :size="15" aria-hidden="true" />
-        <span>{{ tx('Copier le résumé') }}</span>
+        <span>{{ $t('ui.copy_summary') }}</span>
       </button>
       <a
         class="btn btn-secondary diagnostics-report-link"
@@ -24,7 +20,7 @@
         rel="noopener noreferrer"
       >
         <Bug :size="15" aria-hidden="true" />
-        <span>{{ tx('Signaler un bug') }}</span>
+        <span>{{ $t('ui.report_a_bug') }}</span>
       </a>
     </div>
     <p v-if="message" role="status" class="diagnostics-status">{{ message }}</p>
@@ -34,9 +30,11 @@
 import { ref } from 'vue'
 import { Bug, Copy, Download } from 'lucide-vue-next'
 import { api } from '@/api/client'
-import { tx } from '@/utils/locale'
-import { exportNativeDiagnostics, platformOs, platformRuntime } from '@/utils/platform'
 
+import { exportNativeDiagnostics, platformOs, platformRuntime } from '@/utils/platform'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const busy = ref(false),
   message = ref('')
 
@@ -49,7 +47,7 @@ async function download() {
     const payload = JSON.stringify(report, null, 2)
     const nativePath = exportNativeDiagnostics(payload)
     if (nativePath) {
-      message.value = tx('Diagnostics enregistrés dans {0}.').replace('{0}', nativePath)
+      message.value = t('ui.diagnostics_saved_to', { p0: nativePath })
       return
     }
     url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }))
@@ -59,11 +57,9 @@ async function download() {
     document.body.appendChild(link)
     link.click()
     link.remove()
-    message.value = tx('Diagnostics exportés.')
+    message.value = t('ui.diagnostics_exported')
   } catch {
-    message.value = tx(
-      'Impossible d’exporter les diagnostics. Ouvrez AnimeLab sur l’appareil qui exécute le serveur.',
-    )
+    message.value = t('ui.unable_to_export_diagnostics_open_animelab_on_th')
   } finally {
     busy.value = false
     if (url) setTimeout(() => URL.revokeObjectURL(url!), 1000)
@@ -87,9 +83,9 @@ async function copySummary() {
         : 'Dernier incident : aucun',
     ]
     await navigator.clipboard.writeText(summaryLines.join('\n'))
-    message.value = tx('Résumé copié dans le presse-papiers.')
+    message.value = t('ui.summary_copied_to_clipboard')
   } catch {
-    message.value = tx('Impossible de copier le résumé.')
+    message.value = t('ui.could_not_copy_summary')
   } finally {
     busy.value = false
   }

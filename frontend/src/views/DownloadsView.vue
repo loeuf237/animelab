@@ -3,34 +3,34 @@
     <!-- Header avec Statistiques -->
     <section class="dashboard-header">
       <div>
-        <h1 class="page-title">{{ tx('Téléchargements') }}</h1>
+        <h1 class="page-title">{{ $t('ui.downloads') }}</h1>
         <p class="page-sub">
-          {{ tx('Suivez vos épisodes et reprenez les téléchargements interrompus.') }}
+          {{ $t('ui.track_episodes_and_resume_interrupted_downloads') }}
         </p>
       </div>
 
       <div class="stats-grid compact-stats">
         <div class="stat-card">
           <strong>{{ tx(downloadStore.stats.activeCount) }}</strong>
-          <span>{{ tx('Actifs') }}</span>
+          <span>{{ $t('ui.active_2') }}</span>
         </div>
         <div class="stat-card stat-blue">
           <strong>{{ tx(downloadStore.stats.queuedCount) }}</strong>
-          <span>{{ tx('En attente') }}</span>
+          <span>{{ $t('ui.pending') }}</span>
         </div>
         <div class="stat-card stat-green">
           <strong>{{ tx(formatSpeed(downloadStore.stats.totalSpeed)) }}</strong>
-          <span>{{ tx('Vitesse globale') }}</span>
+          <span>{{ $t('ui.total_speed') }}</span>
         </div>
         <button
           type="button"
           v-if="errorTasksCount > 0"
           class="stat-card stat-red clickable"
-          :title="tx('Afficher les téléchargements en échec')"
+          :title="$t('ui.show_failed_downloads')"
           @click="tab = 'errors'"
         >
           <strong>{{ tx(errorTasksCount) }}</strong>
-          <span>{{ tx('En échec') }}</span>
+          <span>{{ $t('ui.failed_2') }}</span>
         </button>
       </div>
     </section>
@@ -45,8 +45,8 @@
           type="button"
           @click="tab = 'queue'"
         >
-          <span class="queue-tab-label">{{ tx('En cours & Attente') }}</span
-          ><span class="queue-tab-label-mobile">{{ tx('En cours') }}</span>
+          <span class="queue-tab-label">{{ $t('ui.active_queued') }}</span
+          ><span class="queue-tab-label-mobile">{{ $t('ui.in_progress') }}</span>
           <span class="tab-badge badge-queue">{{ tx(activeAndQueuedCount) }}</span>
         </button>
         <button
@@ -56,7 +56,8 @@
           type="button"
           @click="tab = 'done'"
         >
-          {{ tx('Terminés') }} <span class="tab-badge badge-done">{{ tx(completedCount) }}</span>
+          {{ $t('ui.completed') }}
+          <span class="tab-badge badge-done">{{ tx(completedCount) }}</span>
         </button>
         <button
           class="tab-btn"
@@ -65,7 +66,7 @@
           type="button"
           @click="tab = 'errors'"
         >
-          {{ tx('Erreurs') }} <span class="tab-badge badge-error">{{ tx(errorTasksCount) }}</span>
+          {{ $t('ui.errors') }} <span class="tab-badge badge-error">{{ tx(errorTasksCount) }}</span>
         </button>
         <button
           class="tab-btn"
@@ -74,7 +75,7 @@
           type="button"
           @click="tab = 'all'"
         >
-          {{ tx('Tous') }} <span class="tab-badge">{{ tx(downloadStore.tasks.length) }}</span>
+          {{ $t('ui.all_2') }} <span class="tab-badge">{{ tx(downloadStore.tasks.length) }}</span>
         </button>
       </div>
 
@@ -85,7 +86,7 @@
         aria-controls="download-global-actions"
         @click="isActionsOpen = !isActionsOpen"
       >
-        {{ tx('Actions et réglages') }}
+        {{ $t('ui.actions_and_settings') }}
         <span aria-hidden="true">{{ isActionsOpen ? '−' : '+' }}</span>
       </button>
       <div
@@ -94,14 +95,14 @@
         :class="{ 'actions-open': isActionsOpen }"
       >
         <span class="connection-status" role="status">{{
-          tx(downloadStore.isConnected ? 'Suivi en direct' : 'Actualisation périodique')
+          downloadStore.isConnected ? $t('ui.live_updates') : $t('ui.periodic_refresh')
         }}</span>
         <!-- Actions globales selon l'onglet -->
         <button
           v-if="(tab === 'queue' || tab === 'all') && downloadStore.stats.activeCount > 0"
           class="btn btn-sm"
           type="button"
-          :title="tx('Mettre en pause tous les téléchargements en cours')"
+          :title="$t('ui.pause_all_active_downloads')"
           @click="performAction(() => downloadStore.pauseAll())"
         >
           <svg
@@ -114,7 +115,7 @@
           >
             <path d="M8 5v14M16 5v14" />
           </svg>
-          {{ tx('Tout suspendre') }}
+          {{ $t('ui.pause_all') }}
         </button>
 
         <button
@@ -124,7 +125,7 @@
           "
           class="btn btn-success btn-sm"
           type="button"
-          :title="tx('Reprendre tous les téléchargements en pause')"
+          :title="$t('ui.resume_all_paused_downloads')"
           @click="performAction(() => downloadStore.resumeAll())"
         >
           <svg
@@ -137,7 +138,7 @@
           >
             <path d="M7 4v16l13-8Z" />
           </svg>
-          {{ tx('Tout reprendre') }}
+          {{ $t('ui.resume_all') }}
         </button>
 
         <button
@@ -145,8 +146,8 @@
           class="btn btn-sm"
           type="button"
           :disabled="isVerifyingAll"
-          :aria-label="tx('Vérifier la validité de tous les fichiers vidéo téléchargés')"
-          :title="tx('Vérifier la validité de tous les fichiers vidéo téléchargés')"
+          :aria-label="$t('ui.verify_all_downloaded_video_files')"
+          :title="$t('ui.verify_all_downloaded_video_files')"
           @click="verifyAll"
         >
           <svg
@@ -160,15 +161,15 @@
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             <path d="m9 12 2 2 4-4" />
           </svg>
-          {{ tx(isVerifyingAll ? 'Vérification...' : "Vérifier l'intégrité") }}
+          {{ isVerifyingAll ? $t('ui.checking_2') : $t('ui.verify_integrity') }}
         </button>
 
         <button
           v-if="tab === 'errors'"
           class="btn btn-warning btn-sm"
           type="button"
-          :aria-label="tx('Relancer tous les téléchargements en échec')"
-          :title="tx('Relancer tous les téléchargements en échec')"
+          :aria-label="$t('ui.retry_all_failed_downloads')"
+          :title="$t('ui.retry_all_failed_downloads')"
           @click="retryAllErrors"
         >
           <svg
@@ -182,14 +183,14 @@
             <path d="M21 12a9 9 0 1 1-3-6.7" />
             <path d="M21 3v6h-6" />
           </svg>
-          {{ tx('Tout relancer') }}
+          {{ $t('ui.retry_all') }}
         </button>
 
         <button
           v-if="(tab === 'queue' || tab === 'all') && activeAndQueuedCount > 0"
           class="btn btn-danger-outline btn-sm"
           type="button"
-          :title="tx('Annuler tous les téléchargements')"
+          :title="$t('ui.cancel_all_downloads')"
           @click="confirmCancelAll"
         >
           <svg
@@ -203,15 +204,15 @@
             <circle cx="12" cy="12" r="10" />
             <path d="m15 9-6 6M9 9l6 6" />
           </svg>
-          {{ tx('Tout annuler') }}
+          {{ $t('ui.cancel_all') }}
         </button>
 
         <button
           v-if="tab === 'done' || tab === 'errors'"
           class="btn btn-danger-outline btn-sm"
           type="button"
-          :aria-label="tx('Nettoyer les tâches de cette vue')"
-          :title="tx('Nettoyer les tâches de cette vue')"
+          :aria-label="$t('ui.clear_tasks_in_this_view')"
+          :title="$t('ui.clear_tasks_in_this_view')"
           @click="performAction(() => downloadStore.cleanCompleted())"
         >
           <svg
@@ -226,7 +227,7 @@
             <path d="M8 6V4h8v2" />
             <path d="m19 6-1 14H6L5 6" />
           </svg>
-          {{ tx('Nettoyer') }}
+          {{ $t('ui.clear') }}
         </button>
 
         <!-- Bouton Accordéon Réglages Rapides -->
@@ -234,8 +235,8 @@
           class="btn btn-icon-round"
           :class="{ active: isSettingsOpen }"
           type="button"
-          :aria-label="tx('Paramètres rapides de débit et téléchargement')"
-          :title="tx('Paramètres rapides de débit et téléchargement')"
+          :aria-label="$t('ui.quick_bandwidth_and_download_settings')"
+          :title="$t('ui.quick_bandwidth_and_download_settings')"
           @click="isSettingsOpen = !isSettingsOpen"
         >
           <svg
@@ -273,17 +274,17 @@
                 d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1a7 7 0 0 0-1.8-1L14.4 3H9.6L9.2 6.1a7 7 0 0 0-1.8 1L5 6.1l-2 3.4L5 11a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1a7 7 0 0 0 1.8 1l.4 3.1h4.8l.4-3.1a7 7 0 0 0 1.8-1l2.4 1 2-3.4-2-1.5a7 7 0 0 0 .1-1Z"
               />
             </svg>
-            <span>{{ tx('Réglages Rapides des Téléchargements') }}</span>
+            <span>{{ $t('ui.quick_download_settings') }}</span>
           </div>
           <button class="btn btn-sm btn-primary" :disabled="isSavingSettings" @click="saveSettings">
-            {{ tx(isSavingSettings ? 'Enregistrement...' : 'Appliquer') }}
+            {{ isSavingSettings ? $t('ui.saving') : $t('ui.apply') }}
           </button>
         </div>
 
         <div class="quick-settings-grid">
           <!-- Téléchargements simultanés -->
           <div class="qs-item">
-            <label class="qs-label">{{ tx('Téléchargements simultanés') }}</label>
+            <label class="qs-label">{{ $t('ui.simultaneous_downloads') }}</label>
             <div class="qs-control">
               <input
                 v-model.number="quickSettings.maxConcurrentDownloads"
@@ -292,30 +293,28 @@
                 min="1"
                 max="10"
               />
-              <span class="qs-hint">{{ tx('Flux max en parallèle (1-10)') }}</span>
+              <span class="qs-hint">{{ $t('ui.maximum_parallel_streams_1_10') }}</span>
             </div>
           </div>
 
           <!-- Limite de débit globale -->
           <div class="qs-item qs-item-wide">
-            <label class="qs-label">{{ tx('Plafond de vitesse globale (Ko/s)') }}</label>
+            <label class="qs-label">{{ $t('ui.global_speed_limit_kb_s') }}</label>
             <div class="qs-control-col">
               <div class="qs-input-row">
                 <input
                   v-model.number="quickSettings.globalSpeedLimitKb"
                   type="number"
                   class="input-premium qs-number-input"
-                  :placeholder="tx('Illimité')"
+                  :placeholder="$t('ui.unlimited')"
                   min="0"
                 />
                 <span class="qs-unit"
-                  >{{ tx('Ko/s') }}
+                  >{{ $t('ui.kb_s') }}
                   {{
-                    tx(
-                      quickSettings.globalSpeedLimitKb
-                        ? `(~${(quickSettings.globalSpeedLimitKb / 1024).toFixed(1)} Mo/s)`
-                        : '(Illimité)',
-                    )
+                    quickSettings.globalSpeedLimitKb
+                      ? $t('ui.mb_s', { p0: (quickSettings.globalSpeedLimitKb / 1024).toFixed(1) })
+                      : $t('ui.unlimited_2')
                   }}</span
                 >
               </div>
@@ -330,7 +329,7 @@
                   }"
                   @click="quickSettings.globalSpeedLimitKb = 0"
                 >
-                  {{ tx('Illimité') }}
+                  {{ $t('ui.unlimited') }}
                 </button>
                 <button
                   type="button"
@@ -338,7 +337,7 @@
                   :class="{ active: quickSettings.globalSpeedLimitKb === 1024 }"
                   @click="quickSettings.globalSpeedLimitKb = 1024"
                 >
-                  {{ tx('1 Mo/s') }}
+                  {{ $t('ui.k_1_mb_s') }}
                 </button>
                 <button
                   type="button"
@@ -346,7 +345,7 @@
                   :class="{ active: quickSettings.globalSpeedLimitKb === 3072 }"
                   @click="quickSettings.globalSpeedLimitKb = 3072"
                 >
-                  {{ tx('3 Mo/s') }}
+                  {{ $t('ui.k_3_mb_s') }}
                 </button>
                 <button
                   type="button"
@@ -354,7 +353,7 @@
                   :class="{ active: quickSettings.globalSpeedLimitKb === 5120 }"
                   @click="quickSettings.globalSpeedLimitKb = 5120"
                 >
-                  {{ tx('5 Mo/s') }}
+                  {{ $t('ui.k_5_mb_s') }}
                 </button>
                 <button
                   type="button"
@@ -362,7 +361,7 @@
                   :class="{ active: quickSettings.globalSpeedLimitKb === 10240 }"
                   @click="quickSettings.globalSpeedLimitKb = 10240"
                 >
-                  {{ tx('10 Mo/s') }}
+                  {{ $t('ui.k_10_mb_s') }}
                 </button>
               </div>
             </div>
@@ -384,8 +383,8 @@
         <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
       </svg>
       <span
-        >{{ tx('Glissez-déposez les tâches en attente avec la poignée') }} <strong>::</strong>
-        {{ tx("ou utilisez les boutons pour réorganiser l'ordre de priorité.") }}</span
+        >{{ $t('ui.drag_queued_tasks_using_the_handle') }} <strong>::</strong>
+        {{ $t('ui.or_use_the_buttons_to_reorder_priority') }}</span
       >
     </div>
 
@@ -408,12 +407,12 @@
       <h3>{{ tx(emptyStateTitle) }}</h3>
       <p>{{ tx(emptyStateDescription) }}</p>
       <router-link to="/" class="btn btn-primary" style="margin-top: 14px">
-        {{ tx('Rechercher des animés') }}
+        {{ $t('ui.search_anime_2') }}
       </router-link>
     </div>
 
     <details v-if="downloadChallenges.length" class="download-verification">
-      <summary>{{ tx('Vérification nécessaire') }} · {{ downloadChallenges.length }}</summary>
+      <summary>{{ $t('ui.verification_required') }} · {{ downloadChallenges.length }}</summary>
       <VerificationPrompt :challenges="downloadChallenges" />
     </details>
     <!-- Liste des Tâches -->
@@ -433,7 +432,7 @@
         <div
           v-if="tab === 'queue' && task.status === 'queued'"
           class="task-drag-handle"
-          :title="tx('Glisser pour réorganiser la priorité')"
+          :title="$t('ui.drag_to_reorder_priority')"
         >
           <span class="queue-order-badge">{{ tx(getQueueIndex(task.id)) }}</span>
           <span class="drag-dots">⋮⋮</span>
@@ -470,12 +469,12 @@
           </div>
 
           <div class="task-meta-line">
-            <span class="task-ep-number">{{ tx('Épisode') }} {{ tx(task.episodeNumber) }}</span>
+            <span class="task-ep-number">{{ $t('ui.episode') }} {{ tx(task.episodeNumber) }}</span>
             <span v-if="task.fileName" class="task-filename" :title="tx(task.fileName)"
               >• {{ tx(task.fileName) }}</span
             >
             <span v-if="task.scheduledStartTime" class="task-scheduled-time">
-              {{ tx('• ⏱ Planifié :') }} {{ tx(formatDateTime(task.scheduledStartTime)) }}
+              {{ $t('ui.scheduled') }} {{ tx(formatDateTime(task.scheduledStartTime)) }}
             </span>
           </div>
 
@@ -495,7 +494,7 @@
             class="progress-bar-container"
             :class="{ indeterminate: !task.totalBytes && task.status === 'downloading' }"
             role="progressbar"
-            :aria-label="tx(`Progression de l’épisode ${task.episodeNumber}`)"
+            :aria-label="$t('ui.episode_progress', { p0: task.episodeNumber })"
             :aria-valuenow="
               task.totalBytes || task.status === 'completed' ? getVisualProgress(task) : undefined
             "
@@ -526,7 +525,9 @@
                 class="verif-badge"
                 :class="getVerifBadgeClass(task.verificationStatus)"
                 :title="
-                  tx(task.verificationError || 'Vérification d\'intégrité des flux vidéo et audio')
+                  task.verificationError
+                    ? tx(task.verificationError)
+                    : $t('ui.stream_integrity_check')
                 "
               >
                 <svg
@@ -576,29 +577,27 @@
                 type="button"
                 class="speed-limit-chip"
                 :aria-label="
-                  tx(
-                    task.maxSpeedLimit && task.maxSpeedLimit > 0
-                      ? `Plafond actuel : ${Math.round(task.maxSpeedLimit / 1024)} Ko/s (Cliquer pour modifier)`
-                      : 'Définir un plafond de vitesse pour ce téléchargement',
-                  )
+                  task.maxSpeedLimit && task.maxSpeedLimit > 0
+                    ? $t('ui.current_cap_kb_s_click_to_modify', {
+                        p0: Math.round(task.maxSpeedLimit / 1024),
+                      })
+                    : $t('ui.set_a_speed_limit_for_this_download')
                 "
                 :title="
-                  tx(
-                    task.maxSpeedLimit && task.maxSpeedLimit > 0
-                      ? `Plafond actuel : ${Math.round(task.maxSpeedLimit / 1024)} Ko/s (Cliquer pour modifier)`
-                      : 'Définir un plafond de vitesse pour ce téléchargement',
-                  )
+                  task.maxSpeedLimit && task.maxSpeedLimit > 0
+                    ? $t('ui.current_cap_kb_s_click_to_modify', {
+                        p0: Math.round(task.maxSpeedLimit / 1024),
+                      })
+                    : $t('ui.set_a_speed_limit_for_this_download')
                 "
                 @click="openSpeedLimitModal(task)"
               >
                 <span style="display: inline-flex; align-items: center; gap: 4px"
                   ><Zap :size="13" aria-hidden="true" />
                   {{
-                    tx(
-                      task.maxSpeedLimit && task.maxSpeedLimit > 0
-                        ? `${Math.round(task.maxSpeedLimit / 1024)} Ko/s`
-                        : 'Limiter',
-                    )
+                    task.maxSpeedLimit && task.maxSpeedLimit > 0
+                      ? $t('ui.kb_s_2', { p0: Math.round(task.maxSpeedLimit / 1024) })
+                      : $t('ui.limit')
                   }}</span
                 >
               </button>
@@ -629,11 +628,9 @@
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
             <span>{{
-              tx(
-                task.error ||
-                  task.verificationError ||
-                  "Anomalie détectée lors de l'analyse du conteneur vidéo",
-              )
+              task.error || task.verificationError
+                ? tx(task.error || task.verificationError)
+                : $t('ui.container_anomaly')
             }}</span>
           </div>
         </div>
@@ -646,7 +643,7 @@
             class="btn btn-sm"
             @click="outputTask = task"
           >
-            {{ tx('Pistes et format') }}
+            {{ $t('ui.tracks_and_format') }}
           </button>
           <!-- Actif : Pause & Annuler -->
           <template
@@ -657,8 +654,8 @@
           >
             <button
               class="btn btn-sm btn-icon"
-              :aria-label="tx('Mettre en pause')"
-              :title="tx('Mettre en pause')"
+              :aria-label="$t('ui.pause')"
+              :title="$t('ui.pause')"
               @click="performAction(() => downloadStore.pauseDownload(task.id))"
             >
               <svg
@@ -674,8 +671,8 @@
             </button>
             <button
               class="btn btn-danger-outline btn-sm btn-icon"
-              :aria-label="tx('Annuler le téléchargement')"
-              :title="tx('Annuler le téléchargement')"
+              :aria-label="$t('ui.cancel_download')"
+              :title="$t('ui.cancel_download')"
               @click="performAction(() => downloadStore.cancelDownload(task.id))"
             >
               <svg
@@ -696,8 +693,8 @@
           <template v-else-if="task.status === 'paused'">
             <button
               class="btn btn-success btn-sm btn-icon"
-              :aria-label="tx('Reprendre')"
-              :title="tx('Reprendre')"
+              :aria-label="$t('ui.resume')"
+              :title="$t('ui.resume')"
               @click="performAction(() => downloadStore.resumeDownload(task.id))"
             >
               <svg
@@ -713,8 +710,8 @@
             </button>
             <button
               class="btn btn-danger-outline btn-sm btn-icon"
-              :aria-label="tx('Annuler')"
-              :title="tx('Annuler')"
+              :aria-label="$t('ui.cancel')"
+              :title="$t('ui.cancel')"
               @click="performAction(() => downloadStore.cancelDownload(task.id))"
             >
               <svg
@@ -735,8 +732,8 @@
           <template v-else-if="task.status === 'queued'">
             <button
               class="btn btn-sm btn-icon"
-              :aria-label="tx('Monter en tête de file d\'attente')"
-              :title="tx('Monter en tête de file d\'attente')"
+              :aria-label="$t('ui.move_to_the_front_of_the_queue')"
+              :title="$t('ui.move_to_the_front_of_the_queue')"
               @click="moveTaskToTop(task)"
             >
               <svg
@@ -752,8 +749,8 @@
             </button>
             <button
               class="btn btn-sm btn-icon"
-              :aria-label="tx('Prioriser tous les épisodes de cette série')"
-              :title="tx('Prioriser tous les épisodes de cette série')"
+              :aria-label="$t('ui.prioritize_all_episodes_of_this_series')"
+              :title="$t('ui.prioritize_all_episodes_of_this_series')"
               @click="moveSeriesToTop(task)"
             >
               <svg
@@ -771,8 +768,8 @@
             </button>
             <button
               class="btn btn-danger-outline btn-sm btn-icon"
-              :aria-label="tx('Annuler')"
-              :title="tx('Annuler')"
+              :aria-label="$t('ui.cancel')"
+              :title="$t('ui.cancel')"
               @click="performAction(() => downloadStore.cancelDownload(task.id))"
             >
               <svg
@@ -799,7 +796,7 @@
                 :disabled="verification.busy"
                 @click="completeTaskVerification()"
               >
-                {{ tx('J’ai terminé la vérification') }}
+                {{ $t('ui.i_have_completed_verification') }}
               </button>
               <button
                 type="button"
@@ -807,7 +804,7 @@
                 :disabled="verification.busy"
                 @click="verification.cancel()"
               >
-                {{ tx('Fermer la fenêtre') }}
+                {{ $t('ui.close_window') }}
               </button>
             </template>
             <button
@@ -827,14 +824,14 @@
               :href="task.verificationUrl"
               target="_blank"
               rel="noopener noreferrer"
-              >{{ tx('Ouvrir dans un nouvel onglet') }}</a
+              >{{ $t('ui.open_in_a_new_tab') }}</a
             >
             <ProxyRotationButton v-if="task.verificationDomain" :domain="task.verificationDomain" />
             <button
               class="btn btn-danger-outline btn-sm"
               @click="performAction(() => downloadStore.cancelDownload(task.id))"
             >
-              {{ tx('Annuler') }}
+              {{ $t('ui.cancel') }}
             </button>
           </template>
 
@@ -844,34 +841,30 @@
               v-if="androidStorage"
               class="btn btn-secondary btn-sm"
               :aria-label="
-                tx(
-                  task.exportStatus === 'EXPORT_FAILED' || task.exportStatus === 'PENDING'
-                    ? 'Réessayer l’export'
-                    : 'Exporter vers le stockage',
-                )
+                task.exportStatus === 'EXPORT_FAILED' || task.exportStatus === 'PENDING'
+                  ? $t('ui.retry_export')
+                  : $t('ui.export_to_storage')
               "
-              :title="tx('Exporter vers le stockage')"
+              :title="$t('ui.export_to_storage')"
               :disabled="exportingTask === String(task.id) || task.exportStatus === 'EXPORTING'"
               @click="exportToStorage(task)"
             >
               {{
-                tx(
-                  task.exportStatus === 'EXPORT_FAILED' || task.exportStatus === 'PENDING'
-                    ? 'Réessayer l’export'
-                    : 'Exporter',
-                )
+                task.exportStatus === 'EXPORT_FAILED' || task.exportStatus === 'PENDING'
+                  ? $t('ui.retry_export')
+                  : $t('ui.export')
               }}
             </button>
             <RouterLink
               v-if="androidStorage && (task.exportError || task.error)"
               class="btn btn-secondary btn-sm"
               to="/settings?tab=storage"
-              >{{ tx('Autorisations Android') }}</RouterLink
+              >{{ $t('ui.android_permissions') }}</RouterLink
             >
             <button
               class="btn btn-primary btn-sm btn-icon"
-              :aria-label="tx('Lire la vidéo locale (Mode Cinéma)')"
-              :title="tx('Lire la vidéo locale (Mode Cinéma)')"
+              :aria-label="$t('ui.play_local_video_cinema_mode')"
+              :title="$t('ui.play_local_video_cinema_mode')"
               @click="playTask(task)"
             >
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
@@ -882,16 +875,16 @@
               v-if="playerStore.canLaunchExternal"
               class="btn btn-secondary btn-sm btn-icon"
               :disabled="playerStore.externalLaunching"
-              :aria-label="tx('Ouvrir dans un lecteur externe')"
-              :title="tx('Ouvrir dans un lecteur externe')"
+              :aria-label="$t('ui.open_in_external_player')"
+              :title="$t('ui.open_in_external_player')"
               @click="playTaskExternal(task)"
             >
               <ExternalLink :size="15" aria-hidden="true" />
             </button>
             <button
               class="btn btn-sm btn-icon"
-              :aria-label="tx('Vérifier l\'intégrité du fichier MP4')"
-              :title="tx('Vérifier l\'intégrité du fichier MP4')"
+              :aria-label="$t('ui.check_mp4_file_integrity')"
+              :title="$t('ui.check_mp4_file_integrity')"
               @click="verifySingleTask(task)"
             >
               <svg
@@ -913,8 +906,8 @@
                 task.verificationStatus !== 'UNVERIFIED'
               "
               class="btn btn-warning btn-sm btn-icon"
-              :aria-label="tx('Fichier corrompu : Re-télécharger proprement')"
-              :title="tx('Fichier corrompu : Re-télécharger proprement')"
+              :aria-label="$t('ui.corrupted_file_download_again')"
+              :title="$t('ui.corrupted_file_download_again')"
               @click="redownloadTask(task)"
             >
               <svg
@@ -931,8 +924,8 @@
             </button>
             <button
               class="btn btn-danger-outline btn-sm btn-icon"
-              :aria-label="tx('Supprimer de la liste')"
-              :title="tx('Supprimer de la liste')"
+              :aria-label="$t('ui.remove_from_list')"
+              :title="$t('ui.remove_from_list')"
               @click="removeTask(task)"
             >
               <svg
@@ -968,8 +961,8 @@
             />
             <button
               class="btn btn-warning btn-sm"
-              :aria-label="tx('Nettoyer le fichier corrompu et relancer un lien direct propre')"
-              :title="tx('Nettoyer le fichier corrompu et relancer un lien direct propre')"
+              :aria-label="$t('ui.remove_the_corrupted_file_and_restart_with_a_fre')"
+              :title="$t('ui.remove_the_corrupted_file_and_restart_with_a_fre')"
               @click="redownloadTask(task)"
             >
               <svg
@@ -983,12 +976,12 @@
                 <path d="M21 12a9 9 0 1 1-3-6.7" />
                 <path d="M21 3v6h-6" />
               </svg>
-              <span>{{ tx('Réessayer') }}</span>
+              <span>{{ $t('ui.retry') }}</span>
             </button>
             <button
               class="btn btn-danger-outline btn-sm btn-icon"
-              :aria-label="tx('Supprimer de la liste')"
-              :title="tx('Supprimer de la liste')"
+              :aria-label="$t('ui.remove_from_list')"
+              :title="$t('ui.remove_from_list')"
               @click="removeTask(task)"
             >
               <svg
@@ -1019,56 +1012,52 @@
     <!-- Modale Réglage Plafond Débit Tâche Individuelle -->
     <ConfirmDialog
       :open="Boolean(speedModalTask)"
-      :title="`${tx('Plafond de vitesse :')} ${speedModalTask?.animeName || ''} (Ep. ${speedModalTask?.episodeNumber || ''})`"
-      :confirm-label="tx('Appliquer')"
+      :title="`${$t('ui.speed_limit')} ${speedModalTask?.animeName || ''} (Ep. ${speedModalTask?.episodeNumber || ''})`"
+      :confirm-label="$t('ui.apply')"
       :busy="speedLimitSaving"
       @cancel="speedModalTask = null"
       @confirm="applyTaskSpeedLimit"
     >
       <p class="modal-sub">
-        {{
-          tx(
-            'Définissez une vitesse maximale spécifique pour ce flux sans brider les autres téléchargements.',
-          )
-        }}
+        {{ $t('ui.set_a_speed_limit_for_this_stream_without_limiti') }}
       </p>
       <div class="modal-input-group">
         <input
           v-model.number="taskSpeedLimitInput"
           type="number"
           class="input-premium"
-          :aria-label="tx('Plafond de vitesse :')"
-          :placeholder="tx('Ex: 500 pour 500 Ko/s (0 = Illimité)')"
+          :aria-label="$t('ui.speed_limit')"
+          :placeholder="$t('ui.example_500_for_500_kb_s_0_unlimited')"
           min="0"
         />
-        <span class="modal-unit">{{ tx('Ko/s') }}</span>
+        <span class="modal-unit">{{ $t('ui.kb_s') }}</span>
       </div>
       <div class="speed-presets" style="margin-top: 12px">
         <button type="button" class="preset-chip" @click="taskSpeedLimitInput = 0">
-          {{ tx('Illimité') }}
+          {{ $t('ui.unlimited') }}
         </button>
         <button type="button" class="preset-chip" @click="taskSpeedLimitInput = 500">
-          {{ tx('500 Ko/s') }}
+          {{ $t('ui.k_500_kb_s') }}
         </button>
         <button type="button" class="preset-chip" @click="taskSpeedLimitInput = 1024">
-          {{ tx('1 Mo/s') }}
+          {{ $t('ui.k_1_mb_s') }}
         </button>
         <button type="button" class="preset-chip" @click="taskSpeedLimitInput = 2048">
-          {{ tx('2 Mo/s') }}
+          {{ $t('ui.k_2_mb_s') }}
         </button>
       </div>
     </ConfirmDialog>
 
     <ConfirmDialog
       :open="cancelAllDialogOpen"
-      :title="tx('Annuler tous les téléchargements ?')"
-      :confirm-label="tx('Tout annuler')"
+      :title="$t('ui.cancel_all_downloads_2')"
+      :confirm-label="$t('ui.cancel_all')"
       :busy="cancellingAll"
       danger
       @cancel="cancelAllDialogOpen = false"
       @confirm="executeCancelAll"
     >
-      <p>{{ tx('Annuler tous les téléchargements actifs et en attente ?') }}</p>
+      <p>{{ $t('ui.cancel_all_active_and_queued_downloads') }}</p>
     </ConfirmDialog>
   </div>
 </template>
@@ -1090,7 +1079,9 @@ import { useNotifications } from '@/stores/notifications'
 import { useVerificationStore } from '@/stores/verification'
 import type { DownloadTask, Episode } from '@/types'
 import { api } from '@/api/client'
+import { useI18n } from 'vue-i18n'
 
+const { t: tUi } = useI18n()
 defineOptions({ name: 'DownloadsView' })
 const notifications = useNotifications()
 const downloadStore = useDownloadStore()
@@ -1099,7 +1090,7 @@ const outputTask = ref<DownloadTask | null>(null)
 async function outputSaved() {
   outputTask.value = null
   await downloadStore.fetchTasks()
-  notifications.notify(tx('Traitement local ajouté à la file'), 'success')
+  notifications.notify(tUi('ui.local_processing_queued'), 'success')
 }
 const downloadChallenges = computed(() =>
   filteredTasks.value
@@ -1154,7 +1145,7 @@ async function exportToStorage(task: DownloadTask) {
   exportingTask.value = String(task.id)
   try {
     const result = await api.exportAndroidDownload(String(task.id))
-    showToast(`${tx('Fichiers exportés vers')} ${result.destination}`, 'success')
+    showToast(`${tUi('ui.files_exported_to')} ${result.destination}`, 'success')
   } catch (failure) {
     showToast(failure instanceof Error ? failure.message : String(failure), 'error')
   } finally {
@@ -1435,7 +1426,7 @@ function progressText(task: DownloadTask): string {
     ['assembling', 'muxing', 'burning'].includes(task.phase || '') &&
     task.mediaProgressSeconds != null
   )
-    return `${task.mediaProgressSeconds.toFixed(1)} s · ${tx('de vidéo traitée')}`
+    return `${task.mediaProgressSeconds.toFixed(1)} s · ${tUi('ui.of_video_processed')}`
   const downloaded = formatBytes(task.bytesDownloaded)
   if (!task.totalBytes || task.totalBytes <= 0)
     return `${downloaded} téléchargés — taille totale inconnue`
@@ -1703,7 +1694,7 @@ async function launchTaskExternal(task: DownloadTask): Promise<boolean> {
       allEpisodes: buildTaskPlaylist(task),
       taskId: task.id,
     })
-    showToast(`${tx('Ouverture dans')} ${res.player}`, 'info')
+    showToast(`${tUi('ui.opening_in')} ${res.player}`, 'info')
     return true
   } catch (err) {
     showToast(

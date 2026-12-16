@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from animelab.api_errors import APIProblem as LegacyAPIProblem, MESSAGES as LEGACY_MESSAGES
-from animelab.desktop.launcher_i18n import TEXT as LAUNCHER_TEXT
+from animelab.desktop.launcher_i18n import TEXT as LAUNCHER_TEXT, language as launcher_language
 from animelab.diagnostics import bind_log_context, clear_log_context, get_logger, install_logging, remember_secret
 from animelab.errors import (
     APIOnlyExtensionError,
@@ -46,6 +46,7 @@ from animelab.errors import (
     install_error_handlers,
 )
 from animelab.i18n import (
+    SUPPORTED_LANGUAGES,
     JsonTranslationCatalog,
     MissingTranslationKeyError,
     TranslationCatalog,
@@ -184,6 +185,11 @@ def test_translator_protocol_strict_plurals_and_parity(tmp_path: Path) -> None:
     assert translator.parity_errors() == []
 
     # Health messages and desktop strings come directly from shared JSON namespaces
+    assert set(LAUNCHER_TEXT) == set(SUPPORTED_LANGUAGES)
+    for lang in SUPPORTED_LANGUAGES:
+        assert launcher_language(lang) == lang
+    assert translator.t("ui.working_2", "fr") == "En cours…"
+    assert translator.t("ui.working_2", "en") == "Working…"
     fr_desktop = json.loads(Path("animelab/locales/fr/desktop.json").read_text(encoding="utf-8"))
     en_desktop = json.loads(Path("animelab/locales/en/desktop.json").read_text(encoding="utf-8"))
     assert LAUNCHER_TEXT["fr"] == fr_desktop
@@ -216,6 +222,44 @@ def test_translator_protocol_strict_plurals_and_parity(tmp_path: Path) -> None:
     assert cat.t("plurals.ep", "en", count=0) == "0 éps"
     assert cat.t("plurals.ep", "en", count=1) == "1 ép"
     assert cat.t("plurals.ep", "en", count=3) == "3 éps"
+
+
+def test_cldr_plurals_fallback_chain_and_community_partial_parity(tmp_path: Path) -> None:
+    assert translator.parity_errors(strict_all=True) == []
+
+    sample = {
+        "fr": {"items": {"one": "{count} fr_one", "other": "{count} fr_other"}, "only_en": "Repli français"},
+        "en": {"items": {"one": "{count} en_one", "other": "{count} en_other"}, "only_en": "English fallback"},
+        "ru": {"items": {"one": "{count} ru_one", "few": "{count} ru_few", "many": "{count} ru_many", "other": "{count} ru_other"}},
+        "ar": {"items": {"zero": "ar_zero", "one": "ar_one", "two": "ar_two", "few": "{count} ar_few", "many": "{count} ar_many", "other": "{count} ar_other"}},
+        "ja": {"items": {"other": "{count} ja_other"}},
+        "es": {"items": {"one": "{count} es_one", "other": "{count} es_other"}},
+    }
+    for lang, data in sample.items():
+        (tmp_path / lang).mkdir()
+        (tmp_path / lang / "common.json").write_text(json.dumps(data), encoding="utf-8")
+
+    cat = JsonTranslationCatalog(
+        locales_dir=tmp_path,
+        supported_languages=tuple(sample.keys()),
+        default_language="fr",
+        source_language="en",
+    )
+    # Community language `es` missing `only_en` falls back to `en` and stays valid in non-strict parity
+    assert cat.t("only_en", "es") == "English fallback"
+    assert cat.parity_errors(strict_all=False) == []
+    assert any("only_en" in err for err in cat.parity_errors(strict_all=True))
+
+    # CLDR plural rules for ru, ar, ja
+    assert cat.t("items", "ru", count=1) == "1 ru_one"
+    assert cat.t("items", "ru", count=2) == "2 ru_few"
+    assert cat.t("items", "ru", count=5) == "5 ru_many"
+    assert cat.t("items", "ar", count=0) == "ar_zero"
+    assert cat.t("items", "ar", count=2) == "ar_two"
+    assert cat.t("items", "ar", count=5) == "5 ar_few"
+    assert cat.t("items", "ar", count=15) == "15 ar_many"
+    assert cat.t("items", "ar", count=100) == "100 ar_other"
+    assert cat.t("items", "ja", count=1) == "1 ja_other"
 
 
 def test_structlog_redaction_via_install_logging(caplog: pytest.LogCaptureFixture) -> None:

@@ -2,11 +2,9 @@
   <div class="library-container">
     <div class="page-header">
       <div>
-        <h1 class="page-title">{{ tx('Ma Bibliothèque') }}</h1>
+        <h1 class="page-title">{{ $t('ui.my_library') }}</h1>
         <p class="page-sub">
-          {{
-            tx('Gérez vos séries favorites et la surveillance automatique des nouveaux épisodes.')
-          }}
+          {{ $t('ui.manage_favorite_series_and_automatic_monitoring') }}
         </p>
       </div>
 
@@ -14,34 +12,32 @@
         <details v-if="favorites.length" class="library-options">
           <summary class="btn">Options</summary>
           <button type="button" class="btn btn-danger" @click="clearDialogOpen = true">
-            {{ tx('Vider la bibliothèque') }}
+            {{ $t('ui.clear_library') }}
           </button>
         </details>
         <button class="btn btn-primary" @click="libraryStore.fetchFavorites">
-          {{ tx('Actualiser') }}
+          {{ $t('ui.refresh') }}
         </button>
       </div>
     </div>
 
     <!-- Title filter: local only, never touches the store -->
     <div class="library-filter">
-      <label class="sr-only" for="library-filter-input">{{
-        tx('Filtrer les titres de la bibliothèque')
-      }}</label>
+      <label class="sr-only" for="library-filter-input">{{ $t('ui.filter_library_titles') }}</label>
       <input
         id="library-filter-input"
         v-model="query"
         type="search"
         class="library-filter-input"
-        :placeholder="tx('Filtrer par titre')"
-        :aria-label="tx('Filtrer les titres de la bibliothèque')"
+        :placeholder="$t('ui.filter_by_title')"
+        :aria-label="$t('ui.filter_library_titles')"
       />
       <button
         v-if="query"
         type="button"
         class="icon-button library-filter-clear"
-        :title="tx('Effacer le filtre')"
-        :aria-label="tx('Effacer le filtre')"
+        :title="$t('ui.clear_filter')"
+        :aria-label="$t('ui.clear_filter')"
         @click="query = ''"
       >
         ✕
@@ -52,35 +48,33 @@
     <div class="native-summary-pills" style="margin-bottom: 18px">
       <div class="metric-pill">
         <strong>{{ tx(favorites.length) }}</strong>
-        <span>{{ tx('Séries suivies') }}</span>
+        <span>{{ $t('ui.followed_series') }}</span>
       </div>
       <div class="metric-pill">
         <strong>{{ tx(autoDownloadCount) }}</strong>
-        <span>{{ tx('Téléchargement auto actif') }}</span>
+        <span>{{ $t('ui.auto_download_enabled') }}</span>
       </div>
       <div class="metric-pill">
         <strong>{{ tx(distinctSourcesCount) }}</strong>
-        <span>{{ tx('Sources représentées') }}</span>
+        <span>{{ $t('ui.sources_2') }}</span>
       </div>
     </div>
 
     <p v-if="libraryStore.favoritesError" role="alert">{{ tx(libraryStore.favoritesError) }}</p>
     <p v-if="libraryStore.isLoading && !favorites.length" role="status">
-      {{ tx('Chargement de la bibliothèque…') }}
+      {{ $t('ui.loading_library') }}
     </p>
     <!-- Empty State -->
     <div
       v-if="!libraryStore.isLoading && !libraryStore.favoritesError && favorites.length === 0"
       class="empty-state"
     >
-      <h3>{{ tx('Aucun animé dans votre bibliothèque') }}</h3>
+      <h3>{{ $t('ui.no_anime_in_your_library') }}</h3>
       <p>
-        {{
-          tx('Parcourez les sorties ou utilisez la recherche pour ajouter des séries en favoris.')
-        }}
+        {{ $t('ui.browse_releases_or_search_to_add_favorite_series') }}
       </p>
       <router-link to="/" class="btn btn-primary" style="margin-top: 14px">{{
-        tx('Découvrir les animés')
+        $t('ui.discover_anime')
       }}</router-link>
       <button
         type="button"
@@ -88,16 +82,16 @@
         style="margin-top: 12px"
         @click="startup.screen = 'theme'"
       >
-        {{ tx('Guide de démarrage') }}
+        {{ $t('ui.getting_started_guide') }}
       </button>
     </div>
 
     <!-- No match for the current filter -->
     <div v-else-if="visibleFavorites.length === 0" class="empty-state" role="status">
-      <h3>{{ tx('Aucune série ne correspond à votre filtre') }}</h3>
-      <p>{{ tx('La bibliothèque est inchangée : seul l’affichage est filtré.') }}</p>
+      <h3>{{ $t('ui.no_series_matches_your_filter') }}</h3>
+      <p>{{ $t('ui.the_library_is_unchanged_only_the_display_is_fil') }}</p>
       <button type="button" class="btn" style="margin-top: 14px" @click="query = ''">
-        {{ tx('Effacer le filtre') }}
+        {{ $t('ui.clear_filter') }}
       </button>
     </div>
 
@@ -127,8 +121,8 @@
               <button
                 class="icon-button"
                 style="width: 34px; height: 34px"
-                :title="tx('Retirer de la bibliothèque')"
-                :aria-label="tx(`Retirer ${fav.title} de la bibliothèque`)"
+                :title="$t('ui.remove_from_library')"
+                :aria-label="$t('ui.remove_from_library_2', { p0: fav.title })"
                 @click="removeFav(fav)"
               >
                 <X :size="15" aria-hidden="true" />
@@ -141,18 +135,14 @@
     </div>
     <ConfirmDialog
       :open="clearDialogOpen"
-      :title="tx('Vider la bibliothèque ?')"
-      :confirm-label="tx('Vider')"
+      :title="$t('ui.clear_the_library')"
+      :confirm-label="$t('ui.clear_3')"
       :busy="clearing"
       danger
       @cancel="clearDialogOpen = false"
       @confirm="clearAll"
       ><p>
-        {{
-          tx(
-            'Les séries seront retirées de votre bibliothèque. Les fichiers téléchargés seront conservés.',
-          )
-        }}
+        {{ $t('ui.series_will_be_removed_from_your_library_downloa') }}
       </p></ConfirmDialog
     >
   </div>

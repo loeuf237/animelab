@@ -1,0 +1,47 @@
+{
+  "category": {
+    "conflict": "已有操作正在进行或与其他操作冲突。",
+    "export": "发布失败，请从本地副本重试。",
+    "internal": "发生内部错误。",
+    "media": "无法处理该媒体，请重新尝试下载。",
+    "network": "连接网站失败，请重试。",
+    "not_found": "未找到请求的资源。",
+    "permission": "请在设置中授予存储访问权限。",
+    "protection": "该网站需要验证。",
+    "rate_limit": "该网站正在限制请求频率，请稍后重试。",
+    "validation": "部分参数无效。"
+  },
+  "code": {
+    "cancelled": "扩展操作已取消。",
+    "extension_abi_incompatible": "此 APK 中的类或库与当前运行时不兼容。",
+    "extension_reference_budget": "APK 引用存储已达上限；未移除任何媒体库引用。",
+    "extension_reference_invalid": "此 APK 扩展提供的内部引用无效。",
+    "extension_reference_too_large": "此扩展的内部数据超出了 APK 运行时限制。",
+    "extension_runtime_busy": "APK 运行时正忙，请等待当前调用完成。",
+    "extension_runtime_error": "扩展代码在执行此操作时出错。",
+    "extension_runtime_timeout": "扩展执行此操作已超时。",
+    "extension_runtime_unavailable": "APK 运行时不可用，请重试加载。",
+    "extension_untrusted": "运行前请先批准此 APK 的版本和签名者。",
+    "geo_blocked": "该内容在您所在的国家或地区不可用。",
+    "rate_limited": "已达到服务器请求频率限制",
+    "source_operation_unsupported": "此源不支持该操作。",
+    "storage_permission_required": "请在设置中授予存储访问权限。",
+    "upstream_error": "连接网站失败，请重试。",
+    "verification_cancelled": "此验证会话已关闭，请打开新窗口。",
+    "verification_mode_unavailable": "此验证模式在当前平台或代理下不可用。",
+    "verification_required": "{domain} 需要进行验证",
+    "verification_route_changed": "网络路由已更改，请关闭此窗口并重新开始验证。"
+  },
+  "health": {
+    "empty": "源响应未包含可用内容。",
+    "healthy": "源运行正常。",
+    "http_error": "网站拒绝了请求。",
+    "internal_error": "发生内部错误。",
+    "network_error": "连接网站失败，请重试。",
+    "parse_error": "网站响应不符合预期格式。",
+    "protection": "该网站需要验证。",
+    "rate_limited": "该网站正在限制请求频率，请稍后重试。",
+    "selector_error": "缺少预期元素或选择器无效，请检查规则配方。",
+    "unsupported": "此源不支持该操作。"
+  }
+}
