@@ -1,7 +1,8 @@
 FROM node:22-bookworm-slim AS frontend
-WORKDIR /build
+WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
+COPY animelab/locales/ ../animelab/locales/
 COPY frontend/ ./
 RUN npm run build
 
@@ -36,7 +37,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY animelab/ ./animelab/
 COPY run.py ./
 COPY LICENSE NOTICE ./
-COPY --from=frontend /build/dist/ ./frontend/dist/
+COPY --from=frontend /src/frontend/dist/ ./frontend/dist/
 
 USER 1000:1000
 EXPOSE 8080

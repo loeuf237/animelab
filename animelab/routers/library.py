@@ -9,10 +9,10 @@ from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse
 
 from animelab.config import settings
-from animelab.services.download_manager import download_manager
-from animelab.services.library_service import library_service
-from animelab.services.voiranime_service import voiranime_service
-from animelab.services.watchdog_service import watchdog_service
+from animelab.services.downloads.manager import download_manager
+from animelab.services.library.service import library_service
+from animelab.services.sources.voiranime import voiranime_service
+from animelab.services.library.watchdog import watchdog_service
 from animelab.security import anonymize_path
 from animelab import platform_events
 from animelab.models.download_task import DownloadStatus

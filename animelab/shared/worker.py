@@ -60,8 +60,8 @@ def main():
     async def private_lifespan(app):
         async with lifespan(app):
             if os.environ.get('ANIMELAB_SHARED_DOWNLOAD') != '1':
-                from animelab.services.watchdog_service import watchdog_service
-                from animelab.services.download_manager import download_manager
+                from animelab.services.library.watchdog import watchdog_service
+                from animelab.services.downloads.manager import download_manager
                 watchdog_service.stop()
                 await download_manager.shutdown()
             temporary = ready.with_suffix('.tmp')

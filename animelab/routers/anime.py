@@ -1,7 +1,7 @@
-from animelab.services.source_registry import source_registry, source_identity
+from animelab.services.sources.registry import source_registry, source_identity
 from animelab.api_contracts import ContractRoute
 from animelab.api_errors import APIProblem
-from animelab.services.source_http import VerificationRequired
+from animelab.services.network.http import VerificationRequired
 import asyncio
 import json
 import logging
@@ -10,11 +10,11 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Query, HTTPException
 from animelab.models.anime import AnimeDetail
 from animelab.security import is_safe_url
-from animelab.services.library_service import equivalent_url_variants, library_service
-from animelab.services.local_media import local_media
-from animelab.services.tmdb_service import tmdb_service
-from animelab.services.french_stream_service import normalize_french_stream_url
-from animelab.services.voiranime_service import normalize_voiranime_url
+from animelab.services.library.service import equivalent_url_variants, library_service
+from animelab.services.media.local import local_media
+from animelab.services.sources.tmdb import tmdb_service
+from animelab.services.sources.french_stream import normalize_french_stream_url
+from animelab.services.sources.voiranime import normalize_voiranime_url
 
 logger = logging.getLogger("animelab.router.anime")
 router = APIRouter(route_class=ContractRoute)

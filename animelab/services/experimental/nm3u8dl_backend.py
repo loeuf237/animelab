@@ -14,9 +14,9 @@ import shutil
 import subprocess
 import sys
 
-from animelab.services.download_resume import write_metadata
-from animelab.services.media_contracts import BackendCapabilities, MediaEvent, TransferResult, UnsupportedMedia
-from animelab.services.media_execution import run_process
+from animelab.services.downloads.resume import write_metadata
+from animelab.services.media.contracts import BackendCapabilities, MediaEvent, TransferResult, UnsupportedMedia
+from animelab.services.media.execution import run_process
 from animelab.services.experimental.manifest_relay import ManifestRelay
 
 ROOT=Path(__file__).resolve().parents[3]

@@ -144,7 +144,7 @@ def self_test():
             probe = subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(target)],
                                    stdin=subprocess.DEVNULL, check=True, capture_output=True, text=True, timeout=30)
             assert any(stream["codec_type"] == "video" for stream in json.loads(probe.stdout)["streams"])
-            from animelab.services.verification_service import verification_service
+            from animelab.services.media.integrity import verification_service
             result = verification_service.verify_file(str(target))
             if not result.valid: raise RuntimeError(f"Packaged media integrity check failed: {result.error}")
             print(json.dumps({"version":__version__, "frontend":True, "http":True,

@@ -2,14 +2,14 @@
 from importlib import import_module
 
 _EXPORTS = {
-    "unpack": ("animelab.services.unpacking", "unpack"),
-    "try_unpack": ("animelab.services.unpacking", "try_unpack"),
-    "proxy_service": ("animelab.services.proxy_service", "proxy_service"),
-    "scraping_service": ("animelab.services.scraping_service", "scraping_service"),
-    "voiranime_service": ("animelab.services.voiranime_service", "voiranime_service"),
-    "library_service": ("animelab.services.library_service", "library_service"),
-    "download_manager": ("animelab.services.download_manager", "download_manager"),
-    "watchdog_service": ("animelab.services.watchdog_service", "watchdog_service"),
+    "unpack": ("animelab.services.extractors.unpacking", "unpack"),
+    "try_unpack": ("animelab.services.extractors.unpacking", "try_unpack"),
+    "proxy_service": ("animelab.services.network.proxy", "proxy_service"),
+    "scraping_service": ("animelab.services.sources.french_manga", "scraping_service"),
+    "voiranime_service": ("animelab.services.sources.voiranime", "voiranime_service"),
+    "library_service": ("animelab.services.library.service", "library_service"),
+    "download_manager": ("animelab.services.downloads.manager", "download_manager"),
+    "watchdog_service": ("animelab.services.library.watchdog", "watchdog_service"),
 }
 
 __all__ = list(_EXPORTS)

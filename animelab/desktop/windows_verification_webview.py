@@ -728,7 +728,7 @@ class WindowsWebView2VerificationOpener:
                 return self._cached_ua
         except Exception:
             pass
-        from animelab.services.source_http import source_http
+        from animelab.services.network.http import source_http
 
         return source_http.default_user_agent
 

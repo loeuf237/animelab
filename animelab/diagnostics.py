@@ -1,5 +1,6 @@
 """Bounded structured telemetry. Export accepts only an explicit field allowlist."""
 from collections import deque, OrderedDict
+from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
 import logging
@@ -8,13 +9,61 @@ import re
 import threading
 import time
 import traceback
+from typing import Any
 from urllib.parse import urlsplit
+import structlog
 
 _LOCK = threading.RLock()
 _SECRETS = deque(maxlen=256)
 _SAFE = re.compile(r'^[A-Za-z0-9_.:-]{1,255}$')
 _ROUTE = re.compile(r'^/[A-Za-z0-9_./-]{0,119}$')
 _URL = re.compile(r'https?://[^\s<>\"\']+')
+
+
+current_trace_id: ContextVar[str] = ContextVar("current_trace_id", default="")
+
+
+def get_trace_id() -> str:
+    return current_trace_id.get()
+
+
+def bind_log_context(**kwargs: Any) -> None:
+    cleaned = {k: v for k, v in kwargs.items() if v is not None and v != ""}
+    if cleaned:
+        structlog.contextvars.bind_contextvars(**cleaned)
+
+
+def clear_log_context() -> None:
+    structlog.contextvars.clear_contextvars()
+
+
+def unbind_log_context(*keys: str) -> None:
+    if keys:
+        structlog.contextvars.unbind_contextvars(*keys)
+
+
+def get_logger(name: str = "animelab"):
+    return structlog.stdlib.get_logger(name)
+
+
+def _configure_structlog() -> None:
+    structlog.configure(
+        processors=[
+            structlog.contextvars.merge_contextvars,
+            structlog.stdlib.add_logger_name,
+            structlog.stdlib.add_log_level,
+            structlog.stdlib.PositionalArgumentsFormatter(),
+            structlog.processors.StackInfoRenderer(),
+            structlog.processors.format_exc_info,
+            structlog.processors.KeyValueRenderer(sort_keys=True),
+        ],
+        wrapper_class=structlog.stdlib.BoundLogger,
+        logger_factory=structlog.stdlib.LoggerFactory(),
+        cache_logger_on_first_use=True,
+    )
+
+
+_configure_structlog()
 
 
 def remember_secret(value):
@@ -55,6 +104,7 @@ def install_logging():
         return record
     factory._animan_safe = True
     logging.setLogRecordFactory(factory)
+    _configure_structlog()
 
 
 def domain(url):
@@ -71,7 +121,7 @@ class Telemetry:
 
     def event(self, event, **fields):
         row = {'time': datetime.now(timezone.utc).isoformat(), 'event': event if _SAFE.fullmatch(event) else 'event'}
-        for key in ('taskId','source','domain','phase','status','code','operation','errorType'):
+        for key in ('taskId','source','domain','phase','status','code','operation','errorType','traceId'):
             value = fields.get(key)
             if isinstance(value, str) and _SAFE.fullmatch(value):
                 with _LOCK:
