@@ -138,16 +138,9 @@ class SourceRegistry:
     def natives(self) -> dict[str, SourceProvider]:
         if self._natives is not None:
             return self._natives
-        from animelab.services.sources.french_manga import scraping_service
-        from animelab.services.sources.french_stream import french_stream_service
-        from animelab.services.sources.voiranime import voiranime_service
-        from animelab.services.sources.animepahe import animepahe_service
-        return {
-            'french-manga': scraping_service,
-            'french-stream': french_stream_service,
-            'voir-anime': voiranime_service,
-            'animepahe': animepahe_service,
-        }
+        from animelab.services.sources.plugins import native_plugin_manager
+
+        return native_plugin_manager.get_active_sources()
 
     def extensions(self):
         if self._extensions is not None:
@@ -156,21 +149,36 @@ class SourceRegistry:
         return extension_service
 
     def describe(self, source_id: str, service: SourceProvider) -> RegisteredSource:
+        builtin_ids = ('french-manga', 'french-stream', 'voir-anime', 'animepahe')
         native_names = {
             'french-manga': 'French-Manga',
             'french-stream': 'French-Stream',
             'voir-anime': 'VoirAnime',
             'animepahe': 'AnimePahe',
         }
-        imported = source_id not in self.natives()
+        runtime_name = getattr(service, 'runtime', '')
+        imported = source_id not in self.natives() or runtime_name in ('sdk-json', 'sdk-python')
+        if source_id in builtin_ids:
+            imported = False
         recipe = getattr(service, 'recipe', None)
-        if imported and getattr(service, 'runtime', '') == 'android-apk':
+        explicit_caps = getattr(service, 'capabilities', None)
+        if runtime_name == 'sdk-python' and explicit_caps is not None:
+            capabilities = SourceCapabilities(
+                search=bool(getattr(explicit_caps, 'search', True)),
+                detail=bool(getattr(explicit_caps, 'detail', True)),
+                latest=bool(getattr(explicit_caps, 'latest', True)),
+                popular=bool(getattr(explicit_caps, 'popular', False)),
+                catalogue=bool(getattr(explicit_caps, 'catalogue', False)),
+                featured=bool(getattr(explicit_caps, 'featured', False)),
+                multi_tags=bool(getattr(explicit_caps, 'multi_tags', False)),
+            )
+        elif imported and runtime_name == 'android-apk':
             capabilities = SourceCapabilities(search=True, detail=True, latest=service.supports_latest,
                                               popular=True, catalogue=True, multi_tags=True)
-        elif imported and getattr(service, 'runtime', '') == 'seanime':
+        elif imported and runtime_name == 'seanime':
             capabilities = SourceCapabilities(search=True, detail=True, latest=False,
                                               popular=False, catalogue=False, multi_tags=False)
-        elif imported and isinstance(recipe, SourceRecipe):
+        elif (imported or runtime_name == 'sdk-json') and isinstance(recipe, SourceRecipe):
             api_catalogue = bool(recipe.runtime.get('catalogue'))
             popular = bool(
                 (recipe.popular_request_path and recipe.popular_selector)
@@ -190,9 +198,15 @@ class SourceRegistry:
             capabilities = SourceCapabilities(search=True, detail=True, latest=True,
                 popular=source_id in ('voir-anime', 'french-stream'), catalogue=not imported,
                 featured=source_id in ('french-manga', 'french-stream'), multi_tags=source_id == 'voir-anime')
-        return RegisteredSource(source_id, native_names.get(source_id) or service.name,
+        if source_id in builtin_ids:
+            is_imported_flag = False
+        elif runtime_name in ('sdk-json', 'sdk-python'):
+            is_imported_flag = False
+        else:
+            is_imported_flag = imported
+        return RegisteredSource(source_id, native_names.get(source_id) or getattr(service, 'name', source_id),
                                 getattr(service, 'lang', 'en' if source_id == 'animepahe' else 'fr'),
-                                imported, service, capabilities)
+                                is_imported_flag, service, capabilities)
 
     def all(self) -> list[RegisteredSource]:
         providers = dict(self.natives())
@@ -235,7 +249,8 @@ class SourceRegistry:
         # when its origin matches, before considering automatic detection.
         providers.sort(key=lambda provider: provider.id != preferred_id)
         for provider in providers:
-            domains = [urlparse(provider.base_url).hostname or ''] + list(aliases.get(provider.id, ()))
+            extra_domains = list(getattr(provider.service, 'domains', ()) or ())
+            domains = [urlparse(provider.base_url).hostname or ''] + list(aliases.get(provider.id, ())) + extra_domains
             if any(domain and (host == domain or host.endswith('.' + domain)) for domain in domains):
                 return provider.id
             if provider.id == 'french-stream' and is_french_stream_host(host):

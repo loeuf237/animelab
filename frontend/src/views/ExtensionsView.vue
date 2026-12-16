@@ -93,6 +93,17 @@
       >
         {{ $t('ui.seanime') }}
       </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        :class="{ active: ecosystem === 'native' }"
+        :aria-selected="ecosystem === 'native'"
+        data-testid="ecosystem-tab-native"
+        @click="setEcosystem('native')"
+      >
+        {{ $t('ui.native_sources_tab') }}
+      </button>
     </div>
 
     <template v-if="ecosystem === 'aniyomi'">
@@ -688,6 +699,7 @@
         />
       </section>
     </template>
+    <NativeSourcesPanel v-else-if="ecosystem === 'native'" />
     <SeanimeExtensionsPanel v-else />
     <!-- Notification Toast -->
   </div>
@@ -700,6 +712,7 @@ import ExplorerNavigation from '@/components/ExplorerNavigation.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import ProxyRotationButton from '@/components/ProxyRotationButton.vue'
+import NativeSourcesPanel from '@/components/NativeSourcesPanel.vue'
 import SeanimeExtensionsPanel from '@/components/SeanimeExtensionsPanel.vue'
 import { useVerificationStore, challengeFromError } from '@/stores/verification'
 import type { SourceChallenge } from '@/types'
@@ -713,20 +726,24 @@ import ExtensionRepositoriesPanel from '@/components/ExtensionRepositoriesPanel.
 
 const route = useRoute()
 const router = useRouter()
-const ecosystem = ref<'aniyomi' | 'seanime'>(
-  route.query.ecosystem === 'seanime' ? 'seanime' : 'aniyomi',
+const ecosystem = ref<'aniyomi' | 'seanime' | 'native'>(
+  route.query.ecosystem === 'seanime'
+    ? 'seanime'
+    : route.query.ecosystem === 'native'
+      ? 'native'
+      : 'aniyomi',
 )
 watch(
   () => route.query.ecosystem,
   (val) => {
-    ecosystem.value = val === 'seanime' ? 'seanime' : 'aniyomi'
+    ecosystem.value = val === 'seanime' ? 'seanime' : val === 'native' ? 'native' : 'aniyomi'
   },
 )
-function setEcosystem(next: 'aniyomi' | 'seanime') {
+function setEcosystem(next: 'aniyomi' | 'seanime' | 'native') {
   ecosystem.value = next
   const nextQuery = { ...route.query }
-  if (next === 'seanime') {
-    nextQuery.ecosystem = 'seanime'
+  if (next === 'seanime' || next === 'native') {
+    nextQuery.ecosystem = next
   } else {
     delete nextQuery.ecosystem
   }
