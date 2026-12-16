@@ -14,7 +14,7 @@
   "backup_db": "Respaldar biblioteca…",
   "backup_hint": "Una copia de seguridad coherente de la biblioteca incluye los datos SQLite confirmados, incluso mientras el servidor está en ejecución. Puede contener ajustes privados.",
   "backup_ok": "Copia de seguridad creada y verificada.",
-  "backups": "Copias de seguridad",
+  "backups": "Respaldos",
   "browse": "Examinar…",
   "browse_sources": "Explorar fuentes",
   "browser": "Navegador",
