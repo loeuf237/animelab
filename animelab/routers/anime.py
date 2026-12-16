@@ -414,6 +414,17 @@ async def api_home_feed():
         "extensionsReleases": ext_releases,
         "favorites": favorites,
         "recentHistory": history_items,
+        "enabledNativeSources": [
+            {
+                "id": provider.id,
+                "name": provider.name,
+                "lang": provider.language,
+                "baseUrl": provider.base_url,
+                "supportsLatest": provider.capabilities.latest,
+            }
+            for provider in registered
+            if not provider.imported
+        ],
         "enabledExtensions": [
             {
                 "id": source_identity(ext,ext.pkg),

@@ -147,7 +147,7 @@ async def test_setup_preferences_persist_and_reject_arbitrary_configuration(inst
         assert response.status_code == 200
         assert app_preferences.load()['onboardingCompleted'] is True
         assert app_preferences.load()['checkUpdates'] is True
-        for valid_palette in ('classic', 'amoled'):
+        for valid_palette in ('classic', 'sarcelle', 'indigo', 'amoled'):
             palette_resp = await client.patch('/api/app/preferences', json={'palette': valid_palette})
             assert palette_resp.status_code == 200
             assert app_preferences.load()['palette'] == valid_palette
@@ -272,6 +272,11 @@ async def test_in_app_release_download_checksum_verification_and_install(install
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.setenv('ANIMELAB_RELEASE_VERSION', '0.1.7-beta.1')
     monkeypatch.setattr('animelab.services.app_updates.is_safe_url_async', AsyncMock(return_value=True))
+    from animelab.services import app_updates as app_updates_module
+    from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
+
+    priv_pem, pub_pem = generate_ed25519_keypair()
+    monkeypatch.setattr(app_updates_module, 'RELEASE_SIGNING_PUBLIC_KEY_PEM', pub_pem.decode('utf-8'))
 
     tar_buf = io.BytesIO()
     with tarfile.open(fileobj=tar_buf, mode='w:gz') as tf:
@@ -285,6 +290,7 @@ async def test_in_app_release_download_checksum_verification_and_install(install
     apk_bytes = b'PK\x03\x04fake-signed-animelab-apk'
     apk_sha = hashlib.sha256(apk_bytes).hexdigest()
     sums_text = f'{tar_sha}  AnimeLab-v0.2.0-Linux-x64.tar.gz\n{apk_sha}  AnimeLab-v0.2.0-Android-arm64.apk\n'
+    sums_sig = sign_digest(hashlib.sha256(sums_text.encode('utf-8')).hexdigest(), priv_pem) + '\n'
 
     feed_payload = [
         {
@@ -307,6 +313,11 @@ async def test_in_app_release_download_checksum_verification_and_install(install
                     'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.2.0/SHA256SUMS.txt',
                     'size': len(sums_text),
                 },
+                {
+                    'name': 'SHA256SUMS.txt.sig',
+                    'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.2.0/SHA256SUMS.txt.sig',
+                    'size': len(sums_sig),
+                },
             ],
         }
     ]
@@ -323,6 +334,8 @@ async def test_in_app_release_download_checksum_verification_and_install(install
             return httpx.Response(200, content=apk_bytes, headers={'Content-Length': str(len(apk_bytes))})
         if url_str.endswith('SHA256SUMS.txt'):
             return httpx.Response(200, text=sums_text)
+        if url_str.endswith('SHA256SUMS.txt.sig'):
+            return httpx.Response(200, text=sums_sig)
         return httpx.Response(404)
 
     monkeypatch.setattr(
@@ -546,10 +559,16 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.setenv('ANIMELAB_RELEASE_VERSION', '0.3.0')
     monkeypatch.setattr('animelab.services.app_updates.is_safe_url_async', AsyncMock(return_value=True))
+    from animelab.services import app_updates as app_updates_module
+    from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
+
+    priv_pem, pub_pem = generate_ed25519_keypair()
+    monkeypatch.setattr(app_updates_module, 'RELEASE_SIGNING_PUBLIC_KEY_PEM', pub_pem.decode('utf-8'))
 
     apk_bytes = b'PK\x03\x04verified-animelab-apk-v031'
     apk_sha = hashlib.sha256(apk_bytes).hexdigest()
     sums_text = f'{apk_sha}  AnimeLab-v0.3.1-Android-arm64.apk\n'
+    sums_sig = sign_digest(hashlib.sha256(sums_text.encode('utf-8')).hexdigest(), priv_pem) + '\n'
     apk_url = 'https://github.com/loeuf237/animelab/releases/download/v0.3.1/AnimeLab-v0.3.1-Android-arm64.apk'
     feed_payload = [
         {
@@ -559,6 +578,7 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
             'assets': [
                 {'name': 'AnimeLab-v0.3.1-Android-arm64.apk', 'browser_download_url': apk_url, 'size': len(apk_bytes)},
                 {'name': 'SHA256SUMS.txt', 'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.3.1/SHA256SUMS.txt', 'size': len(sums_text)},
+                {'name': 'SHA256SUMS.txt.sig', 'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.3.1/SHA256SUMS.txt.sig', 'size': len(sums_sig)},
             ],
         }
     ]
@@ -574,6 +594,8 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
             return httpx.Response(200, content=apk_bytes, headers={'Content-Length': str(len(apk_bytes))})
         if url_str.endswith('SHA256SUMS.txt'):
             return httpx.Response(200, text=sums_text)
+        if url_str.endswith('SHA256SUMS.txt.sig'):
+            return httpx.Response(200, text=sums_sig)
         return httpx.Response(404)
 
     monkeypatch.setattr(
@@ -614,6 +636,63 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
         assert len(confirm_calls) == 1
         assert confirm_calls[0][0] == 'op-31'
         assert confirm_calls[0][1].endswith('AnimeLab-v0.3.1-Android-arm64.apk')
+
+
+@pytest.mark.asyncio
+async def test_app_update_fail_closed_when_checksums_or_signature_missing_or_invalid(monkeypatch, tmp_path):
+    import hashlib
+    from animelab.services import app_updates as app_updates_module
+    from animelab.services.app_updates import AppUpdates
+    from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
+
+    priv_pem, pub_pem = generate_ed25519_keypair()
+    monkeypatch.setattr(app_updates_module, 'RELEASE_SIGNING_PUBLIC_KEY_PEM', pub_pem.decode('utf-8'))
+
+    apk_bytes = b'PK\x03\x04test-apk'
+    apk_sha = hashlib.sha256(apk_bytes).hexdigest()
+    good_sums = f'{apk_sha}  AnimeLab-v0.9.0-Android-arm64.apk\n'
+    good_sig = sign_digest(hashlib.sha256(good_sums.encode('utf-8')).hexdigest(), priv_pem) + '\n'
+    missing_asset_sums = f'{apk_sha}  OtherFile.zip\n'
+    missing_asset_sig = sign_digest(hashlib.sha256(missing_asset_sums.encode('utf-8')).hexdigest(), priv_pem) + '\n'
+
+    base_url = 'https://github.com/loeuf237/animelab/releases/download/v0.9.0'
+    original_client = httpx.AsyncClient
+    scenarios = [
+        # 1. Missing SHA256SUMS.txt
+        {'sums_url': None, 'sig_url': f'{base_url}/SHA256SUMS.txt.sig', 'sums': '', 'sig': ''},
+        # 2. Missing SHA256SUMS.txt.sig
+        {'sums_url': f'{base_url}/SHA256SUMS.txt', 'sig_url': None, 'sums': good_sums, 'sig': ''},
+        # 3. Tampered signature
+        {'sums_url': f'{base_url}/SHA256SUMS.txt', 'sig_url': f'{base_url}/SHA256SUMS.txt.sig', 'sums': good_sums, 'sig': 'AAAA' + good_sig[4:]},
+        # 4. Valid signature, but asset missing from SHA256SUMS.txt
+        {'sums_url': f'{base_url}/SHA256SUMS.txt', 'sig_url': f'{base_url}/SHA256SUMS.txt.sig', 'sums': missing_asset_sums, 'sig': missing_asset_sig},
+    ]
+
+    for idx, case in enumerate(scenarios):
+        def handler(request: httpx.Request, c=case):
+            url_str = str(request.url)
+            if url_str.endswith('SHA256SUMS.txt'):
+                return httpx.Response(200, text=c['sums'])
+            if url_str.endswith('SHA256SUMS.txt.sig'):
+                return httpx.Response(200, text=c['sig'])
+            return httpx.Response(200, content=apk_bytes)
+
+        monkeypatch.setattr(
+            'animelab.services.app_updates.httpx.AsyncClient',
+            lambda **kwargs: original_client(**({'transport': httpx.MockTransport(handler)} | kwargs)),
+        )
+        svc = AppUpdates()
+        dest = tmp_path / f'case-{idx}.apk'
+        release = {
+            'version': 'v0.9.0',
+            'checksumsUrl': case['sums_url'],
+            'checksumsSignatureUrl': case['sig_url'],
+        }
+        asset = {'name': 'AnimeLab-v0.9.0-Android-arm64.apk', 'url': f'{base_url}/AnimeLab-v0.9.0-Android-arm64.apk', 'size': len(apk_bytes)}
+        await svc._run_install(asset, release, dest, tmp_path)
+        status = svc.install_status()
+        assert status['state'] == 'failed'
+        assert not dest.exists()
 
 
 @pytest.mark.asyncio

@@ -34,7 +34,7 @@
       >
         <ArrowLeft :size="19" aria-hidden="true" />
       </button>
-      <span class="topbar-mobile-title">{{ tx(mobileTitle) }}</span>
+      <span class="topbar-mobile-title">{{ mobileTitle }}</span>
     </div>
 
     <router-link to="/" class="brand-mark-mobile" aria-label="AnimeLab">
@@ -159,6 +159,7 @@ import {
 } from 'lucide-vue-next'
 import brandIcon from '@/assets/brand-icon.png'
 import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 import { formatShortcut, platformRuntime } from '@/utils/platform'
 import { effectiveTheme as theme, palette, setAppearance } from '@/stores/appearance'
 import { api } from '@/api/client'
@@ -169,6 +170,7 @@ const emit = defineEmits<{
   (e: 'open-palette'): void
 }>()
 
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const i18nStore = useI18nStore()
@@ -177,8 +179,30 @@ const langMenuOpen = ref(false)
 const langMenuRef = ref<HTMLElement | null>(null)
 
 const searchShortcut = computed(() => formatShortcut('K'))
-const isMobileSubPage = computed(() => Boolean(route.meta?.isSubPage || route.params?.sourceId))
-const mobileTitle = computed(() => String(route.meta?.titleKey || 'AnimeLab'))
+const isMobileSubPage = computed(() =>
+  Boolean(
+    route.meta?.isSubPage ||
+    route.params?.sourceId ||
+    (route.path === '/settings' && Boolean(route.query?.tab)),
+  ),
+)
+const SETTINGS_TAB_TITLE_KEYS: Record<string, string> = {
+  general: 'ui.general',
+  downloads: 'ui.downloads',
+  storage: 'ui.system_storage',
+  proxy: 'ui.proxy_network',
+  about: 'ui.about',
+}
+const mobileTitle = computed(() => {
+  if (route.path === '/settings') {
+    const tab = String(route.query?.tab || '')
+    if (tab === 'sources') return 'Sources'
+    const key = SETTINGS_TAB_TITLE_KEYS[tab]
+    if (key) return t(key)
+  }
+  const metaTitle = String(route.meta?.titleKey || 'AnimeLab')
+  return tx(metaTitle)
+})
 
 function shortCode(code: string): string {
   return code.split('-')[0]?.toUpperCase() || code.toUpperCase()
@@ -190,6 +214,7 @@ function emitOpenPalette() {
 
 function goBack() {
   if (window.history.length > 1) router.back()
+  else if (route.path === '/settings' && route.query?.tab) void router.push('/settings')
   else void router.push('/')
 }
 

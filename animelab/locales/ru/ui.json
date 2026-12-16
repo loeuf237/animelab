@@ -917,5 +917,16 @@
   "your_credentials_are_sent_only_to_opensubtitles": "Ваши учётные данные отправляются только в OpenSubtitles. Пароль не сохраняется в браузере.",
   "your_followed_series_recent_activity_and_latest": "Ваши отслеживаемые сериалы, недавняя активность и последние релизы.",
   "your_library_your_pace": "Ваша библиотека. Ваш ритм.",
-  "your_saved_anime_monitored_for_automatic_downloa": "Ваши сохранённые аниме с отслеживанием для автоматической загрузки."
+  "your_saved_anime_monitored_for_automatic_downloa": "Ваши сохранённые аниме с отслеживанием для автоматической загрузки.",
+  "search_settings": "Поиск по настройкам…",
+  "no_settings_found": "Подходящие настройки не найдены",
+  "unsaved_changes": "Есть несохранённые изменения",
+  "tools_and_configuration": "Инструменты и конфигурация",
+  "direct_connection": "Прямое подключение",
+  "concurrent_tasks_short": "{p0} одновр.",
+  "unlimited_speed": "Без лимита",
+  "theme_system": "Система",
+  "theme_light": "Светлая",
+  "theme_dark": "Тёмная",
+  "results": "Результаты"
 }

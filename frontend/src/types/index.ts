@@ -305,6 +305,7 @@ export interface HomeFeedResponse {
   extensionsReleases?: Record<string, { name: string; releases: AnimeResult[] }>
   favorites: FavoriteItem[]
   recentHistory: HistoryItem[]
+  enabledNativeSources?: ExtensionSource[]
   enabledExtensions: ExtensionSource[]
 }
 

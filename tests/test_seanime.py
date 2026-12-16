@@ -1219,3 +1219,62 @@ async def test_android_seanime_runtime_executes_caches_and_propagates_verificati
     assert seen_kwargs[0]["max_response_bytes"] == 16 * 1024 * 1024
 
 
+@pytest.mark.asyncio
+async def test_seanime_infinite_loop_aborts_cleanly_in_validation_and_invoke(monkeypatch) -> None:
+    import time
+
+    runtime = MiniRacerSeanimeRuntime()
+    if not runtime.is_available():
+        pytest.skip("py_mini_racer unavailable")
+
+    # 1. validate_syntax must interrupt top-level while(true){} quickly
+    t0 = time.monotonic()
+    ok, err = runtime.validate_syntax("while(true){}", timeout=0.4)
+    assert ok is False
+    assert err and ("boucle infinie" in err or "Délai" in err)
+    assert (time.monotonic() - t0) < 2.0
+
+    # 2. invoke() with synchronous while(true){} inside search() must abort cleanly
+    loop_provider = "class Provider { async search() { while(true){} } }"
+    t1 = time.monotonic()
+    with pytest.raises(SeanimeRuntimeError, match="Délai"):
+        await runtime.invoke(
+            extension_id="loop-test",
+            source=loop_provider,
+            language="javascript",
+            method="search",
+            args=[{"query": "naruto"}],
+            timeout=0.5,
+        )
+    assert (time.monotonic() - t1) < 2.0
+
+    # 3. invoke() that awaits fetch() then enters while(true){} must also abort cleanly
+    async def fake_fetch(*_a, **_kw):
+        return httpx.Response(200, text="ok", request=httpx.Request("GET", "https://ext.example/x"))
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        request = staticmethod(fake_fetch)
+
+    monkeypatch.setattr("animelab.services.seanime_runtime.is_safe_url_async", lambda *_a, **_kw: asyncio.sleep(0, result=True))
+    after_await_runtime = MiniRacerSeanimeRuntime(client_factory=lambda **_kw: FakeClient())
+    loop_after_fetch = 'class Provider { async search() { await fetch("https://ext.example/x"); while(true){} } }'
+    t2 = time.monotonic()
+    with pytest.raises(SeanimeRuntimeError, match="Délai"):
+        await after_await_runtime.invoke(
+            extension_id="loop-after-fetch",
+            source=loop_after_fetch,
+            language="javascript",
+            method="search",
+            args=[{"query": "naruto"}],
+            timeout=0.5,
+        )
+    assert (time.monotonic() - t2) < 2.0
+
+
+

@@ -917,5 +917,16 @@
   "your_credentials_are_sent_only_to_opensubtitles": "Suas credenciais são enviadas apenas para o OpenSubtitles. Nenhuma senha é armazenada no navegador.",
   "your_followed_series_recent_activity_and_latest": "Suas séries seguidas, atividade recente e últimos lançamentos.",
   "your_library_your_pace": "Sua biblioteca. Seu ritmo.",
-  "your_saved_anime_monitored_for_automatic_downloa": "Seus animes salvos monitorados para downloads automáticos."
+  "your_saved_anime_monitored_for_automatic_downloa": "Seus animes salvos monitorados para downloads automáticos.",
+  "search_settings": "Buscar configurações…",
+  "no_settings_found": "Nenhuma configuração encontrada",
+  "unsaved_changes": "Alterações não salvas",
+  "tools_and_configuration": "Ferramentas e configuração",
+  "direct_connection": "Conexão direta",
+  "concurrent_tasks_short": "{p0} simultâneos",
+  "unlimited_speed": "Ilimitado",
+  "theme_system": "Sistema",
+  "theme_light": "Claro",
+  "theme_dark": "Escuro",
+  "results": "Resultados"
 }

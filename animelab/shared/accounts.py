@@ -2,6 +2,7 @@
 from contextlib import closing, contextmanager
 import hashlib
 import hmac
+import os
 from pathlib import Path
 import re
 import secrets
@@ -13,7 +14,9 @@ import json
 
 PERMISSIONS = {'download', 'extensions'}
 SCRYPT_N = 2 ** 17
-_HASH_LOCK = threading.BoundedSemaphore(1)  # One 128 MiB computation; no waiting queue.
+MAX_CONCURRENT_HASHES = max(2, min(4, int(os.getenv('ANIMELAB_MAX_CONCURRENT_HASHES', '2'))))
+HASH_WAIT_TIMEOUT = max(0.0, float(os.getenv('ANIMELAB_HASH_WAIT_TIMEOUT', '0.75')))
+_HASH_LOCK = threading.BoundedSemaphore(MAX_CONCURRENT_HASHES)
 LEGACY_SCRYPT = (2 ** 17, 8, 1)
 
 
@@ -30,7 +33,12 @@ def _derive(password, salt, n, r, p):
     salt_bytes = bytes.fromhex(salt)
     if len(salt_bytes) != 16:
         raise ValueError('Invalid password salt')
-    if not _HASH_LOCK.acquire(blocking=False):
+    acquired = (
+        _HASH_LOCK.acquire(timeout=HASH_WAIT_TIMEOUT)
+        if HASH_WAIT_TIMEOUT > 0
+        else _HASH_LOCK.acquire(blocking=False)
+    )
+    if not acquired:
         raise PasswordBusy('Password verification is busy; try again shortly')
     try:
         return hashlib.scrypt(password.encode(), salt=salt_bytes, n=n, r=r, p=p,

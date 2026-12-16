@@ -917,5 +917,16 @@
   "your_credentials_are_sent_only_to_opensubtitles": "您的凭据仅发送给 OpenSubtitles，浏览器中不会保存密码。",
   "your_followed_series_recent_activity_and_latest": "您追更的剧集、近期动态和最新发布。",
   "your_library_your_pace": "您的媒体库，由您掌控。",
-  "your_saved_anime_monitored_for_automatic_downloa": "已保存并开启自动追更下载监控的番剧。"
+  "your_saved_anime_monitored_for_automatic_downloa": "已保存并开启自动追更下载监控的番剧。",
+  "search_settings": "搜索设置…",
+  "no_settings_found": "未找到匹配的设置",
+  "unsaved_changes": "有未保存的更改",
+  "tools_and_configuration": "工具与配置",
+  "direct_connection": "直接连接",
+  "concurrent_tasks_short": "同时 {p0} 个",
+  "unlimited_speed": "无限制",
+  "theme_system": "跟随系统",
+  "theme_light": "浅色",
+  "theme_dark": "深色",
+  "results": "搜索结果"
 }

@@ -23,7 +23,11 @@
       </a>
     </section>
 
+    <div class="more-divider" aria-hidden="true"></div>
+
     <section class="more-quick-card" :aria-label="$t('ui.appearance_language')">
+      <h2 class="more-section-label">{{ $t('ui.appearance_language') }}</h2>
+
       <div class="more-quick-row">
         <span class="more-quick-label">{{ $t('ui.display_mode') }}</span>
         <div class="more-segmented" role="group" :aria-label="$t('ui.display_mode')">
@@ -35,12 +39,12 @@
             :aria-pressed="themeMode === mode.id"
             @click="chooseTheme(mode.id)"
           >
-            {{ tx(mode.label) }}
+            {{ $t(mode.labelKey) }}
           </button>
         </div>
       </div>
 
-      <div class="more-quick-row">
+      <div class="more-quick-row more-lang-desktop">
         <label class="more-quick-label" for="more-lang-select">{{ $t('ui.language') }}</label>
         <select
           id="more-lang-select"
@@ -54,9 +58,27 @@
           </option>
         </select>
       </div>
+
+      <button
+        type="button"
+        class="more-list-row more-lang-mobile"
+        :aria-label="$t('ui.language')"
+        @click="langSheetOpen = true"
+      >
+        <span class="more-row-icon"><Globe :size="20" aria-hidden="true" /></span>
+        <span class="more-row-text">
+          <strong>{{ $t('ui.language') }}</strong>
+          <small>{{ i18nStore.currentMeta.nativeName }}</small>
+        </span>
+        <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
+      </button>
     </section>
 
+    <div class="more-divider" aria-hidden="true"></div>
+
     <nav class="more-list-card" :aria-label="$t('ui.more_shortcuts')">
+      <h2 class="more-section-label">{{ $t('ui.tools_and_configuration') }}</h2>
+
       <router-link to="/history" class="more-list-row">
         <span class="more-row-icon"><History :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
@@ -92,31 +114,76 @@
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </button>
+
+      <router-link to="/settings?tab=about" class="more-list-row">
+        <span class="more-row-icon"><Info :size="20" aria-hidden="true" /></span>
+        <span class="more-row-text">
+          <strong>{{ $t('ui.about_animelab') }}</strong>
+          <small>{{ $t('ui.version') }} {{ startup.snapshot?.currentVersion || '0.4.0' }}</small>
+        </span>
+        <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
+      </router-link>
     </nav>
+
+    <MobileOptionSheet
+      v-model:open="langSheetOpen"
+      :title="$t('ui.language')"
+      :model-value="i18nStore.currentLang"
+      :options="languageOptions"
+      :footer-link="{
+        label: $t('ui.contribute_translations'),
+        href: i18nStore.contributeUrl,
+      }"
+      @select="(code) => i18nStore.changeLanguage(code)"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ChevronRight, History, Palette, Puzzle, Settings, User } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import {
+  ChevronRight,
+  Globe,
+  History,
+  Info,
+  Palette,
+  Puzzle,
+  Settings,
+  User,
+} from 'lucide-vue-next'
 import brandIcon from '@/assets/brand-icon.png'
 import { api } from '@/api/client'
+import MobileOptionSheet from '@/components/MobileOptionSheet.vue'
 import { palette, setAppearance, themeMode } from '@/stores/appearance'
 import { useI18nStore } from '@/stores/i18n'
 import { sharedUser } from '@/stores/sharedSession'
 import { useStartupStore } from '@/stores/startup'
 import type { ThemeMode } from '@/types/startup'
-import { tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
 
 defineOptions({ name: 'MoreView' })
 
+const { t } = useI18n()
 const startup = useStartupStore()
 const i18nStore = useI18nStore()
+const langSheetOpen = ref(false)
 
-const modes: { id: ThemeMode; label: string }[] = [
-  { id: 'system', label: 'Système' },
-  { id: 'light', label: 'Clair' },
-  { id: 'dark', label: 'Sombre' },
+const modes: { id: ThemeMode; labelKey: string }[] = [
+  { id: 'system', labelKey: 'ui.theme_system' },
+  { id: 'light', labelKey: 'ui.theme_light' },
+  { id: 'dark', labelKey: 'ui.theme_dark' },
 ]
+
+const languageOptions = computed(() =>
+  i18nStore.languages.map((loc) => ({
+    value: loc.code,
+    label: loc.nativeName,
+    description:
+      loc.completion !== undefined && loc.completion < 100
+        ? t('ui.translation_coverage', { p0: loc.completion })
+        : undefined,
+  })),
+)
 
 function chooseTheme(mode: ThemeMode) {
   setAppearance(mode, palette.value)
@@ -135,6 +202,21 @@ function chooseTheme(mode: ThemeMode) {
 
 .more-header {
   margin-bottom: 4px;
+}
+
+.more-divider {
+  display: none;
+}
+
+.more-section-label {
+  display: none;
+  margin: 0;
+  padding: 12px 16px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
 }
 
 .more-identity-card,
@@ -195,8 +277,12 @@ function chooseTheme(mode: ThemeMode) {
   border-bottom: 1px solid var(--line);
 }
 
-.more-quick-row:last-child {
+.more-quick-row:last-of-type {
   border-bottom: none;
+}
+
+.more-lang-mobile {
+  display: none;
 }
 
 .more-quick-label {
@@ -262,8 +348,8 @@ function chooseTheme(mode: ThemeMode) {
 }
 
 .more-row-icon {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   background: var(--accent-container);
   color: var(--on-accent-container);
@@ -287,7 +373,7 @@ function chooseTheme(mode: ThemeMode) {
 }
 
 .more-row-text small {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--muted);
   line-height: 1.35;
 }
@@ -295,5 +381,66 @@ function chooseTheme(mode: ThemeMode) {
 .more-chevron {
   color: var(--faint);
   flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .more-container {
+    gap: 0;
+    margin: -6px -12px 0;
+  }
+
+  .more-header {
+    display: none;
+  }
+
+  .more-divider {
+    display: block;
+    height: 1px;
+    background: var(--line);
+    margin: 4px 16px;
+  }
+
+  .more-section-label {
+    display: block;
+  }
+
+  .more-identity-card,
+  .more-quick-card,
+  .more-list-card {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .more-identity-card {
+    padding: 12px 16px 14px;
+  }
+
+  .more-quick-row {
+    border-bottom: 0;
+    padding: 10px 16px;
+  }
+
+  .more-lang-desktop {
+    display: none;
+  }
+
+  .more-lang-mobile {
+    display: flex;
+  }
+
+  .more-list-row {
+    border-bottom: 0;
+    min-height: 58px;
+    padding: 12px 16px;
+  }
+
+  .more-row-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+  }
 }
 </style>

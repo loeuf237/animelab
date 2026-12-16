@@ -1,7 +1,9 @@
 """Prepare a signed Android release only after the workflow's device gates pass."""
 import argparse
+import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -73,7 +75,20 @@ def prepare(source, output, tools, tag, source_commit, candidate_run_id, signed_
     else:
         info['signed_assembly_actions_run_id'] = signed_run_id
     (output / 'Android-build-info.json').write_text(json.dumps(info, indent=2) + '\n')
-    (output / 'SHA256SUMS.txt').write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in sorted(output.iterdir())))
+    sums_path = output / 'SHA256SUMS.txt'
+    sums_path.write_text(''.join(digest(p) + '  ' + p.name + '\n' for p in sorted(output.iterdir())))
+    signing_key = os.environ.get('ANIMELAB_RELEASE_SIGNING_KEY', '').strip()
+    if signing_key:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+
+        key_bytes = (signing_key.replace('\\n', '\n').rstrip() + '\n').encode('utf-8')
+        loaded = serialization.load_pem_private_key(key_bytes, password=None)
+        if not isinstance(loaded, ed25519.Ed25519PrivateKey):
+            raise ValueError('Expected an Ed25519 private key in ANIMELAB_RELEASE_SIGNING_KEY')
+        sums_sha = hashlib.sha256(sums_path.read_bytes()).hexdigest()
+        sig = loaded.sign(sums_sha.encode('ascii'))
+        (output / 'SHA256SUMS.txt.sig').write_text(base64.b64encode(sig).decode('ascii') + '\n', encoding='utf-8')
     return {'tag': tag, 'commit': source_commit, 'apk': filename, 'size': (output / filename).stat().st_size}
 
 

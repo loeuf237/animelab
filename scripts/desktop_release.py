@@ -264,10 +264,22 @@ def checksums():
         if '-beta.' in tag and android.get('experimental_apk_runtime_enabled') is not True:
             raise RuntimeError('This beta requires the explicitly enabled experimental APK runtime')
     with (root / 'SHA256SUMS.txt').open('w') as handle:
-        for path in sorted(p for p in root.iterdir() if p.name != 'SHA256SUMS.txt'):
+        for path in sorted(p for p in root.iterdir() if p.name not in ('SHA256SUMS.txt', 'SHA256SUMS.txt.sig')):
             with path.open('rb') as source:
                 digest = hashlib.file_digest(source,'sha256').hexdigest()
             handle.write(f'{digest}  {path.name}\n')
+    signing_key = os.environ.get('ANIMELAB_RELEASE_SIGNING_KEY', '').strip()
+    if signing_key:
+        import base64
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        key_bytes = (signing_key.replace('\\n', '\n').rstrip() + '\n').encode('utf-8')
+        loaded = serialization.load_pem_private_key(key_bytes, password=None)
+        if not isinstance(loaded, ed25519.Ed25519PrivateKey):
+            raise ValueError('Expected an Ed25519 private key in ANIMELAB_RELEASE_SIGNING_KEY')
+        sums_sha = hashlib.sha256((root / 'SHA256SUMS.txt').read_bytes()).hexdigest()
+        sig = loaded.sign(sums_sha.encode('ascii'))
+        (root / 'SHA256SUMS.txt.sig').write_text(base64.b64encode(sig).decode('ascii') + '\n', encoding='utf-8')
 
 
 if __name__ == '__main__':

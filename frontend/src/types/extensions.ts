@@ -204,7 +204,8 @@ export interface NativePluginInfo {
   layer: 'bundled' | 'installed' | 'local'
   isBundled: boolean
   hasOverride: boolean
-  status: 'active' | 'pending_approval' | 'rolled_back' | 'blocked' | 'error'
+  enabled?: boolean
+  status: 'active' | 'disabled' | 'pending_approval' | 'rolled_back' | 'blocked' | 'error'
   trusted: boolean
   pendingApproval: boolean
   sha256: string

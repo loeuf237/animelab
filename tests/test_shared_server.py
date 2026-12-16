@@ -287,12 +287,26 @@ def test_proxy_configuration_rejects_implicit_or_invalid_trust(tmp_path, proxy):
 @pytest.mark.asyncio
 async def test_hash_capacity_is_bounded_and_does_not_lock_out_later_logins(accounts, monkeypatch):
     import threading
-    started, release = threading.Event(), threading.Event()
+    from animelab.shared.gateway import proxy_configuration_warnings
+
+    monkeypatch.setattr(account_module, 'MAX_CONCURRENT_HASHES', 2)
+    monkeypatch.setattr(account_module, 'HASH_WAIT_TIMEOUT', 0.05)
+
+    entered = 0
+    both_running = threading.Event()
+    release = threading.Event()
+    lock = threading.Lock()
     original = accounts.login
+
     def slow_login(*args):
-        started.set()
+        nonlocal entered
+        with lock:
+            entered += 1
+            if entered >= 2:
+                both_running.set()
         assert release.wait(5)
         return original(*args)
+
     monkeypatch.setattr(accounts, 'login', slow_login)
     app = create_app(SharedConfig(accounts.root, ORIGIN), accounts=accounts, workers=FakeWorkers())
     async with app.router.lifespan_context(app):
@@ -300,16 +314,24 @@ async def test_hash_capacity_is_bounded_and_does_not_lock_out_later_logins(accou
             async def login_request():
                 return await client.post('/api/auth/login', json={'username': 'admin', 'password': PASSWORD},
                                          headers={'Origin': ORIGIN})
-            first = asyncio.create_task(login_request())
+            in_flight = [asyncio.create_task(login_request()), asyncio.create_task(login_request())]
             try:
-                assert await asyncio.to_thread(started.wait, 3)
-                for _ in range(12):
+                assert await asyncio.to_thread(both_running.wait, 3)
+                for _ in range(6):
                     busy = await login_request()
                     assert busy.status_code == 503 and busy.headers['Retry-After'] == '1'
             finally:
                 release.set()
-            assert (await first).status_code == 200
+            assert [r.status_code for r in await asyncio.gather(*in_flight)] == [200, 200]
             assert (await login_request()).status_code == 200
+
+    # Proxy configuration warning helpers
+    https_no_proxy = SharedConfig(accounts.root, 'https://anime.example')
+    assert any('--trusted-proxy' in w for w in proxy_configuration_warnings(https_no_proxy))
+    broad_proxy = SharedConfig(accounts.root, 'https://anime.example', trusted_proxies=('0.0.0.0/0',))
+    assert any('spoof X-Forwarded-For' in w for w in proxy_configuration_warnings(broad_proxy))
+    clean_https = SharedConfig(accounts.root, 'https://anime.example', trusted_proxies=('127.0.0.1',))
+    assert proxy_configuration_warnings(clean_https) == []
 
 
 def test_versioned_hash_retains_old_work_factor_and_legacy_hashes_upgrade_on_login(accounts, monkeypatch):
@@ -547,16 +569,24 @@ def test_password_reset_during_rehash_cannot_be_overwritten(accounts, monkeypatc
 
 def test_scrypt_capacity_fails_fast_and_releases_after_error(monkeypatch):
     from animelab.shared.accounts import PasswordBusy
-    assert account_module._HASH_LOCK.acquire(blocking=False)
+
+    monkeypatch.setattr(account_module, 'HASH_WAIT_TIMEOUT', 0.0)
+    slots = account_module.MAX_CONCURRENT_HASHES
+    for _ in range(slots):
+        assert account_module._HASH_LOCK.acquire(blocking=False)
     try:
         with pytest.raises(PasswordBusy):
             password_hash(PASSWORD)
     finally:
-        account_module._HASH_LOCK.release()
+        for _ in range(slots):
+            account_module._HASH_LOCK.release()
+
     def failed_hash(*args, **kwargs):
         raise ValueError('Simulated hash failure')
     monkeypatch.setattr(account_module.hashlib, 'scrypt', failed_hash)
     with pytest.raises(ValueError, match='Simulated'):
         password_hash(PASSWORD)
-    assert account_module._HASH_LOCK.acquire(blocking=False)
-    account_module._HASH_LOCK.release()
+    for _ in range(slots):
+        assert account_module._HASH_LOCK.acquire(blocking=False)
+    for _ in range(slots):
+        account_module._HASH_LOCK.release()

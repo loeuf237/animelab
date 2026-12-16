@@ -522,6 +522,10 @@ class NativePluginDiagnoseRequest(BaseModel):
     query: str = "naruto"
 
 
+class NativePluginToggleRequest(BaseModel):
+    enabled: bool
+
+
 @router.get("/api/extensions/native")
 async def list_native_plugins_api():
     from animelab.services.sources.plugins import native_plugin_manager
@@ -607,6 +611,16 @@ async def rollback_native_plugin_api(plugin_id: str):
         return native_plugin_manager.rollback_to_bundled(plugin_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/extensions/native/{plugin_id}/toggle")
+async def toggle_native_plugin_api(plugin_id: str, body: NativePluginToggleRequest):
+    from animelab.services.sources.plugins import native_plugin_manager
+
+    try:
+        return native_plugin_manager.set_enabled(plugin_id, body.enabled)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/api/extensions/native/{plugin_id}/diagnose")

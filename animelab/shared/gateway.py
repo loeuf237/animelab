@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 import ipaddress
+import logging
 import math
 import re
 import time
@@ -17,10 +18,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 import httpx
 
+from animelab.shared import accounts as account_module
 from animelab.shared.accounts import Accounts, PasswordBusy, digest
 from animelab.shared.workers import Workers
 from animelab.desktop.state import InstanceLock
 from animelab import __version__
+
+logger = logging.getLogger('animelab.shared.gateway')
 
 COOKIE = 'animelab_session'
 SAFE = {'GET', 'HEAD', 'OPTIONS'}
@@ -67,6 +71,22 @@ class SharedConfig:
     @property
     def secure(self):
         return self.public_url.startswith('https://')
+
+
+def proxy_configuration_warnings(config: SharedConfig) -> list[str]:
+    """Return actionable security warnings for missing or overly broad `--trusted-proxy` settings."""
+    warnings: list[str] = []
+    if config.secure and not config.trusted_proxies:
+        warnings.append(
+            'HTTPS deployment without --trusted-proxy: X-Forwarded-For will be ignored and all clients behind a reverse proxy will share a single rate-limit bucket.'
+        )
+    for peer in config.trusted_proxies:
+        net = ipaddress.ip_network(peer, strict=False)
+        if net.prefixlen == 0 or not (net.is_private or net.is_loopback):
+            warnings.append(
+                f'--trusted-proxy {peer!r} trusts non-private/wildcard network addresses; clients can spoof X-Forwarded-For and bypass rate limits.'
+            )
+    return warnings
 
 
 class Input(BaseModel):
@@ -191,20 +211,25 @@ def check_action(user, path, method):
 
 
 def create_app(config: SharedConfig, *, accounts=None, workers=None, transport=None):
+    for warning in proxy_configuration_warnings(config):
+        logger.warning(warning)
     store = accounts or Accounts(config.root)
     store.lifetime, store.idle = config.session_hours * 3600, config.idle_minutes * 60
     pool = workers or Workers(config.root, max_workers=config.max_workers)
     attempts = Attempts()
-    password_work = asyncio.Lock()
+    password_work = asyncio.Semaphore(account_module.MAX_CONCURRENT_HASHES)
 
     @asynccontextmanager
     async def hashing():
-        # Fail fast rather than queue threads/128 MiB computations. No global
-        # minute quota can lock unrelated users out after the work has finished.
-        if password_work.locked():
-            raise HTTPException(503, 'Password verification is busy; try shortly', headers={'Retry-After': '1'})
-        async with password_work:
+        wait_budget = max(0.0, float(account_module.HASH_WAIT_TIMEOUT))
+        try:
+            await asyncio.wait_for(password_work.acquire(), timeout=wait_budget)
+        except asyncio.TimeoutError as exc:
+            raise HTTPException(503, 'Password verification is busy; try shortly', headers={'Retry-After': '1'}) from exc
+        try:
             yield
+        finally:
+            password_work.release()
 
     @asynccontextmanager
     async def lifespan(app):

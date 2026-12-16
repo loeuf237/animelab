@@ -172,15 +172,16 @@ class SourceStream:
             self.lease = service.lease(state)
             transport = self.lease.__enter__()
             try:
-                self.raw = transport.request(
-                    method,
-                    url,
-                    headers=service.identity_headers(state, self.headers),
-                    stream=True,
-                    allow_redirects=False,
-                    timeout=service.timeout(self.client.timeout),
-                    **kwargs,
-                )
+                with service._pin_dns(transport, state, url):
+                    self.raw = transport.request(
+                        method,
+                        url,
+                        headers=service.identity_headers(state, self.headers),
+                        stream=True,
+                        allow_redirects=False,
+                        timeout=service.timeout(self.client.timeout),
+                        **kwargs,
+                    )
                 response = httpx.Response(
                     self.raw.status_code,
                     headers=response_headers(self.raw),

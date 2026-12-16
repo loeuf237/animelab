@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
 import sys
@@ -32,6 +33,55 @@ logger = logging.getLogger(__name__)
 
 _SHIM_FILENAME = "seanime_shim.js"
 _MAX_FETCH_BYTES = 16 * 1024 * 1024
+_VALIDATE_TIMEOUT_SEC = 5.0
+_MAX_V8_HEAP_BYTES = 128 * 1024 * 1024
+_MINIRACER_BRIDGE_COORDINATOR_JS = """
+(function() {
+  const pending = new Map();
+  let nextId = 1;
+  globalThis.__seanimeCompleted = false;
+  globalThis.__seanimeDonePayload = null;
+  globalThis.__seanimeDoneError = null;
+  globalThis.__seanimeHostFetch = function(reqJson) {
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      void globalThis.__seanimeEnqueueFetch(id, String(reqJson));
+    });
+  };
+  globalThis.__seanimeSettleFetch = function(id, ok, payload) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    if (ok) entry.resolve(payload);
+    else entry.reject(new Error(String(payload)));
+  };
+  globalThis.__seanimeRunGuarded = function(fn) {
+    globalThis.__seanimeCompleted = false;
+    globalThis.__seanimeDonePayload = null;
+    globalThis.__seanimeDoneError = null;
+    try {
+      const p = Promise.resolve(fn());
+      p.then(
+        (val) => {
+          globalThis.__seanimeDonePayload = val;
+          globalThis.__seanimeCompleted = true;
+          void globalThis.__seanimeNotifyDone();
+        },
+        (err) => {
+          globalThis.__seanimeDoneError = String(err && err.message ? err.message : err);
+          globalThis.__seanimeCompleted = true;
+          void globalThis.__seanimeNotifyDone();
+        }
+      );
+    } catch (err) {
+      globalThis.__seanimeDoneError = String(err && err.message ? err.message : err);
+      globalThis.__seanimeCompleted = true;
+      void globalThis.__seanimeNotifyDone();
+    }
+  };
+})();
+"""
 
 
 from animelab.errors import SeanimeRuntimeError, SeanimeSyntaxError
@@ -460,8 +510,9 @@ class MiniRacerSeanimeRuntime(_BaseSeanimeRuntime):
         extension_id: str = "validate",
         user_config: dict[str, Any] | None = None,
         defaults: dict[str, Any] | None = None,
+        timeout: float = _VALIDATE_TIMEOUT_SEC,
     ) -> tuple[bool, str | None]:
-        """Transpile (if TypeScript) and compile ``Provider`` inside V8."""
+        """Transpile (if TypeScript) and compile ``Provider`` inside V8 with bounded CPU/RAM."""
         try:
             rendered = apply_user_config_placeholders(source, user_config, defaults)
             prepared = prepare_extension_source(rendered, language)
@@ -469,20 +520,41 @@ class MiniRacerSeanimeRuntime(_BaseSeanimeRuntime):
             return False, f"Erreur de transpilation TypeScript : {exc}"
 
         try:
-            from py_mini_racer import mini_racer
+            from py_mini_racer import JSTimeoutException, mini_racer
         except Exception as exc:
             return False, f"Moteur V8 indisponible : {exc}"
 
         shim = load_shim_source()
+        budget = max(0.1, float(timeout))
+        compile_stmt = f"globalThis.__seanimeCompile({json.dumps(prepared)});"
+
+        def _run_v8() -> tuple[bool, str | None]:
+            try:
+                with mini_racer() as ctx:
+                    try:
+                        ctx.set_hard_memory_limit(_MAX_V8_HEAP_BYTES)
+                    except Exception:
+                        pass
+                    ctx.eval(shim, timeout_sec=budget)
+                    ctx.eval(compile_stmt, timeout_sec=budget)
+                return True, None
+            except JSTimeoutException:
+                logger.warning("Seanime syntax validation timed out after %.2fs for %s", budget, extension_id)
+                return False, f"Délai de validation JS dépassé ({budget:.1f}s) — boucle infinie probable"
+            except Exception as exc:
+                logger.debug("Seanime syntax validation failed for %s: %s", extension_id, exc)
+                return False, str(exc)
+
         try:
-            with mini_racer() as ctx:
-                ctx.eval(shim)
-                compile_fn: Any = ctx.eval("globalThis.__seanimeCompile")
-                compile_fn(prepared)
-            return True, None
-        except Exception as exc:
-            logger.debug("Seanime syntax validation failed for %s: %s", extension_id, exc)
-            return False, str(exc)
+            asyncio.get_running_loop()
+            in_loop = True
+        except RuntimeError:
+            in_loop = False
+
+        if in_loop:
+            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="seanime-validate") as pool:
+                return pool.submit(_run_v8).result()
+        return _run_v8()
 
     async def invoke(
         self,
@@ -505,7 +577,7 @@ class MiniRacerSeanimeRuntime(_BaseSeanimeRuntime):
         loop = asyncio.get_running_loop()
 
         try:
-            from py_mini_racer import mini_racer
+            from py_mini_racer import JSTimeoutException, mini_racer
         except Exception as exc:
             raise SeanimeRuntimeError(f"Moteur V8 indisponible : {exc}") from exc
 
@@ -570,28 +642,151 @@ class MiniRacerSeanimeRuntime(_BaseSeanimeRuntime):
                 pass
             return raw_out
 
-        with mini_racer(event_loop=loop) as ctx:
-            async with ctx.wrap_py_function(_bridge_fetch) as js_fetch:
-                ctx.eval(shim)
-                setter: Any = ctx.eval("(function(fn) { globalThis.__seanimeHostFetch = fn; })")
-                setter(js_fetch)
-                compile_fn: Any = ctx.eval("globalThis.__seanimeCompile")
-                compile_fn(prepared)
-                invoke_fn: Any = ctx.eval("globalThis.__seanimeInvoke")
+        fetch_queue: asyncio.Queue[tuple[int, str]] = asyncio.Queue()
+        done_event = asyncio.Event()
+        fetch_tasks: set[asyncio.Task[tuple[int, bool, str]]] = set()
 
+        async def _on_enqueue_fetch(call_id: int, req_json: str) -> None:
+            fetch_queue.put_nowait((int(call_id), str(req_json)))
+
+        async def _on_done() -> None:
+            done_event.set()
+
+        def _spawn_fetch(call_id: int, req_json: str) -> None:
+            async def _run_one() -> tuple[int, bool, str]:
                 try:
-                    raw_result = await asyncio.wait_for(
-                        invoke_fn(
+                    res = await _bridge_fetch(req_json)
+                    return call_id, True, res
+                except Exception as exc:
+                    return call_id, False, str(exc)
+
+            fetch_tasks.add(asyncio.create_task(_run_one()))
+
+        with mini_racer(event_loop=loop) as ctx:
+            try:
+                ctx.set_hard_memory_limit(_MAX_V8_HEAP_BYTES)
+            except Exception:
+                pass
+            async with (
+                ctx.wrap_py_function(_on_enqueue_fetch) as js_enq,
+                ctx.wrap_py_function(_on_done) as js_done,
+            ):
+                setup_timeout = max(0.1, min(_VALIDATE_TIMEOUT_SEC, float(timeout)))
+                try:
+                    await asyncio.wait_for(ctx.eval_cancelable(shim), timeout=setup_timeout)
+                    await asyncio.wait_for(
+                        ctx.eval_cancelable(_MINIRACER_BRIDGE_COORDINATOR_JS),
+                        timeout=setup_timeout,
+                    )
+                    setter: Any = ctx.eval(
+                        "(function(enqFn, doneFn) { "
+                        "globalThis.__seanimeEnqueueFetch = enqFn; "
+                        "globalThis.__seanimeNotifyDone = doneFn; "
+                        "})"
+                    )
+                    setter(js_enq, js_done)
+                    pending_args_json = json.dumps(
+                        [
                             method,
                             json.dumps(args or []),
                             json.dumps(user_config or {}),
                             json.dumps(defaults or {}),
                             json.dumps(initial_store),
-                        ),
-                        timeout=timeout,
+                        ]
                     )
-                except asyncio.TimeoutError as exc:
-                    raise SeanimeRuntimeError(f"Délai d'exécution Seanime dépassé ({timeout:.0f}s)") from exc
+                    prepared_json = json.dumps(prepared)
+                    remaining = max(0.1, deadline - time.monotonic())
+                    await asyncio.wait_for(
+                        ctx.eval_cancelable(
+                            f"globalThis.__seanimePendingInvokeArgs = {pending_args_json}; "
+                            f"globalThis.__seanimeCompile({prepared_json});"
+                        ),
+                        timeout=remaining,
+                    )
+
+                    remaining = max(0.1, deadline - time.monotonic())
+                    await asyncio.wait_for(
+                        ctx.eval_cancelable(
+                            "globalThis.__seanimeRunGuarded(() => "
+                            "globalThis.__seanimeInvoke.apply(globalThis, globalThis.__seanimePendingInvokeArgs)"
+                            ");"
+                        ),
+                        timeout=remaining,
+                    )
+
+                    async def _is_completed() -> bool:
+                        if done_event.is_set():
+                            return True
+                        rem = deadline - time.monotonic()
+                        if rem <= 0:
+                            raise asyncio.TimeoutError()
+                        return bool(
+                            await asyncio.wait_for(
+                                ctx.eval_cancelable("Boolean(globalThis.__seanimeCompleted)"),
+                                timeout=rem,
+                            )
+                        )
+
+                    while not await _is_completed():
+                        while not fetch_queue.empty():
+                            _spawn_fetch(*fetch_queue.get_nowait())
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise asyncio.TimeoutError()
+                        q_wait: asyncio.Task[tuple[int, str]] = asyncio.create_task(fetch_queue.get())
+                        d_wait: asyncio.Task[bool] = asyncio.create_task(done_event.wait())
+                        try:
+                            waiters: set[asyncio.Task[Any]] = {q_wait, d_wait, *fetch_tasks}
+                            done, _pending = await asyncio.wait(
+                                waiters,
+                                timeout=remaining,
+                                return_when=asyncio.FIRST_COMPLETED,
+                            )
+                            if not done:
+                                raise asyncio.TimeoutError()
+                            if q_wait in done:
+                                _spawn_fetch(*q_wait.result())
+                            for ft in list(done & fetch_tasks):
+                                fetch_tasks.discard(ft)
+                                cid, ok_f, payload_str = ft.result()
+                                rem2 = deadline - time.monotonic()
+                                if rem2 <= 0:
+                                    raise asyncio.TimeoutError()
+                                await asyncio.wait_for(
+                                    ctx.eval_cancelable(
+                                        f"globalThis.__seanimeSettleFetch({cid}, "
+                                        f"{'true' if ok_f else 'false'}, {json.dumps(payload_str)});"
+                                    ),
+                                    timeout=rem2,
+                                )
+                        finally:
+                            for helper_task in (q_wait, d_wait):
+                                if not helper_task.done():
+                                    helper_task.cancel()
+                            await asyncio.gather(q_wait, d_wait, return_exceptions=True)
+
+                    read_timeout = max(0.1, deadline - time.monotonic())
+                    done_err = await asyncio.wait_for(
+                        ctx.eval_cancelable("globalThis.__seanimeDoneError"),
+                        timeout=read_timeout,
+                    )
+                    if done_err:
+                        raise SeanimeRuntimeError(str(done_err))
+                    raw_result = await asyncio.wait_for(
+                        ctx.eval_cancelable("globalThis.__seanimeDonePayload"),
+                        timeout=max(0.1, deadline - time.monotonic()),
+                    )
+                except (asyncio.TimeoutError, JSTimeoutException) as exc:
+                    try:
+                        await asyncio.wait_for(ctx.eval_cancelable("0"), timeout=0.05)
+                    except Exception:
+                        pass
+                    raise SeanimeRuntimeError(f"Délai d'exécution Seanime dépassé ({timeout:g}s)") from exc
+                finally:
+                    for pending_task in fetch_tasks:
+                        pending_task.cancel()
+                    if fetch_tasks:
+                        await asyncio.gather(*fetch_tasks, return_exceptions=True)
 
         payload = json.loads(raw_result) if isinstance(raw_result, str) else raw_result
         return self._finalize_invocation_payload(
@@ -732,8 +927,19 @@ class SeanimeRuntimeFacade:
         extension_id: str = "validate",
         user_config: dict[str, Any] | None = None,
         defaults: dict[str, Any] | None = None,
+        timeout: float = _VALIDATE_TIMEOUT_SEC,
     ) -> tuple[bool, str | None]:
-        return self.backend.validate_syntax(
+        backend = self.backend
+        if isinstance(backend, MiniRacerSeanimeRuntime):
+            return backend.validate_syntax(
+                source,
+                language=language,
+                extension_id=extension_id,
+                user_config=user_config,
+                defaults=defaults,
+                timeout=timeout,
+            )
+        return backend.validate_syntax(
             source,
             language=language,
             extension_id=extension_id,

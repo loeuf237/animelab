@@ -32,7 +32,7 @@ class SourceCatalogueService:
         return (service if isinstance(service, RegisteredSource) else source_registry.describe(source_id, service)).descriptor()
 
     def sources(self):
-        native_ids = list(source_registry.natives().keys()) or ['voir-anime', 'animepahe', 'french-manga', 'french-stream']
+        native_ids = list(source_registry.natives().keys())
         entries = [self.descriptor(sid, self.provider(sid)) for sid in native_ids]
         active = {source_identity(ext,ext.pkg): ext for ext in extension_service.get_enabled_container_sources()}
         entries += [self.descriptor(sid, ext) for sid, ext in active.items() if not getattr(ext,'metadata',{}).get('hidden')]

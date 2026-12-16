@@ -169,6 +169,12 @@ watch(
 const results = ref<AnimeResult[]>([])
 const challenges = ref<SourceChallenge[]>([])
 const warnings = ref<{ source: string; message: string; url?: string; domain?: string }[]>([])
+const enabledNativeSources = ref<Array<{ id: string; name: string }>>([
+  { id: 'french-manga', name: 'French-Manga' },
+  { id: 'french-stream', name: 'French-Stream' },
+  { id: 'voir-anime', name: 'VoirAnime' },
+  { id: 'animepahe', name: 'AnimePahe' },
+])
 const enabledExtensions = ref<CatalogueSource[]>([])
 const error = ref('')
 const isLoading = ref(false)
@@ -176,10 +182,7 @@ const hasSearched = ref(false)
 const activeIdx = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 const sourceOptions = computed(() => [
-  { id: 'french-manga', name: 'French-Manga' },
-  { id: 'french-stream', name: 'French-Stream' },
-  { id: 'voir-anime', name: 'VoirAnime' },
-  { id: 'animepahe', name: 'AnimePahe' },
+  ...enabledNativeSources.value,
   ...enabledExtensions.value.map((source) => ({
     id: source.id,
     name: source.name.replace(/^Aniyomi:\s*/i, ''),
@@ -222,7 +225,21 @@ watch(
       void api
         .getSources()
         .then((res) => {
+          if (res.sources.length > 0) {
+            enabledNativeSources.value = res.sources
+              .filter((s) => s.isEnabled && s.type !== 'imported')
+              .map((s) => ({ id: s.id, name: s.name }))
+          }
           enabledExtensions.value = res.sources.filter((s) => s.isEnabled && s.type === 'imported')
+          if (
+            res.sources.length > 0 &&
+            selectedSource.value !== 'all' &&
+            !hasSearched.value &&
+            challenges.value.length === 0 &&
+            !sourceOptions.value.some((s) => s.id === selectedSource.value)
+          ) {
+            selectedSource.value = 'all'
+          }
         })
         .catch(() => {})
       if (

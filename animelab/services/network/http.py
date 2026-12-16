@@ -6,6 +6,7 @@ Each curl handle is leased exclusively; no curl handle crosses concurrent reques
 import asyncio
 import copy
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -28,7 +29,8 @@ from curl_cffi.requests.impersonate import DEFAULT_CHROME
 from animelab.config import settings
 from animelab.diagnostics import remember_secret
 from animelab.errors import RateLimited, SourceNetworkError, VerificationRequired
-from animelab.security import is_safe_url
+from animelab.security import is_safe_url, resolve_safe_url
+from curl_cffi.const import CurlOpt
 from animelab.services.network.challenges import (
     _looks_like_html_bytes,
     classify_response,
@@ -400,6 +402,59 @@ class SourceHTTPService:
         return bool(is_safe_url(url))
 
     @staticmethod
+    def _is_ip_literal(hostname: str) -> bool:
+        try:
+            ipaddress.ip_address(hostname)
+            return True
+        except ValueError:
+            return False
+
+    @contextmanager
+    def _pin_dns(self, client, state, url: str):
+        if not self._is_safe_url(url):
+            raise ValueError("URL source non autorisée")
+        pinned_target: str | None = None
+        if getattr(self._is_safe_url, "__func__", None) is SourceHTTPService._is_safe_url:  # pragma: no branch
+            ok, hostname, port, ips = resolve_safe_url(url)
+            if not ok:
+                raise ValueError("URL source non autorisée")
+            if (
+                not state.proxy
+                and ips
+                and hostname
+                and not self._is_ip_literal(hostname)
+                and hasattr(client, "curl")
+                and callable(getattr(client.curl, "setopt", None))
+            ):
+                ip_token = f"[{ips[0]}]" if ":" in ips[0] else ips[0]
+                pinned_target = f"{hostname}:{port}"
+                client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{ip_token}"])
+        else:
+            parsed = urlparse(str(url))
+            hostname = (parsed.hostname or "").lower().strip()
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            if (
+                not state.proxy
+                and hostname
+                and not self._is_ip_literal(hostname)
+                and hasattr(client, "curl")
+                and callable(getattr(client.curl, "setopt", None))
+            ):
+                ok, _h, _p, ips = resolve_safe_url(url)
+                if ok and ips:
+                    ip_token = f"[{ips[0]}]" if ":" in ips[0] else ips[0]
+                    pinned_target = f"{hostname}:{port}"
+                    client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{ip_token}"])
+        try:
+            yield
+        finally:
+            if pinned_target is not None:
+                try:
+                    client.curl.setopt(CurlOpt.RESOLVE, [f"-{pinned_target}"])
+                except Exception:
+                    pass
+
+    @staticmethod
     def _stream_class():
         return SourceStream
 
@@ -528,7 +583,7 @@ class SourceHTTPService:
             for attempt in range(3):
                 self.pace(state)
                 try:
-                    with self.lease(state) as client:
+                    with self.lease(state) as client, self._pin_dns(client, state, url):
                         raw = client.request(method, url, headers=self.identity_headers(state, headers), timeout=self.timeout(timeout),
                                              allow_redirects=False, **kwargs)
                         response = httpx.Response(raw.status_code, headers=response_headers(raw),

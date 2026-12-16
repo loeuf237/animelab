@@ -16,6 +16,16 @@ from animelab.services.media.contracts import ResolvedMedia, merge_stream_metada
 
 logger = logging.getLogger(__name__)
 
+
+def _active_builtin(source_id: str, fallback):
+    """Prefer a hot-installed SDK plugin override over the bundled singleton when available."""
+    try:
+        from animelab.services.sources.plugins import native_plugin_manager
+
+        return native_plugin_manager.get_source_by_id(source_id) or fallback
+    except Exception:
+        return fallback
+
 async def resolve_imported(ctx, task, direct_url, skip_local):
     server_type = "vidzy"
     chunks_json = "[]"
@@ -161,7 +171,7 @@ async def resolve_voir_anime(ctx, task, direct_url, skip_local):
         task.selectedQuality = None
 
     info = await asyncio.to_thread(
-        voiranime_service.extract_download_info,
+        _active_builtin("voir-anime", voiranime_service).extract_download_info,
         direct_url,
         preferred_server=pref_srv,
         preferred_quality=task.selectedQuality,
@@ -185,22 +195,23 @@ async def resolve_animepahe(ctx, task, direct_url, skip_local):
     server_type = "kwik"
     chunks_json = "[]"
     from animelab.services.sources.animepahe import animepahe_service
+    ap_service = _active_builtin("animepahe", animepahe_service)
     kwik_source_url = direct_url
     if ("kwik." in direct_url or "pahe." in direct_url) and (
         "/e/" in direct_url or "/f/" in direct_url or "/d/" in direct_url or "pahe.win" in direct_url
     ):
-        extracted = await animepahe_service.extract_kwik_stream(direct_url)
+        extracted = await ap_service.extract_kwik_stream(direct_url)
         if not extracted:
             raise ValueError(f"Impossible de résoudre le flux Kwik pour {task.fileName}")
         direct_url = extracted
     elif task.selectedServer and ("kwik." in task.selectedServer or "pahe." in task.selectedServer):
         kwik_source_url = task.selectedServer
-        extracted = await animepahe_service.extract_kwik_stream(task.selectedServer)
+        extracted = await ap_service.extract_kwik_stream(task.selectedServer)
         if not extracted:
             raise ValueError(f"Impossible de résoudre le flux Kwik sélectionné pour {task.fileName}")
         direct_url = extracted
     else:
-        sources = await animepahe_service.get_episode_sources(direct_url)
+        sources = await ap_service.get_episode_sources(direct_url)
         target = None
         if task.selectedQuality and task.selectedQuality != "auto":
             for s in sources:
@@ -213,12 +224,12 @@ async def resolve_animepahe(ctx, task, direct_url, skip_local):
         if not target or not target.get("url"):
             raise ValueError(f"Aucune source Kwik trouvée pour {task.fileName}")
         kwik_source_url = target["url"]
-        extracted = await animepahe_service.extract_kwik_stream(target["url"])
+        extracted = await ap_service.extract_kwik_stream(target["url"])
         if not extracted:
             raise ValueError(f"Échec d'extraction du flux vidéo Kwik pour {task.fileName}")
         direct_url = extracted
     task.selectedServer = server_type
-    task.requestHeaders = animepahe_service.kwik_headers_for_url(kwik_source_url)
+    task.requestHeaders = ap_service.kwik_headers_for_url(kwik_source_url)
     task.directDownloadUrl = direct_url
     return direct_url, server_type, chunks_json
 
@@ -226,7 +237,7 @@ async def resolve_animepahe(ctx, task, direct_url, skip_local):
 async def resolve_scraping(ctx, task, direct_url, skip_local):
     server_type = "vidzy"
     chunks_json = "[]"
-    info = await asyncio.to_thread(scraping_service.extract_download_info, direct_url)
+    info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, direct_url)
     direct_url = info.get("videoUrl", "")
     if not direct_url:
         raise ValueError(f"Impossible d'extraire l'URL vidéo directe pour {task.fileName}")
