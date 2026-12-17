@@ -10,13 +10,13 @@
 
 <p>
   <a href="https://getanimelab.pages.dev">Site officiel</a> ·
-  <a href="https://github.com/loeuf237/animelab/releases/latest">Dernière version (v0.4.0)</a> ·
-  <a href="docs/releases/v0.4.0.md">Notes de version</a> ·
+  <a href="https://github.com/loeuf237/animelab/releases/latest">Dernière version (v0.4.10)</a> ·
+  <a href="docs/releases/v0.4.10.md">Notes de version</a> ·
   <a href="https://github.com/loeuf237/animelab/issues/12">Feuille de route (#12)</a>
 </p>
 
 <p>
-  <a href="https://github.com/loeuf237/animelab/releases/tag/v0.4.0"><img src="https://img.shields.io/badge/release-v0.4.0-0ea5e9?style=flat-square" alt="Version v0.4.0"></a>
+  <a href="https://github.com/loeuf237/animelab/releases/tag/v0.4.10"><img src="https://img.shields.io/badge/release-v0.4.10-0ea5e9?style=flat-square" alt="Version v0.4.10"></a>
   <a href="https://github.com/loeuf237/animelab/actions"><img src="https://img.shields.io/github/actions/workflow/status/loeuf237/animelab/ci.yml?branch=main&style=flat-square" alt="Statut CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--only-22c55e?style=flat-square" alt="Licence GPL-3.0-only"></a>
   <img src="https://img.shields.io/badge/plateformes-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20macOS%20(exp.)-6366f1?style=flat-square" alt="Plateformes">
@@ -77,8 +77,8 @@ Captures réalisées sur **Linux (thème AMOLED)** et **Android ARM64 (Waydroid)
       <br><sub><strong>Paramètres</strong> — Thèmes, concurrence, allocation CPU et sous-titres</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/showcase/11-themes-palettes.png" alt="5 palettes de couleurs + mode clair">
-      <br><sub><strong>Diversité des thèmes</strong> — AMOLED, Teal, Classic, Lavender, Ember & Clair</sub>
+      <img src="docs/showcase/11-themes-palettes.png" alt="7 palettes de couleurs + mode clair">
+      <br><sub><strong>Diversité des thèmes</strong> — AMOLED, Sarcelle, Indigo, Classic, Lavender, Ember & Clair</sub>
     </td>
   </tr>
 </table>
@@ -99,26 +99,26 @@ Captures réalisées sur **Linux (thème AMOLED)** et **Android ARM64 (Waydroid)
 
 ---
 
-## Nouveautés de la v0.4.0
+## Nouveautés de la v0.4.10
 
-- **APK Android allégé** : Taille de l'APK `arm64` réduite à **55,1 Mo** (**-41,65 %** par rapport à la `v0.3.2`) avec moteur Python embarqué optimisé.
-- **Vérification anti-bot fiable sur toutes les plateformes** : Pré-vérification silencieuse à l'ouverture des sources, bouton dédié non bloquant sur la page d'accueil et gestion isolée WebView système / Edge / Chromium sous Windows, Linux et Android.
-- **Thème AMOLED & 5 palettes** : Noir absolu `#000000` (AMOLED) ainsi que Classic, Teal, Lavender, Ember et un mode Clair contrasté.
-- **Téléchargements & fusion FFmpeg** : Extraction résiliente (HLS / hébergeurs / segments), limitation de bande passante en direct et fusion matérielle des sous-titres.
+- **Interface multilingue (10 langues + RTL)** : Migration complète vers `vue-i18n` avec support FR, EN, ES, DE, IT, PT-BR, JA, ZH-Hans, RU et AR.
+- **SDK Sources natives & import local** : Mise à jour/activation individuelle des sources intégrées et import de recettes `.json` ou scripts Python `.py` ([guide de création](docs/CREATING_SOURCES.md)).
+- **Démarrage instantané sur la Bibliothèque & Hub Mobile Material 3** : Chargement paresseux optimisé même sur connexions lentes et nouveaux thèmes **Sarcelle (Teal)** et **Indigo**.
+- **Qualités multiples `.m3u8` & fiabilité Android/Desktop** : Sélection de résolution HLS dédiée (`1080p`/`720p`/`480p`), barre de progression French-Manga calibrée en direct, correction de vérification AnimePahe/FFmpeg et WebView intégrée Android.
 
-Détails complets dans [docs/releases/v0.4.0.md](docs/releases/v0.4.0.md).
+Détails complets dans [docs/releases/v0.4.10.md](docs/releases/v0.4.10.md).
 
 ---
 
-## Téléchargements (v0.4.0)
+## Téléchargements (v0.4.10)
 
 | Plateforme | Archive / Paquet | Notes |
 | --- | --- | --- |
-| **Windows (x64)** | [`AnimeLab-v0.4.0-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.0/AnimeLab-v0.4.0-Windows-x64.zip) | Fenêtre native WebView2 + lanceur |
-| **Linux (x64)** | [`AnimeLab-v0.4.0-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v0.4.0/AnimeLab-v0.4.0-Linux-x64.tar.gz) | Bundle portable (`run.sh` / interface Web) |
-| **Android (ARM64)** | [`AnimeLab-v0.4.0-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.4.0/AnimeLab-v0.4.0-Android-arm64.apk) | `55,1 Mo` — testé sur ARM64 et Waydroid |
-| **macOS (Apple Silicon)** | [`AnimeLab-v0.4.0-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.0/AnimeLab-v0.4.0-macOS-arm64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
-| **macOS (Intel x64)** | [`AnimeLab-v0.4.0-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.0/AnimeLab-v0.4.0-macOS-x64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
+| **Windows (x64)** | [`AnimeLab-v0.4.10-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Windows-x64.zip) | Fenêtre native WebView2 + lanceur |
+| **Linux (x64)** | [`AnimeLab-v0.4.10-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Linux-x64.tar.gz) | Bundle portable (`run.sh` / interface Web) |
+| **Android (ARM64)** | [`AnimeLab-v0.4.10-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Android-arm64.apk) | APK ARM64 signé — testé sur appareil physique et Waydroid |
+| **macOS (Apple Silicon)** | [`AnimeLab-v0.4.10-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-macOS-arm64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
+| **macOS (Intel x64)** | [`AnimeLab-v0.4.10-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-macOS-x64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
 
 ---
 
@@ -143,7 +143,7 @@ Un mode multi-utilisateurs optionnel offre des comptes gérés par administrateu
 
 ## Exécuter depuis les sources & Docker
 
-**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v040), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
+**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v0410), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
 
 **Prérequis sources** : **Python 3.12 ou 3.13** (`.python-version` utilise `3.13`), **Node.js 22 LTS (22.13+)** + `npm`, **FFmpeg / ffprobe** dans le `PATH`, et **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 
