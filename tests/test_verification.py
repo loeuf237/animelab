@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 import subprocess
 import pytest
@@ -13,6 +14,8 @@ client = TestClient(app)
 
 @pytest.fixture
 def sample_valid_mp4():
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("FFmpeg and ffprobe required")
     with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as f:
         tmp_path = f.name
 
@@ -186,3 +189,13 @@ def test_probe_exception_does_not_validate_magic_header(sample_valid_mp4, monkey
     monkeypatch.setattr("animelab.services.verification_service.subprocess.run", run)
     result = verification_service.verify_file(sample_valid_mp4)
     assert not result.valid and result.status == "ERROR"
+
+
+def test_sample_valid_mp4_skips_without_ffmpeg(monkeypatch):
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    fixture = sample_valid_mp4.__wrapped__()
+    try:
+        with pytest.raises(pytest.skip.Exception):
+            next(fixture)
+    finally:
+        fixture.close()
