@@ -17,6 +17,7 @@ from animelab.diagnostics import (
     current_trace_id,
     get_logger,
     get_trace_id,
+    is_structlog_configured,
     telemetry,
     unbind_log_context,
 )
@@ -45,7 +46,10 @@ from animelab.i18n import (
 )
 
 _SAFE_TRACE_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-_API_LOGGER = get_logger("animelab.api")
+
+
+def _api_logger() -> Any:
+    return get_logger("animelab.api")
 
 ASGIApp = Callable[[dict[str, Any], Callable[[], Awaitable[dict[str, Any]]], Callable[[dict[str, Any]], Awaitable[None]]], Awaitable[None]]
 
@@ -225,7 +229,7 @@ def install_error_handlers(app: FastAPI) -> None:
     async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         lang = current_lang()
         trace_id = get_trace_id() or None
-        _API_LOGGER.error(
+        _api_logger().error(
             "unhandled_api_failure",
             route=request.url.path[:120],
             error_type=type(exc).__name__,
@@ -268,7 +272,8 @@ class ErrorContractMiddleware:
         req_headers = list(scope.get("headers", []))
         trace_id = _resolve_or_create_trace_id(_extract_header(req_headers, b"x-request-id"))
         trace_token = current_trace_id.set(trace_id)
-        bind_log_context(trace_id=trace_id)
+        if is_structlog_configured():
+            bind_log_context(trace_id=trace_id)
 
         # Preserve explicit Accept-Language in isolated test apps without i18n_middleware.
         lang_fallback_ctx = None
@@ -333,4 +338,5 @@ class ErrorContractMiddleware:
             if lang_fallback_ctx is not None:
                 lang_fallback_ctx.__exit__(None, None, None)
             current_trace_id.reset(trace_token)
-            unbind_log_context("trace_id")
+            if is_structlog_configured():
+                unbind_log_context("trace_id")

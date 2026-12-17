@@ -12,6 +12,19 @@ from animelab.services.network.proxy import proxy_service
 
 logger = logging.getLogger(__name__)
 
+
+def resolve_effective_user_agent(url: str = "") -> str:
+    """Return the verified domain User-Agent, or the active platform default UA."""
+    if url:
+        try:
+            state = source_http.state(url)
+            ua = source_http._effective_user_agent(state)
+            if ua:
+                return ua
+        except Exception:
+            pass
+    return getattr(source_http, "default_user_agent", "") or USER_AGENT
+
 @dataclass
 class ExtractorResult:
     video_url: str
@@ -57,7 +70,7 @@ class BaseVideoExtractor(ABC):
 
     def get_headers(self, url: str) -> Dict[str, str]:
         """Renvoie les en-têtes indispensables pour l'accès et le téléchargement."""
-        ua = USER_AGENT
+        ua = resolve_effective_user_agent(url)
         headers = {"User-Agent": ua}
         ref = self.get_default_referer(url)
         if ref:

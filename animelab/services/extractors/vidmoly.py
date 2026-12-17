@@ -5,6 +5,7 @@ from typing import Dict, Optional
 from urllib.parse import urljoin
 
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
+from animelab.services.media.hls import parse_hls_master, select_hls_variant, variants_to_quality_map
 
 logger = logging.getLogger(__name__)
 
@@ -44,35 +45,24 @@ class VidmolyExtractor(BaseVideoExtractor):
 
                 master_m3u8 = m.group(1)
                 qualities: Dict[str, str] = {"HD": master_m3u8}
+                chosen_quality = preferred_quality or "HD"
+                chosen_url = master_m3u8
 
                 # Tenter de parser les variantes du master m3u8
                 try:
                     m3u8_resp = await client.get(master_m3u8, headers={"Referer": url})
                     if m3u8_resp.status_code == 200 and "#EXT-X-STREAM-INF:" in m3u8_resp.text:
-                        lines = m3u8_resp.text.strip().splitlines()
-                        for i, line in enumerate(lines):
-                            if line.strip().startswith("#EXT-X-STREAM-INF:"):
-                                res_m = re.search(r"RESOLUTION=\d+x(\d+)", line)
-                                q_label = f"{res_m.group(1)}p" if res_m else "HD"
-                                if i + 1 < len(lines):
-                                    cand = lines[i + 1].strip()
-                                    if not cand.startswith("#"):
-                                        full_cand = urljoin(master_m3u8, cand)
-                                        qualities[q_label] = full_cand
+                        variants, _ = parse_hls_master(m3u8_resp.text, master_m3u8)
+                        if variants:
+                            qualities = variants_to_quality_map(variants)
+                            chosen_variant = select_hls_variant(variants, preferred_quality=preferred_quality)
+                            if chosen_variant is not None:
+                                chosen_quality = chosen_variant.label
+                                chosen_url = chosen_variant.url
                 except VerificationRequired:
                     raise
                 except Exception as e:
                     logger.debug("Erreur parsing variantes m3u8 Vidmoly: %s", e)
-
-                chosen_quality = preferred_quality or "HD"
-                chosen_url = qualities.get(chosen_quality) or master_m3u8
-                if chosen_quality not in qualities:
-                    # Trouver la meilleure qualité disponible
-                    for k in ["1080p", "720p", "480p", "HD"]:
-                        if k in qualities:
-                            chosen_quality = k
-                            chosen_url = qualities[k]
-                            break
 
                 return ExtractorResult(
                     video_url=chosen_url,

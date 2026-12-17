@@ -352,7 +352,7 @@ test('VoirAnime posters route through image-proxy and direct cover errors fall b
       body: png,
     })
   })
-  await page.route('**/api/home/feed', (route) =>
+  await page.route('**/api/home/feed*', (route) =>
     route.fulfill({
       json: {
         success: true,
@@ -389,7 +389,7 @@ test('VoirAnime posters route through image-proxy and direct cover errors fall b
     }),
   )
 
-  await page.goto('/app/')
+  await page.goto('/app/home')
   await page.getByRole('tab', { name: 'VoirAnime' }).click()
   const imgs = page.locator('.poster-card-media img')
   await expect(imgs).toHaveCount(2)

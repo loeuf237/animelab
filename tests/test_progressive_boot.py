@@ -35,6 +35,8 @@ heavy = [
     name for name in (
         "sqlalchemy",
         "yt_dlp",
+        "curl_cffi",
+        "structlog",
         "animelab.services.extension_service",
         "animelab.services.seanime_service",
         "animelab.services.download_manager",
@@ -73,6 +75,8 @@ print(json.dumps({
 
 def test_resolve_groups_for_path_ordering():
     assert resolve_groups_for_path("/spa/") == ()
+    assert resolve_groups_for_path("/home") == ()
+    assert resolve_groups_for_path("/library") == ()
     assert resolve_groups_for_path("/api/app/startup") == ()
     assert resolve_groups_for_path("/api/i18n") == ()
     assert resolve_groups_for_path("/api/diagnostics/report") == ()
@@ -257,3 +261,102 @@ def test_concurrent_init_db_and_app_preferences_load_on_fresh_sqlite(tmp_path, m
         assert all(isinstance(r, dict) and r["onboardingCompleted"] is False for r in results[3:])
     finally:
         fresh_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_startup_does_not_import_watch_or_refresh_public_proxy_pool(tmp_path, monkeypatch):
+    import sys as py_sys
+    from animelab.config import settings
+    from animelab.database import create_database_engine
+    from animelab.migrations import migrate
+    import animelab.database as db_mod
+    from animelab.services.network import proxy_pool as proxy_pool_mod
+
+    db_path = tmp_path / "no-proxy-boot.sqlite3"
+    fresh_engine = create_database_engine("sqlite:///" + str(db_path))
+    migrate(fresh_engine)
+    monkeypatch.setattr(settings, "DATABASE_PATH", str(db_path))
+    monkeypatch.setattr(settings, "DOWNLOAD_DIR", str(tmp_path / "downloads"))
+    monkeypatch.setattr(settings, "CACHE_DIR", tmp_path / "cache")
+    monkeypatch.setattr(db_mod, "engine", fresh_engine)
+    monkeypatch.setenv("ANIMAN_STARTUP_REFRESH", "true")
+
+    refresh_calls = 0
+    watch_calls = 0
+
+    async def fail_refresh():
+        nonlocal refresh_calls
+        refresh_calls += 1
+
+    async def fail_watch():
+        nonlocal watch_calls
+        watch_calls += 1
+
+    monkeypatch.setattr(proxy_pool_mod.proxy_pool, "refresh", fail_refresh)
+    monkeypatch.setattr(proxy_pool_mod.proxy_pool, "watch", fail_watch)
+
+    staged_app, loader = _build_staged_test_app()
+    try:
+        py_sys.modules.pop("animelab.services.network.proxy_pool", None)
+        await loader.ensure_core_services()
+        assert "animelab.services.network.proxy_pool" not in py_sys.modules
+
+        # Restore module and ensure background warmup still skips proxy_pool.refresh/watch.
+        py_sys.modules["animelab.services.network.proxy_pool"] = proxy_pool_mod
+        loader.mark_http_served()
+        await loader.warmup_background()
+        assert refresh_calls == 0
+        assert watch_calls == 0
+    finally:
+        await loader.shutdown()
+        fresh_engine.dispose()
+
+
+def test_library_favorites_route_avoids_yt_dlp_and_download_manager(tmp_path):
+    env = {
+        **os.environ,
+        "ANIMELAB_PROGRESSIVE_BOOT": "1",
+        "ANIMAN_DATA_DIR": str(tmp_path / "data"),
+        "ANIMAN_CACHE_DIR": str(tmp_path / "cache"),
+        "ANIMAN_DB_PATH": str(tmp_path / "db" / "animan.sqlite3"),
+        "ANIMAN_DOWNLOAD_DIR": str(tmp_path / "downloads"),
+    }
+    script = """
+import asyncio, json, sys, httpx
+import run
+
+async def probe():
+    run.progressive_loader.mark_stage0_ready()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(run.app, client=("127.0.0.1", 123)),
+        base_url="http://127.0.0.1",
+    ) as client:
+        resp = await client.get("/api/favorites")
+        return resp.status_code
+
+status = asyncio.run(probe())
+loaded_heavy = [
+    m for m in ("yt_dlp", "curl_cffi", "structlog", "animelab.services.downloads.manager")
+    if m in sys.modules
+]
+print(json.dumps({
+    "status": status,
+    "loadedGroups": sorted(run.progressive_loader.loaded_groups),
+    "coreInitialized": run.progressive_loader.core_initialized,
+    "loadedHeavy": loaded_heavy,
+}))
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(Path(__file__).resolve().parents[1]),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["status"] == 200
+    assert payload["loadedGroups"] == ["library"]
+    assert payload["coreInitialized"] is False
+    assert payload["loadedHeavy"] == []

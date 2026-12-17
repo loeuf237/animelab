@@ -1,10 +1,10 @@
-from animelab.services.network.http import source_http, VerificationRequired, USER_AGENT
+from animelab.services.network.http import source_http, VerificationRequired
 import asyncio
 import io
 import logging
 from typing import Optional
 
-from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
+from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
                     or extractor_registry.is_known_embed(direct)
                 ):
                     return None
-            headers = {"User-Agent": USER_AGENT}
+            headers = {"User-Agent": resolve_effective_user_agent(url)}
             if referer:
                 headers["Referer"] = referer
             headers.update(info.get('http_headers') or {})

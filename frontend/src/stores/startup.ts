@@ -55,6 +55,9 @@ export const useStartupStore = defineStore('startup', () => {
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   function continueStartup() {
     const state = snapshot.value
+    if (state?.preferences.onboardingCompleted) {
+      writePreference('onboarding_completed', '1')
+    }
     screen.value = state?.preferences.onboardingCompleted
       ? state.preferences.lastSeenVersion &&
         state.preferences.lastSeenVersion !== state.currentVersion
@@ -64,10 +67,15 @@ export const useStartupStore = defineStore('startup', () => {
   }
   async function initialize() {
     const current = ++generation
-    screen.value = 'loading'
     error.value = ''
     engineStarting.value = false
     const engineState = readAndroidEngineState()
+    const hasCompletedBefore = readPreference('onboarding_completed') === '1'
+    if (hasCompletedBefore && (!engineState || engineState.ready)) {
+      screen.value = 'app'
+    } else {
+      screen.value = 'loading'
+    }
     if (engineState && !engineState.ready) {
       if (engineState.error) {
         if (current === generation) error.value = engineState.error
@@ -114,7 +122,7 @@ export const useStartupStore = defineStore('startup', () => {
           if (snapshot.value === null) {
             setAppearance(themeMode.value, palette.value)
           }
-          if (current === generation)
+          if (current === generation && screen.value !== 'app')
             error.value = 'Impossible de joindre le serveur. Vous pouvez réessayer ou continuer.'
           return
         }
@@ -125,9 +133,11 @@ export const useStartupStore = defineStore('startup', () => {
           engineStarting.value = false
           if (current !== generation) return
           if (!waited.ready) {
-            error.value =
-              waited.error ||
-              'Impossible de joindre le serveur. Vous pouvez réessayer ou continuer.'
+            if (screen.value !== 'app') {
+              error.value =
+                waited.error ||
+                'Impossible de joindre le serveur. Vous pouvez réessayer ou continuer.'
+            }
             return
           }
         } else {

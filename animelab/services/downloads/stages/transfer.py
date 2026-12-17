@@ -30,12 +30,43 @@ from animelab.services.sources.voiranime import voiranime_service
 from animelab.services.media.integrity import verification_service
 from animelab.services.extractors import extractor_registry
 from animelab.services.download_errors import SubtitleError
-from animelab.services.media.contracts import merge_stream_metadata, UnsupportedMedia, validate_hls_capabilities
+from animelab.services.media.contracts import ProtocolRedirect, merge_stream_metadata, UnsupportedMedia, validate_hls_capabilities
+from animelab.services.media.hls import parse_hls_master, select_hls_variant
 from animelab.services.downloads.resume import (RESUME_OVERLAP, ResumeMismatch, read_metadata,
     valid_cached_segment, commit_segment, publish_file, media_resource,
                                             write_metadata, representation, response_range, prepare_hls_cache)
 
 logger = logging.getLogger("animelab.download.transfer")
+
+_HLS_CONTENT_TYPES = ("mpegurl", "vnd.apple.mpegurl", "x-mpegurl")
+
+
+def _merge_headers(base: dict[str, str], override: dict[str, str] | None) -> dict[str, str]:
+    merged: dict[str, str] = dict(base)
+    if not override:
+        return merged
+    lower_keys = {k.lower(): k for k in merged}
+    for key, value in override.items():
+        existing = lower_keys.get(key.lower())
+        if existing and existing != key:
+            del merged[existing]
+        merged[key] = value
+        lower_keys[key.lower()] = key
+    return merged
+
+
+def _peek_non_media_payload(file_path: Path) -> bool:
+    """Return True if *file_path* is empty or starts with HTML/M3U text instead of video bytes."""
+    try:
+        if file_path.stat().st_size == 0:
+            return True
+        with open(file_path, "rb") as handle:
+            head = handle.read(512).lower()
+        if b"<html" in head or b"<!doctype" in head or b"<head" in head:
+            return True
+        return head.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"#extm3u")
+    except OSError:
+        return False
 
 
 class TransferWorker:
@@ -74,13 +105,27 @@ class TransferWorker:
                     # Retry finalization locally before asking a possibly expired player
                     # for another video URL. The file is still verified by the downloader.
                     await ctx.media_pipeline.budget.run(task, ctx._media_jobs, ctx._recover_muxed_file, task)
-                    if not skip_local and task.savePath and Path(task.savePath).is_file():
-                        local = await ctx.media_pipeline.budget.run(task, ctx._media_jobs, verification_service.verify_file, task.savePath,
-                                                       expected_size=task.totalBytes or None)
-                        if local.valid:
-                            local_finalization = True
-                            await ctx._download_single_file(task, task.directDownloadUrl or task.fileUrl or "")
-                            return
+                    if (
+                        not skip_local
+                        and task.savePath
+                        and Path(task.savePath).is_file()
+                        and task.verificationStatus not in ("CORRUPTED", "EMPTY", "INCOMPLETE")
+                    ):
+                        save_file = Path(task.savePath)
+                        if _peek_non_media_payload(save_file):
+                            save_file.unlink(missing_ok=True)
+                        else:
+                            local = await ctx.media_pipeline.budget.run(
+                                task,
+                                ctx._media_jobs,
+                                verification_service.verify_file,
+                                task.savePath,
+                                expected_size=task.totalBytes or None,
+                            )
+                            if local.valid:
+                                local_finalization = True
+                                await ctx._download_single_file(task, task.directDownloadUrl or task.fileUrl or "")
+                                return
                     task.phase = "resolving"
                     ctx.broadcast_update(task)
                     media = await self.resolvers.resolve(ctx, task, need_resolve=need_resolve, skip_local=skip_local)
@@ -318,16 +363,9 @@ class TransferWorker:
         if part_path.exists():
             part_size = part_path.stat().st_size
             if part_size < 1024 * 1024:
-                try:
-                    with open(part_path, "rb") as f_chk:
-                        h = f_chk.read(100).lower()
-                        if b"<html" in h or b"<!doctype" in h:
-                            logger.warning("Corrupted .part file (HTML) detected and deleted for %s", task.fileName)
-                            part_path.unlink(missing_ok=True)
-                except VerificationRequired:
-                    raise
-                except Exception:
-                    pass
+                if _peek_non_media_payload(part_path):
+                    logger.warning("Corrupted .part file detected and deleted for %s", task.fileName)
+                    part_path.unlink(missing_ok=True)
             elif task.totalBytes and task.totalBytes > 0 and part_size > task.totalBytes:
                 logger.warning(".part file (%s) exceeds expected size (%s) for %s, deleting",
                                format_bytes(part_size), format_bytes(task.totalBytes), task.fileName)
@@ -336,9 +374,10 @@ class TransferWorker:
             if part_path.exists():
                 existing_len = part_path.stat().st_size
 
-        headers = {**ctx.get_headers_for_url(direct_url, getattr(task, "selectedServer", None)), **task.requestHeaders}
+        headers = _merge_headers(ctx.get_headers_for_url(direct_url, getattr(task, "selectedServer", None)), task.requestHeaders)
         proxy = proxy_service.get_random_proxy()
 
+        hls_redirect_url: str | None = None
         timeout = httpx.Timeout(connect=20.0, read=60.0, write=30.0, pool=None)
         async with ctx._create_async_client(headers=headers, proxy=proxy, timeout=timeout) as client:
             req_headers = dict(headers)
@@ -399,8 +438,13 @@ class TransferWorker:
                     if stream_resp.status_code not in [200, 206]:
                         raise ConnectionError(f"HTTP {stream_resp.status_code}")
 
-                    # Vérification différée aux premiers octets pour tolérer les CDNs binaires servis en text/html
+                    # Détection d'une playlist HLS servie sans suffixe .m3u8 dans l'URL
                     content_type = stream_resp.headers.get("Content-Type", "").lower()
+                    if any(token in content_type for token in _HLS_CONTENT_TYPES):
+                        hls_redirect_url = str(getattr(stream_resp, "url", "") or direct_url)
+                        break
+
+                    # Vérification différée aux premiers octets pour tolérer les CDNs binaires servis en text/html
                     suspicious_text_ct = any(t in content_type for t in ("text/html", "text/plain", "application/json"))
 
                     # Le serveur ne supporte pas Range — on recommence depuis 0
@@ -521,6 +565,10 @@ class TransferWorker:
                                         continue
                                 if first_chunk:
                                     first_chunk = False
+                                    head_stripped = chunk[:512].lstrip(b"\xef\xbb\xbf \t\r\n")
+                                    if not is_resume and head_stripped.startswith(b"#EXTM3U"):
+                                        hls_redirect_url = str(getattr(stream_resp, "url", "") or direct_url)
+                                        break
                                     if suspicious_text_ct:
                                         head_sample = chunk[:2048]
                                         sample_512 = chunk[:512]
@@ -584,6 +632,9 @@ class TransferWorker:
                         req_headers.pop("If-Range", None)
                         continue
 
+                    if hls_redirect_url:
+                        break
+
                     if overlap_position < len(overlap) or (response_length is not None and received != response_length):
                         raise ConnectionError("Incomplete media response during resume")
 
@@ -593,6 +644,19 @@ class TransferWorker:
                         raise ConnectionError("0 bytes received")
 
                     break
+
+        if hls_redirect_url:
+            part_path.unlink(missing_ok=True)
+            metadata_path.unlink(missing_ok=True)
+            task.totalBytes = 0
+            task.downloadedBytes = 0
+            task.progress = 0.0
+            task.directDownloadUrl = hls_redirect_url
+            info = json.loads(task.mediaJson)
+            info["format"] = "hls"
+            task.mediaJson = json.dumps(info)
+            logger.info("HLS playlist detected at HTTP endpoint for %s; switching to hls-native", task.fileName)
+            raise ProtocolRedirect("hls", hls_redirect_url)
 
         # Téléchargement complet : renommer .part → fichier final
         if part_path.exists():
@@ -699,7 +763,16 @@ class TransferWorker:
         logger.info("HLS download for %s from %s", task.fileName, m3u8_url)
         if task.totalBytes <= 0:
             try:
-                est_sz = await ctx.estimate_hls_size(m3u8_url)
+                hls_headers = _merge_headers(
+                    ctx.get_headers_for_url(m3u8_url, getattr(task, "selectedServer", None)),
+                    task.requestHeaders,
+                )
+                est_sz = await ctx.estimate_hls_size(
+                    m3u8_url,
+                    headers=hls_headers,
+                    server_type=getattr(task, "selectedServer", None),
+                    preferred_quality=getattr(task, "selectedQuality", None),
+                )
                 if est_sz > 0:
                     task.totalBytes = est_sz
                     ctx.broadcast_update(task)
@@ -722,7 +795,7 @@ class TransferWorker:
         segments_dir = output_path.parent / f".{output_path.stem}_segments"
         segments_dir.mkdir(parents=True, exist_ok=True)
 
-        headers = {**ctx.get_headers_for_url(m3u8_url, getattr(task, "selectedServer", None)), **task.requestHeaders}
+        headers = _merge_headers(ctx.get_headers_for_url(m3u8_url, getattr(task, "selectedServer", None)), task.requestHeaders)
         proxy = proxy_service.get_random_proxy()
 
         timeout = httpx.Timeout(connect=20.0, read=45.0, write=30.0, pool=30.0)
@@ -736,11 +809,21 @@ class TransferWorker:
             sub_url = m3u8_url
             # Si le m3u8 ne contient pas directement de tags #EXTINF, c'est une master playlist
             if "#EXTINF" not in playlist_text:
-                for line in playlist_text.splitlines():
-                    line = line.strip()
-                    if line and not line.startswith("#"):
-                        sub_url = urljoin(m3u8_url, line)
-                        break
+                variants, _ = parse_hls_master(playlist_text, m3u8_url)
+                chosen = select_hls_variant(variants, preferred_quality=getattr(task, "selectedQuality", None))
+                if chosen is not None:
+                    sub_url = chosen.url
+                    if chosen.height > 0 and (
+                        not task.selectedQuality
+                        or task.selectedQuality.strip().lower() in ("auto", "hd", "source")
+                    ):
+                        task.selectedQuality = chosen.label
+                else:
+                    for line in playlist_text.splitlines():
+                        line = line.strip()
+                        if line and not line.startswith("#"):
+                            sub_url = urljoin(m3u8_url, line)
+                            break
 
                 if sub_url != m3u8_url:
                     sub_resp = await client.get(sub_url)
@@ -794,13 +877,31 @@ class TransferWorker:
                     existing_bytes += sf.stat().st_size
                     completed_indices.add(idx)
 
+            completed_bytes = existing_bytes
             downloaded = existing_bytes
+
+            def _sync_hls_progress(active_bytes: int = 0, active_expected: int | None = None) -> None:
+                completed_count = len(completed_indices)
+                avg_seg_bytes = (completed_bytes / completed_count) if completed_count > 0 else 0.0
+                seg_frac = 0.0
+                if active_bytes > 0:
+                    denom = float(active_expected) if (active_expected and active_expected > 0) else avg_seg_bytes
+                    if denom > 0:
+                        seg_frac = min(0.99, active_bytes / denom)
+                if total_segments > 0:
+                    task.progress = min(99.0, ((completed_count + seg_frac) / total_segments) * 100.0)
+                if completed_count > 0 and completed_bytes > 0 and total_segments > 0:
+                    est_total = max(downloaded, int(round((completed_bytes / completed_count) * total_segments)))
+                    if task.totalBytes <= 0 or completed_count >= 2 or downloaded > task.totalBytes:
+                        task.totalBytes = est_total
+                elif task.totalBytes > 0 and downloaded > task.totalBytes and task.progress > 0:
+                    task.totalBytes = max(task.totalBytes, int(downloaded / max(task.progress / 100.0, 0.01)))
+
             if existing_bytes > 0:
                 logger.info("HLS resume for %s: %d/%d segments already present (%s)",
                             task.fileName, len(completed_indices), total_segments, format_bytes(existing_bytes))
                 task.downloadedBytes = downloaded
-                if total_segments > 0:
-                    task.progress = min(99.0, (len(completed_indices) / total_segments) * 100.0)
+                _sync_hls_progress()
                 ctx.broadcast_update(task)
 
             task.reset_speed()
@@ -842,6 +943,9 @@ class TransferWorker:
                                         raise ConnectionError(f"HTTP {seg_resp.status_code} on segment {idx} (expired or not found link)")
                                     raise ConnectionError(f"HTTP {seg_resp.status_code} on segment {idx}")
 
+                                declared_length = seg_resp.headers.get("Content-Length")
+                                seg_expected = int(declared_length) if (declared_length and declared_length.isdigit()) else None
+
                                 with open(seg_tmp, "wb") as f_seg:
                                     async for chunk_data in seg_resp.aiter_bytes(chunk_size=65536):
                                         if task.cancelled or task.paused:
@@ -854,12 +958,11 @@ class TransferWorker:
                                         await ctx._apply_throttle(task, chunk_len)
 
                                         now = time.time()
-                                        task.update_progress(downloaded, now)
+                                        task.update_progress(downloaded, now, update_percent=False)
+                                        _sync_hls_progress(seg_bytes_this_attempt, seg_expected)
                                         if now - last_time >= 0.5:
                                             last_time = now
-                                            task.progress = min(99.0, (len(completed_indices) / total_segments) * 100.0)
                                             ctx.broadcast_update(task)
-                                declared_length = seg_resp.headers.get("Content-Length")
                                 if not (task.cancelled or task.paused) and declared_length is not None and (
                                         not declared_length.isdigit() or int(declared_length) != seg_bytes_this_attempt):
                                     raise ConnectionError(f"Incomplete HLS segment {idx}")
@@ -878,7 +981,8 @@ class TransferWorker:
                             downloaded += chunk_len
                             await ctx._apply_throttle(task, chunk_len)
                             now = time.time()
-                            task.update_progress(downloaded, now)
+                            task.update_progress(downloaded, now, update_percent=False)
+                            _sync_hls_progress(seg_bytes_this_attempt, chunk_len)
 
                         if task.cancelled:
                             if seg_tmp.exists():
@@ -922,6 +1026,7 @@ class TransferWorker:
                                 digest_info = None
                             commit_segment(seg_tmp, seg_file, digest_info=digest_info)
                             completed_indices.add(idx)
+                            completed_bytes += seg_file.stat().st_size
                             seg_success = True
                             break
                         else:
@@ -954,9 +1059,10 @@ class TransferWorker:
                     raise ConnectionError(f"Cannot download segment {idx}")
 
                 now = time.time()
-                task.update_progress(downloaded, now)
-                task.progress = min(99.0, (len(completed_indices) / total_segments) * 100.0)
-                if now - last_time >= 0.5:
+                prev_total = task.totalBytes
+                task.update_progress(downloaded, now, update_percent=False)
+                _sync_hls_progress()
+                if now - last_time >= 0.5 or (prev_total <= 0 < task.totalBytes):
                     last_time = now
                     ctx.broadcast_update(task)
 

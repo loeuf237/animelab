@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import java.net.InetAddress
 import java.net.URI
 import kotlin.math.roundToInt
 
@@ -43,10 +44,48 @@ class VerificationActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
-    private fun isAllowedUri(uri: Uri?): Boolean {
-        if (uri == null || uri.scheme != "https") return false
-        val host = uri.host?.lowercase() ?: return false
-        return host != "127.0.0.1" && host != "localhost" && host != "::1" && uri.userInfo == null
+    companion object {
+        internal fun isAllowedUri(uri: Uri?): Boolean {
+            if (uri == null) return false
+            val scheme = uri.scheme?.lowercase() ?: return false
+            if (scheme != "https" && scheme != "http") return false
+            if (uri.userInfo != null) return false
+            val rawHost = uri.host?.lowercase()?.trim() ?: return false
+            val host = rawHost.removePrefix("[").removeSuffix("]").substringBefore('%')
+            if (host.isEmpty()) return false
+            if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return false
+            if (host == "0.0.0.0" || host == "::" || host == "::1") return false
+            if (
+                host.startsWith("127.") ||
+                host.startsWith("10.") ||
+                host.startsWith("192.168.") ||
+                host.startsWith("169.254.")
+            ) {
+                return false
+            }
+            if (host.startsWith("172.")) {
+                val second = host.removePrefix("172.").substringBefore('.').toIntOrNull()
+                if (second != null && second in 16..31) return false
+            }
+            val isNumericIpv4 = host.all { it.isDigit() || it == '.' }
+            val isIpv6Literal = host.contains(':')
+            if (isIpv6Literal && (host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80"))) {
+                return false
+            }
+            if (isNumericIpv4 || isIpv6Literal) {
+                return try {
+                    val addr = InetAddress.getByName(host)
+                    !(addr.isAnyLocalAddress ||
+                        addr.isLoopbackAddress ||
+                        addr.isSiteLocalAddress ||
+                        addr.isLinkLocalAddress ||
+                        addr.isMulticastAddress)
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            return true
+        }
     }
 
     private fun sameOrSubdomain(candidateUrl: String?): Boolean {
@@ -147,7 +186,7 @@ class VerificationActivity : AppCompatActivity() {
         verificationUrl = intent.getStringExtra("url") ?: ""
         if (!VerificationBridge.isOpen(verificationUrl)) { finish(); return }
         val parsed = try { URI(verificationUrl) } catch (_: Exception) { finish(); return }
-        if (parsed.scheme != "https" || parsed.host == null || parsed.userInfo != null) { finish(); return }
+        if (!isAllowedUri(Uri.parse(verificationUrl)) || parsed.host == null) { finish(); return }
 
         targetHost = parsed.host.lowercase()
         autoCloseEnabled = intent.getBooleanExtra(VerificationBridge.EXTRA_AUTO_CLOSE, true)
@@ -284,13 +323,15 @@ class VerificationActivity : AppCompatActivity() {
             }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    // Stay strictly inside the in-app verification WebView for public http/https URLs;
+                    // block private/custom/intent schemes and never hand off to external browsers.
                     return !isAllowedUri(request.url)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     if (browserStopped) return
                     val current = url ?: ""
-                    if (current.startsWith("https://")) {
+                    if (current.startsWith("https://") || current.startsWith("http://")) {
                         VerificationBridge.updateCurrentUrl(current)
                         urlView.text = current
                     }

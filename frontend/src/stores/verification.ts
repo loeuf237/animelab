@@ -4,6 +4,7 @@ import { api, ApiError } from '@/api/client'
 import type { NetworkSession, NetworkOptions, VerificationMode, VerificationJob } from '@/types/api'
 import type { SourceChallenge } from '@/types'
 import { detectBrowser } from '@/utils/browser'
+import { platformRuntime } from '@/utils/platform'
 
 export function challengeFromError(error: unknown): SourceChallenge | null {
   if (
@@ -26,8 +27,29 @@ export const useVerificationStore = defineStore('verification', () => {
   const webviewAvailable = ref(false)
   const browser = ref('')
   const options = ref<NetworkOptions | null>(null)
-  function modes(domain: string) {
-    return sessions.value.find((s) => s.domain === domain)?.modes || options.value?.modes || []
+  const isLoaded = computed(() => options.value !== null)
+  const isRefreshing = ref(false)
+  function isAndroidNative(): boolean {
+    if (platformRuntime.value === 'android') return true
+    if (
+      typeof window !== 'undefined' &&
+      Boolean((window as Window & { AnimeLabAndroid?: unknown }).AnimeLabAndroid)
+    ) {
+      return true
+    }
+    return false
+  }
+  function modes(domain: string): NonNullable<NetworkOptions['modes']> {
+    const existing = sessions.value.find((s) => s.domain === domain)?.modes || options.value?.modes
+    if (existing?.length) return existing
+    if (isAndroidNative()) {
+      return [
+        { id: 'manual', available: true, capturesCookies: false, reason: null },
+        { id: 'browser', available: false, capturesCookies: true, reason: 'android_webview' },
+        { id: 'webview', available: true, capturesCookies: true, reason: null },
+      ]
+    }
+    return []
   }
   function preferredMode(domain: string): VerificationMode | null {
     const session = sessions.value.find((s) => s.domain === domain)
@@ -38,11 +60,17 @@ export const useVerificationStore = defineStore('verification', () => {
     if (webview) return 'webview'
     const browserMode = list.find((m) => m.id === 'browser' && m.available)
     if (browserMode) return 'browser'
+    if (options.value === null && isAndroidNative()) return 'webview'
     return null
   }
-  const canOpenWebView = computed(() =>
-    Boolean(options.value?.clientLocal && (webviewAvailable.value || browsers.value.length > 0)),
-  )
+  const canOpenWebView = computed(() => {
+    if (options.value !== null) {
+      return Boolean(
+        options.value.clientLocal && (webviewAvailable.value || browsers.value.length > 0),
+      )
+    }
+    return isAndroidNative()
+  })
   const job = ref<VerificationJob | null>(null)
   const busy = ref(false)
   const error = ref('')
@@ -65,6 +93,7 @@ export const useVerificationStore = defineStore('verification', () => {
   }
   async function refresh() {
     if (refreshing) return refreshing
+    isRefreshing.value = true
     refreshing = (async () => {
       try {
         const result = await api.getNetworkSessions()
@@ -81,6 +110,8 @@ export const useVerificationStore = defineStore('verification', () => {
         }
       } catch {
         /* Retry on the next poll if the server is restarting. */
+      } finally {
+        isRefreshing.value = false
       }
     })()
     try {
@@ -95,7 +126,12 @@ export const useVerificationStore = defineStore('verification', () => {
     error.value = ''
     notice.value = ''
     try {
-      job.value = await api.startNetworkVerification(domain, browser.value, mode)
+      if (!options.value) {
+        await refresh()
+      }
+      const effectiveMode =
+        mode === 'auto' ? preferredMode(domain) || (isAndroidNative() ? 'webview' : 'auto') : mode
+      job.value = await api.startNetworkVerification(domain, browser.value, effectiveMode)
     } catch (exc) {
       error.value = exc instanceof Error ? exc.message : 'Impossible d’ouvrir la vérification.'
     } finally {
@@ -108,7 +144,11 @@ export const useVerificationStore = defineStore('verification', () => {
     error.value = ''
     notice.value = ''
     try {
-      job.value = await api.openWebView(url, browser.value, 'auto')
+      if (!options.value) {
+        await refresh()
+      }
+      const effectiveMode = isAndroidNative() && !options.value?.preferredMode ? 'webview' : 'auto'
+      job.value = await api.openWebView(url, browser.value, effectiveMode)
     } catch (exc) {
       error.value =
         exc instanceof Error ? exc.message : 'Impossible d’ouvrir cette URL dans la WebView.'
@@ -217,6 +257,8 @@ export const useVerificationStore = defineStore('verification', () => {
   }
   return {
     options,
+    isLoaded,
+    isRefreshing,
     modes,
     preferredMode,
     canOpenWebView,

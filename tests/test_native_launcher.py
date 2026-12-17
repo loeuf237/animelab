@@ -12,7 +12,7 @@ from urllib.request import ProxyHandler, build_opener
 import pytest
 
 from animelab.desktop.launcher_model import LauncherModel
-from animelab.desktop.options import DEFAULTS, engine_environment, normalize_config
+from animelab.desktop.options import DEFAULTS, engine_environment, normalize_config, ui_path
 from animelab.i18n import SUPPORTED_LANGUAGES
 from animelab.desktop.state import load_config
 from animelab.desktop.supervisor import Supervisor, choose_port
@@ -45,6 +45,9 @@ def test_native_preferences_accept_all_manifest_languages(lang):
 
 def test_viewing_preferences_does_not_create_config_or_database(model):
     assert model.config()['launcher'] == DEFAULTS
+    assert DEFAULTS['startPage'] == 'library'
+    assert ui_path({}) == '/spa/library'
+    assert ui_path({'launcher': {'startPage': 'home'}}) == '/spa/home'
     assert not (model.directory / 'config.json').exists()
     assert not (model.directory.parent / 'db/animan.sqlite3').exists()
 

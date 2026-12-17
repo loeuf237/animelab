@@ -5,8 +5,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
 from animelab.config import settings
-from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
-from animelab.services.network.http import USER_AGENT
+from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +100,7 @@ class ExtractorRegistry:
         """
         Génère les en-têtes HTTP requis pour une URL donnée en déléguant à l'extracteur correspondant.
         """
-        ua = USER_AGENT
+        ua = resolve_effective_user_agent(url)
         headers = {"User-Agent": ua}
         u_lower = (url or "").lower()
         s_lower = (server_type or "").lower()

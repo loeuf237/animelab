@@ -35,8 +35,19 @@ def unpack(value):
     if not data.get('ok'):
         code = data.get('code', 'extension_runtime_unavailable')
         if code == 'verification_required':
-            from animelab.services.network.http import VerificationRequired
-            raise VerificationRequired(data.get('url') or '')
+            from animelab.services.network.http import VerificationRequired, source_http
+
+            target_url = str(data.get('url') or '').strip()
+            if target_url:
+                try:
+                    state = source_http.state(target_url)
+                    with state.condition:
+                        if not state.blocked_url:
+                            state.blocked_url = target_url
+                            state.blocked_scope = 'domain'
+                except Exception:
+                    pass
+            raise VerificationRequired(target_url)
         status,category = {
             'extension_untrusted':(409,'permission'),
             'source_operation_unsupported':(400,'validation'),

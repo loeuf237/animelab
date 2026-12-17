@@ -355,6 +355,7 @@ class DownloadManagerService:
         headers: Optional[Dict[str, str]] = None,
         bandwidth: Optional[int] = None,
         server_type: Optional[str] = None,
+        preferred_quality: Optional[str] = None,
     ) -> int:
         return await _resolver.estimate_hls_size(
             self,
@@ -362,6 +363,7 @@ class DownloadManagerService:
             headers=headers,
             bandwidth=bandwidth,
             server_type=server_type,
+            preferred_quality=preferred_quality,
         )
 
     async def resolve_imported_video_stream(

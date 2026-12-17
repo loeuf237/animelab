@@ -100,6 +100,25 @@ class BrowserVerificationService:
     def _known_source_domains(self) -> set[str]:
         with self.transport._lock:
             known = {d.lower() for d in self.transport._domains.keys()}
+        for alias in (
+            "french-manga.net",
+            "w16.french-manga.net",
+            "fstream.net",
+            "fs016.lol",
+            "french-stream.net",
+            "voiranime.cx",
+            "voir-anime.to",
+            "voiranime.to",
+            "voiranime.io",
+            "voiranime.homes",
+            "animepahe.com",
+            "animepahe.pw",
+            "animepahe.si",
+            "animepahe.ru",
+            "animepahe.org",
+            "animepahe.su",
+        ):
+            known.add(alias)
         try:
             from animelab.services.sources.registry import SourceRegistry
 
@@ -107,6 +126,24 @@ class BrowserVerificationService:
                 host = (urlparse(entry.base_url or '').hostname or '').lower()
                 if host:
                     known.add(host)
+                for extra in getattr(entry.service, "domains", ()) or ():
+                    extra_clean = str(extra or "").strip().lower()
+                    if extra_clean:
+                        known.add(extra_clean)
+        except Exception:
+            pass
+        try:
+            from animelab.services.sources.plugins import native_plugin_manager
+
+            listing = native_plugin_manager.list_plugins()
+            for plugin in listing.get("plugins", []):
+                host = (urlparse(plugin.get("baseUrl") or "").hostname or "").lower()
+                if host:
+                    known.add(host)
+                for dom in plugin.get("domains") or ():
+                    dom_clean = str(dom or "").strip().lower()
+                    if dom_clean:
+                        known.add(dom_clean)
         except Exception:
             pass
         return known
@@ -115,6 +152,13 @@ class BrowserVerificationService:
         clean = (host or '').strip().lower()
         if not clean:
             return False
+        try:
+            from animelab.services.sources.french_stream import is_french_stream_host
+
+            if is_french_stream_host(clean):
+                return True
+        except Exception:
+            pass
         known = self._known_source_domains()
         if clean in known:
             return True

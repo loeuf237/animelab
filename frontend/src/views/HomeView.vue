@@ -12,11 +12,11 @@
       <div class="home-header-tools">
         <div class="native-summary-pills">
           <router-link to="/library" class="metric-pill">
-            <strong>{{ animeStore.homeFeed ? favoritesCount : '…' }}</strong>
+            <strong>{{ favoritesMetricLabel }}</strong>
             <span>{{ $t('ui.favorites') }}</span>
           </router-link>
           <router-link to="/sources" class="metric-pill">
-            <strong>{{ animeStore.homeFeed ? activeSourcesCount : '…' }}</strong>
+            <strong>{{ tx(activeSourcesCount) }}</strong>
             <span>{{ $t('ui.sources') }}</span>
           </router-link>
           <router-link to="/downloads" class="metric-pill">
@@ -110,12 +110,19 @@
           {{ $t('ui.latest_releases') }}
         </h2>
         <div class="home-releases-controls">
+          <span
+            v-if="animeStore.isReleasesLoading && currentReleases.length > 0"
+            class="home-refresh-hint"
+            aria-live="polite"
+          >
+            {{ $t('ui.refreshing_or_testing') }}
+          </span>
           <SourceSelector
             v-model="releaseTab"
             :sources="sourceOptions"
             :label="$t('ui.releases_from')"
             :include-all="false"
-            @update:model-value="preferences.setDefault"
+            @update:model-value="selectReleaseSource"
           />
           <button
             type="button"
@@ -124,7 +131,11 @@
             :aria-label="$t('ui.refresh_stream')"
             @click="refreshFeed"
           >
-            <RefreshCw :size="16" aria-hidden="true" />
+            <RefreshCw
+              :size="16"
+              :class="{ 'is-spinning': animeStore.isReleasesLoading }"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
@@ -179,14 +190,20 @@
                 {{ $t('ui.cancel') }}
               </button>
             </template>
-            <template v-else-if="verification.preferredMode(challenge.domain)">
+            <template
+              v-else-if="verification.preferredMode(challenge.domain) || verification.isRefreshing"
+            >
               <button
                 type="button"
                 class="btn btn-secondary btn-sm home-verify-btn"
                 :disabled="verification.busy || !!verification.job"
                 @click="startHomeVerification(challenge.domain)"
               >
-                {{ $t('ui.verify_access') }}
+                {{
+                  verification.preferredMode(challenge.domain) === 'webview'
+                    ? $t('ui.verify_in_webview')
+                    : $t('ui.verify_access')
+                }}
               </button>
             </template>
             <template v-else>
@@ -215,9 +232,20 @@
       </div>
       <p v-for="warning in feedErrors" :key="warning.source" role="alert">
         {{ tx(warning.message) }}
-        <a v-if="warning.url" :href="warning.url" target="_blank" rel="noopener noreferrer">{{
-          $t('ui.open_website')
-        }}</a>
+        <template v-if="warning.url">
+          <button
+            v-if="verification.canOpenWebView || verification.isRefreshing"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="verification.busy"
+            @click="openWarningUrl(warning.url)"
+          >
+            {{ $t('ui.verify_in_webview') }}
+          </button>
+          <a v-else :href="warning.url" target="_blank" rel="noopener noreferrer">{{
+            $t('ui.open_website')
+          }}</a>
+        </template>
         <button class="btn" @click="refreshFeed">{{ $t('ui.retry') }}</button>
         <ProxyRotationButton v-if="warning.domain" :domain="warning.domain" :retry="refreshFeed" />
       </p>
@@ -229,18 +257,29 @@
         :label="$t('ui.loading_latest_releases')"
       />
 
-      <div v-else-if="currentReleases.length > 0" class="results-grid animate-fade-in">
-        <PosterCard
-          v-for="anime in currentReleases"
-          :key="anime.url"
-          :title="anime.title"
-          :image-url="anime.imageUrl"
-          :to="{ path: '/anime', query: { url: anime.url, source: anime.source || releaseTab } }"
-          :subtitle="anime.type || 'Anime'"
-          :version="anime.version"
-          :episode-info="anime.latestEpisode || anime.episodeInfo"
-        />
-      </div>
+      <template v-else-if="currentReleases.length > 0">
+        <div class="results-grid animate-fade-in">
+          <PosterCard
+            v-for="anime in visibleReleases"
+            :key="anime.url"
+            :title="anime.title"
+            :image-url="anime.imageUrl"
+            :to="{ path: '/anime', query: { url: anime.url, source: anime.source || releaseTab } }"
+            :subtitle="anime.type || 'Anime'"
+            :version="anime.version"
+            :episode-info="anime.latestEpisode || anime.episodeInfo"
+          />
+        </div>
+        <div v-if="hasMoreReleases" class="home-show-more-row">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm home-show-more-btn"
+            @click="visibleCount += RELEASES_PAGE_SIZE"
+          >
+            {{ $t('ui.show_more') }} ({{ currentReleases.length - visibleReleases.length }})
+          </button>
+        </div>
+      </template>
 
       <div
         v-else-if="!feedChallenges.length && !feedErrors.length && !animeStore.error"
@@ -262,6 +301,7 @@ import { language, tx } from '@/utils/locale'
 import { ref, computed, watch, onMounted, onActivated } from 'vue'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
 import { useDownloadStore } from '@/stores/downloads'
+import { useLibraryStore } from '@/stores/library'
 import { useVerificationStore } from '@/stores/verification'
 import SourceSelector from '@/components/SourceSelector.vue'
 import ProxyRotationButton from '@/components/ProxyRotationButton.vue'
@@ -273,13 +313,21 @@ import type { AnimeResult, FavoriteItem, HistoryItem, SourceChallenge } from '@/
 defineOptions({ name: 'HomeView' })
 const animeStore = useAnimeStore()
 const downloadStore = useDownloadStore()
+const libraryStore = useLibraryStore()
 const verification = useVerificationStore()
 let firstActivation = true
 onActivated(() => {
   if (firstActivation) firstActivation = false
-  else if (!animeStore.homeFeed) void animeStore.fetchHomeFeed()
+  else {
+    if (!animeStore.homeSummary) void animeStore.fetchHomeSummary()
+    if (!animeStore.loadedFeedSources.has(releaseTab.value) && !animeStore.homeFeed) {
+      void animeStore.fetchHomeFeedForSource(releaseTab.value)
+    }
+  }
 })
 
+const RELEASES_PAGE_SIZE = 12
+const visibleCount = ref(RELEASES_PAGE_SIZE)
 const preferences = useSourcePreferences()
 const selectedSource = ref(preferences.defaultSource)
 const releaseTab = ref(
@@ -293,7 +341,13 @@ watch(
   () => preferences.defaultSource,
   (source) => {
     selectedSource.value = source
-    if (source !== 'all') releaseTab.value = source
+    if (source !== 'all' && source !== releaseTab.value) {
+      releaseTab.value = source
+      visibleCount.value = RELEASES_PAGE_SIZE
+      if (!animeStore.loadedFeedSources.has(source)) {
+        void animeStore.fetchHomeFeedForSource(source)
+      }
+    }
   },
 )
 
@@ -302,15 +356,15 @@ const emit = defineEmits<{
 }>()
 
 onMounted(() => {
-  animeStore.fetchHomeFeed()
-})
-
-const isLoadingReleases = computed(() => {
-  return animeStore.isLoading && !animeStore.homeFeed
+  if (!verification.options && !verification.isRefreshing) {
+    void verification.refresh()
+  }
+  void animeStore.fetchHomeSummary()
+  void animeStore.fetchHomeFeedForSource(releaseTab.value)
 })
 
 const enabledExtensions = computed(() => {
-  return animeStore.homeFeed?.enabledExtensions || []
+  return animeStore.homeFeed?.enabledExtensions ?? animeStore.homeSummary?.enabledExtensions ?? []
 })
 
 const DEFAULT_NATIVE_SOURCE_OPTIONS = [
@@ -321,7 +375,8 @@ const DEFAULT_NATIVE_SOURCE_OPTIONS = [
 ]
 
 const enabledNativeSources = computed(() => {
-  const configured = animeStore.homeFeed?.enabledNativeSources
+  const configured =
+    animeStore.homeFeed?.enabledNativeSources ?? animeStore.homeSummary?.enabledNativeSources
   if (configured !== undefined) {
     return configured.map((src) => ({ id: String(src.id || src.pkg), name: src.name }))
   }
@@ -329,15 +384,31 @@ const enabledNativeSources = computed(() => {
 })
 
 const favorites = computed<FavoriteItem[]>(() => {
-  return animeStore.homeFeed?.favorites || []
+  if (libraryStore.hasLoadedFavorites) {
+    return libraryStore.favorites
+  }
+  return animeStore.homeSummary?.favorites || animeStore.homeFeed?.favorites || []
 })
 
 const recentHistory = computed<HistoryItem[]>(() => {
-  return animeStore.homeFeed?.recentHistory || []
+  return (
+    animeStore.homeSummary?.recentHistory ||
+    animeStore.homeFeed?.recentHistory ||
+    libraryStore.history ||
+    []
+  )
 })
 
 const favoritesCount = computed(() => {
   return favorites.value.length
+})
+
+const hasFavoritesSnapshot = computed(() => {
+  return Boolean(libraryStore.hasLoadedFavorites || animeStore.homeSummary || animeStore.homeFeed)
+})
+
+const favoritesMetricLabel = computed(() => {
+  return hasFavoritesSnapshot.value ? tx(favoritesCount.value) : '…'
 })
 
 const activeSourcesCount = computed(() => {
@@ -362,28 +433,36 @@ const feedErrors = computed(() =>
 )
 const currentReleases = computed<AnimeResult[]>(() => {
   const feed = animeStore.homeFeed
-  if (!feed) return []
+  if (feed) {
+    if (feed.latestReleases && feed.latestReleases[releaseTab.value]) {
+      return feed.latestReleases[releaseTab.value]
+    }
+    if (releaseTab.value === 'french-manga') {
+      return feed.latestFrenchManga || []
+    }
+    if (releaseTab.value === 'french-stream') {
+      return feed.latestFrenchStream || []
+    }
+    if (releaseTab.value === 'voir-anime') {
+      return feed.latestVoirAnime || []
+    }
+    if (releaseTab.value === 'animepahe') {
+      return feed.latestAnimePahe || []
+    }
+    if (feed.extensionsReleases && feed.extensionsReleases[releaseTab.value]) {
+      return feed.extensionsReleases[releaseTab.value].releases || []
+    }
+    return []
+  }
 
-  if (feed.latestReleases && feed.latestReleases[releaseTab.value]) {
-    return feed.latestReleases[releaseTab.value]
-  }
-  if (releaseTab.value === 'french-manga') {
-    return feed.latestFrenchManga || []
-  }
-  if (releaseTab.value === 'french-stream') {
-    return feed.latestFrenchStream || []
-  }
-  if (releaseTab.value === 'voir-anime') {
-    return feed.latestVoirAnime || []
-  }
-  if (releaseTab.value === 'animepahe') {
-    return feed.latestAnimePahe || []
-  }
-  if (feed.extensionsReleases && feed.extensionsReleases[releaseTab.value]) {
-    return feed.extensionsReleases[releaseTab.value].releases || []
-  }
+  return animeStore.homeSummary?.cachedReleases?.[releaseTab.value] || []
+})
 
-  return []
+const visibleReleases = computed(() => currentReleases.value.slice(0, visibleCount.value))
+const hasMoreReleases = computed(() => currentReleases.value.length > visibleReleases.value.length)
+
+const isLoadingReleases = computed(() => {
+  return animeStore.isReleasesLoading && currentReleases.value.length === 0
 })
 
 const sourceOptions = computed(() => [
@@ -398,6 +477,10 @@ watch(
   (opts) => {
     if (opts.length && !opts.some((opt) => opt.id === releaseTab.value)) {
       releaseTab.value = opts[0]!.id
+      visibleCount.value = RELEASES_PAGE_SIZE
+      if (!animeStore.loadedFeedSources.has(releaseTab.value)) {
+        void animeStore.fetchHomeFeedForSource(releaseTab.value)
+      }
     }
   },
   { immediate: true },
@@ -405,7 +488,11 @@ watch(
 
 function selectReleaseSource(id: string) {
   releaseTab.value = id
+  visibleCount.value = RELEASES_PAGE_SIZE
   preferences.setDefault(id)
+  if (!animeStore.loadedFeedSources.has(id)) {
+    void animeStore.fetchHomeFeedForSource(id)
+  }
 }
 
 function emitOpenPalette() {
@@ -413,11 +500,18 @@ function emitOpenPalette() {
 }
 
 async function refreshFeed() {
-  await animeStore.fetchHomeFeed(true)
+  await Promise.all([
+    animeStore.fetchHomeSummary(true),
+    animeStore.fetchHomeFeedForSource(releaseTab.value, true),
+  ])
 }
 
 function startHomeVerification(domain: string) {
   void verification.start(domain, verification.preferredMode(domain) || 'auto')
+}
+
+function openWarningUrl(url: string) {
+  void verification.openWebView(url)
 }
 
 function challengeSiteUrl(challenge: SourceChallenge) {
@@ -473,6 +567,31 @@ function challengeSiteUrl(challenge: SourceChallenge) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.home-refresh-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.is-spinning {
+  animation: home-spin 1s linear infinite;
+}
+
+@keyframes home-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.home-show-more-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.home-show-more-btn {
+  min-width: 180px;
 }
 
 .shelf-card-top {

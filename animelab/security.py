@@ -112,6 +112,27 @@ def is_ip_blocked(ip_obj: Union[ipaddress.IPv4Address, ipaddress.IPv6Address]) -
         return True
     return False
 
+def _order_resolved_ips(ips: list[str]) -> list[str]:
+    """Order IPv4 addresses before IPv6 addresses to avoid mobile IPv6 blackholes."""
+    v4: list[str] = []
+    v6: list[str] = []
+    seen: set[str] = set()
+    for raw in ips:
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        norm = str(addr)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        if isinstance(addr, ipaddress.IPv4Address):
+            v4.append(norm)
+        else:
+            v6.append(norm)
+    return v4 + v6
+
+
 def _resolve_dns(hostname: str) -> list[str]:
     """Résout le nom d'hôte avec cache TTL pour minimiser la latence réseau."""
     now = time.time()
@@ -121,8 +142,11 @@ def _resolve_dns(hostname: str) -> list[str]:
 
     try:
         addr_info = socket.getaddrinfo(hostname, None)
-        ips = [item[4][0] for item in addr_info if item and len(item) > 4 and item[4]]
-        # Éviter la croissance infinie du cache
+        raw_ips = [item[4][0] for item in addr_info if item and len(item) > 4 and item[4]]
+        ips = _order_resolved_ips(raw_ips)
+        if not ips:
+            return []
+        # Éviter la croissance infinie du cache et ne jamais cacher un résultat vide
         if len(_DNS_CACHE) > 500:
             _DNS_CACHE.clear()
         _DNS_CACHE[hostname] = (now, ips)
@@ -131,28 +155,29 @@ def _resolve_dns(hostname: str) -> list[str]:
         logger.debug("DNS resolution failed for '%s': %s", hostname, e)
         return []
 
-def resolve_safe_url(
+
+def resolve_safe_url_detailed(
     url: str,
     allowed_domains: Optional[Iterable[str]] = None,
     allow_private: bool = False,
     require_dns: bool = True,
-) -> tuple[bool, str, int, list[str]]:
-    """Validate *url* against SSRF and return `(is_safe, hostname, port, validated_ips)`."""
+) -> tuple[bool, str, str, int, list[str]]:
+    """Validate *url* against SSRF and distinguish DNS failure from SSRF rejection."""
     if not url or not isinstance(url, str):
-        return False, "", 0, []
+        return False, "invalid_url", "", 0, []
 
     url = url.strip()
     try:
         parsed = urlparse(url)
     except Exception:
-        return False, "", 0, []
+        return False, "invalid_url", "", 0, []
 
     if parsed.scheme not in ("http", "https"):
-        return False, "", 0, []
+        return False, "invalid_url", "", 0, []
 
     hostname = parsed.hostname
     if not hostname:
-        return False, "", 0, []
+        return False, "invalid_url", "", 0, []
 
     hostname = hostname.lower().strip()
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
@@ -166,7 +191,7 @@ def resolve_safe_url(
                 break
         if not domain_match:
             logger.warning("SSRF blocked: Hostname '%s' not in allowed domains", hostname)
-            return False, hostname, port, []
+            return False, "ssrf_blocked", hostname, port, []
 
     validated_ips: list[str] = []
     if not allow_private:
@@ -174,8 +199,8 @@ def resolve_safe_url(
             ip = ipaddress.ip_address(hostname)
             if is_ip_blocked(ip):
                 logger.warning("SSRF blocked: IP '%s' is private/loopback", ip)
-                return False, hostname, port, []
-            return True, hostname, port, [str(ip)]
+                return False, "ssrf_blocked", hostname, port, []
+            return True, "ok", hostname, port, [str(ip)]
         except ValueError:
             if (
                 hostname == "localhost"
@@ -183,28 +208,45 @@ def resolve_safe_url(
                 or hostname.endswith(".local")
             ):
                 logger.warning("SSRF blocked: Local hostname '%s'", hostname)
-                return False, hostname, port, []
+                return False, "ssrf_blocked", hostname, port, []
             if not require_dns:
-                return True, hostname, port, []
+                return True, "ok", hostname, port, []
             resolved_ips = _resolve_dns(hostname)
             if not resolved_ips:
                 logger.debug("DNS resolution empty for '%s'", hostname)
-                return False, hostname, port, []
+                return False, "dns_failed", hostname, port, []
             seen_ips: set[str] = set()
             for ip_str in resolved_ips:
                 try:
                     ip = ipaddress.ip_address(ip_str)
                     if is_ip_blocked(ip):
                         logger.warning("SSRF blocked: Resolved IP '%s' for '%s' is private/loopback", ip, hostname)
-                        return False, hostname, port, []
+                        return False, "ssrf_blocked", hostname, port, []
                     normalized_ip = str(ip)
                     if normalized_ip not in seen_ips:
                         seen_ips.add(normalized_ip)
                         validated_ips.append(normalized_ip)
                 except ValueError:
-                    return False, hostname, port, []
+                    return False, "ssrf_blocked", hostname, port, []
+            validated_ips = _order_resolved_ips(validated_ips)
 
-    return True, hostname, port, validated_ips
+    return True, "ok", hostname, port, validated_ips
+
+
+def resolve_safe_url(
+    url: str,
+    allowed_domains: Optional[Iterable[str]] = None,
+    allow_private: bool = False,
+    require_dns: bool = True,
+) -> tuple[bool, str, int, list[str]]:
+    """Validate *url* against SSRF and return `(is_safe, hostname, port, validated_ips)`."""
+    ok, _reason, hostname, port, validated_ips = resolve_safe_url_detailed(
+        url,
+        allowed_domains=allowed_domains,
+        allow_private=allow_private,
+        require_dns=require_dns,
+    )
+    return ok, hostname, port, validated_ips
 
 
 def is_safe_url(

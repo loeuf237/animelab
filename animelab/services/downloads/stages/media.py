@@ -224,6 +224,23 @@ class MediaPipeline:
             if ctx.plex_organization:
                 await asyncio.to_thread(ctx._generate_nfo_files, task)
         else:
+            if verif.status in ("EMPTY", "CORRUPTED") and task.savePath:
+                failed_path = Path(task.savePath)
+                try:
+                    if failed_path.is_file():
+                        head = failed_path.read_bytes()[:512].lower() if failed_path.stat().st_size <= 512 * 1024 else b""
+                        is_non_video = failed_path.stat().st_size == 0 or (
+                            bool(head) and (
+                                b"<html" in head
+                                or b"<!doctype" in head
+                                or b"<head" in head
+                                or head.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"#extm3u")
+                            )
+                        )
+                        if is_non_video:
+                            failed_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
             transition(task, DownloadStatus.FAILED)
             task.error = f"Integrity verification failed: {verif.error}"
             ctx.broadcast_update(task)

@@ -321,11 +321,17 @@ class DownloadTask:
         self.speed_tracker: SpeedTracker = SpeedTracker(window_seconds=15.0)
         self.last_broadcast_time: float = 0.0
 
-    def update_progress(self, downloaded_bytes: int, now: Optional[float] = None) -> int:
+    def update_progress(
+        self,
+        downloaded_bytes: int,
+        now: Optional[float] = None,
+        *,
+        update_percent: bool = True,
+    ) -> int:
         if now is None:
             now = time.time()
         self.downloadedBytes = downloaded_bytes
-        if self.totalBytes > 0:
+        if update_percent and self.totalBytes > 0:
             self.progress = min(99.0, (downloaded_bytes / self.totalBytes) * 100.0)
         self.speed = self.speed_tracker.add_sample(downloaded_bytes, now)
         return self.speed

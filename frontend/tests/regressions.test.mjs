@@ -734,6 +734,10 @@ test('verification store honors server preferredMode hint before falling back to
     await moduleUrl('../src/stores/verification.ts', {
       '@/api/client': apiUrl,
       '@/utils/browser': browserUrl,
+      '@/utils/platform': tempModuleUrl(
+        'export const platformRuntime = { value: "desktop" };',
+        'platform-stub',
+      ),
       vue: import.meta.resolve('vue'),
       pinia: import.meta.resolve('pinia'),
     })
@@ -799,4 +803,9 @@ test('HomeView exposes a discreet verification button directly without forcing a
   assert.equal(frUi.verify_access, 'Vérifier l’accès')
   assert.match(src, /startHomeVerification\(challenge\.domain\)/)
   assert.doesNotMatch(src, /Lancez une recherche pour voir les options d’accès/)
+})
+
+test('DownloadsView avoids stuck indeterminate progress bar when visual progress > 0', async () => {
+  const src = await readFile(new URL('../src/views/DownloadsView.vue', import.meta.url), 'utf8')
+  assert.match(src, /getVisualProgress\(task\)\s*<=\s*0/)
 })

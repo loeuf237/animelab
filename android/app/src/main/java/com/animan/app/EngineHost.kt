@@ -139,13 +139,13 @@ object EngineHost {
         if (!loopbackProbeStarted.compareAndSet(false, true)) return
         thread(name = "AnimanLoopbackProbe", isDaemon = true) {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-            var delayMs = 15L
+            var delayMs = 10L
             while (System.nanoTime() < deadline && error == null) {
                 val reachable = try {
                     val conn = URL("$baseUrl/api/engine/readiness").openConnection(Proxy.NO_PROXY) as HttpURLConnection
                     try {
-                        conn.connectTimeout = 1500
-                        conn.readTimeout = 2000
+                        conn.connectTimeout = 500
+                        conn.readTimeout = 1000
                         conn.setRequestProperty("X-Animan-Session", token)
                         conn.responseCode == 200
                     } finally {
@@ -159,6 +159,15 @@ object EngineHost {
                     httpReady = true
                     httpReadyDeferred.complete(true)
                     httpReadyLatch.countDown()
+                    if (BuildConfig.EXTENSION_RUNTIME_ENABLED) {
+                        thread(name = "AnimanExtensionInit", isDaemon = true) {
+                            try {
+                                ExtensionBridge.initialize(context)
+                            } catch (failure: Exception) {
+                                android.util.Log.w("AnimanEngine", "Background extension init skipped", failure)
+                            }
+                        }
+                    }
                     return@thread
                 }
                 try {
@@ -166,7 +175,7 @@ object EngineHost {
                 } catch (_: InterruptedException) {
                     break
                 }
-                delayMs = (delayMs * 2).coerceAtMost(200L)
+                delayMs = (delayMs * 2).coerceAtMost(50L)
             }
             httpReadyDeferred.complete(false)
             httpReadyLatch.countDown()
@@ -183,15 +192,6 @@ object EngineHost {
             FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
         }
         CrashReporter.install(context)
-        if (BuildConfig.EXTENSION_RUNTIME_ENABLED) {
-            thread(name = "AnimanExtensionInit", isDaemon = true) {
-                try {
-                    ExtensionBridge.initialize(context)
-                } catch (failure: Exception) {
-                    android.util.Log.w("AnimanEngine", "Background extension init skipped", failure)
-                }
-            }
-        }
         port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         thread(name = "AnimanPythonEngine", isDaemon = true) {
             try {

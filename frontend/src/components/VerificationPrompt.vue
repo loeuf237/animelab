@@ -30,7 +30,7 @@
       </template>
       <template v-else>
         <button
-          v-if="verification.preferredMode(challenge.domain)"
+          v-if="verification.preferredMode(challenge.domain) || verification.isRefreshing"
           class="btn btn-primary"
           :disabled="verification.busy || !!verification.job"
           @click="
@@ -50,6 +50,7 @@
           {{ $t('ui.i_m_back_retry') }}
         </button>
         <a
+          v-if="!verification.preferredMode(challenge.domain) && !verification.isRefreshing"
           class="verification-site-link"
           :href="siteUrl(challenge)"
           target="_blank"
@@ -107,6 +108,16 @@
                 </template>
               </div>
             </template>
+            <a
+              v-if="verification.preferredMode(challenge.domain)"
+              class="verification-site-link"
+              :href="siteUrl(challenge)"
+              target="_blank"
+              rel="noopener noreferrer"
+              >{{ $t('ui.open_in_a_new_tab')
+              }}<template v-if="currentBrowser.name"> ({{ currentBrowser.name }})</template> :
+              {{ siteUrl(challenge) }}</a
+            >
           </div>
         </details>
       </template>

@@ -1,19 +1,6 @@
 <template>
   <nav class="bottom-nav" :aria-label="$t('ui.mobile_navigation')">
     <router-link
-      to="/"
-      class="bottom-nav-link"
-      :class="{ active: isTabActive('home') }"
-      :aria-label="$t('ui.home')"
-      @click="onSelect"
-    >
-      <div class="bottom-nav-pill" aria-hidden="true">
-        <Home :size="20" />
-      </div>
-      <span>{{ $t('ui.home') }}</span>
-    </router-link>
-
-    <router-link
       to="/library"
       class="bottom-nav-link"
       :class="{ active: isTabActive('library') }"
@@ -24,6 +11,19 @@
         <Library :size="20" />
       </div>
       <span>{{ $t('ui.library') }}</span>
+    </router-link>
+
+    <router-link
+      to="/home"
+      class="bottom-nav-link"
+      :class="{ active: isTabActive('home') }"
+      :aria-label="$t('ui.home')"
+      @click="onSelect"
+    >
+      <div class="bottom-nav-pill" aria-hidden="true">
+        <Home :size="20" />
+      </div>
+      <span>{{ $t('ui.home') }}</span>
     </router-link>
 
     <router-link
@@ -82,7 +82,7 @@ const downloadStore = useDownloadStore()
 
 function isTabActive(tab: string) {
   if (route.meta?.rootTab) return route.meta.rootTab === tab
-  if (tab === 'home') return route.path === '/'
+  if (tab === 'home') return route.path === '/home' || route.path === '/'
   if (tab === 'library') return route.path.startsWith('/library')
   if (tab === 'explore')
     return route.path.startsWith('/sources') || route.path.startsWith('/extensions')

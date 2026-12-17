@@ -37,7 +37,7 @@
       <span class="topbar-mobile-title">{{ mobileTitle }}</span>
     </div>
 
-    <router-link to="/" class="brand-mark-mobile" aria-label="AnimeLab">
+    <router-link to="/library" class="brand-mark-mobile" aria-label="AnimeLab">
       <img :src="brandIcon" :alt="$t('ui.animelab_logo')" class="brand-logo-img" />
     </router-link>
 

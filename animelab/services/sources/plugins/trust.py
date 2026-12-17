@@ -93,6 +93,125 @@ def sign_digest(digest_hex: str, private_key_pem: bytes) -> str:
     return base64.b64encode(sig).decode("ascii")
 
 
+def _parse_ed25519_spki_pem(public_key_pem: bytes) -> bytes | None:
+    try:
+        pem_lines = [
+            line.strip()
+            for line in public_key_pem.decode("utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("-----")
+        ]
+        der = base64.b64decode("".join(pem_lines), validate=True)
+        # RFC 8410 Ed25519 SubjectPublicKeyInfo has 12-byte ASN.1 header + 32-byte key.
+        spki_prefix = bytes.fromhex("302a300506032b6570032100")
+        if len(der) == 44 and der.startswith(spki_prefix):
+            return der[12:]
+        if len(der) >= 34 and der[-34:-32] == b"\x03\x21\x00"[:2]:
+            return der[-32:]
+    except Exception:
+        pass
+    return None
+
+
+# Pure-Python RFC 8032 Ed25519 verification fallback for Android API < 33 without Java Ed25519 / cryptography.
+_ED_Q = (1 << 255) - 19
+_ED_L = (1 << 252) + 27742317777372353535851937790883648493
+_ED_D = (-121665 * pow(121666, _ED_Q - 2, _ED_Q)) % _ED_Q
+_ED_I = pow(2, (_ED_Q - 1) // 4, _ED_Q)
+
+
+def _ed_xrecover(y: int) -> int:
+    q = _ED_Q
+    xx = (y * y - 1) * pow(_ED_D * y * y + 1, q - 2, q) % q
+    x = pow(xx, (q + 3) // 8, q)
+    if (x * x - xx) % q != 0:
+        x = (x * _ED_I) % q
+    if x % 2 != 0:
+        x = q - x
+    return x
+
+
+_ED_BY = (4 * pow(5, _ED_Q - 2, _ED_Q)) % _ED_Q
+_ED_BX = _ed_xrecover(_ED_BY)
+_ED_B = (_ED_BX % _ED_Q, _ED_BY % _ED_Q)
+
+
+def _ed_point_add(p: tuple[int, int, int, int], q_pt: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    q = _ED_Q
+    x1, y1, z1, t1 = p
+    x2, y2, z2, t2 = q_pt
+    a = ((y1 - x1) * (y2 - x2)) % q
+    b = ((y1 + x1) * (y2 + x2)) % q
+    c = (2 * _ED_D * t1 * t2) % q
+    d = (2 * z1 * z2) % q
+    e = (b - a) % q
+    f = (d - c) % q
+    g = (d + c) % q
+    h = (b + a) % q
+    return ((e * f) % q, (g * h) % q, (f * g) % q, (e * h) % q)
+
+
+def _ed_scalarmult(pt: tuple[int, int, int, int], e: int) -> tuple[int, int, int, int]:
+    res = (0, 1, 1, 0)
+    add = pt
+    while e > 0:
+        if e & 1:
+            res = _ed_point_add(res, add)
+        add = _ed_point_add(add, add)
+        e >>= 1
+    return res
+
+
+def _ed_to_ext(pt: tuple[int, int]) -> tuple[int, int, int, int]:
+    x, y = pt
+    return (x, y, 1, (x * y) % _ED_Q)
+
+
+def _ed_encode_point(pt: tuple[int, int, int, int]) -> bytes:
+    q = _ED_Q
+    x, y, z, _ = pt
+    zi = pow(z, q - 2, q)
+    xp = (x * zi) % q
+    yp = (y * zi) % q
+    return (yp | ((xp & 1) << 255)).to_bytes(32, "little")
+
+
+def _ed_decode_point(raw: bytes) -> tuple[int, int, int, int]:
+    q = _ED_Q
+    y_int = int.from_bytes(raw, "little")
+    sign = y_int >> 255
+    y = y_int & ((1 << 255) - 1)
+    if y >= q:
+        raise ValueError("Invalid Ed25519 y coordinate")
+    x = _ed_xrecover(y)
+    if (x & 1) != sign:
+        x = q - x
+    if x == 0 and sign:
+        raise ValueError("Invalid non-canonical Ed25519 zero")
+    return _ed_to_ext((x, y))
+
+
+def _verify_ed25519_pure_python(digest_hex: str, sig_bytes: bytes, public_key_pem: bytes) -> bool:
+    if len(sig_bytes) != 64:
+        return False
+    pub_raw = _parse_ed25519_spki_pem(public_key_pem)
+    if pub_raw is None:
+        return False
+    try:
+        a_pt = _ed_decode_point(pub_raw)
+        r_bytes = sig_bytes[:32]
+        _ed_decode_point(r_bytes)
+        s = int.from_bytes(sig_bytes[32:], "little")
+        if s >= _ED_L:
+            return False
+        msg = digest_hex.encode("ascii")
+        k = int.from_bytes(hashlib.sha512(r_bytes + pub_raw + msg).digest(), "little") % _ED_L
+        lhs = _ed_scalarmult(_ed_to_ext(_ED_B), s)
+        rhs = _ed_point_add(_ed_decode_point(r_bytes), _ed_scalarmult(a_pt, k))
+        return _ed_encode_point(lhs) == _ed_encode_point(rhs)
+    except Exception:
+        return False
+
+
 def _verify_ed25519_android(digest_hex: str, sig_bytes: bytes, public_key_pem: bytes) -> bool:
     try:
         from java import jclass  # type: ignore[import-not-found]
@@ -111,7 +230,7 @@ def _verify_ed25519_android(digest_hex: str, sig_bytes: bytes, public_key_pem: b
         verifier.update(digest_hex.encode("ascii"))
         return bool(verifier.verify(sig_bytes))
     except Exception:
-        return False
+        return _verify_ed25519_pure_python(digest_hex, sig_bytes, public_key_pem)
 
 
 def verify_ed25519_signature(digest_hex: str, signature_b64: str, public_key_pem: bytes) -> bool:

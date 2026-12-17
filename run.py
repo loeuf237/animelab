@@ -57,10 +57,10 @@ async def lifespan(app: FastAPI):
 
     repair_task = None
     if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
-        from animelab.services.extensions.service import extension_service
-
         async def _safe_repair_extensions() -> None:
             try:
+                await asyncio.sleep(2.0)
+                from animelab.services.extensions.service import extension_service
                 await extension_service.repair_empty_enabled_extensions()
             except asyncio.CancelledError:
                 raise

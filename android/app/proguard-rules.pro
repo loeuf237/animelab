@@ -24,6 +24,8 @@
 # Keep the same entry points for release instrumentation and lifecycle callbacks.
 -keep class com.animan.app.EngineHost { *; }
 -keep class com.animan.app.MainActivity { *; }
+-keep class com.animan.app.VerificationActivity { *; }
+-keep class com.animan.app.VerificationActivity$Companion { *; }
 
 # AndroidX instrumentation shares this class with the optimized application.
 # Its null-check entry points may be called only by the external test APK.

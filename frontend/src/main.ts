@@ -60,10 +60,9 @@ app.use(pinia)
 app.use(i18n)
 app.use(router)
 
-// Resolve account identity before any store loads private data or opens SSE.
-initializeSharedSession().then(async (ready) => {
+// Resolve account identity and initial route concurrently before mounting.
+Promise.all([initializeSharedSession(), router.isReady()]).then(([ready]) => {
   if (ready) {
-    await router.isReady()
     app.mount('#app')
     if (!sharedUser.value) initializePwa()
   }

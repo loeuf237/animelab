@@ -1,4 +1,5 @@
 export const PROXIED_IMAGE_HOSTS = [
+  'french-manga.net',
   'fstream.net',
   'fs016.lol',
   'french-stream.net',

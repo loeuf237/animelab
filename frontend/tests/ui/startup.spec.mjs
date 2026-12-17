@@ -437,3 +437,173 @@ test('android progressive shell supports full first-run onboarding once engine b
   await expect(page).toHaveURL(/\/library$/)
   await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
 })
+
+test('returning users land on library by default, home prefetches lazily and proxy pool is marked experimental', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    localStorage.setItem('animan_lang', 'fr')
+    localStorage.setItem('animan_theme', 'dark')
+    localStorage.setItem('animan_onboarding_completed', '1')
+  })
+  let releaseFeed
+  const feedPending = new Promise((resolve) => {
+    releaseFeed = resolve
+  })
+  const calls = []
+  await page.route('**/*', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (!path.startsWith('/api/')) return route.continue()
+    calls.push(path)
+    if (path === '/api/app/startup') {
+      return route.fulfill({
+        json: {
+          preferences: {
+            onboardingCompleted: true,
+            theme: 'dark',
+            palette: 'teal',
+            checkUpdates: false,
+            updateChannel: 'beta',
+          },
+          currentVersion: '0.4.0',
+          runtime: 'web',
+          os: 'linux',
+          architecture: 'x86_64',
+          storageEditable: false,
+          native: null,
+          downloadDirectory: '/downloads/AnimeLab',
+        },
+      })
+    }
+    if (path === '/api/favorites') {
+      return route.fulfill({
+        json: [
+          {
+            id: 1,
+            title: 'Frieren',
+            url: 'https://voiranime.cx/anime/frieren/',
+            imageUrl: '',
+            source: 'voir-anime',
+            autoDownload: false,
+          },
+        ],
+      })
+    }
+    if (path === '/api/download/status') return route.fulfill({ json: [] })
+    if (path === '/api/download/stream') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: 'data: {"tasks":[]}\n\n',
+      })
+    }
+    if (path === '/api/media/external-player/settings') {
+      return route.fulfill({ json: { available: false, detected: [] } })
+    }
+    if (path === '/api/home/summary') {
+      return route.fulfill({
+        json: {
+          success: true,
+          favorites: [
+            {
+              id: 1,
+              title: 'Frieren',
+              url: 'https://voiranime.cx/anime/frieren/',
+              imageUrl: '',
+              source: 'voir-anime',
+              autoDownload: false,
+            },
+          ],
+          recentHistory: [
+            {
+              id: 9,
+              animeName: 'Dandadan',
+              animeUrl: 'https://voiranime.cx/anime/dandadan/',
+              source: 'voir-anime',
+              episodeNumber: 4,
+              status: 'COMPLETED',
+            },
+          ],
+          enabledNativeSources: [
+            { id: 'french-manga', name: 'French-Manga', lang: 'fr', supportsLatest: true },
+            { id: 'voir-anime', name: 'VoirAnime', lang: 'fr', supportsLatest: true },
+          ],
+          enabledExtensions: [],
+          cachedReleases: {},
+        },
+      })
+    }
+    if (path === '/api/home/feed') {
+      await feedPending
+      return route.fulfill({
+        json: {
+          success: true,
+          challenges: [],
+          errors: [],
+          latestReleases: {
+            'french-manga': [
+              {
+                title: 'Solo Leveling',
+                url: 'https://french-manga.example/solo-leveling',
+                imageUrl: '',
+                source: 'french-manga',
+                episodeInfo: 'Épisode 12',
+              },
+            ],
+          },
+          favorites: [],
+          recentHistory: [],
+          enabledNativeSources: [
+            { id: 'french-manga', name: 'French-Manga', lang: 'fr', supportsLatest: true },
+            { id: 'voir-anime', name: 'VoirAnime', lang: 'fr', supportsLatest: true },
+          ],
+          enabledExtensions: [],
+        },
+      })
+    }
+    if (path === '/api/network/proxy-pool') {
+      return route.fulfill({
+        json: {
+          automatic: false,
+          refreshing: false,
+          checking: false,
+          lastRefresh: null,
+          total: 0,
+          healthy: 0,
+          importedCount: 0,
+          providers: [],
+          entries: [],
+        },
+      })
+    }
+    return route.fulfill({ json: {} })
+  })
+
+  await page.goto('/app/')
+  await expect(page).toHaveURL(/\/app\/library$/)
+  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByText('Frieren')).toBeVisible()
+
+  // Background lazy prefetch starts even while viewing Library.
+  await expect.poll(() => calls.includes('/api/home/summary')).toBe(true)
+
+  // Navigate to Home while /api/home/feed is still loading: immediate components render cleanly.
+  await page.locator('.app-sidebar a[href="/app/home"]').click()
+  await expect(page).toHaveURL(/\/app\/home$/)
+  await expect(page.getByRole('heading', { name: 'Accueil' })).toBeVisible()
+  await expect(page.getByText('Dandadan')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'French-Manga' })).toBeVisible()
+  await expect(page.locator('.skeleton-section')).toBeVisible()
+
+  releaseFeed()
+  await expect(page.getByText('Solo Leveling')).toBeVisible()
+  await expect(page.locator('.skeleton-section')).toHaveCount(0)
+
+  // Public proxy pool settings clearly show the Experimental badge and notice.
+  await page.goto('/app/settings?tab=proxy')
+  await expect(page.locator('.proxy-experimental-badge')).toHaveText(/Expérimental/i)
+  await expect(page.locator('.proxy-experimental-notice')).toContainText(
+    'n’est plus chargée automatiquement au démarrage',
+  )
+})

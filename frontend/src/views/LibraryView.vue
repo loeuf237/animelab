@@ -73,7 +73,7 @@
       <p>
         {{ $t('ui.browse_releases_or_search_to_add_favorite_series') }}
       </p>
-      <router-link to="/" class="btn btn-primary" style="margin-top: 14px">{{
+      <router-link to="/home" class="btn btn-primary" style="margin-top: 14px">{{
         $t('ui.discover_anime')
       }}</router-link>
       <button
@@ -112,7 +112,10 @@
             <div
               style="display: flex; justify-content: space-between; align-items: center; gap: 8px"
             >
-              <label class="native-switch" style="font-size: 12px; color: var(--muted)">
+              <label
+                class="native-switch"
+                style="font-size: 12px; color: var(--muted); white-space: nowrap"
+              >
                 <input type="checkbox" :checked="fav.autoDownload" @change="toggleAuto(fav)" />
                 <span class="native-switch-track" aria-hidden="true"></span>
                 <span>Auto-DL</span>

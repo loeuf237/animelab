@@ -11,9 +11,9 @@ import time
 import traceback
 from typing import Any
 from urllib.parse import urlsplit
-import structlog
 
 _LOCK = threading.RLock()
+_STRUCTLOG_CONFIGURED = False
 _SECRETS = deque(maxlen=256)
 _SAFE = re.compile(r'^[A-Za-z0-9_.:-]{1,255}$')
 _ROUTE = re.compile(r'^/[A-Za-z0-9_./-]{0,119}$')
@@ -27,43 +27,52 @@ def get_trace_id() -> str:
     return current_trace_id.get()
 
 
+def _ensure_structlog(force: bool = False):
+    global _STRUCTLOG_CONFIGURED
+    import structlog
+
+    with _LOCK:
+        if _STRUCTLOG_CONFIGURED and not force:
+            return structlog
+        structlog.configure(
+            processors=[
+                structlog.contextvars.merge_contextvars,
+                structlog.stdlib.add_logger_name,
+                structlog.stdlib.add_log_level,
+                structlog.stdlib.PositionalArgumentsFormatter(),
+                structlog.processors.StackInfoRenderer(),
+                structlog.processors.format_exc_info,
+                structlog.processors.KeyValueRenderer(sort_keys=True),
+            ],
+            wrapper_class=structlog.stdlib.BoundLogger,
+            logger_factory=structlog.stdlib.LoggerFactory(),
+            cache_logger_on_first_use=True,
+        )
+        _STRUCTLOG_CONFIGURED = True
+        return structlog
+
+
+def is_structlog_configured() -> bool:
+    return _STRUCTLOG_CONFIGURED
+
+
 def bind_log_context(**kwargs: Any) -> None:
     cleaned = {k: v for k, v in kwargs.items() if v is not None and v != ""}
     if cleaned:
-        structlog.contextvars.bind_contextvars(**cleaned)
+        _ensure_structlog().contextvars.bind_contextvars(**cleaned)
 
 
 def clear_log_context() -> None:
-    structlog.contextvars.clear_contextvars()
+    _ensure_structlog().contextvars.clear_contextvars()
 
 
 def unbind_log_context(*keys: str) -> None:
     if keys:
-        structlog.contextvars.unbind_contextvars(*keys)
+        _ensure_structlog().contextvars.unbind_contextvars(*keys)
 
 
 def get_logger(name: str = "animelab"):
-    return structlog.stdlib.get_logger(name)
-
-
-def _configure_structlog() -> None:
-    structlog.configure(
-        processors=[
-            structlog.contextvars.merge_contextvars,
-            structlog.stdlib.add_logger_name,
-            structlog.stdlib.add_log_level,
-            structlog.stdlib.PositionalArgumentsFormatter(),
-            structlog.processors.StackInfoRenderer(),
-            structlog.processors.format_exc_info,
-            structlog.processors.KeyValueRenderer(sort_keys=True),
-        ],
-        wrapper_class=structlog.stdlib.BoundLogger,
-        logger_factory=structlog.stdlib.LoggerFactory(),
-        cache_logger_on_first_use=True,
-    )
-
-
-_configure_structlog()
+    return _ensure_structlog().stdlib.get_logger(name)
 
 
 def remember_secret(value):
@@ -104,7 +113,8 @@ def install_logging():
         return record
     factory._animan_safe = True
     logging.setLogRecordFactory(factory)
-    _configure_structlog()
+    if _STRUCTLOG_CONFIGURED:
+        _ensure_structlog(force=True)
 
 
 def domain(url):

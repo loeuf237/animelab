@@ -110,6 +110,7 @@ import type {
   FavoriteItem,
   HistoryItem,
   HomeFeedResponse,
+  HomeSummaryResponse,
   VideoStreamInfo,
   SearchResponse,
   CatalogueSource,
@@ -369,8 +370,14 @@ export const api = {
     })
   },
   // --- Feed & Home ---
-  async getHomeFeed(): Promise<HomeFeedResponse> {
-    return request<HomeFeedResponse>('/api/home/feed')
+  async getHomeSummary(): Promise<HomeSummaryResponse> {
+    return request<HomeSummaryResponse>('/api/home/summary')
+  },
+
+  async getHomeFeed(source?: string): Promise<HomeFeedResponse> {
+    const clean = (source || '').trim()
+    const query = clean ? `?source=${encodeURIComponent(clean)}` : ''
+    return request<HomeFeedResponse>(`/api/home/feed${query}`)
   },
 
   async getLatestReleases(

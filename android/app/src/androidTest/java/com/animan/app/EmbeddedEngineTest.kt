@@ -41,9 +41,9 @@ class EmbeddedEngineTest {
                         const setup = document.querySelector('.startup-page');
                         if (!setup) {
                             if (!document.querySelector('#main-content')) return 'NO_UI|' + (document.body?.innerText || '').slice(0, 120);
-                            if (window.location.pathname !== '/spa/') {
-                                const home = document.querySelector('a[href="/spa/"]');
-                                if (home) home.click();
+                            if (window.location.pathname !== '/spa/library') {
+                                const library = document.querySelector('a[href="/spa/library"]');
+                                if (library) library.click();
                                 return 'NAV|' + window.location.pathname;
                             }
                             return 'DONE';
@@ -104,7 +104,7 @@ class EmbeddedEngineTest {
                     lastState = "url=$url focus=$focus loadingVis=$loadingVis"
                     checked.countDown()
                 } else webView.evaluateJavascript(
-                    "(() => (document.querySelector('#main-content .home-container .home-top-header, #main-content .home-container .hero-panel') ? 'OK' : 'WAIT') + '|' + window.location.pathname + '|main=' + Boolean(document.querySelector('#main-content')) + '|setup=' + Boolean(document.querySelector('.startup-page')))()"
+                    "(() => (document.querySelector('#main-content .library-container .page-header, #main-content .home-container .home-top-header, #main-content .home-container .hero-panel') ? 'OK' : 'WAIT') + '|' + window.location.pathname + '|main=' + Boolean(document.querySelector('#main-content')) + '|setup=' + Boolean(document.querySelector('.startup-page')))()"
                 ) { result ->
                     lastState = "url=$url focus=$focus dom=$result"
                     rendered.set(result?.startsWith("\"OK|") == true)

@@ -8,13 +8,13 @@ from pathlib import Path
 from .state import valid_port
 
 DEFAULTS = {
-    'openUi': True, 'startPage': 'home', 'language': 'auto', 'downloadDir': '',
+    'openUi': True, 'startPage': 'library', 'language': 'auto', 'downloadDir': '',
     'maxConcurrentDownloads': 3, 'globalSpeedLimit': 0, 'plexOrganization': False,
     'mediaWorkers': 1, 'connectTimeout': 15.0, 'readTimeout': 30.0,
     'authMode': 'none', 'authSessionHours': 12, 'authIdleMinutes': 30,
     'authMaxEngines': 4, 'chromiumPath': '', 'chromiumHeadless': False,
 }
-PAGES = {'home': '', 'downloads': 'downloads', 'library': 'library', 'sources': 'sources',
+PAGES = {'home': 'home', 'downloads': 'downloads', 'library': 'library', 'sources': 'sources',
          'extensions': 'extensions', 'settings': 'settings'}
 
 

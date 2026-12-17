@@ -1,16 +1,24 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
-import type { AnimeDetailResponse, AnimeResult, HomeFeedResponse } from '@/types'
+import type {
+  AnimeDetailResponse,
+  AnimeResult,
+  HomeFeedResponse,
+  HomeSummaryResponse,
+} from '@/types'
 import type { SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
 
 export const useAnimeStore = defineStore('anime', () => {
+  const homeSummary = ref<HomeSummaryResponse | null>(null)
   const homeFeed = ref<HomeFeedResponse | null>(null)
   const currentDetail = ref<AnimeDetailResponse | null>(null)
   const searchResults = ref<AnimeResult[]>([])
   const searchQuery = ref('')
   const selectedSource = ref('all')
+  const isSummaryLoading = ref(false)
+  const isReleasesLoading = ref(false)
   const isLoading = ref(false)
   const isDetailLoading = ref(false)
   const isDetailRefreshing = ref(false)
@@ -22,27 +30,162 @@ export const useAnimeStore = defineStore('anime', () => {
   )
   let searchSequence = 0
   let detailSequence = 0
+  let summaryPromise: Promise<void> | null = null
+  let feedPromise: Promise<void> | null = null
+  const loadedFeedSources = ref<Set<string>>(new Set())
+  const sourceFeedPromises = new Map<string, Promise<void>>()
   const detailChallenges = ref<SourceChallenge[]>([])
 
-  async function fetchHomeFeed(force = false) {
-    if (homeFeed.value && !force) return
-    isLoading.value = true
-    error.value = null
-    try {
-      homeFeed.value = await api.getHomeFeed()
-      useVerificationStore().waitForVerification(
-        'home-feed',
-        homeFeed.value.challenges || [],
-        async () => {
-          await fetchHomeFeed(true)
-        },
-      )
-    } catch (err: any) {
-      error.value = err.message || 'Impossible de charger le flux'
-      console.error('[useAnimeStore] fetchHomeFeed error:', err)
-    } finally {
-      isLoading.value = false
+  async function fetchHomeSummary(force = false) {
+    if (homeSummary.value && !force) return
+    if (summaryPromise && !force) return summaryPromise
+    isSummaryLoading.value = true
+    summaryPromise = (async () => {
+      try {
+        homeSummary.value = await api.getHomeSummary()
+      } catch (err) {
+        console.debug('[useAnimeStore] fetchHomeSummary skipped:', err)
+      } finally {
+        isSummaryLoading.value = false
+        summaryPromise = null
+      }
+    })()
+    return summaryPromise
+  }
+
+  function _mergeSingleSourceFeed(sourceId: string, partial: HomeFeedResponse) {
+    const prev = homeFeed.value
+    if (!prev) {
+      homeFeed.value = partial
+      return
     }
+    const mergedLatest = { ...(prev.latestReleases || {}) }
+    if (
+      partial.latestReleases &&
+      Object.prototype.hasOwnProperty.call(partial.latestReleases, sourceId)
+    ) {
+      mergedLatest[sourceId] = partial.latestReleases[sourceId] || []
+    }
+    const mergedExt = { ...(prev.extensionsReleases || {}) }
+    if (partial.extensionsReleases && partial.extensionsReleases[sourceId]) {
+      mergedExt[sourceId] = partial.extensionsReleases[sourceId]
+    }
+    const mergedChallenges = [
+      ...(prev.challenges || []).filter((c) => c.source !== sourceId),
+      ...(partial.challenges || []).filter((c) => c.source === sourceId),
+    ]
+    const mergedErrors = [
+      ...(prev.errors || []).filter((e) => e.source !== sourceId),
+      ...(partial.errors || []).filter((e) => e.source === sourceId),
+    ]
+    homeFeed.value = {
+      ...prev,
+      latestReleases: mergedLatest,
+      extensionsReleases: mergedExt,
+      challenges: mergedChallenges,
+      errors: mergedErrors,
+      favorites: partial.favorites ?? prev.favorites,
+      recentHistory: partial.recentHistory ?? prev.recentHistory,
+      enabledNativeSources: partial.enabledNativeSources ?? prev.enabledNativeSources,
+      enabledExtensions: partial.enabledExtensions ?? prev.enabledExtensions,
+      latestFrenchManga:
+        sourceId === 'french-manga'
+          ? (partial.latestFrenchManga ?? prev.latestFrenchManga)
+          : prev.latestFrenchManga,
+      latestFrenchStream:
+        sourceId === 'french-stream'
+          ? (partial.latestFrenchStream ?? prev.latestFrenchStream)
+          : prev.latestFrenchStream,
+      latestVoirAnime:
+        sourceId === 'voir-anime'
+          ? (partial.latestVoirAnime ?? prev.latestVoirAnime)
+          : prev.latestVoirAnime,
+      latestAnimePahe:
+        sourceId === 'animepahe'
+          ? (partial.latestAnimePahe ?? prev.latestAnimePahe)
+          : prev.latestAnimePahe,
+    }
+  }
+
+  async function fetchHomeFeedForSource(
+    sourceId: string,
+    force = false,
+    options?: { silent?: boolean },
+  ) {
+    const clean = (sourceId || '').trim().toLowerCase()
+    if (!clean || clean === 'all') {
+      return fetchHomeFeed(force, options)
+    }
+    if (!force && loadedFeedSources.value.has(clean)) return
+    const existing = sourceFeedPromises.get(clean)
+    if (existing && !force) return existing
+    const silent = Boolean(options?.silent)
+    isReleasesLoading.value = true
+    isLoading.value = true
+    if (!silent) error.value = null
+    const work = (async () => {
+      try {
+        const feed = await api.getHomeFeed(clean)
+        _mergeSingleSourceFeed(clean, feed)
+        const nextSet = new Set(loadedFeedSources.value)
+        nextSet.add(clean)
+        loadedFeedSources.value = nextSet
+        error.value = null
+        useVerificationStore().waitForVerification(
+          `home-feed-${clean}`,
+          (feed.challenges || []).filter((c) => c.source === clean),
+          async () => {
+            await fetchHomeFeedForSource(clean, true)
+          },
+        )
+      } catch (err: any) {
+        if (!silent) {
+          error.value = err.message || 'Impossible de charger le flux'
+        }
+        console.error('[useAnimeStore] fetchHomeFeedForSource error:', err)
+      } finally {
+        isReleasesLoading.value = sourceFeedPromises.size > 1
+        isLoading.value = sourceFeedPromises.size > 1
+        sourceFeedPromises.delete(clean)
+      }
+    })()
+    sourceFeedPromises.set(clean, work)
+    return work
+  }
+
+  async function fetchHomeFeed(force = false, options?: { silent?: boolean }) {
+    if (homeFeed.value && !force) return
+    if (feedPromise && !force) return feedPromise
+    const silent = Boolean(options?.silent)
+    isReleasesLoading.value = true
+    isLoading.value = true
+    if (!silent) error.value = null
+    feedPromise = (async () => {
+      try {
+        const feed = await api.getHomeFeed()
+        homeFeed.value = feed
+        const allLoaded = new Set<string>(Object.keys(feed.latestReleases || {}))
+        loadedFeedSources.value = allLoaded
+        error.value = null
+        useVerificationStore().waitForVerification('home-feed', feed.challenges || [], async () => {
+          await fetchHomeFeed(true)
+        })
+      } catch (err: any) {
+        if (!silent) {
+          error.value = err.message || 'Impossible de charger le flux'
+        }
+        console.error('[useAnimeStore] fetchHomeFeed error:', err)
+      } finally {
+        isReleasesLoading.value = false
+        isLoading.value = false
+        feedPromise = null
+      }
+    })()
+    return feedPromise
+  }
+
+  async function prefetchHomeInBackground() {
+    await fetchHomeSummary()
   }
 
   async function search(query: string, source: string = 'all') {
@@ -223,12 +366,15 @@ export const useAnimeStore = defineStore('anime', () => {
   }
 
   return {
+    homeSummary,
     homeFeed,
     currentDetail,
     detailChallenges,
     searchResults,
     searchQuery,
     selectedSource,
+    isSummaryLoading,
+    isReleasesLoading,
     isLoading,
     isDetailLoading,
     isDetailRefreshing,
@@ -236,7 +382,11 @@ export const useAnimeStore = defineStore('anime', () => {
     error,
     searchChallenges,
     searchWarnings,
+    fetchHomeSummary,
     fetchHomeFeed,
+    fetchHomeFeedForSource,
+    loadedFeedSources,
+    prefetchHomeInBackground,
     search,
     fetchAnimeDetail,
     refreshAnimeDetail,

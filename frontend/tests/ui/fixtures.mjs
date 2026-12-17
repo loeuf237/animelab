@@ -205,6 +205,24 @@ export async function mockApp(
       case '/api/network/sessions':
         data = { sessions: [], browsers: [] }
         break
+      case '/api/home/summary':
+        data = {
+          success: true,
+          favorites: [],
+          recentHistory: [],
+          enabledNativeSources: sources
+            .filter((src) => src.type === 'native')
+            .map((src) => ({
+              id: src.id,
+              name: src.name,
+              lang: src.lang,
+              baseUrl: src.baseUrl,
+              supportsLatest: true,
+            })),
+          enabledExtensions: [],
+          cachedReleases: {},
+        }
+        break
       case '/api/home/feed':
         data = { favorites: [], releases: {}, latestFrenchStream: [], sources: [] }
         break

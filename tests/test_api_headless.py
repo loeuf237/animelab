@@ -122,6 +122,21 @@ async def test_api_home_feed(client):
                     assert "favorites" in data
                     assert "enabledExtensions" in data
 
+
+@pytest.mark.asyncio
+async def test_api_home_summary_skips_remote_scraping(client):
+    with patch("animelab.services.scraping_service.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
+        resp = client.get("/api/home/summary")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is True
+        assert "favorites" in data
+        assert "recentHistory" in data
+        assert "enabledNativeSources" in data
+        assert "enabledExtensions" in data
+        assert "cachedReleases" in data
+        m_fm.assert_not_called()
+
 @pytest.mark.asyncio
 async def test_api_source_feed(client):
     mock_releases = [

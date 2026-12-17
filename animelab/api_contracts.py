@@ -318,6 +318,15 @@ class HomeFeed(WireModel):
     errors: list[dict[str, JsonValue]] = []
 
 
+class HomeSummary(WireModel):
+    success: bool
+    favorites: list[FavoriteResponse]
+    recentHistory: list[DownloadTaskResponse]
+    enabledNativeSources: list[dict[str, JsonValue]] = []
+    enabledExtensions: list['ExtensionResponse']
+    cachedReleases: dict[str, list[AnimeResult]] = {}
+
+
 class ExtensionRepository(WireModel):
     id: int
     name: str
@@ -509,7 +518,7 @@ RESPONSES = {
     'get_all_status': list[DownloadTaskResponse], 'get_history': list[DownloadTaskResponse],
     'search_api': SearchResponse | list[AnimeResult], 'api_source_feed': SourceFeed,
     'api_latest_releases': SourceFeed | dict[str, list[AnimeResult]],
-    'api_home_feed': HomeFeed, 'api_anime_detail': AnimeDetailResponse,
+    'api_home_feed': HomeFeed, 'api_home_summary': HomeSummary, 'api_anime_detail': AnimeDetailResponse,
     'get_favorites': list[FavoriteResponse], 'add_favorite': FavoriteResult, 'toggle_auto_download': FavoriteResult,
     'get_progress': list[ProgressResponse], 'get_downloaded_set': list[str | int],
     'get_system_storage': StorageResponse, 'android_storage_status': StorageState | None,

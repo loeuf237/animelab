@@ -29,7 +29,9 @@ from curl_cffi.requests.impersonate import DEFAULT_CHROME
 from animelab.config import settings
 from animelab.diagnostics import remember_secret
 from animelab.errors import RateLimited, SourceNetworkError, VerificationRequired
-from animelab.security import is_safe_url, resolve_safe_url
+from animelab.security import is_safe_url, resolve_safe_url, resolve_safe_url_detailed
+
+_DEFAULT_IS_SAFE_URL = is_safe_url
 from curl_cffi.const import CurlOpt
 from animelab.services.network.challenges import (
     _looks_like_html_bytes,
@@ -409,14 +411,40 @@ class SourceHTTPService:
         except ValueError:
             return False
 
+    @staticmethod
+    def _ensure_syntactic_safe_url(url: str) -> None:
+        if is_safe_url is not _DEFAULT_IS_SAFE_URL:
+            if not is_safe_url(url):
+                raise ValueError("URL source non autorisée")
+            return
+        ok, _reason, _host, _port, _ips = resolve_safe_url_detailed(url, require_dns=False)
+        if not ok:
+            raise ValueError("URL source non autorisée")
+
     @contextmanager
     def _pin_dns(self, client, state, url: str):
-        if not self._is_safe_url(url):
-            raise ValueError("URL source non autorisée")
+        default_validator = (
+            self._is_safe_url is SourceHTTPService._is_safe_url
+            and is_safe_url is _DEFAULT_IS_SAFE_URL
+        )
+        if not default_validator:
+            valid = (
+                self._is_safe_url(url)
+                if self._is_safe_url is not SourceHTTPService._is_safe_url
+                else is_safe_url(url)
+            )
+            if not valid:
+                raise ValueError("URL source non autorisée")
         pinned_target: str | None = None
-        if getattr(self._is_safe_url, "__func__", None) is SourceHTTPService._is_safe_url:  # pragma: no branch
-            ok, hostname, port, ips = resolve_safe_url(url)
+        if default_validator:  # pragma: no branch
+            ok, reason, hostname, port, ips = resolve_safe_url_detailed(url)
             if not ok:
+                if reason == "dns_failed":
+                    raise SourceNetworkError(
+                        f"Erreur réseau (dns) pour {hostname or state.domain}",
+                        "dns",
+                        url,
+                    )
                 raise ValueError("URL source non autorisée")
             if (
                 not state.proxy
@@ -426,9 +454,9 @@ class SourceHTTPService:
                 and hasattr(client, "curl")
                 and callable(getattr(client.curl, "setopt", None))
             ):
-                ip_token = f"[{ips[0]}]" if ":" in ips[0] else ips[0]
+                ip_tokens = [f"[{ip}]" if ":" in ip else ip for ip in ips]
                 pinned_target = f"{hostname}:{port}"
-                client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{ip_token}"])
+                client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{','.join(ip_tokens)}"])
         else:
             parsed = urlparse(str(url))
             hostname = (parsed.hostname or "").lower().strip()
@@ -442,9 +470,9 @@ class SourceHTTPService:
             ):
                 ok, _h, _p, ips = resolve_safe_url(url)
                 if ok and ips:
-                    ip_token = f"[{ips[0]}]" if ":" in ips[0] else ips[0]
+                    ip_tokens = [f"[{ip}]" if ":" in ip else ip for ip in ips]
                     pinned_target = f"{hostname}:{port}"
-                    client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{ip_token}"])
+                    client.curl.setopt(CurlOpt.RESOLVE, [f"{pinned_target}:{','.join(ip_tokens)}"])
         try:
             yield
         finally:
@@ -575,7 +603,9 @@ class SourceHTTPService:
         for redirect in range(7):
             if validator:
                 validator(url)
-            if not is_safe_url(url):
+            if self._is_safe_url is SourceHTTPService._is_safe_url:
+                self._ensure_syntactic_safe_url(url)
+            elif not self._is_safe_url(url):
                 raise ValueError("URL source non autorisée")
             state = self.state(url)
             if self.verification_required(state, url, verifying):
@@ -592,7 +622,7 @@ class SourceHTTPService:
                 except Exception as exc:
                     if isinstance(exc, (VerificationRequired, ValueError)):
                         raise
-                    kind = network_error_kind(exc)
+                    kind = exc.kind if isinstance(exc, SourceNetworkError) else network_error_kind(exc)
                     state.last_error = kind
                     if kind == "tls" or attempt == 2 or method not in ("GET", "HEAD"):
                         raise SourceNetworkError(f"Erreur réseau ({kind}) pour {state.domain}", kind, url) from exc

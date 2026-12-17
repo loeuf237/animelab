@@ -64,6 +64,7 @@ def _active_builtin(source_id: str, fallback):
         return fallback
 
 import os
+import weakref
 from collections import OrderedDict
 
 IMAGE_CACHE: OrderedDict[str, tuple[bytes, str]] = OrderedDict()
@@ -77,6 +78,16 @@ MAX_IMAGE_DISK_CACHE_FILES = 400
 MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10 Mo max pour prévenir les attaques OOM
 CACHE_HEADERS = {"Cache-Control": "public, max-age=604800, immutable"}
 _IMAGE_FETCH_LOCKS: dict[tuple[int, str], list[Any]] = {}
+_IMAGE_SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
+
+
+def _image_fetch_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _IMAGE_SEMAPHORES.get(loop)
+    if sem is None:
+        sem = asyncio.Semaphore(4)
+        _IMAGE_SEMAPHORES[loop] = sem
+    return sem
 
 def _get_memory_cached_image(url: str) -> Optional[tuple[bytes, str]]:
     global IMAGE_CACHE
@@ -330,45 +341,46 @@ async def proxy_image(url: str):
                         except Exception:
                             pass
 
-            if is_animepahe and os.getenv('ANIMELAB_SHARED_WORKER') != '1':
-                media_data = await _active_builtin("animepahe", animepahe_service).fetch_media_bytes(url, referer=referer)
-                if media_data:
-                    final_bytes, ctype = media_data
-                    if len(final_bytes) > MAX_IMAGE_SIZE:
-                        raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
-                    _save_disk_cached_image(url, final_bytes, ctype)
-                    _put_memory_cached_image(url, final_bytes, ctype)
-                    return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
+            async with _image_fetch_semaphore():
+                if is_animepahe and os.getenv('ANIMELAB_SHARED_WORKER') != '1':
+                    media_data = await _active_builtin("animepahe", animepahe_service).fetch_media_bytes(url, referer=referer)
+                    if media_data:
+                        final_bytes, ctype = media_data
+                        if len(final_bytes) > MAX_IMAGE_SIZE:
+                            raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
+                        _save_disk_cached_image(url, final_bytes, ctype)
+                        _put_memory_cached_image(url, final_bytes, ctype)
+                        return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
 
-            headers = {
-                "User-Agent": proxy_service.get_user_agent(),
-                "Referer": referer,
-                "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
-            }
-            async with _get_media_async_client(timeout=10.0) as client:
-                async with client.stream("GET", url, headers=headers) as resp:
-                    if resp.status_code != 200:
-                        raise HTTPException(status_code=resp.status_code, detail="Image inaccessible")
+                headers = {
+                    "User-Agent": proxy_service.get_user_agent(),
+                    "Referer": referer,
+                    "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                }
+                async with _get_media_async_client(timeout=30.0) as client:
+                    async with client.stream("GET", url, headers=headers) as resp:
+                        if resp.status_code != 200:
+                            raise HTTPException(status_code=resp.status_code, detail="Image inaccessible")
 
-                    ctype = resp.headers.get("content-type", "image/jpeg")
-                    if not (ctype.startswith("image/") or ctype == "application/octet-stream"):
-                        raise HTTPException(status_code=400, detail="Le contenu distant n'est pas une image valide")
+                        ctype = resp.headers.get("content-type", "image/jpeg")
+                        if not (ctype.startswith("image/") or ctype == "application/octet-stream"):
+                            raise HTTPException(status_code=400, detail="Le contenu distant n'est pas une image valide")
 
-                    clength = resp.headers.get("content-length")
-                    if clength and int(clength) > MAX_IMAGE_SIZE:
-                        raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
-
-                    content = bytearray()
-                    async for chunk in resp.aiter_bytes(65536):
-                        content.extend(chunk)
-                        if len(content) > MAX_IMAGE_SIZE:
+                        clength = resp.headers.get("content-length")
+                        if clength and int(clength) > MAX_IMAGE_SIZE:
                             raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
 
-                    final_bytes = bytes(content)
-                    _save_disk_cached_image(url, final_bytes, ctype)
-                    _put_memory_cached_image(url, final_bytes, ctype)
+                        content = bytearray()
+                        async for chunk in resp.aiter_bytes(65536):
+                            content.extend(chunk)
+                            if len(content) > MAX_IMAGE_SIZE:
+                                raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
 
-                    return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
+                        final_bytes = bytes(content)
+                        _save_disk_cached_image(url, final_bytes, ctype)
+                        _put_memory_cached_image(url, final_bytes, ctype)
+
+                        return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
     except HTTPException:
         raise
     except VerificationRequired:

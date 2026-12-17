@@ -1,19 +1,35 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { getRouterBase } from './base'
 import { useSearchContext } from '@/stores/searchContext'
+import LibraryView from '@/views/LibraryView.vue'
+
+export const preloadHomeView = () => import('@/views/HomeView.vue')
 
 const routes = [
+  {
+    path: '/',
+    redirect: (to: { query: Record<string, unknown> }) => ({
+      path: '/library',
+      query: to.query as Record<string, string | string[]>,
+    }),
+  },
+  {
+    path: '/library',
+    name: 'library',
+    component: LibraryView,
+    meta: { titleKey: 'Bibliothèque', rootTab: 'library', isSubPage: false },
+  },
+  {
+    path: '/home',
+    name: 'home',
+    component: preloadHomeView,
+    meta: { titleKey: 'Accueil', rootTab: 'home', isSubPage: false },
+  },
   {
     path: '/sources/:sourceId?',
     name: 'sources',
     component: () => import('@/views/SourcesView.vue'),
     meta: { titleKey: 'Explorer', rootTab: 'explore', isSubPage: false },
-  },
-  {
-    path: '/',
-    name: 'home',
-    component: () => import('@/views/HomeView.vue'),
-    meta: { titleKey: 'Accueil', rootTab: 'home', isSubPage: false },
   },
   {
     path: '/anime',
@@ -26,12 +42,6 @@ const routes = [
     name: 'downloads',
     component: () => import('@/views/DownloadsView.vue'),
     meta: { titleKey: 'Téléchargements', rootTab: 'downloads', isSubPage: false },
-  },
-  {
-    path: '/library',
-    name: 'library',
-    component: () => import('@/views/LibraryView.vue'),
-    meta: { titleKey: 'Bibliothèque', rootTab: 'library', isSubPage: false },
   },
   {
     path: '/favorites',
@@ -63,7 +73,7 @@ const routes = [
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/',
+    redirect: '/library',
   },
 ]
 
