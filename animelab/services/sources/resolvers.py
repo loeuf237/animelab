@@ -1,5 +1,6 @@
 """Source resolution registry, extracted without replacing the queue/retry owner."""
 import asyncio
+import inspect
 import json
 import logging
 from pathlib import Path
@@ -237,11 +238,21 @@ async def resolve_animepahe(ctx, task, direct_url, skip_local):
 async def resolve_scraping(ctx, task, direct_url, skip_local):
     server_type = "vidzy"
     chunks_json = "[]"
-    info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, direct_url)
+    fm_service = _active_builtin("french-manga", scraping_service)
+    if "preferred_quality" in inspect.signature(fm_service.extract_download_info).parameters:
+        info = await asyncio.to_thread(
+            fm_service.extract_download_info,
+            direct_url,
+            preferred_quality=task.selectedQuality,
+        )
+    else:
+        info = await asyncio.to_thread(fm_service.extract_download_info, direct_url)
     direct_url = info.get("videoUrl", "")
     if not direct_url:
         raise ValueError(f"Impossible d'extraire l'URL vidéo directe pour {task.fileName}")
     task.directDownloadUrl = direct_url
+    if info.get("selectedQuality"):
+        task.selectedQuality = info["selectedQuality"]
     if (skip_local or not task.subtitleUrl) and info.get("subtitleUrl"):
         task.subtitleUrl = info["subtitleUrl"]
     task.requestHeaders = dict(info.get("headers") or {})

@@ -804,3 +804,8 @@ test('HomeView exposes a discreet verification button directly without forcing a
   assert.match(src, /startHomeVerification\(challenge\.domain\)/)
   assert.doesNotMatch(src, /Lancez une recherche pour voir les options d’accès/)
 })
+
+test('DownloadsView avoids stuck indeterminate progress bar when visual progress > 0', async () => {
+  const src = await readFile(new URL('../src/views/DownloadsView.vue', import.meta.url), 'utf8')
+  assert.match(src, /getVisualProgress\(task\)\s*<=\s*0/)
+})

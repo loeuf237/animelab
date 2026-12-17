@@ -492,11 +492,16 @@
           </p>
           <div
             class="progress-bar-container"
-            :class="{ indeterminate: !task.totalBytes && task.status === 'downloading' }"
+            :class="{
+              indeterminate:
+                !task.totalBytes && getVisualProgress(task) <= 0 && task.status === 'downloading',
+            }"
             role="progressbar"
             :aria-label="$t('ui.episode_progress', { p0: task.episodeNumber })"
             :aria-valuenow="
-              task.totalBytes || task.status === 'completed' ? getVisualProgress(task) : undefined
+              task.totalBytes || getVisualProgress(task) > 0 || task.status === 'completed'
+                ? getVisualProgress(task)
+                : undefined
             "
             :aria-valuetext="progressText(task)"
             aria-valuemin="0"

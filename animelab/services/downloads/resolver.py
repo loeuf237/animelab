@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
@@ -12,6 +13,7 @@ from animelab.errors import VerificationRequired
 from animelab.models.download_task import format_bytes
 from animelab.services.extractors import extractor_registry
 from animelab.services.media.contracts import merge_stream_metadata
+from animelab.services.media.hls import parse_hls_master, select_hls_variant
 from animelab.services.sources.french_manga import scraping_service
 from animelab.services.sources.voiranime import voiranime_service
 from animelab.services.subtitles.service import normalize_subtitles
@@ -117,6 +119,7 @@ async def estimate_hls_size(
     headers: Optional[Dict[str, str]] = None,
     bandwidth: Optional[int] = None,
     server_type: Optional[str] = None,
+    preferred_quality: Optional[str] = None,
 ) -> int:
     if not m3u8_url:
         return -1
@@ -138,23 +141,12 @@ async def estimate_hls_size(
 
             # Cas 1: Master playlist (#EXT-X-STREAM-INF)
             if "#EXT-X-STREAM-INF:" in text:
-                lines = text.strip().splitlines()
-                best_bw = 0
-                chosen_rel = ""
-                for i, line in enumerate(lines):
-                    line_s = line.strip()
-                    if line_s.startswith("#EXT-X-STREAM-INF:"):
-                        bw_m = re.search(r"BANDWIDTH=(\d+)", line_s)
-                        bw = int(bw_m.group(1)) if bw_m else 0
-                        if i + 1 < len(lines):
-                            cand_url = lines[i + 1].strip()
-                            if not cand_url.startswith("#") and bw >= best_bw:
-                                best_bw = bw
-                                chosen_rel = cand_url
-                if chosen_rel:
-                    target_variant_url = urljoin(m3u8_url, chosen_rel)
-                    if best_bw > 0:
-                        est_bandwidth = best_bw
+                variants, _ = parse_hls_master(text, m3u8_url)
+                chosen = select_hls_variant(variants, preferred_quality=preferred_quality)
+                if chosen is not None:
+                    target_variant_url = chosen.url
+                    if chosen.bandwidth > 0:
+                        est_bandwidth = chosen.bandwidth
                     v_resp = await client.get(target_variant_url)
                     if v_resp.status_code == 200:
                         text = v_resp.text
@@ -527,8 +519,19 @@ async def get_or_resolve_episode_info(
                 if dl_info.get("size"):
                     info.size = dl_info["size"]
             else:
-                dl_info = await asyncio.to_thread(scraping_service.extract_download_info, download_page_url)
+                if "preferred_quality" in inspect.signature(scraping_service.extract_download_info).parameters:
+                    dl_info = await asyncio.to_thread(
+                        scraping_service.extract_download_info,
+                        download_page_url,
+                        preferred_quality=preferred_quality,
+                    )
+                else:
+                    dl_info = await asyncio.to_thread(scraping_service.extract_download_info, download_page_url)
                 info.server_type = "vidzy"
+                if dl_info.get("videoQualities"):
+                    info.video_qualities_json = dl_info["videoQualities"]
+                if dl_info.get("selectedQuality"):
+                    info.selected_quality = dl_info["selectedQuality"]
 
             info.media_json = json.dumps(
                 {key: dl_info.get(key, default) for key, default in (("audioTracks", []), ("requirements", []))}
@@ -541,7 +544,10 @@ async def get_or_resolve_episode_info(
             if info.size <= 0 and info.direct_url:
                 if ".m3u8" in info.direct_url.lower() or info.server_type == "myTV":
                     info.size = await manager.estimate_hls_size(
-                        info.direct_url, headers=info.headers, server_type=info.server_type
+                        info.direct_url,
+                        headers=info.headers,
+                        server_type=info.server_type,
+                        preferred_quality=info.selected_quality or preferred_quality,
                     )
                 else:
                     info.size = await manager.get_remote_file_size(

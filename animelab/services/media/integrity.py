@@ -17,6 +17,19 @@ logger = logging.getLogger("animelab.verification")
 _FFPROBE_LOG_LINE_RE = re.compile(r"^\[[^\]\n]+(?:@\s*0x[0-9a-fA-F]+)?\]\s+")
 
 
+def _is_benign_ffmpeg_decode_notice(line: str) -> bool:
+    """Return True for non-fatal mux/decoder signaling notices when exit code is 0."""
+    lower = line.lower()
+    if "[null @" in lower and "non monotonically increasing dts" in lower:
+        return True
+    if "[aac @" in lower and (
+        "parametric stereo signaled to be not-present" in lower
+        or "sbr was found before the first channel element" in lower
+    ):
+        return True
+    return False
+
+
 def _parse_ffprobe_json(raw: str) -> dict[str, Any]:
     """Parse ffprobe JSON output, tolerating interleaved libav diagnostics."""
     try:
@@ -322,11 +335,15 @@ class DownloadVerificationService:
                         ]
                         try:
                             test_proc = media_tools.run(test_cmd, capture_output=True, text=True, timeout=10)
-                            # The null output may round Matroska timestamps and report DTS
-                            # collisions. These output diagnostics are not decoder errors.
-                            err_lines = [line.strip() for line in test_proc.stderr.splitlines()
-                                         if line.strip() and not ("[null @" in line and
-                                             "non monotonically increasing dts" in line)]
+                            # Only treat stderr lines as corruption if exit code != 0 or they aren't
+                            # known benign signaling notices (Matroska DTS rounding, implicit HE-AACv2 PS/SBR).
+                            raw_lines = [line.strip() for line in test_proc.stderr.splitlines() if line.strip()]
+                            if test_proc.returncode == 0:
+                                err_lines = [
+                                    line for line in raw_lines if not _is_benign_ffmpeg_decode_notice(line)
+                                ]
+                            else:
+                                err_lines = raw_lines
                             if test_proc.returncode != 0 or err_lines:
                                 logger.warning("Corrupted video file during decoding at %ds for %s: %d errors detected",
                                                int(check_pos), path.name, len(err_lines))

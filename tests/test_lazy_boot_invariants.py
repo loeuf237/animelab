@@ -206,3 +206,76 @@ def test_android_runtime_hooks_cover_every_non_library_route_group():
     start_src = ast.get_source_segment(src, start_fn) or ""
     assert "if not run.PROGRESSIVE_BOOT:" in start_src
     assert "_configure_core_bridges()" in start_src
+
+
+@pytest.mark.asyncio
+async def test_eager_vs_progressive_cold_start_route_parity(monkeypatch):
+    """Architectural invariant: progressive cold-start yields the exact same mounted routes as eager boot."""
+    eager_app = FastAPI()
+    eager_loader = ProgressiveAppLoader(eager_app, progressive=False)
+    eager_loader.mount_all_eager()
+
+    lazy_app = FastAPI()
+    lazy_loader = ProgressiveAppLoader(lazy_app, progressive=True)
+
+    async def noop():
+        lazy_loader._db_initialized = True
+
+    async def noop_core():
+        lazy_loader.core_initialized = True
+
+    monkeypatch.setattr(lazy_loader, "ensure_db_ready", noop)
+    monkeypatch.setattr(lazy_loader, "ensure_core_services", noop_core)
+
+    for group, (module_name, attr_name) in ROUTE_GROUP_SPECS.items():
+        router = getattr(importlib.import_module(module_name), attr_name)
+        first_api = next(r for r in router.routes if isinstance(r, APIRoute))
+        await lazy_loader.ensure_for_path(_sample_path(first_api.path), method=sorted(first_api.methods)[0])
+
+    def route_signature(application: FastAPI) -> set[tuple[str, tuple[str, ...]]]:
+        return {
+            (r.path, tuple(sorted(r.methods or ())))
+            for r in application.routes
+            if isinstance(r, APIRoute)
+        }
+
+    assert route_signature(lazy_app) == route_signature(eager_app)
+
+
+def test_lazy_facade_defers_extractor_and_subtitle_submodules():
+    import subprocess
+    import sys
+
+    script = """
+import json, sys
+import animelab.services.extractors as ext_pkg
+import animelab.services.subtitles as sub_pkg
+before = {
+    "ext_registry": "animelab.services.extractors.registry" in sys.modules,
+    "ext_base": "animelab.services.extractors.base" in sys.modules,
+    "sub_provider": "animelab.services.subtitles.provider" in sys.modules,
+    "sub_sync": "animelab.services.subtitles.sync" in sys.modules,
+}
+_ = ext_pkg.BaseVideoExtractor
+_ = sub_pkg.normalize_subtitles
+after = {
+    "ext_base": "animelab.services.extractors.base" in sys.modules,
+    "sub_service": "animelab.services.subtitles.service" in sys.modules,
+    "dir_has_registry": "extractor_registry" in dir(ext_pkg),
+}
+print(json.dumps({"before": before, "after": after}))
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(Path(__file__).resolve().parents[1]),
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=15,
+    )
+    data = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert all(v is False for v in data["before"].values()), data
+    assert data["after"]["ext_base"] is True
+    assert data["after"]["sub_service"] is True
+    assert data["after"]["dir_has_registry"] is True
+
