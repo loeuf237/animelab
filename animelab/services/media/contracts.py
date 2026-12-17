@@ -39,7 +39,8 @@ def normalize_tracks(value: object, base_url: str = '', *, kind: str = 'audio') 
         return []
     if not isinstance(value, list):
         raise ValueError('Les pistes doivent être une liste')
-    tracks, seen = [], set()
+    tracks: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
     for item in value:
         if not isinstance(item, dict):
             raise ValueError('Piste invalide')
