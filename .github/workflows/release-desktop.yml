@@ -83,7 +83,51 @@ jobs:
           sudo apt-get install -y ffmpeg xvfb xauth libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libgirepository1.0-dev libcairo2-dev pkg-config gir1.2-gtk-3.0 gir1.2-webkit2-4.1
       - name: macOS media tools
         if: runner.os == 'macOS'
-        run: brew install ffmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.label }}" in
+            macOS-x64)
+              FFMPEG_URL="https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip"
+              FFMPEG_SHA256="35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e"
+              FFPROBE_URL="https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip"
+              FFPROBE_SHA256="41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad"
+              ;;
+            macOS-arm64)
+              FFMPEG_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip"
+              FFMPEG_SHA256="1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1"
+              FFPROBE_URL="https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip"
+              FFPROBE_SHA256="6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd"
+              ;;
+            *)
+              echo "Unsupported macOS matrix label: ${{ matrix.label }}" >&2
+              exit 1
+              ;;
+          esac
+          TOOLS_DIR="${RUNNER_TEMP}/macos-media-tools"
+          mkdir -p "${TOOLS_DIR}"
+          download_tool() {
+            local name="$1"
+            local url="$2"
+            local expected_sha="$3"
+            local archive="${TOOLS_DIR}/${name}.zip"
+            curl -fsSL --retry 3 --retry-delay 5 -o "${archive}" "${url}"
+            local actual_sha
+            actual_sha="$(shasum -a 256 "${archive}" | awk '{print $1}')"
+            if [[ "${actual_sha}" != "${expected_sha}" ]]; then
+              echo "SHA256 mismatch for ${name}: expected ${expected_sha}, got ${actual_sha}" >&2
+              exit 1
+            fi
+            unzip -oq "${archive}" -d "${TOOLS_DIR}"
+            chmod +x "${TOOLS_DIR}/${name}"
+            xattr -dr com.apple.quarantine "${TOOLS_DIR}/${name}" 2>/dev/null || true
+          }
+          download_tool ffmpeg "${FFMPEG_URL}" "${FFMPEG_SHA256}"
+          download_tool ffprobe "${FFPROBE_URL}" "${FFPROBE_SHA256}"
+          "${TOOLS_DIR}/ffmpeg" -version | head -n 1
+          "${TOOLS_DIR}/ffprobe" -version | head -n 1
+          echo "ANIMAN_FFMPEG_BINARY=${TOOLS_DIR}/ffmpeg" >> "$GITHUB_ENV"
+          echo "ANIMAN_FFPROBE_BINARY=${TOOLS_DIR}/ffprobe" >> "$GITHUB_ENV"
       - name: Windows media tools
         if: runner.os == 'Windows'
         shell: pwsh
