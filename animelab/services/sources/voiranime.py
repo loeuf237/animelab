@@ -189,7 +189,14 @@ class VoirAnimeScrapingService:
             if task is None or task.done():
                 self._refresh_task = task = spawn(self._safe_refresh_cache(), name="refresh-cache")
             # Keep the refresh alive if a caller times out, and share it with other callers.
-            await asyncio.shield(task)
+            try:
+                await asyncio.shield(task)
+            except VerificationRequired:
+                raise
+            except Exception as exc:
+                if not self.latest_cache:
+                    raise
+                logger.warning("Serving cached releases after transient failure (voir-anime): %s", exc)
         return list(self.latest_cache)
 
     async def _safe_refresh_cache(self):

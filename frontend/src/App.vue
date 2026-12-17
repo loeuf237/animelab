@@ -51,13 +51,17 @@ import AppBottomNav from '@/components/AppBottomNav.vue'
 import CommandPaletteModal from '@/components/CommandPaletteModal.vue'
 import VideoPlayerModal from '@/components/VideoPlayerModal.vue'
 import ExternalWatchPrompt from '@/components/ExternalWatchPrompt.vue'
+import { useAnimeStore } from '@/stores/anime'
 import { useDownloadStore } from '@/stores/downloads'
 import { useI18nStore } from '@/stores/i18n'
 import { usePlayerStore } from '@/stores/player'
+import { useVerificationStore } from '@/stores/verification'
 import { useRoute, useRouter } from 'vue-router'
+import { preloadHomeView } from '@/router'
 import StartupFlow from '@/components/StartupFlow.vue'
 import { useStartupStore } from '@/stores/startup'
 const startup = useStartupStore()
+const animeStore = useAnimeStore()
 
 const searchContext = useSearchContext()
 const route = useRoute()
@@ -72,13 +76,45 @@ watch(
 )
 const downloadStore = useDownloadStore()
 let bookmarkPending = true
+let cancelSecondaryBoot: (() => void) | null = null
+let cancelHomePrefetch: (() => void) | null = null
+
+function scheduleIdle(fn: () => void, fallbackMs: number): () => void {
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(fn, { timeout: fallbackMs })
+    return () => window.cancelIdleCallback(id)
+  }
+  const id = setTimeout(fn, fallbackMs)
+  return () => clearTimeout(id)
+}
+
+function clearScheduledStartupWork() {
+  cancelSecondaryBoot?.()
+  cancelSecondaryBoot = null
+  cancelHomePrefetch?.()
+  cancelHomePrefetch = null
+}
+
 watch(
   () => startup.screen,
   async (screen) => {
     if (screen === 'app') {
-      downloadStore.startSSE()
-      void downloadStore.fetchTasks()
-      void playerStore.loadExternalPlayerConfig()
+      clearScheduledStartupWork()
+      cancelSecondaryBoot = scheduleIdle(() => {
+        downloadStore.startSSE()
+        void downloadStore.fetchTasks()
+        void playerStore.loadExternalPlayerConfig()
+        void useVerificationStore().refresh()
+      }, 120)
+      cancelHomePrefetch = scheduleIdle(() => {
+        if (
+          route.path !== '/home' &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false)
+        ) {
+          void preloadHomeView().catch(() => undefined)
+          void animeStore.prefetchHomeInBackground()
+        }
+      }, 900)
       if (bookmarkPending) {
         bookmarkPending = false
         // Mount the palette before opening it so its open watcher can restore
@@ -91,7 +127,10 @@ watch(
           )
         }
       }
-    } else downloadStore.stopSSE()
+    } else {
+      clearScheduledStartupWork()
+      downloadStore.stopSSE()
+    }
   },
   { immediate: true },
 )
@@ -137,7 +176,7 @@ function handleBackAction(): boolean {
     dialogCancel.click()
     return true
   }
-  if (window.history.length > 1 && route.path !== '/') {
+  if (window.history.length > 1 && route.path !== '/library') {
     router.back()
     return true
   }
@@ -172,7 +211,7 @@ function onKeyDown(e: KeyboardEvent) {
     void router.push('/settings')
   } else if (mod && ['1', '2', '3', '4', '5'].includes(e.key)) {
     e.preventDefault()
-    const paths = ['/', '/library', '/sources', '/downloads', '/settings']
+    const paths = ['/library', '/home', '/sources', '/downloads', '/settings']
     void router.push(paths[Number(e.key) - 1])
   }
 }
@@ -191,6 +230,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   delete (window as BackWindow).__animelabHandleBack
+  clearScheduledStartupWork()
   downloadStore.stopSSE()
 })
 </script>

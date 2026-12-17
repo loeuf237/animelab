@@ -734,6 +734,10 @@ test('verification store honors server preferredMode hint before falling back to
     await moduleUrl('../src/stores/verification.ts', {
       '@/api/client': apiUrl,
       '@/utils/browser': browserUrl,
+      '@/utils/platform': tempModuleUrl(
+        'export const platformRuntime = { value: "desktop" };',
+        'platform-stub',
+      ),
       vue: import.meta.resolve('vue'),
       pinia: import.meta.resolve('pinia'),
     })

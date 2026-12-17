@@ -6,6 +6,7 @@ from contextlib import suppress
 import importlib
 import logging
 import re
+import sys
 import threading
 import time
 from typing import Any, Callable
@@ -29,6 +30,7 @@ STAGE0_EXACT_PATHS = frozenset({
     "/downloads",
     "/settings",
     "/library",
+    "/home",
     "/favorites",
     "/history",
     "/extensions",
@@ -182,6 +184,11 @@ class ProgressiveAppLoader:
         self.group_timings_ms: dict[str, float] = {}
         self.core_initialized: bool = False
         self.fully_loaded: bool = False
+        self._db_initialized: bool = False
+        self._http_served: bool = False
+        self._http_ready_events: weakref.WeakKeyDictionary[
+            asyncio.AbstractEventLoop, asyncio.Event
+        ] = weakref.WeakKeyDictionary()
         self._mount_lock = threading.RLock()
         self._loop_locks: weakref.WeakKeyDictionary[
             asyncio.AbstractEventLoop, dict[str, asyncio.Lock]
@@ -225,6 +232,39 @@ class ProgressiveAppLoader:
         if self.stage0_ready_at is None:
             self.stage0_ready_at = time.perf_counter()
 
+    def mark_http_served(self) -> None:
+        if self._http_served:
+            return
+        self._http_served = True
+        for event in list(self._http_ready_events.values()):
+            event.set()
+
+    async def _wait_for_http_served(self, timeout: float = 0.8) -> None:
+        if self._http_served:
+            return
+        loop = asyncio.get_running_loop()
+        event = self._http_ready_events.get(loop)
+        if event is None:
+            event = asyncio.Event()
+            self._http_ready_events[loop] = event
+        if self._http_served:
+            event.set()
+            return
+        with suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(event.wait(), timeout=timeout)
+
+    async def ensure_db_ready(self) -> None:
+        """Initialize only the SQLite schema without importing heavy transfer/source modules."""
+        if self._db_initialized or self.core_initialized:
+            return
+        async with self._get_lock("__db__"):
+            if self._db_initialized or self.core_initialized:
+                return
+            from animelab.database import init_db
+
+            await asyncio.to_thread(init_db)
+            self._db_initialized = True
+
     def mount_all_eager(self) -> None:
         """Mount every Stage 1 + Stage 2 router synchronously (non-progressive mode)."""
         with self._mount_lock:
@@ -248,13 +288,9 @@ class ProgressiveAppLoader:
         from animelab.database import init_db
         from animelab.environment import getenv
         from animelab.services.app import preferences as app_preferences
-        from animelab.services.sources.animepahe import animepahe_service
         from animelab.services.network.verification.browser import browser_verification
         from animelab.services.downloads.manager import download_manager
-        from animelab.services.network.proxy_pool import proxy_pool
-        from animelab.services.sources.french_manga import scraping_service
         from animelab.services.network.http import source_http
-        from animelab.services.sources.voiranime import voiranime_service
         from animelab.services.library.watchdog import watchdog_service
 
         self._fire_hooks("core_services")
@@ -272,16 +308,41 @@ class ProgressiveAppLoader:
         )
         watchdog_service.start()
         bucket = self._task_bucket()
-        bucket.extend([
-            asyncio.create_task(browser_verification.watch()),
-            asyncio.create_task(proxy_pool.watch()),
-        ])
+        bucket.append(asyncio.create_task(browser_verification.watch()))
         if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
-            bucket.append(asyncio.create_task(proxy_pool.refresh()))
-            for service in (scraping_service, voiranime_service, animepahe_service):
-                service._refresh_task = asyncio.create_task(service._safe_refresh_cache())
-                bucket.append(service._refresh_task)
+            bucket.append(asyncio.create_task(self._deferred_native_cache_warmup()))
         self.core_initialized = True
+
+    async def _deferred_native_cache_warmup(self, delay_seconds: float = 2.5) -> None:
+        """Warm enabled native source release caches after startup without blocking initial UI."""
+        try:
+            await asyncio.sleep(delay_seconds)
+            from animelab.services.sources.registry import source_registry
+
+            bucket = self._task_bucket()
+            for provider in source_registry.all():
+                if provider.imported:
+                    continue
+                service = getattr(provider, "service", None)
+                if service is None or not hasattr(service, "_safe_refresh_cache"):
+                    continue
+                ensure_loaded = getattr(service, "_ensure_persistent_cache_loaded", None)
+                if callable(ensure_loaded):
+                    ensure_loaded()
+                last_ts = float(getattr(service, "last_cache_time", 0.0) or 0.0)
+                cached = getattr(service, "latest_cache", None)
+                existing_task = getattr(service, "_refresh_task", None)
+                if existing_task is not None and not existing_task.done():
+                    continue
+                if cached and (time.time() - last_ts) <= 15 * 60:
+                    continue
+                task = asyncio.create_task(service._safe_refresh_cache())
+                service._refresh_task = task
+                bucket.append(task)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.debug("Deferred native cache warmup skipped: %s", exc)
 
     async def ensure_core_services(self) -> None:
         """Lazily initialize database, transport, download queue and background watchers."""
@@ -301,7 +362,6 @@ class ProgressiveAppLoader:
                 importlib.import_module("animelab.services.downloads.manager")
                 importlib.import_module("animelab.services.network.verification.browser")
                 importlib.import_module("animelab.services.library.watchdog")
-                importlib.import_module("animelab.services.network.proxy_pool")
                 init_db()
                 app_preferences.restore_download_directory()
                 source_http.start()
@@ -311,7 +371,6 @@ class ProgressiveAppLoader:
             from animelab.config import IS_ANDROID
             from animelab.services.network.verification.browser import browser_verification
             from animelab.services.downloads.manager import download_manager
-            from animelab.services.network.proxy_pool import proxy_pool
             from animelab.services.network.http import source_http
             from animelab.services.library.watchdog import watchdog_service
 
@@ -325,10 +384,7 @@ class ProgressiveAppLoader:
                 download_manager.resume_verified_domain, domain
             )
             watchdog_service.start()
-            self._task_bucket().extend([
-                asyncio.create_task(browser_verification.watch()),
-                asyncio.create_task(proxy_pool.watch()),
-            ])
+            self._task_bucket().append(asyncio.create_task(browser_verification.watch()))
             self.core_initialized = True
             self.group_timings_ms["core_services"] = round((time.perf_counter() - t0) * 1000.0, 2)
 
@@ -336,7 +392,10 @@ class ProgressiveAppLoader:
         """Import and mount a single router group on demand."""
         if group in self.loaded_groups:
             return
-        await self.ensure_core_services()
+        if group == "library":
+            await self.ensure_db_ready()
+        else:
+            await self.ensure_core_services()
         if group in self.loaded_groups:
             return
         async with self._get_lock(group):
@@ -369,34 +428,27 @@ class ProgressiveAppLoader:
             await self.ensure_group(group)
 
     async def warmup_background(self) -> None:
-        """Hydrate Stage 1 then Stage 2 in small yields without blocking Stage 0."""
+        """Hydrate Stage 1 then Stage 2 in small yields without starving Stage 0 HTTP."""
         try:
-            await asyncio.sleep(0)
+            await self._wait_for_http_served(timeout=0.8)
+            await asyncio.sleep(0.25)
+            await self.ensure_group("library")
+            await asyncio.sleep(0.05)
             await self.ensure_core_services()
             for group in STAGE1_GROUPS:
                 await self.ensure_group(group)
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.08)
             if self.stage1_ready_at is None:
                 self.stage1_ready_at = time.perf_counter()
 
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(0.35)
             for group in STAGE2_GROUPS:
                 await self.ensure_group(group)
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0.08)
 
             from animelab.environment import getenv
             if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
-                from animelab.services.sources.animepahe import animepahe_service
-                from animelab.services.sources.french_stream import french_stream_service
-                from animelab.services.network.proxy_pool import proxy_pool
-                from animelab.services.sources.french_manga import scraping_service
-                from animelab.services.sources.voiranime import voiranime_service
-
-                bucket = self._task_bucket()
-                bucket.append(asyncio.create_task(proxy_pool.refresh()))
-                for service in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-                    service._refresh_task = asyncio.create_task(service._safe_refresh_cache())
-                    bucket.append(service._refresh_task)
+                self._task_bucket().append(asyncio.create_task(self._deferred_native_cache_warmup()))
 
             self.fully_loaded = True
             if self.full_ready_at is None:
@@ -438,7 +490,6 @@ class ProgressiveAppLoader:
 
         from animelab.services.network.verification.browser import browser_verification
         from animelab.services.downloads.manager import download_manager
-        from animelab.services.network.proxy_pool import proxy_pool
         from animelab.services.network.http import source_http
         from animelab.services.library.watchdog import watchdog_service
 
@@ -450,7 +501,9 @@ class ProgressiveAppLoader:
             watchdog_service.stop()
             await download_manager.shutdown()
             await browser_verification.close()
-            await proxy_pool.close()
+            proxy_pool_mod = sys.modules.get("animelab.services.network.proxy_pool")
+            if proxy_pool_mod is not None:
+                await proxy_pool_mod.proxy_pool.close()
             await asyncio.to_thread(source_http.close)
         finally:
             self.core_initialized = False
@@ -486,6 +539,8 @@ class ProgressiveRouteMiddleware:
         self.loader = loader
 
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        if not self.loader.fully_loaded and scope.get("type") in ("http", "websocket"):
-            await self.loader.ensure_for_path(scope.get("path", "/"))
+        if scope.get("type") in ("http", "websocket"):
+            self.loader.mark_http_served()
+            if not self.loader.fully_loaded:
+                await self.loader.ensure_for_path(scope.get("path", "/"))
         await self.app(scope, receive, send)

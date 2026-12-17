@@ -59,7 +59,7 @@ class SourceCatalogueService:
         return entries
 
     async def html(self, service, url, method='GET', data=None):
-        async with source_http.async_client(headers={'Referer': service.base_url + '/'}, timeout=15) as client:
+        async with source_http.async_client(headers={'Referer': service.base_url + '/'}, timeout=30) as client:
             response = await client.request(method, url, data=data)
             response.raise_for_status()
             return response.text, str(response.url)

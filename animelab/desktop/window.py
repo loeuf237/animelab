@@ -594,6 +594,8 @@ def _open_pywebview_window(url=None, control_url=None, workdir=None, probe=False
                 icon_path=window_icon(),
                 dark_fn=_initial_theme_dark,
             )
+        elif sys.platform.startswith('linux') and install_linux_webview_opener(browser_verification):
+            pass
         else:
             def opener(target, *, auto_close=True):
                 return webview.create_window(

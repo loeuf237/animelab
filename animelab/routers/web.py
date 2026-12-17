@@ -6,7 +6,7 @@ from fastapi.responses import RedirectResponse
 
 router = APIRouter(include_in_schema=False)
 DESTINATIONS = {
-    '/': '', '/downloads': 'downloads', '/settings': 'settings',
+    '/': '', '/home': 'home', '/downloads': 'downloads', '/settings': 'settings',
     '/library': 'library', '/favorites': 'library', '/history': 'history',
     '/extensions': 'extensions', '/sources': 'sources',
     '/search': '', '/anime': 'anime', '/voiranime': 'anime',

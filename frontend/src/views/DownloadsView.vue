@@ -1311,6 +1311,7 @@ const filteredTasks = computed<DownloadTask[]>(() => {
 watch(
   downloadChallenges,
   (challenges) => {
+    if (challenges.length && !verification.options) void verification.refresh()
     verification.waitForVerification('downloads', challenges, async () => {
       await downloadStore.fetchTasks()
     })

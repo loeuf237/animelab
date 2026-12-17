@@ -9,6 +9,7 @@ export const useLibraryStore = defineStore('library', () => {
   const history = ref<HistoryItem[]>([])
   const watchedMap = ref<Record<string, Record<string, boolean>>>({})
   const isLoading = ref(false)
+  const hasLoadedFavorites = ref(false)
   const isLoadingHistory = ref(false)
   const favoritesError = ref('')
   const notifications = useNotifications()
@@ -20,6 +21,7 @@ export const useLibraryStore = defineStore('library', () => {
       const res = await api.getFavorites()
       if (Array.isArray(res)) {
         favorites.value = res
+        hasLoadedFavorites.value = true
       }
     } catch (e) {
       favoritesError.value =
@@ -195,6 +197,7 @@ export const useLibraryStore = defineStore('library', () => {
     history,
     watchedMap,
     isLoading,
+    hasLoadedFavorites,
     isLoadingHistory,
     favoritesError,
     fetchFavorites,

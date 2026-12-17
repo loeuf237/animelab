@@ -114,7 +114,7 @@ class LauncherModel:
             time.sleep(.2)
         raise RuntimeError('The server has not stopped yet. Check the logs.')
 
-    def open_page(self, page='home', query=''):
+    def open_page(self, page='library', query=''):
         state = self.status()
         if not state.get('ready'):
             raise RuntimeError('Start the server first.')

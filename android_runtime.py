@@ -137,7 +137,7 @@ def extension_http(payload):
         if method not in ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'):
             raise ValueError('Unsupported HTTP method')
         milliseconds = int(data.get('readTimeoutMillis',30000))
-        timeout = 30 if milliseconds<=0 else min(30,max(.1,milliseconds/1000))
+        timeout = 60 if milliseconds <= 0 else min(60, max(.1, milliseconds / 1000))
         req_headers = dict(data.get('headers') or [])
         state = source_http.state(data['url'])
         with state.condition:
@@ -171,7 +171,9 @@ def extension_http(payload):
         return json.dumps({'error':'rate_limited'})
     except SourceNetworkError as error:
         return json.dumps({'error':{'dns':'network_dns','tls':'network_tls','timeout':'network_timeout'}.get(error.kind,'network_error')})
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger("animelab.android.extension_http").warning("extension_http failed (%s): %s", type(exc).__name__, exc)
         return json.dumps({'error':'source_network_error'})
 
 
@@ -303,14 +305,28 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     run.app.add_middleware(AndroidSessionMiddleware, token=token)
 
     def _configure_core_bridges():
-        _ensure_source_http_configured()
-        _ensure_browser_verification_configured()
-        _ensure_download_hooks_configured()
-        _ensure_android_extensions_configured()
-        _ensure_seanime_configured()
+        import logging
+        _log = logging.getLogger("animelab.android_runtime")
+        for _step_name, _fn in (
+            ("browser_verification", _ensure_browser_verification_configured),
+            ("source_http", _ensure_source_http_configured),
+            ("download_hooks", _ensure_download_hooks_configured),
+            ("android_extensions", _ensure_android_extensions_configured),
+            ("seanime", _ensure_seanime_configured),
+        ):
+            try:
+                _fn()
+            except Exception as _exc:
+                _log.warning("Android bridge setup step '%s' failed: %s", _step_name, _exc, exc_info=True)
 
+    # Guarantee Android WebView verification & extension bridges are registered immediately,
+    # before any Stage 0/Stage 1 router responds to /api/network/sessions or /api/sources.
+    _ensure_browser_verification_configured()
     run.progressive_loader.register_hook("core_services", _configure_core_bridges)
+    run.progressive_loader.register_hook("network", _ensure_browser_verification_configured)
     run.progressive_loader.register_hook("extensions", _ensure_android_extensions_configured)
+    run.progressive_loader.register_hook("sources", _ensure_android_extensions_configured)
+    run.progressive_loader.register_hook("anime", _ensure_android_extensions_configured)
     run.progressive_loader.register_hook("sources", _ensure_seanime_configured)
 
     original_lifespan = run.app.router.lifespan_context

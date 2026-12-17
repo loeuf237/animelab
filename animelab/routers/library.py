@@ -9,13 +9,9 @@ from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse
 
 from animelab.config import settings
-from animelab.services.downloads.manager import download_manager
 from animelab.services.library.service import library_service
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.services.library.watchdog import watchdog_service
 from animelab.security import anonymize_path
 from animelab import platform_events
-from animelab.models.download_task import DownloadStatus
 
 logger = logging.getLogger("animelab.router.library")
 router = APIRouter(route_class=ContractRoute)
@@ -118,6 +114,7 @@ async def get_history(animeName: Optional[str] = Query(None)):
 
 @router.delete("/api/history/{task_id}")
 async def delete_history_entry(task_id: str):
+    from animelab.services.downloads.manager import download_manager
     try:
         success = download_manager.remove_task(task_id)
     except ValueError as exc:
@@ -131,6 +128,7 @@ async def clear_history(
     status: Optional[str] = Query(None),
     animeName: Optional[str] = Query(None)
 ):
+    from animelab.services.downloads.manager import download_manager
     clearable = (
         library_service.get_clearable_history(status=status, anime_name=animeName)
         if platform_events.completed_handler is not None
@@ -153,10 +151,12 @@ async def clear_history(
 
 @router.get("/api/voiranime/search")
 async def search_voiranime(q: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await voiranime_service.search_anime(q)
 
 @router.get("/api/voiranime/anime")
 async def get_voiranime_detail(url: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await voiranime_service.get_anime_detail(url)
 
 @router.get("/api/voiranime/download-info")
@@ -165,6 +165,7 @@ async def get_voiranime_download_info(
     server: Optional[str] = Query(None),
     quality: Optional[str] = Query(None),
 ):
+    from animelab.services.sources.voiranime import voiranime_service
     return await asyncio.to_thread(
         voiranime_service.extract_download_info,
         episodeUrl,
@@ -174,6 +175,7 @@ async def get_voiranime_download_info(
 
 @router.get("/api/voiranime/qualities")
 async def get_voiranime_qualities(episodeUrl: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await asyncio.to_thread(voiranime_service.extract_video_qualities, episodeUrl)
 
 # -------------------------------------------------------------------------
@@ -212,6 +214,7 @@ async def get_system_storage():
 async def android_storage_status():
     status = await asyncio.to_thread(platform_events.storage_status)
     if isinstance(status, dict) and status.get("android"):
+        from animelab.services.downloads.manager import download_manager
         summary = await asyncio.to_thread(download_manager.android_private_storage_summary)
         return {**status, **summary}
     return status
@@ -221,6 +224,7 @@ async def android_storage_status():
 async def android_storage_cleanup():
     if platform_events.completed_handler is None:
         raise HTTPException(404, "Android storage cleanup is unavailable")
+    from animelab.services.downloads.manager import download_manager
     result = await asyncio.to_thread(download_manager.cleanup_android_private_storage)
     storage = await android_storage_status()
     return {"success": True, **result, "storage": storage}
@@ -252,6 +256,8 @@ async def android_export_download(request: Request):
     task_id = body.get("taskId")
     if not isinstance(task_id, str) or len(task_id) > 36:
         raise HTTPException(400, "Invalid download ID")
+    from animelab.models.download_task import DownloadStatus
+    from animelab.services.downloads.manager import download_manager
     task = download_manager.get_task(task_id)
     if task is None:
         raise HTTPException(404, "Download not found")
@@ -267,6 +273,7 @@ async def android_export_download(request: Request):
 @router.post("/api/watchdog/check")
 async def trigger_watchdog_check():
     try:
+        from animelab.services.library.watchdog import watchdog_service
         new_count = await watchdog_service.check_new_episodes()
         return {"success": True, "newEpisodes": new_count}
     except Exception as e:

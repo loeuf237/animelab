@@ -13,6 +13,9 @@ import java.util.concurrent.atomic.AtomicReference
 object VerificationBridge {
     const val EXTRA_AUTO_CLOSE = "auto_close"
 
+    private const val LAUNCH_TIMEOUT_SECONDS = 10L
+    @Volatile private var cachedUserAgent: String? = null
+
     private fun <T> runOnMainSync(timeoutError: String, block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             return block()
@@ -29,17 +32,35 @@ object VerificationBridge {
                 ready.countDown()
             }
         }
-        check(ready.await(5, TimeUnit.SECONDS)) { timeoutError }
+        check(ready.await(LAUNCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)) { timeoutError }
         failure.get()?.let { throw it }
         @Suppress("UNCHECKED_CAST")
         return result.get() as T
     }
 
-    @JvmStatic fun userAgent(): String =
-        runOnMainSync("WebView did not provide its user agent") {
-            val raw = WebSettings.getDefaultUserAgent(EngineHost.context)
-            raw.replace("; wv)", ")").replace("Version/4.0 ", "")
+    @JvmStatic fun userAgent(): String {
+        cachedUserAgent?.let { return it }
+        return try {
+            val resolved = runOnMainSync("WebView did not provide its user agent") {
+                val raw = WebSettings.getDefaultUserAgent(EngineHost.context)
+                raw.replace("; wv)", ")").replace("Version/4.0 ", "")
+            }
+            if (resolved.isNotBlank()) {
+                cachedUserAgent = resolved
+                resolved
+            } else {
+                fallbackUserAgent()
+            }
+        } catch (err: Throwable) {
+            android.util.Log.w("VerificationBridge", "Falling back to default Android UA", err)
+            fallbackUserAgent()
         }
+    }
+
+    private fun fallbackUserAgent(): String {
+        val release = android.os.Build.VERSION.RELEASE ?: "10"
+        return "Mozilla/5.0 (Linux; Android $release; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
 
     @Volatile var activity: VerificationActivity? = null
     @Volatile private var openedUrl: String? = null
@@ -58,14 +79,19 @@ object VerificationBridge {
         currentUrlRef.set(url)
         EngineHost.main.post {
             try {
-                EngineHost.context.startActivity(
-                    Intent(EngineHost.context, VerificationActivity::class.java)
-                        .putExtra("url", url)
-                        .putExtra("user_agent", userAgent)
-                        .putExtra(EXTRA_AUTO_CLOSE, autoClose)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } catch (_: Exception) {
+                val foreground = EngineHost.foregroundActivity()
+                val intent = Intent(foreground ?: EngineHost.context, VerificationActivity::class.java)
+                    .putExtra("url", url)
+                    .putExtra("user_agent", userAgent)
+                    .putExtra(EXTRA_AUTO_CLOSE, autoClose)
+                if (foreground != null) {
+                    foreground.startActivity(intent)
+                } else {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    EngineHost.context.startActivity(intent)
+                }
+            } catch (err: Exception) {
+                android.util.Log.e("VerificationBridge", "Failed to open VerificationActivity for $url", err)
                 didClose(url)
             }
         }

@@ -1,3 +1,5 @@
+import asyncio
+
 from animelab.api_contracts import ContractRoute
 from animelab.i18n import (
     CONTRIBUTE_URL,
@@ -19,7 +21,7 @@ router = APIRouter(route_class=ContractRoute, tags=["i18n"])
 async def get_translations(lang: str = Query(None)):
     """Retourne le catalogue de traductions et les métadonnées des langues pour le frontend."""
     resolved = match_supported_language(lang) or current_lang()
-    stats = translator.completion_stats()
+    stats = await asyncio.to_thread(translator.completion_stats)
     languages_payload = [
         LOCALE_METADATA[code].to_api_dict(completion=int(stats.get(code, {}).get("percent", 100)))
         for code in SUPPORTED_LANGUAGES

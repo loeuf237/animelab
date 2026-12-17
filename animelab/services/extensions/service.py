@@ -945,9 +945,19 @@ class ExtensionService:
     async def toggle_android_extension(self, ext_id, enabled):
         return await _android_ops.toggle_android_extension(self, ext_id, enabled)
 
+    def _ensure_android_synced(self) -> None:
+        from animelab.services.extensions import android as android_extensions
+
+        if android_extensions.available() and not getattr(self, "_native_packages", None):
+            try:
+                self.sync_android_extensions()
+            except Exception:
+                pass
+
     def get_enabled_container_sources(self) -> List[AniyomiContainerSource]:
         """Retourne la liste des conteneurs de sources actuellement activés."""
         self._ensure_initialized()
+        self._ensure_android_synced()
         return list(self._active_container_sources.values())
 
     def get_container_source_by_id(self, source_id: str) -> Optional[AniyomiContainerSource]:
@@ -955,6 +965,7 @@ class ExtensionService:
         if not source_id:
             return None
         self._ensure_initialized()
+        self._ensure_android_synced()
         sid = source_id.lower().strip()
         if sid in self._active_container_sources:
             return self._active_container_sources[sid]

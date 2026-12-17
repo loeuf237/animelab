@@ -63,6 +63,7 @@ const browserUrl = await moduleUrl('../src/utils/browser.ts')
 const shared = {
   '@/api/client': apiUrl,
   '@/utils/browser': browserUrl,
+  '@/utils/platform': inline('export const platformRuntime = { value: "desktop" };'),
   '@/stores/notifications': notificationsUrl,
   vue: import.meta.resolve('vue'),
   pinia: import.meta.resolve('pinia'),

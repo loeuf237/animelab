@@ -58,7 +58,7 @@ async def search_api(
         # cancelling them after 12 s turns a healthy source into an error.
         timeout = 120 if getattr(provider, 'runtime', '') == 'android-apk' else (
             45 if expands or source_id.endswith('.franime') else (
-                35 if getattr(provider, 'runtime', '') == 'seanime' else 12
+                35 if getattr(provider, 'runtime', '') == 'seanime' else 25
             )
         )
         return await asyncio.wait_for(service.search_anime(q.strip()), timeout=timeout)
@@ -340,33 +340,123 @@ async def api_anime_detail(
     output.pop("detail_obj", None)
     return {"success": True, **output}
 
+def _build_home_local_snapshot() -> Dict[str, Any]:
+    """Assemble local SQLite & in-memory home state without any remote network I/O."""
+    registered = source_registry.all()
+    favorites = [f.to_dict() for f in library_service.get_all_favorites()]
+    history_items = [t.to_task().to_dict() for t in library_service.get_history()[:15]]
+    enabled_native_sources = [
+        {
+            "id": provider.id,
+            "name": provider.name,
+            "lang": provider.language,
+            "baseUrl": provider.base_url,
+            "supportsLatest": provider.capabilities.latest,
+        }
+        for provider in registered
+        if not provider.imported
+    ]
+    enabled_extensions = [
+        {
+            "id": source_identity(provider.service, provider.service.pkg),
+            "pkg": provider.service.pkg,
+            "name": provider.service.name,
+            "lang": getattr(provider.service, "lang", "fr"),
+            "baseUrl": getattr(provider.service, "base_url", ""),
+            "supportsLatest": provider.capabilities.latest,
+        }
+        for provider in registered
+        if provider.imported
+    ]
+    cached_releases: Dict[str, list] = {}
+    for provider in registered:
+        if not provider.capabilities.latest:
+            continue
+        ensure_loaded = getattr(provider.service, "_ensure_persistent_cache_loaded", None)
+        if callable(ensure_loaded):
+            try:
+                ensure_loaded()
+            except Exception:
+                pass
+        raw_cache = getattr(provider.service, "latest_cache", None)
+        if isinstance(raw_cache, list) and raw_cache:
+            cached_releases[provider.id] = [r.model_dump() for r in provider._identify(raw_cache)]
+    return {
+        "favorites": favorites,
+        "recentHistory": history_items,
+        "enabledNativeSources": enabled_native_sources,
+        "enabledExtensions": enabled_extensions,
+        "cachedReleases": cached_releases,
+    }
+
+
+@router.get("/api/home/summary")
+async def api_home_summary():
+    """Retourne instantanément les sections locales de l'accueil sans scraping distant."""
+    snapshot = await asyncio.to_thread(_build_home_local_snapshot)
+    return {"success": True, **snapshot}
+
+
 @router.get("/api/home/feed")
-async def api_home_feed():
+async def api_home_feed(source: Optional[str] = Query(None)):
     """
     Flux d'accueil consolidé pour le frontend SPA :
-    - Dernières sorties des sources natives et extensions
+    - Dernières sorties des sources natives et extensions (ou d'une seule source si *source* est précisé)
     - Favoris de l'utilisateur
     - Historique récent
     - Extensions actives
     """
     registered = source_registry.all()
     enabled_extensions = [provider.service for provider in registered if provider.imported]
+    requested_source = (source or "").strip().lower()
 
-    async def fetch(service):
-        return await asyncio.wait_for(service.get_latest_releases(), timeout=45 if getattr(service, "id", getattr(service, "pkg", "")).endswith(".franime") else 12)
+    async def fetch(provider):
+        runtime_name = getattr(provider.service, "runtime", "")
+        pid = getattr(provider, "id", getattr(provider.service, "pkg", ""))
+        if runtime_name == "android-apk":
+            timeout = 90
+        elif pid.endswith(".franime"):
+            timeout = 45
+        elif requested_source:
+            timeout = 35
+        else:
+            timeout = 30
+        return await asyncio.wait_for(provider.get_latest_releases(), timeout=timeout)
 
-    # Every enabled source receives a result or a visible error; no first-four cutoff.
-    providers = [(provider.id, provider) for provider in registered]
+    target_providers = [
+        (provider.id, provider)
+        for provider in registered
+        if not requested_source or provider.id == requested_source
+    ]
+
     async def fetch_supported(provider):
         if not provider.capabilities.latest:
             return []
         return await fetch(provider)
-    all_res = await asyncio.gather(*(fetch_supported(service) for _, service in providers), return_exceptions=True)
-    results_by_id = {sid: res for (sid, _), res in zip(providers, all_res)}
+
+    all_res = await asyncio.gather(
+        *(fetch_supported(service) for _, service in target_providers),
+        return_exceptions=True,
+    )
+    results_by_id = {sid: res for (sid, _), res in zip(target_providers, all_res)}
 
     def _safe_items(source_id: str) -> list:
-        res = results_by_id.get(source_id)
-        return [] if res is None or isinstance(res, BaseException) else list(res)
+        if source_id in results_by_id:
+            res = results_by_id[source_id]
+            return [] if res is None or isinstance(res, BaseException) else list(res)
+        if requested_source:
+            match = next((p for p in registered if p.id == source_id), None)
+            if match is not None:
+                ensure_loaded = getattr(match.service, "_ensure_persistent_cache_loaded", None)
+                if callable(ensure_loaded):
+                    try:
+                        ensure_loaded()
+                    except Exception:
+                        pass
+                raw_cache = getattr(match.service, "latest_cache", None)
+                if isinstance(raw_cache, list) and raw_cache:
+                    return match._identify(raw_cache)
+        return []
 
     latest_fm = _safe_items("french-manga")
     latest_fs = _safe_items("french-stream")
@@ -374,18 +464,18 @@ async def api_home_feed():
     latest_ap = _safe_items("animepahe")
 
     ext_releases = {}
-    for sid, provider in providers:
+    for sid, provider in [(p.id, p) for p in registered]:
         if not provider.imported:
             continue
-        res = results_by_id.get(sid)
-        if not isinstance(res, BaseException) and res:
+        items = _safe_items(sid)
+        if items:
             ext_releases[sid] = {
                 "name": provider.service.name,
-                "releases": [r.model_dump() for r in res[:24]],
+                "releases": [r.model_dump() for r in items[:24]],
             }
 
     challenges, errors = [], []
-    for (sid, service), response in zip(providers, all_res):
+    for (sid, service), response in zip(target_providers, all_res):
         if isinstance(response, VerificationRequired):
             challenges.append({**response.to_dict(), "source": sid})
         elif isinstance(response, BaseException):
@@ -396,8 +486,8 @@ async def api_home_feed():
     history_items = [t.to_task().to_dict() for t in library_service.get_history()[:15]]
 
     releases_map = {
-        sid: [r.model_dump() for r in _safe_items(sid)]
-        for sid, provider in providers
+        provider.id: [r.model_dump() for r in _safe_items(provider.id)]
+        for provider in registered
         if not provider.imported
     }
     for pkg, ext_info in ext_releases.items():

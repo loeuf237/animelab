@@ -5,7 +5,7 @@ et les catalogues JSON partagés (`animelab/locales/`).
 """
 from __future__ import annotations
 
-from typing import Dict, Optional
+from typing import TYPE_CHECKING, Dict, Optional
 
 from animelab.i18n import (
     DEFAULT_LANGUAGE,
@@ -18,7 +18,19 @@ from animelab.i18n import (
     translator,
 )
 
-TRANSLATIONS: Dict[str, Dict[str, str]] = translator.get_all_catalogs()
+if TYPE_CHECKING:
+    TRANSLATIONS: Dict[str, Dict[str, str]]
+
+_TRANSLATIONS_CACHE: Optional[Dict[str, Dict[str, str]]] = None
+
+
+def __getattr__(name: str):
+    global _TRANSLATIONS_CACHE
+    if name == "TRANSLATIONS":
+        if _TRANSLATIONS_CACHE is None:
+            _TRANSLATIONS_CACHE = translator.get_all_catalogs()
+        return _TRANSLATIONS_CACHE
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 class I18nService:

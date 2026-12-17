@@ -49,19 +49,9 @@ def parse_allowed_hosts(value: str | None) -> list[str]:
 
 
 def _default_chrome_user_agent() -> str:
-    try:
-        from curl_cffi.requests.impersonate import DEFAULT_CHROME
-        version = DEFAULT_CHROME.removeprefix("chrome")
-        if version.isdigit():
-            return (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                f"(KHTML, like Gecko) Chrome/{version}.0.0.0 Safari/537.36"
-            )
-    except Exception:
-        pass
     return (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+        "(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36"
     )
 
 

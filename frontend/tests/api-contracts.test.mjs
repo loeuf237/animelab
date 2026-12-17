@@ -74,6 +74,7 @@ const storeUrl = compiled(
     pinia: import.meta.resolve('pinia'),
     '@/api/client': fakeApiUrl,
     '@/utils/browser': inline('export const detectBrowser=()=>({installedHint:null});'),
+    '@/utils/platform': inline('export const platformRuntime={value:"desktop"};'),
   },
 )
 const { useVerificationStore } = await import(storeUrl)
