@@ -2,13 +2,23 @@
   <section class="settings-card-pro proxy-auto-card">
     <header class="settings-card-header-pro">
       <div>
-        <h2 class="settings-card-title-pro">{{ $t('ui.auto_public_proxy_list') }}</h2>
+        <div class="proxy-title-row">
+          <h2 class="settings-card-title-pro">{{ $t('ui.auto_public_proxy_list') }}</h2>
+          <span class="proxy-experimental-badge">
+            <FlaskConical :size="13" aria-hidden="true" />
+            <span>{{ $t('ui.experimental') }}</span>
+          </span>
+        </div>
         <p class="settings-card-sub-pro">
           {{ $t('ui.the_list_refreshes_at_startup_only_proxies_that') }}
         </p>
       </div>
     </header>
     <div class="proxy-auto-content">
+      <div class="proxy-experimental-notice" role="note">
+        <FlaskConical :size="16" aria-hidden="true" />
+        <span>{{ $t('ui.public_proxy_list_experimental_notice') }}</span>
+      </div>
       <label class="proxy-auto-toggle">
         <input
           type="checkbox"
@@ -122,6 +132,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { FlaskConical } from 'lucide-vue-next'
 import { ref, watch, onUnmounted } from 'vue'
 import { api, type ProxyPoolSnapshot } from '@/api/client'
 import { tx } from '@/utils/locale'
@@ -200,6 +211,51 @@ async function importFile(event: Event) {
 <style scoped>
 .proxy-auto-card {
   margin-bottom: 24px;
+}
+.proxy-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.proxy-experimental-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: rgba(245, 158, 11, 0.14);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+:global(html[data-theme='light']) .proxy-experimental-badge {
+  color: #b45309;
+  background: rgba(217, 119, 6, 0.12);
+  border-color: rgba(217, 119, 6, 0.35);
+}
+.proxy-experimental-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.proxy-experimental-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #f59e0b;
+}
+:global(html[data-theme='light']) .proxy-experimental-notice svg {
+  color: #b45309;
 }
 .proxy-auto-content {
   padding: 0 24px 24px;

@@ -293,6 +293,15 @@ export interface ExtensionSource {
   isInstalled?: boolean
 }
 
+export interface HomeSummaryResponse {
+  success: boolean
+  favorites: FavoriteItem[]
+  recentHistory: HistoryItem[]
+  enabledNativeSources?: ExtensionSource[]
+  enabledExtensions: ExtensionSource[]
+  cachedReleases?: Record<string, AnimeResult[]>
+}
+
 export interface HomeFeedResponse {
   challenges?: SourceChallenge[]
   errors?: { source: string; message: string; url?: string; domain?: string }[]

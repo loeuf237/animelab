@@ -5,6 +5,7 @@ import copy
 import json
 from pathlib import Path
 import re
+import threading
 from typing import Any
 
 from animelab.i18n.locale import (
@@ -125,20 +126,46 @@ class JsonTranslationCatalog:
         self.supported_languages = supported_languages
         self.default_language = default_language
         self.source_language = source_language
-        self._namespaces: dict[str, dict[str, dict[str, Any]]] = self._load_all()
+        self._lock = threading.RLock()
+        self._namespaces: dict[str, dict[str, dict[str, Any]]] = {}
+        self._missing_namespaces: set[tuple[str, str]] = set()
+        self._loaded_all = False
+        self._completion_stats_cache: dict[str, dict[str, Any]] | None = None
 
-    def _load_all(self) -> dict[str, dict[str, dict[str, Any]]]:
-        loaded: dict[str, dict[str, dict[str, Any]]] = {}
-        for lang in self.supported_languages:
-            lang_dir = self.locales_dir / lang
-            ns_map: dict[str, dict[str, Any]] = {}
-            if lang_dir.is_dir():
-                for file_path in sorted(lang_dir.glob("*.json")):
-                    raw = json.loads(file_path.read_text(encoding="utf-8"))
-                    if isinstance(raw, dict):
-                        ns_map[file_path.stem] = raw
-            loaded[lang] = ns_map
-        return loaded
+    def _load_namespace(self, lang: str, namespace: str) -> dict[str, Any] | None:
+        with self._lock:
+            lang_map = self._namespaces.get(lang)
+            if lang_map is not None and namespace in lang_map:
+                return lang_map[namespace]
+            if (lang, namespace) in self._missing_namespaces:
+                return None
+            file_path = self.locales_dir / lang / f"{namespace}.json"
+            if not file_path.is_file():
+                self._missing_namespaces.add((lang, namespace))
+                return None
+            raw = json.loads(file_path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                self._missing_namespaces.add((lang, namespace))
+                return None
+            self._namespaces.setdefault(lang, {})[namespace] = raw
+            return raw
+
+    def _ensure_all(self) -> None:
+        with self._lock:
+            if self._loaded_all:
+                return
+            for lang in self.supported_languages:
+                lang_dir = self.locales_dir / lang
+                ns_map = self._namespaces.setdefault(lang, {})
+                if lang_dir.is_dir():
+                    for file_path in sorted(lang_dir.glob("*.json")):
+                        ns = file_path.stem
+                        if ns in ns_map:
+                            continue
+                        raw = json.loads(file_path.read_text(encoding="utf-8"))
+                        if isinstance(raw, dict):
+                            ns_map[ns] = raw
+            self._loaded_all = True
 
     def _resolve_lang(self, lang: str | None) -> str:
         if lang:
@@ -167,11 +194,11 @@ class JsonTranslationCatalog:
         return chain
 
     def _lookup_raw(self, key: str, lang: str) -> Any:
-        ns_map = self._namespaces.get(lang, {})
         if "." in key:
             namespace, remainder = key.split(".", 1)
-            if namespace in ns_map:
-                node: Any = ns_map[namespace]
+            ns_data = self._load_namespace(lang, namespace)
+            if ns_data:
+                node: Any = ns_data
                 for part in remainder.split("."):
                     if isinstance(node, dict) and part in node:
                         node = node[part]
@@ -181,7 +208,7 @@ class JsonTranslationCatalog:
                 if node is not None:
                     return node
 
-        common = ns_map.get("common", {})
+        common = self._load_namespace(lang, "common") or {}
         if key in common:
             return common[key]
         normalized = key.replace(".", "_")
@@ -243,8 +270,8 @@ class JsonTranslationCatalog:
         target = self._resolve_lang(lang)
         merged: dict[str, Any] = {}
         for candidate in reversed(self._fallback_chain(target)):
-            ns = self._namespaces.get(candidate, {}).get(namespace)
-            if isinstance(ns, dict):
+            ns = self._load_namespace(candidate, namespace)
+            if isinstance(ns, dict) and ns:
                 merged = _deep_merge(merged, ns)
         return merged
 
@@ -257,6 +284,10 @@ class JsonTranslationCatalog:
 
     def completion_stats(self, base_lang: str | None = None) -> dict[str, dict[str, Any]]:
         """Compute translation completion counts & percentages against `base_lang` (default `en`)."""
+        with self._lock:
+            if base_lang is None and self._completion_stats_cache is not None:
+                return copy.deepcopy(self._completion_stats_cache)
+            self._ensure_all()
         source = base_lang or (
             self.source_language if self.source_language in self._namespaces else self.default_language
         )
@@ -291,6 +322,9 @@ class JsonTranslationCatalog:
                 "percent": overall_pct,
                 "namespaces": ns_stats,
             }
+        if base_lang is None:
+            with self._lock:
+                self._completion_stats_cache = copy.deepcopy(stats)
         return stats
 
     def parity_errors(self, *, strict_all: bool = False) -> list[str]:
@@ -300,6 +334,7 @@ class JsonTranslationCatalog:
         Community tiers allow partial coverage while strictly rejecting unknown keys, empty values,
         and placeholder mismatches.
         """
+        self._ensure_all()
         errors: list[str] = []
         base_lang = (
             self.source_language if self.source_language in self._namespaces else self.default_language

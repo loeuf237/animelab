@@ -1,23 +1,29 @@
 <template>
   <article class="anime-card poster-card">
     <router-link :to="to" class="card-link">
-      <div class="poster-card-media">
+      <div ref="mediaEl" class="poster-card-media">
         <div
           v-if="displayImageUrl && !imageBroken && !imageLoaded"
           class="poster-card-shimmer"
           aria-hidden="true"
         />
         <img
-          v-if="displayImageUrl && !imageBroken"
+          v-if="queuedSrc && !imageBroken"
           ref="imgEl"
-          :src="displayImageUrl"
+          :src="queuedSrc"
           :alt="tx(title)"
           :class="{ 'is-loaded': imageLoaded }"
           loading="lazy"
-          @load="imageLoaded = true"
+          decoding="async"
+          fetchpriority="low"
+          @load="onImageLoad"
           @error="onImageError"
         />
-        <div v-else class="poster-card-fallback" aria-hidden="true">
+        <div
+          v-else-if="!displayImageUrl || imageBroken"
+          class="poster-card-fallback"
+          aria-hidden="true"
+        >
           <Film :size="28" />
         </div>
 
@@ -47,10 +53,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
 import { Film } from 'lucide-vue-next'
 import { tx } from '@/utils/locale'
+import { acquireImageSlot } from '@/utils/imageQueue'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
 
 const props = defineProps<{
@@ -68,16 +75,64 @@ const imageBroken = ref(false)
 const imageLoaded = ref(false)
 const useProxyFallback = ref(false)
 const imgEl = ref<HTMLImageElement | null>(null)
+const mediaEl = ref<HTMLElement | null>(null)
+const inViewport = ref(typeof IntersectionObserver === 'undefined')
+const queuedSrc = ref('')
+let releaseSlot: (() => void) | null = null
+let loadTicket = 0
+let observer: IntersectionObserver | null = null
+
 const displayImageUrl = computed(() =>
   props.favorite || useProxyFallback.value
     ? proxyImageUrl(props.imageUrl)
     : resolveImageUrl(props.imageUrl),
 )
 
+function releaseCurrentSlot() {
+  const fn = releaseSlot
+  releaseSlot = null
+  fn?.()
+}
+
+function scheduleImageLoad() {
+  loadTicket += 1
+  const ticket = loadTicket
+  releaseCurrentSlot()
+  const target = displayImageUrl.value
+  if (!target || imageBroken.value) {
+    queuedSrc.value = ''
+    return
+  }
+  if (!inViewport.value) {
+    return
+  }
+  void acquireImageSlot().then((release) => {
+    if (
+      ticket !== loadTicket ||
+      !inViewport.value ||
+      imageBroken.value ||
+      displayImageUrl.value !== target
+    ) {
+      release()
+      return
+    }
+    releaseSlot = release
+    queuedSrc.value = target
+    void nextTick(syncCompleteState)
+  })
+}
+
+function onImageLoad() {
+  imageLoaded.value = true
+  releaseCurrentSlot()
+}
+
 function onImageError() {
+  releaseCurrentSlot()
   if (!useProxyFallback.value && canFallbackToImageProxy(props.imageUrl, displayImageUrl.value)) {
     useProxyFallback.value = true
     imageLoaded.value = false
+    scheduleImageLoad()
     return
   }
   imageBroken.value = true
@@ -86,17 +141,46 @@ function onImageError() {
 function syncCompleteState() {
   if (imgEl.value?.complete && imgEl.value.naturalWidth > 0) {
     imageLoaded.value = true
+    releaseCurrentSlot()
   }
 }
 
-onMounted(syncCompleteState)
+onMounted(() => {
+  if (typeof IntersectionObserver !== 'undefined' && mediaEl.value) {
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          inViewport.value = true
+          observer?.disconnect()
+          observer = null
+          scheduleImageLoad()
+        }
+      },
+      { rootMargin: '180px' },
+    )
+    observer.observe(mediaEl.value)
+  } else {
+    inViewport.value = true
+    scheduleImageLoad()
+  }
+  syncCompleteState()
+})
+
+onUnmounted(() => {
+  loadTicket += 1
+  observer?.disconnect()
+  observer = null
+  releaseCurrentSlot()
+})
+
 watch(
   () => props.imageUrl,
   () => {
     imageBroken.value = false
     imageLoaded.value = false
     useProxyFallback.value = false
-    void nextTick(syncCompleteState)
+    queuedSrc.value = ''
+    scheduleImageLoad()
   },
 )
 </script>

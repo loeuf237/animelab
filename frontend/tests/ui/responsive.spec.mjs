@@ -159,7 +159,7 @@ for (const width of [320, 360, 390, 412, 768, 769, 900, 1024, 1440])
         const errors = []
         page.on('pageerror', (error) => errors.push(error.message))
         await mockApp(page, { lang, theme })
-        for (const view of ['', 'library', 'history']) {
+        for (const view of ['', 'home', 'library', 'history']) {
           await page.goto('/app/' + view)
           await expect(page.locator('#main-content h1')).toBeVisible()
           await noOverflow(page)

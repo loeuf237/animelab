@@ -1,7 +1,7 @@
 <template>
   <aside class="app-sidebar" :aria-label="$t('ui.primary_navigation')">
     <div class="sidebar-top-row">
-      <router-link to="/" class="brand-mark" aria-label="AnimeLab">
+      <router-link to="/library" class="brand-mark" aria-label="AnimeLab">
         <span class="brand-icon">
           <img :src="brandIcon" :alt="$t('ui.animelab_logo')" class="brand-logo-img" />
         </span>
@@ -25,18 +25,6 @@
       <div class="sidebar-group">
         <span class="sidebar-group-label">{{ $t('ui.main') }}</span>
         <router-link
-          to="/"
-          :aria-label="$t('ui.home')"
-          :title="$t('ui.home')"
-          class="side-link"
-          active-class="active"
-          exact-active-class="active"
-        >
-          <Home :size="19" aria-hidden="true" />
-          <span>{{ $t('nav_home') }}</span>
-        </router-link>
-
-        <router-link
           to="/library"
           :aria-label="$t('ui.library_2')"
           :title="$t('ui.library_2')"
@@ -45,6 +33,17 @@
         >
           <Library :size="19" aria-hidden="true" />
           <span>{{ $t('nav_library') }}</span>
+        </router-link>
+
+        <router-link
+          to="/home"
+          :aria-label="$t('ui.home')"
+          :title="$t('ui.home')"
+          class="side-link"
+          active-class="active"
+        >
+          <Home :size="19" aria-hidden="true" />
+          <span>{{ $t('nav_home') }}</span>
         </router-link>
 
         <router-link

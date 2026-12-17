@@ -3,22 +3,27 @@ import asyncio
 import logging
 import shutil
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse
 
 from animelab.config import settings
-from animelab.services.downloads.manager import download_manager
 from animelab.services.library.service import library_service
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.services.library.watchdog import watchdog_service
 from animelab.security import anonymize_path
 from animelab import platform_events
-from animelab.models.download_task import DownloadStatus
 
 logger = logging.getLogger("animelab.router.library")
 router = APIRouter(route_class=ContractRoute)
+download_manager: Any = None
+
+
+def _get_download_manager() -> Any:
+    if download_manager is not None:
+        return download_manager
+    from animelab.services.downloads.manager import download_manager as default_manager
+
+    return default_manager
 
 
 class AutoDownloadRequest(BaseModel):
@@ -118,8 +123,9 @@ async def get_history(animeName: Optional[str] = Query(None)):
 
 @router.delete("/api/history/{task_id}")
 async def delete_history_entry(task_id: str):
+    dm = _get_download_manager()
     try:
-        success = download_manager.remove_task(task_id)
+        success = dm.remove_task(task_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if success:
@@ -131,20 +137,21 @@ async def clear_history(
     status: Optional[str] = Query(None),
     animeName: Optional[str] = Query(None)
 ):
+    dm = _get_download_manager()
     clearable = (
         library_service.get_clearable_history(status=status, anime_name=animeName)
         if platform_events.completed_handler is not None
         else []
     )
     library_service.clear_history(status=status, anime_name=animeName)
-    download_manager.clear_history_tasks(status=status, anime_name=animeName)
+    dm.clear_history_tasks(status=status, anime_name=animeName)
     for entity in clearable:
         task = entity.to_task()
         try:
-            download_manager.media_pipeline.output_processor.cleanup(task)
+            dm.media_pipeline.output_processor.cleanup(task)
         except OSError:
             pass
-        download_manager.purge_private_task_artifacts(task)
+        dm.purge_private_task_artifacts(task)
     return {"success": True, "message": "Historique nettoyé"}
 
 # -------------------------------------------------------------------------
@@ -153,10 +160,12 @@ async def clear_history(
 
 @router.get("/api/voiranime/search")
 async def search_voiranime(q: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await voiranime_service.search_anime(q)
 
 @router.get("/api/voiranime/anime")
 async def get_voiranime_detail(url: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await voiranime_service.get_anime_detail(url)
 
 @router.get("/api/voiranime/download-info")
@@ -165,6 +174,7 @@ async def get_voiranime_download_info(
     server: Optional[str] = Query(None),
     quality: Optional[str] = Query(None),
 ):
+    from animelab.services.sources.voiranime import voiranime_service
     return await asyncio.to_thread(
         voiranime_service.extract_download_info,
         episodeUrl,
@@ -174,6 +184,7 @@ async def get_voiranime_download_info(
 
 @router.get("/api/voiranime/qualities")
 async def get_voiranime_qualities(episodeUrl: str = Query(...)):
+    from animelab.services.sources.voiranime import voiranime_service
     return await asyncio.to_thread(voiranime_service.extract_video_qualities, episodeUrl)
 
 # -------------------------------------------------------------------------
@@ -212,7 +223,8 @@ async def get_system_storage():
 async def android_storage_status():
     status = await asyncio.to_thread(platform_events.storage_status)
     if isinstance(status, dict) and status.get("android"):
-        summary = await asyncio.to_thread(download_manager.android_private_storage_summary)
+        dm = _get_download_manager()
+        summary = await asyncio.to_thread(dm.android_private_storage_summary)
         return {**status, **summary}
     return status
 
@@ -221,7 +233,8 @@ async def android_storage_status():
 async def android_storage_cleanup():
     if platform_events.completed_handler is None:
         raise HTTPException(404, "Android storage cleanup is unavailable")
-    result = await asyncio.to_thread(download_manager.cleanup_android_private_storage)
+    dm = _get_download_manager()
+    result = await asyncio.to_thread(dm.cleanup_android_private_storage)
     storage = await android_storage_status()
     return {"success": True, **result, "storage": storage}
 
@@ -252,13 +265,15 @@ async def android_export_download(request: Request):
     task_id = body.get("taskId")
     if not isinstance(task_id, str) or len(task_id) > 36:
         raise HTTPException(400, "Invalid download ID")
-    task = download_manager.get_task(task_id)
+    from animelab.models.download_task import DownloadStatus
+    dm = _get_download_manager()
+    task = dm.get_task(task_id)
     if task is None:
         raise HTTPException(404, "Download not found")
     if task.status != DownloadStatus.COMPLETED:
         raise HTTPException(409, "Complete and verify the download before exporting it")
     try:
-        result = await download_manager.export_task(task, manual=True)
+        result = await dm.export_task(task, manual=True)
     except Exception as exc:
         return JSONResponse(status_code=409, content={"success": False, "code": "export_failed",
             "error": str(exc), "task": task.to_dict()})
@@ -267,6 +282,7 @@ async def android_export_download(request: Request):
 @router.post("/api/watchdog/check")
 async def trigger_watchdog_check():
     try:
+        from animelab.services.library.watchdog import watchdog_service
         new_count = await watchdog_service.check_new_episodes()
         return {"success": True, "newEpisodes": new_count}
     except Exception as e:

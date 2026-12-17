@@ -718,3 +718,92 @@ async def test_source_http_and_stream_pin_validated_dns_ips(tmp_path, monkeypatc
         ]
     finally:
         svc.close()
+
+
+@pytest.mark.asyncio
+async def test_dns_ipv4_first_multi_ip_resolve_and_empty_not_cached(tmp_path, monkeypatch):
+    from curl_cffi.const import CurlOpt
+
+    from animelab import security
+    from animelab.services.source_http import SourceNetworkError
+
+    monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
+    security._DNS_CACHE.clear()
+    ordered = security._order_resolved_ips(['2606:4700::1111', '93.184.216.34', '93.184.216.34', '198.51.100.2'])
+    assert ordered == ['93.184.216.34', '198.51.100.2', '2606:4700::1111']
+
+    # Failed / empty DNS lookup must NEVER be cached so the next lookup retries socket.getaddrinfo.
+    calls = {'n': 0}
+
+    def flaky_getaddrinfo(host, port):
+        calls['n'] += 1
+        if calls['n'] == 1:
+            raise OSError('Temporary failure in name resolution')
+        return [
+            (10, 1, 6, '', ('2606:4700::1111', 0, 0, 0)),
+            (2, 1, 6, '', ('93.184.216.34', 0)),
+            (2, 1, 6, '', ('198.51.100.2', 0)),
+        ]
+
+    monkeypatch.setattr(security.socket, 'getaddrinfo', flaky_getaddrinfo)
+    assert security._resolve_dns('flaky-cdn.example') == []
+    assert 'flaky-cdn.example' not in security._DNS_CACHE
+    resolved = security._resolve_dns('flaky-cdn.example')
+    assert resolved == ['93.184.216.34', '198.51.100.2', '2606:4700::1111']
+    assert calls['n'] == 2
+
+    # Detailed SSRF check distinguishes transient DNS failures from hard SSRF blocks.
+    monkeypatch.setattr(security, '_resolve_dns', lambda _h: [])
+    ok, reason, *_ = security.resolve_safe_url_detailed('https://missing-dns.example/path')
+    assert ok is False and reason == 'dns_failed'
+
+    ok_bad, reason_bad, *_ = security.resolve_safe_url_detailed('http://127.0.0.1/secret')
+    assert ok_bad is False and reason_bad == 'ssrf_blocked'
+
+    # SourceHTTPService converts dns_failed into retryable SourceNetworkError('dns', ...),
+    # while SSRF still fails loudly as ValueError.
+    monkeypatch.setattr(security, '_resolve_dns', lambda _h: [])
+    svc = SourceHTTPService(storage=tmp_path, min_interval=0)
+    try:
+        with pytest.raises(SourceNetworkError) as caught:
+            svc.client().get('https://transient-dns.example/feed')
+        assert caught.value.kind == 'dns'
+        with pytest.raises(ValueError, match='URL source non autorisée'):
+            svc.client().get('http://127.0.0.1/internal')
+    finally:
+        svc.close()
+
+    # Multi-IP pinning formats comma-separated IPv4 + bracketed IPv6 entries for CurlOpt.RESOLVE.
+    monkeypatch.setattr(
+        security,
+        '_resolve_dns',
+        lambda _h: ['93.184.216.34', '2606:4700:4700::1111'],
+    )
+    setopt_calls = []
+
+    class MultiCurl:
+        def setopt(self, opt, val):
+            setopt_calls.append((opt, list(val)))
+
+    class MultiSession(FakeSession):
+        def __init__(self, handler, **options):
+            super().__init__(handler, **options)
+            self.curl = MultiCurl()
+
+    svc_multi = SourceHTTPService(
+        storage=tmp_path,
+        min_interval=0,
+        session_factory=lambda **kw: MultiSession(
+            lambda s, m, u, kw: RedirectRaw(u, 200, {'content-type': 'text/html'}),
+            **kw,
+        ),
+    )
+    try:
+        resp = svc_multi.client().get('https://dualstack.example/list')
+        assert resp.status_code == 200
+        assert setopt_calls == [
+            (CurlOpt.RESOLVE, ['dualstack.example:443:93.184.216.34,[2606:4700:4700::1111]']),
+            (CurlOpt.RESOLVE, ['-dualstack.example:443']),
+        ]
+    finally:
+        svc_multi.close()

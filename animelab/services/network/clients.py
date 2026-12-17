@@ -163,7 +163,9 @@ class SourceStream:
         for _ in range(7):
             if self.client.url_validator:
                 self.client.url_validator(url)
-            if not service._is_safe_url(url):
+            if hasattr(service, "_ensure_syntactic_safe_url") and service._is_safe_url is type(service)._is_safe_url:
+                service._ensure_syntactic_safe_url(url)
+            elif not service._is_safe_url(url):
                 raise ValueError("URL source non autorisée")
             state = service.state(url)
             if service.verification_required(state, url, verifying):

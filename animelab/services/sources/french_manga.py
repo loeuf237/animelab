@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from typing import List, Optional, Dict
+from typing import Any, List, Optional, Dict
 from urllib.parse import urljoin, parse_qs, urlparse
 
 import httpx
@@ -20,7 +20,7 @@ from animelab.security import is_safe_url
 from animelab.services.extractors.lulustream import (
     effective_embed_headers,
     is_lulu_url,
-    parse_lulu_master,
+    parse_lulu_master_variants,
     parse_lulu_sources,
 )
 
@@ -104,7 +104,14 @@ class ScrapingService:
             if task is None or task.done():
                 self._refresh_task = task = spawn(self._safe_refresh_cache(), name="refresh-cache")
             # Keep the refresh alive if a caller times out, and share it with other callers.
-            await asyncio.shield(task)
+            try:
+                await asyncio.shield(task)
+            except VerificationRequired:
+                raise
+            except Exception as exc:
+                if not self.latest_cache:
+                    raise
+                logger.warning("Serving cached releases after transient failure (french-manga): %s", exc)
         return list(self.latest_cache)
 
     async def _safe_refresh_cache(self):
@@ -668,7 +675,9 @@ class ScrapingService:
     # Extraction du lien de téléchargement Vidzy
     # -------------------------------------------------------------------------
 
-    def extract_download_info(self, vidzy_url: str) -> Dict[str, str]:
+    def extract_download_info(
+        self, vidzy_url: str, preferred_quality: Optional[str] = None
+    ) -> Dict[str, Any]:
         logger.info("Extracting direct link from: %s", vidzy_url)
         result = {
             "videoUrl": "",
@@ -677,7 +686,7 @@ class ScrapingService:
         }
 
         if is_lulu_url(vidzy_url):
-            return self._extract_lulu_info(vidzy_url)
+            return self._extract_lulu_info(vidzy_url, preferred_quality=preferred_quality)
 
         domain = "https://vidzy.live"
         m_domain = re.search(r"(https?://[^/]+)", vidzy_url)
@@ -777,7 +786,9 @@ class ScrapingService:
 
         return result
 
-    def _extract_lulu_info(self, embed_url: str) -> Dict[str, str]:
+    def _extract_lulu_info(
+        self, embed_url: str, preferred_quality: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Resolve a Lulustream embed (packed JWPlayer config) to its HLS master."""
         with self._get_client(follow_redirects=True, timeout=15.0) as client:
             resp = client.get(embed_url, headers={"Referer": self.base_url + "/"})
@@ -787,17 +798,23 @@ class ScrapingService:
         if not urls:
             raise ValueError(f"Impossible d'extraire le lien direct vidéo depuis {embed_url} (résolution échouée)")
         cdn_headers = effective_embed_headers(embed_url, str(getattr(resp, "url", "") or ""))
-        video_url, subtitles = urls[0], []
+        video_url, chosen_quality, qualities_map, subtitles = urls[0], preferred_quality or "HD", {}, []
         if ".m3u8" in video_url.lower():
             with self._get_client(follow_redirects=True, timeout=15.0) as client:
                 master = client.get(video_url, headers=cdn_headers)
             if master.status_code != 200:
                 raise ValueError(f"HTTP {master.status_code} on Lulustream master for {embed_url}")
-            video_url, subtitles = parse_lulu_master(master.text, video_url)
+            video_url, chosen_quality, qualities_map, subtitles = parse_lulu_master_variants(
+                master.text, video_url, preferred_quality=preferred_quality
+            )
             for track in subtitles:
                 track["headers"] = dict(cdn_headers)
+        elif video_url:
+            qualities_map = {chosen_quality: video_url}
         return {
             "videoUrl": video_url,
+            "selectedQuality": chosen_quality,
+            "videoQualities": json.dumps(qualities_map or {chosen_quality: video_url}),
             "subtitleUrl": subtitles[0]["url"] if subtitles else "",
             "subtitles": json.dumps(subtitles),
             "headers": cdn_headers,

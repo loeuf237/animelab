@@ -327,7 +327,14 @@ class FrenchStreamService:
             task = self._refresh_task
             if task is None or task.done():
                 self._refresh_task = task = spawn(self._safe_refresh_cache(), name="refresh-french-stream")
-            await asyncio.shield(task)
+            try:
+                await asyncio.shield(task)
+            except VerificationRequired:
+                raise
+            except Exception as exc:
+                if not self.latest_cache:
+                    raise
+                logger.warning("Serving cached releases after transient failure (french-stream): %s", exc)
         return list(self.latest_cache)
 
     async def _safe_refresh_cache(self) -> None:
