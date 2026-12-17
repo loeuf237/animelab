@@ -170,6 +170,22 @@ def resolve_groups_for_path(path: str) -> tuple[str, ...]:
     return ()
 
 
+def path_requires_core_services(path: str, method: str = "GET") -> bool:
+    """Return True if *path* inside the library router requires initialized core services."""
+    clean = path or "/"
+    upper_method = (method or "GET").upper()
+    if upper_method == "DELETE" and (clean == "/api/history" or clean.startswith("/api/history/")):
+        return True
+    return (
+        clean == "/api/system"
+        or clean.startswith("/api/system/")
+        or clean == "/api/watchdog"
+        or clean.startswith("/api/watchdog/")
+        or clean == "/api/voiranime"
+        or clean.startswith("/api/voiranime/")
+    )
+
+
 class ProgressiveAppLoader:
     """Coordinates staged service hydration and on-demand FastAPI router inclusion."""
 
@@ -420,12 +436,14 @@ class ProgressiveAppLoader:
                             self.full_ready_at = time.perf_counter()
                             self._fire_hooks("full_ready")
 
-    async def ensure_for_path(self, path: str) -> None:
-        if self.fully_loaded:
+    async def ensure_for_path(self, path: str, method: str = "GET") -> None:
+        if self.fully_loaded and self.core_initialized:
             return
         groups = resolve_groups_for_path(path)
         for group in groups:
             await self.ensure_group(group)
+        if not self.core_initialized and path_requires_core_services(path, method):
+            await self.ensure_core_services()
 
     async def warmup_background(self) -> None:
         """Hydrate Stage 1 then Stage 2 in small yields without starving Stage 0 HTTP."""
@@ -541,6 +559,6 @@ class ProgressiveRouteMiddleware:
     async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         if scope.get("type") in ("http", "websocket"):
             self.loader.mark_http_served()
-            if not self.loader.fully_loaded:
-                await self.loader.ensure_for_path(scope.get("path", "/"))
+            if not (self.loader.fully_loaded and self.loader.core_initialized):
+                await self.loader.ensure_for_path(scope.get("path", "/"), method=scope.get("method", "GET"))
         await self.app(scope, receive, send)

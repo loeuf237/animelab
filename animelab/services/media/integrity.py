@@ -1,10 +1,11 @@
 import json
 import logging
+import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from pydantic import BaseModel
 
 from animelab.config import settings
@@ -12,6 +13,32 @@ from animelab import media_tools
 from animelab.models.download_task import format_bytes
 
 logger = logging.getLogger("animelab.verification")
+
+_FFPROBE_LOG_LINE_RE = re.compile(r"^\[[^\]\n]+(?:@\s*0x[0-9a-fA-F]+)?\]\s+")
+
+
+def _parse_ffprobe_json(raw: str) -> dict[str, Any]:
+    """Parse ffprobe JSON output, tolerating interleaved libav diagnostics."""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            return data
+    except json.JSONDecodeError:
+        pass
+    start = raw.find("{")
+    end = raw.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("Sortie ffprobe JSON vide ou incomplète")
+    snippet = raw[start : end + 1]
+    cleaned_lines = [
+        line
+        for line in snippet.splitlines()
+        if not _FFPROBE_LOG_LINE_RE.match(line.lstrip())
+    ]
+    data = json.loads("\n".join(cleaned_lines))
+    if not isinstance(data, dict):
+        raise ValueError("Structure ffprobe JSON inattendue")
+    return data
 
 def format_duration(seconds: Optional[float]) -> str:
     if seconds is None or seconds <= 0:
@@ -144,7 +171,7 @@ class DownloadVerificationService:
                 verifiedAt=now_iso,
             )
 
-        # 2c. Détection immédiate si le contenu est une page HTML d'erreur
+        # 2c. Détection immédiate si le contenu est une page HTML d'erreur ou une playlist HLS texte
         try:
             with open(path, "rb") as f_chk:
                 header_sample = f_chk.read(512).lower()
@@ -157,6 +184,17 @@ class DownloadVerificationService:
                         filePath=str(path),
                         relocatedPath=relocated_path,
                         error="Le fichier est une page web HTML d'erreur et non une vidéo",
+                        verifiedAt=now_iso,
+                    )
+                if header_sample.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"#extm3u"):
+                    return VerificationResult(
+                        valid=False,
+                        status="CORRUPTED",
+                        fileSize=file_size,
+                        formattedSize=format_bytes(file_size),
+                        filePath=str(path),
+                        relocatedPath=relocated_path,
+                        error="Le fichier est une playlist HLS (#EXTM3U) et non une vidéo",
                         verifiedAt=now_iso,
                     )
         except Exception:
@@ -185,7 +223,7 @@ class DownloadVerificationService:
             try:
                 cmd = [
                     self._ffprobe_path,
-                    "-v", "error",
+                    "-v", "quiet",
                     "-protocol_whitelist", "file,pipe",
                     "-show_entries", "format=duration,size,format_name:stream=codec_type,codec_name",
                     "-of", "json",
@@ -200,7 +238,36 @@ class DownloadVerificationService:
                 )
 
                 if proc.returncode != 0:
-                    err_lines = [l.strip() for l in proc.stderr.splitlines() if l.strip()]
+                    err_lines = [
+                        line.strip()
+                        for line in (proc.stderr or "").splitlines()
+                        if line.strip() and line.strip() not in ("{", "}")
+                    ]
+                    if not err_lines:
+                        try:
+                            diag_proc = media_tools.run(
+                                [
+                                    self._ffprobe_path,
+                                    "-v", "error",
+                                    "-hide_banner",
+                                    "-protocol_whitelist", "file,pipe",
+                                    str(path),
+                                ],
+                                capture_output=True,
+                                text=True,
+                                timeout=10,
+                                check=False,
+                            )
+                            diag_text = "\n".join(
+                                part for part in (diag_proc.stderr or "", diag_proc.stdout or "") if part
+                            )
+                            err_lines = [
+                                line.strip()
+                                for line in diag_text.splitlines()
+                                if line.strip() and line.strip() not in ("{", "}")
+                            ]
+                        except Exception:
+                            pass
                     err_summary = err_lines[-1] if err_lines else "Video container decode error"
                     logger.warning("ffprobe validation failed for %s: %s", path.name, err_summary)
                     return VerificationResult(
@@ -214,7 +281,7 @@ class DownloadVerificationService:
                         verifiedAt=now_iso,
                     )
 
-                data = json.loads(proc.stdout)
+                data = _parse_ffprobe_json(proc.stdout)
                 format_info = data.get("format", {})
                 streams = data.get("streams", [])
 

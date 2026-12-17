@@ -23,6 +23,15 @@ class TrackKind(str, Enum):
 from animelab.errors import UnsupportedMedia
 
 
+class ProtocolRedirect(Exception):
+    """Raised when an HTTP stream reveals a different manifest protocol (e.g. HLS)."""
+
+    def __init__(self, protocol: str, url: str) -> None:
+        self.protocol = protocol
+        self.url = url
+        super().__init__(f"Protocol redirect to {protocol}: {url}")
+
+
 def normalize_tracks(value: object, base_url: str = '', *, kind: str = 'audio') -> list[dict[str, Any]]:
     if isinstance(value, str):
         value = json.loads(value or '[]')
@@ -106,7 +115,7 @@ class ResolvedMedia:
                     group_id=track.get('groupId', '')))
         path = urlsplit(url).path.lower()
         fmt = str(info.get('format') or '').lower()
-        protocol = 'hls' if (path.endswith('.m3u8') or fmt == 'hls') else 'dash' if path.endswith('.mpd') else 'http'
+        protocol = 'hls' if (path.endswith('.m3u8') or '.m3u8' in url.lower() or fmt == 'hls') else 'dash' if path.endswith('.mpd') else 'http'
         requirements = set(info.get('requirements') or ())
         if any(track.kind == TrackKind.AUDIO and track.required for track in tracks):
             requirements.add('separate_audio')

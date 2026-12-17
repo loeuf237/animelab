@@ -1,11 +1,11 @@
 """Adapters for existing transfers. The scheduler and retry loop retain ownership."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import uuid
 
 from animelab.services.media.contracts import (
-    BackendCapabilities, MediaEvent, ResolvedMedia, TransferResult, UnsupportedMedia,
+    BackendCapabilities, MediaEvent, ProtocolRedirect, ResolvedMedia, TransferResult, UnsupportedMedia,
 )
 from animelab.services.library.service import library_service
 from animelab.services.downloads.resume import media_resource
@@ -64,7 +64,20 @@ class TransferPlanner:
             def emit(event):
                 if event.kind == 'checkpoint':
                     attempt['checkpoint_json'] = json.dumps({'path': task.savePath, 'bytes': event.bytes_received})
-            result = await backend.transfer(task, media, emit)
+            try:
+                result = await backend.transfer(task, media, emit)
+            except ProtocolRedirect as redir:
+                media = replace(media, url=redir.url, protocol=redir.protocol)
+                backend = self.select(media, json.loads(task.outputProfileJson))
+                attempt['backend'] = backend.name
+                attempt['representation'] = hashlib.sha256(str(media_resource(media.url)).encode()).hexdigest()
+                attempt['checkpoint_json'] = json.dumps({'path': task.savePath, 'bytes': task.downloadedBytes})
+                info = json.loads(task.mediaJson)
+                info['format'] = redir.protocol
+                info['transferAttempt'] = attempt
+                task.mediaJson = json.dumps(info)
+                library_service.save_task(task)
+                result = await backend.transfer(task, media, emit)
             attempt['status'] = ('completed' if result.complete else 'failed'
                                  if task.status.value == 'FAILED' else 'interrupted')
             attempt['checkpoint_json'] = json.dumps(result.checkpoint)

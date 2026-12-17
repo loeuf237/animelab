@@ -914,6 +914,8 @@ class ExtensionService:
             return [dict(row) for row in conn.execute('SELECT * FROM extension_sources')]
 
     def set_source_alias(self, alias, source_key):
+        self._ensure_initialized()
+        self._ensure_android_synced()
         if not isinstance(alias,str) or not re.fullmatch(r'[a-z0-9_]+(?:\.[a-z0-9_]+)+',alias) or len(alias)>255:
             raise ValueError('Ancien identifiant de package invalide.')
         target=self._active_container_sources.get(source_key)
@@ -980,6 +982,7 @@ class ExtensionService:
     def get_allowed_domains(self) -> Set[str]:
         """Retourne les domaines des sources activées pour la whitelist SSRF."""
         self._ensure_initialized()
+        self._ensure_android_synced()
         domains = set()
         for src in self._active_container_sources.values():
             if src.base_url:

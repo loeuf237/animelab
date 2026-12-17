@@ -118,6 +118,7 @@ class VoirAnimeScrapingService:
         return primary
 
     def _load_persistent_cache(self):
+        self._cache_loaded = True
         try:
             cache_file = settings.CACHE_DIR / "latest_voir_anime.json"
             if cache_file.exists():

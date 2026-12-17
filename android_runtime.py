@@ -137,7 +137,7 @@ def extension_http(payload):
         if method not in ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'):
             raise ValueError('Unsupported HTTP method')
         milliseconds = int(data.get('readTimeoutMillis',30000))
-        timeout = 60 if milliseconds <= 0 else min(60, max(.1, milliseconds / 1000))
+        timeout = 30 if milliseconds <= 0 else min(30, max(.1, milliseconds / 1000))
         req_headers = dict(data.get('headers') or [])
         state = source_http.state(data['url'])
         with state.condition:
@@ -304,7 +304,17 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     from animelab.android_security import AndroidSessionMiddleware
     run.app.add_middleware(AndroidSessionMiddleware, token=token)
 
+    _CORE_BRIDGE_NAMES = frozenset({
+        "browser_verification",
+        "source_http",
+        "download_hooks",
+        "android_extensions",
+        "seanime",
+    })
+
     def _configure_core_bridges():
+        if _CORE_BRIDGE_NAMES.issubset(_configured_bridges):
+            return
         import logging
         _log = logging.getLogger("animelab.android_runtime")
         for _step_name, _fn in (
@@ -322,12 +332,18 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     # Guarantee Android WebView verification & extension bridges are registered immediately,
     # before any Stage 0/Stage 1 router responds to /api/network/sessions or /api/sources.
     _ensure_browser_verification_configured()
-    run.progressive_loader.register_hook("core_services", _configure_core_bridges)
-    run.progressive_loader.register_hook("network", _ensure_browser_verification_configured)
-    run.progressive_loader.register_hook("extensions", _ensure_android_extensions_configured)
-    run.progressive_loader.register_hook("sources", _ensure_android_extensions_configured)
-    run.progressive_loader.register_hook("anime", _ensure_android_extensions_configured)
-    run.progressive_loader.register_hook("sources", _ensure_seanime_configured)
+    for _hook_group in (
+        "core_services",
+        "network",
+        "extensions",
+        "sources",
+        "anime",
+        "downloads",
+        "media",
+        "playback",
+        "subtitles",
+    ):
+        run.progressive_loader.register_hook(_hook_group, _configure_core_bridges)
 
     original_lifespan = run.app.router.lifespan_context
 
@@ -370,6 +386,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
         async with original_lifespan(app):
             hooks.ready()
             if not run.PROGRESSIVE_BOOT:
+                _configure_core_bridges()
                 _on_full_ready()
             try:
                 yield

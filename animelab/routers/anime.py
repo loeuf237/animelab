@@ -56,9 +56,12 @@ async def search_api(
         # APK searches can expand seasons and films using several HTTP calls.
         # Let their bounded search worker (90 s) and parent (105 s) finish;
         # cancelling them after 12 s turns a healthy source into an error.
-        timeout = 120 if getattr(provider, 'runtime', '') == 'android-apk' else (
+        runtime_name = getattr(provider, 'runtime', '')
+        timeout = 120 if runtime_name == 'android-apk' else (
             45 if expands or source_id.endswith('.franime') else (
-                35 if getattr(provider, 'runtime', '') == 'seanime' else 25
+                35 if runtime_name == 'seanime' else (
+                    12 if runtime_name == 'recipe' else 25
+                )
             )
         )
         return await asyncio.wait_for(service.search_anime(q.strip()), timeout=timeout)
@@ -408,7 +411,7 @@ async def api_home_feed(source: Optional[str] = Query(None)):
     """
     registered = source_registry.all()
     enabled_extensions = [provider.service for provider in registered if provider.imported]
-    requested_source = (source or "").strip().lower()
+    requested_source = source.strip().lower() if isinstance(source, str) else ""
 
     async def fetch(provider):
         runtime_name = getattr(provider.service, "runtime", "")

@@ -144,7 +144,12 @@ class LulustreamExtractor(BaseVideoExtractor):
                 urls = parse_lulu_sources(resp.text)
                 if not urls:
                     return None
-                cdn_headers = effective_embed_headers(url, str(getattr(resp, "url", "") or ""))
+                final_url = str(getattr(resp, "url", "") or "")
+                cdn_headers = effective_embed_headers(url, final_url)
+                req_headers_sent = getattr(getattr(resp, "request", None), "headers", None)
+                sent_ua = req_headers_sent.get("user-agent") if req_headers_sent else None
+                if sent_ua and cdn_headers.get("User-Agent") == source_http.default_user_agent:
+                    cdn_headers["User-Agent"] = sent_ua
                 video_url, subtitles = urls[0], []
                 if ".m3u8" in video_url.lower():
                     master = await client.get(video_url, headers=cdn_headers)
