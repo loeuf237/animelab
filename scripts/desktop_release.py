@@ -73,7 +73,7 @@ def prepare():
     (target / 'build-info.json').write_text(json.dumps(manifest, indent=2))
     (target / 'MEDIA-SOURCES.txt').write_text(
         'FFmpeg project: https://ffmpeg.org/\nLinux: Ubuntu package repositories\n'
-        'macOS: Homebrew ffmpeg formula\nWindows: Chocolatey ffmpeg package / Gyan builds\n'
+        'macOS: Martin Riedl static FFmpeg builds (https://ffmpeg.martin-riedl.de/)\nWindows: Chocolatey ffmpeg package / Gyan builds\n'
         'Build versions and license notices are recorded beside this file.\n')
     license_dir = target / 'python-package-licenses'
     for package in metadata.distributions():
