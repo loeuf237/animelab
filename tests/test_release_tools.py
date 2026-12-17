@@ -208,3 +208,8 @@ def test_desktop_release_supports_non_publishing_test_runs_and_macos_45m_timeout
     matrix = {item['label']: item for item in workflow['jobs']['build']['strategy']['matrix']['include']}
     assert matrix['macOS-arm64']['timeout'] == 45
     assert matrix['macOS-x64']['timeout'] == 45
+    macos_media = next(step for step in workflow['jobs']['build']['steps'] if step.get('name') == 'macOS media tools')
+    assert 'brew install ffmpeg' not in macos_media['run']
+    assert 'shasum -a 256' in macos_media['run']
+    assert 'ANIMAN_FFMPEG_BINARY' in macos_media['run']
+    assert 'ANIMAN_FFPROBE_BINARY' in macos_media['run']
