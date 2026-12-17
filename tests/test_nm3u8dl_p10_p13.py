@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -23,6 +24,8 @@ from scripts.nm3u8dl_fixtures import generate
 
 @pytest.fixture
 def corpus(tmp_path):
+    if not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
+        pytest.skip('FFmpeg and ffprobe required')
     generate(tmp_path/'fixtures')
     return FixtureOrigin(tmp_path/'fixtures')
 
@@ -310,3 +313,9 @@ def test_manual_workflow_does_not_publish_or_bundle_the_prototype():
     assert 'contents: write' not in workflow and 'tags:' not in workflow and 'push:' not in workflow
     assert 'build/nm3u8dl-evaluation/N_m3u8DL-RE' not in (root/'animelab.spec').read_text()
     assert 'N_m3u8DL' not in (root/'Dockerfile').read_text()
+
+
+def test_corpus_fixture_skips_without_ffmpeg(monkeypatch, tmp_path):
+    monkeypatch.setattr(shutil, 'which', lambda name: None)
+    with pytest.raises(pytest.skip.Exception):
+        corpus.__wrapped__(tmp_path)
