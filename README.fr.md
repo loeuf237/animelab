@@ -119,6 +119,15 @@ Détails complets dans [docs/releases/v0.4.11.md](docs/releases/v0.4.11.md) (et 
 | **macOS (Apple Silicon)** | [`AnimeLab-v0.4.11-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-macOS-arm64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
 | **macOS (Intel x64)** | [`AnimeLab-v0.4.11-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-macOS-x64-UNTESTED.zip) | **Expérimental** — compilé en CI, non testé sur Mac |
 
+<details>
+<summary>Installation Android : Google Play Protect &amp; Obtainium</summary>
+
+- **Avertissement Google Play Protect** : AnimeLab étant un projet open-source distribué hors Google Play, intégrant un moteur Python/FFmpeg local et le support optionnel des extensions APK, Play Protect peut afficher *« Appli dangereuse bloquée »* lors de l’installation. Si votre APK provient bien des releases GitHub officielles ci-dessus, touchez **Plus de détails → Installer quand même** uniquement pour cette installation — **ne désactivez jamais Google Play Protect globalement**.
+- **Vérifier l’intégrité et le certificat** : Chaque release fournit `SHA256SUMS.txt` et sa signature Ed25519 `SHA256SUMS.txt.sig`. Les APK officiels sont toujours signés avec le certificat de production fixe SHA-256 `bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5` (permettant les mises à jour sur place sans désinstaller).
+- **Mises à jour automatiques via Obtainium** : Ajoutez `https://github.com/loeuf237/animelab` dans [Obtainium](https://obtainium.imranr.dev/) avec le filtre d’APK regex `AnimeLab-.*-Android-arm64\.apk` pour suivre automatiquement les releases GitHub signées.
+
+</details>
+
 ---
 
 ## Sources, extensions & vérification
@@ -142,7 +151,7 @@ Un mode multi-utilisateurs optionnel offre des comptes gérés par administrateu
 
 ## Exécuter depuis les sources & Docker
 
-**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v0410), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
+**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v0411), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
 
 **Prérequis sources** : **Python 3.12 ou 3.13** (`.python-version` utilise `3.13`), **Node.js 22 LTS (22.13+)** + `npm`, **FFmpeg / ffprobe** dans le `PATH`, et **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 

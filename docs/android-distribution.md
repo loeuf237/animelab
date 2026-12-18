@@ -175,3 +175,10 @@ Some Android 11 MediaProvider versions only accept subtitle MIME types in
 `Movies/AnimeLab`; AnimeLab falls back there for separate subtitles and displays
 that location. A folder authorized through the system picker keeps videos and
 subtitles together, independently of MediaStore's MIME/directory restrictions.
+
+## Google Play Protect & Obtainium
+
+- **Production signing identity**: All official Android APKs (`com.animan.app`) are signed with the fixed production certificate SHA-256 `bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5` (checked by `scripts/android_publish.py`). Never rotate this key unless intentionally migrating packages, as Play Protect trust accumulates per `(packageName, certificate)`.
+- **User guidance on false positives**: Because AnimeLab is sideloaded and bundles Chaquopy + isolated `:extensions` APK support (`REQUEST_INSTALL_PACKAGES`, `QUERY_ALL_PACKAGES`), Google Play Protect may warn *"Harmful app blocked"*. Direct users to verify `SHA256SUMS.txt` / `SHA256SUMS.txt.sig` and tap **More details → Install anyway** per install — **never recommend disabling Play Protect globally**.
+- **Obtainium tracking**: Users can track GitHub Releases cleanly using [Obtainium](https://obtainium.imranr.dev/) with source URL `https://github.com/loeuf237/animelab` and APK filter regex `AnimeLab-.*-Android-arm64\.apk`.
+- **Maintainer Play Protect appeal workflow**: After publishing a signed release, verify the uploaded APK on [VirusTotal](https://www.virustotal.com/) and, if Play Protect flags the release, submit an appeal via the [Google Play Protect Appeals Form](https://support.google.com/googleplay/android-developer/contact/protectappeals) providing the direct GitHub Release APK URL, APK SHA-256, signing certificate SHA-256, public repository URL, and explicit scoping details for Chaquopy and `:extensions`.
