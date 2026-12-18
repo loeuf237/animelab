@@ -79,6 +79,15 @@
       </button>
     </div>
 
+    <details
+      v-if="flow.snapshot?.runtime === 'android' && flow.update?.status === 'available'"
+      class="play-protect-guide"
+    >
+      <summary>{{ $t('ui.play_protect_warning_title') }}</summary>
+      <p>{{ $t('ui.play_protect_warning_body') }}</p>
+      <p>{{ $t('ui.play_protect_verify_checksums') }}</p>
+    </details>
+
     <p
       v-if="flow.installStatus && flow.installStatus.state !== 'idle'"
       role="status"
@@ -221,6 +230,23 @@ async function changeChannel(nextChannel: string) {
 }
 .update-actions .btn {
   white-space: normal;
+}
+.play-protect-guide {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.play-protect-guide summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+.play-protect-guide p {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
 }
 
 @media (max-width: 768px) {
