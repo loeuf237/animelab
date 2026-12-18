@@ -122,6 +122,14 @@
           <p v-if="flow.screen === 'update'" class="setup-fine-print">
             {{ $t('ui.download_the_release_then_follow_your_system_s_i') }}
           </p>
+          <details
+            v-if="flow.screen === 'update' && flow.snapshot?.runtime === 'android'"
+            class="storage-guide play-protect-guide"
+          >
+            <summary>{{ $t('ui.play_protect_warning_title') }}</summary>
+            <p>{{ $t('ui.play_protect_warning_body') }}</p>
+            <p>{{ $t('ui.play_protect_verify_checksums') }}</p>
+          </details>
         </template>
         <template v-else>
           <Rocket class="setup-hero-icon" aria-hidden="true" />
