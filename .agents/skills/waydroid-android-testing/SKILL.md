@@ -28,8 +28,10 @@ export ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/l
 
 ### Packaging Constraint for Python Changes
 - Check `android/requirements.txt`: `cryptography` is **intentionally excluded** on Android (`# Android AES uses javax.crypto`).
-- Any desktop `cryptography` import in backend modules imported during Android startup or scraping **must** be lazy with a `javax.crypto` (`java.jclass`) fallback when `ModuleNotFoundError` occurs (see `animelab/services/recipe_runtime.py` and `animelab/media_tools.py`).
+- Any desktop `cryptography` import in backend modules imported during Android startup or scraping **must** be lazy with a `javax.crypto` (`java.jclass`) fallback when `ModuleNotFoundError` occurs (see `animelab/services/extensions/recipes/runtime.py` and `animelab/media_tools.py`).
 - Never edit generated copies under `android/app/src/main/python/` directly; edit top-level `animelab/` or `android_runtime.py` and let `:app:syncPythonSource` copy them during Gradle build.
+- Before assembling the APK for startup/verification/source changes, also run quick local invariant checks:
+  `uv run --locked python -m pytest tests/test_android_release.py tests/test_lazy_boot_invariants.py -q`.
 
 ## 2. Start & Unfreeze Waydroid
 
@@ -113,8 +115,9 @@ sudo waydroid shell -- am instrument -w -r com.animan.app.a11test.test/androidx.
 Expected outcome:
 - `EmbeddedEngineTest#embeddedEngineAndNativeMedia` passes (Chaquopy startup, FastAPI HTTP routes, Vue WebView onboarding + home render, `DocumentsUI` picker cancel, `ffmpeg`/`ffprobe` native media + AES-128 HLS + subtitle mux + MediaStore export hash check, `SeanimeJsBridge.validateSyntax` + `invoke`, self-update inspection).
 - `ExtensionResponsePipeTest` (2 tests) passes.
+- `VerificationFlowTest` (2 tests) passes (verifies in-app `VerificationActivity` WebView routing rather than external browser fallback).
 - `NativeExtensionIntegrationTest` and `SourceJourneyTest` skip via `assumeTrue` unless opt-in fixture/network args (`-e install_native_fixture true`) are supplied.
-- Expect `OK (6 tests)` and 0 failures.
+- Expect `OK (8 tests)` (5 active + 3 opt-in skipped via `AssumptionViolatedException`) and 0 failures.
 
 ### Run `:extension-probe` Suite
 

@@ -218,7 +218,7 @@ https://cdn.example/1080p/index.m3u8
         seg_bytes = b"\x47" * 2048
         return httpx.Response(200, content=seg_bytes, headers={"Content-Length": str(len(seg_bytes))})
 
-    async def fake_assemble(t, output_path, segments_dir, total_segments):
+    async def fake_assemble(t, output_path, segments_dir, total_segments, **_kwargs):
         output_path.write_bytes(b"\x00\x00\x00\x20ftypisom" + b"\x11" * (60 * 1024))
         t.status = DownloadStatus.COMPLETED
         t.progress = 100.0
