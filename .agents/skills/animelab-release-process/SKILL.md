@@ -1,6 +1,6 @@
 ---
 name: animelab-release-process
-description: Prepare, validate, tag, and publish unified AnimeLab releases across Windows, Linux, macOS, and Android. Use when asked to bump version numbers, prepare release notes, update README downloads, or publish a `v0.*` GitHub release.
+description: Prepare, validate, tag, and publish unified AnimeLab releases across Windows, Linux, macOS, and Android. Use when asked to bump version numbers, prepare release notes, update README downloads, publish a `v0.*` GitHub release, or optionally scan/submit Android releases to VirusTotal and Google Play Protect.
 ---
 
 # AnimeLab Cross-Platform Release Runbook
@@ -65,3 +65,26 @@ If Android code, `frontend/dist`, or packaged Python files changed, also run the
    gh release view vX.Y.Z --json url,tagName,isDraft,isPrerelease,assets --jq '{url, tagName, isDraft, assets: [.assets[].name]}'
    ```
 4. Refresh roadmap issue `#12` (`Post-vX.Y.Z`) if appropriate.
+
+## 6. Optional Post-Release: VirusTotal Scan & Google Play Protect Submission
+
+**Strictly optional:** Never run or block a release on this step automatically. After publishing `vX.Y.Z`, ask the user if they want to perform the VirusTotal binary scan and prepare the Google Play Protect submission (unless already explicitly requested).
+
+1. **Download & verify the published APK:**
+   ```bash
+   mkdir -p /tmp/animelab-release-vX.Y.Z
+   gh release download vX.Y.Z -p "AnimeLab-vX.Y.Z-Android-arm64.apk" -p "SHA256SUMS.txt" --dir /tmp/animelab-release-vX.Y.Z --clobber
+   (cd /tmp/animelab-release-vX.Y.Z && sha256sum -c SHA256SUMS.txt --ignore-missing)
+   ```
+   Capture `APK_SHA256` (`sha256sum /tmp/animelab-release-vX.Y.Z/AnimeLab-vX.Y.Z-Android-arm64.apk`) and `versionCode` from `android/app/build.gradle.kts`.
+
+2. **VirusTotal binary scan (file, NOT URL):**
+   - If `VT_API_KEY` is set in the environment: check `GET https://www.virustotal.com/api/v3/files/$APK_SHA256`; if HTTP 404, request a large-file upload URL via `GET https://www.virustotal.com/api/v3/files/upload_url` (APK is >32 MB), upload the APK, and wait for the analysis summary (`0 / N` clean).
+   - Otherwise: give the user the local file path `/tmp/animelab-release-vX.Y.Z/AnimeLab-vX.Y.Z-Android-arm64.apk` to upload manually on `https://www.virustotal.com/` (remind them to scan the **file**, not the GitHub URL), then verify the detection URL `https://www.virustotal.com/gui/file/<APK_SHA256>/detection` shows `0 / N`.
+
+3. **Prepare Google Play Protect Appeals submission:**
+   - Always point to the English form URL with `?hl=en` (localized URLs redirect to the wrong generic `play.google.com/console/help` form):
+     `https://support.google.com/googleplay/android-developer/contact/protectappeals?hl=en`
+   - Read [references/play-protect-appeal-template.md](./references/play-protect-appeal-template.md) and output a ready-to-paste summary filled with `{{DEVELOPER_NAME}}` (default `AnimeLab` or the submitting maintainer's name/handle), `vX.Y.Z`, `versionCode`, `APK_SHA256`, VirusTotal report URL & score, and fixed signing cert SHA-256 `bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5`.
+
+4. **Cleanup:** Remove `/tmp/animelab-release-vX.Y.Z` once the user confirms submission or no longer needs the downloaded APK.
