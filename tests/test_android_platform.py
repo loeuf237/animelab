@@ -64,8 +64,11 @@ def test_android_hls_assembly_uses_absolute_paths_without_process_cwd(tmp_path, 
             calls.append(args)
             manifest = Path(args[args.index("-i") + 1])
             assert tool == "ffmpeg" and timeout == 300000
-            assert manifest.is_absolute() and Path(args[-1]).is_absolute()
-            assert manifest.read_text() == "file 'seg_00000.ts'\n"
+            assert args[args.index("-f") + 1] == "hls"
+            assert "-protocol_whitelist" in args and "-allowed_extensions" in args
+            assert manifest.name == "local.m3u8" and manifest.is_absolute() and Path(args[-1]).is_absolute()
+            text = manifest.read_text()
+            assert "#EXTM3U" in text and "seg_00000.ts" in text and "#EXT-X-ENDLIST" in text
             assert (manifest.parent / "seg_00000.ts").read_bytes() == b"transport segment"
             Path(args[-1]).write_bytes(b"native remuxed output")
             return json.dumps({"returncode": 0, "stdout": "", "stderr": ""})

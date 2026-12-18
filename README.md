@@ -10,13 +10,13 @@
 
 <p>
   <a href="https://getanimelab.pages.dev">Website</a> ·
-  <a href="https://github.com/loeuf237/animelab/releases/latest">Latest Release (v0.4.10)</a> ·
-  <a href="docs/releases/v0.4.10.md">Release Notes</a> ·
+  <a href="https://github.com/loeuf237/animelab/releases/latest">Latest Release (v0.4.11)</a> ·
+  <a href="docs/releases/v0.4.11.md">Release Notes</a> ·
   <a href="https://github.com/loeuf237/animelab/issues/12">Roadmap (#12)</a>
 </p>
 
 <p>
-  <a href="https://github.com/loeuf237/animelab/releases/tag/v0.4.10"><img src="https://img.shields.io/badge/release-v0.4.10-0ea5e9?style=flat-square" alt="Release v0.4.10"></a>
+  <a href="https://github.com/loeuf237/animelab/releases/tag/v0.4.11"><img src="https://img.shields.io/badge/release-v0.4.11-0ea5e9?style=flat-square" alt="Release v0.4.11"></a>
   <a href="https://github.com/loeuf237/animelab/actions"><img src="https://img.shields.io/github/actions/workflow/status/loeuf237/animelab/ci.yml?branch=main&style=flat-square" alt="CI Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-22c55e?style=flat-square" alt="License: GPL-3.0-only"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20macOS%20(exp.)-6366f1?style=flat-square" alt="Platforms">
@@ -99,26 +99,25 @@ Captured on **Linux (AMOLED Dark)** and **Android ARM64 (Waydroid)** with live `
 
 ---
 
-## What's New in v0.4.10
+## What's New in v0.4.11
 
-- **10-language UI & RTL support**: Migrated interface to `vue-i18n` with French, English, Spanish, German, Italian, Portuguese (BR), Japanese, Simplified Chinese, Russian, and Arabic.
-- **Native Sources SDK & Local Import**: Update or toggle built-in sources independently and import local `.json` recipes or `.py` source scripts ([source creation guide](docs/CREATING_SOURCES.md)).
-- **Faster Library-first startup & mobile Material 3 hub**: Launches straight into Library with lazy background hydration, slow-network Home pagination, and new **Teal** and **Indigo** palettes.
-- **Multi-quality HLS & Android/Desktop reliability**: Selects requested `.m3u8` resolutions accurately, fixes French-Manga live progress estimation, and repairs AnimePahe FFmpeg/AAC verification, non-`.m3u8` HLS redirects, and Android WebView checks.
+- **Fixed Luluvid / French-Manga MKV subtitle desync**: Replaced `-f concat` HLS segment stitching with continuous local HLS remuxing (`-f hls`), eliminating cumulative MPEG-TS PTS drift (~80–125 ms per segment) that made subtitles run ahead of video.
+- **Hardened HLS WebVTT & multi-track subtitle pipelines**: Handled advancing `X-TIMESTAMP-MAP` offsets, boundary cue ID deduplication, chronological sorting, and segmented `.m3u8` subtitle inputs in `OutputProcessor`.
+- **10-language UI, Native Sources SDK & Material 3 Hub (`v0.4.10`)**: Full `vue-i18n` localization, versioned local/community sources (`animelab-sources`), Library-first instant startup, and Teal/Indigo palettes.
 
-Full details in [docs/releases/v0.4.10.md](docs/releases/v0.4.10.md).
+Full details in [docs/releases/v0.4.11.md](docs/releases/v0.4.11.md) (see also [v0.4.10 notes](docs/releases/v0.4.10.md)).
 
 ---
 
-## Downloads (v0.4.10)
+## Downloads (v0.4.11)
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **Windows (x64)** | [`AnimeLab-v0.4.10-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Windows-x64.zip) | Native WebView2 window + tray launcher |
-| **Linux (x64)** | [`AnimeLab-v0.4.10-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Linux-x64.tar.gz) | Portable bundle (`run.sh` / WebUI) |
-| **Android (ARM64)** | [`AnimeLab-v0.4.10-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-Android-arm64.apk) | Signed ARM64 APK — tested on device & Waydroid |
-| **macOS (Apple Silicon)** | [`AnimeLab-v0.4.10-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-macOS-arm64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
-| **macOS (Intel x64)** | [`AnimeLab-v0.4.10-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.10/AnimeLab-v0.4.10-macOS-x64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
+| **Windows (x64)** | [`AnimeLab-v0.4.11-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-Windows-x64.zip) | Native WebView2 window + tray launcher |
+| **Linux (x64)** | [`AnimeLab-v0.4.11-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-Linux-x64.tar.gz) | Portable bundle (`run.sh` / WebUI) |
+| **Android (ARM64)** | [`AnimeLab-v0.4.11-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-Android-arm64.apk) | Signed ARM64 APK — tested on device & Waydroid |
+| **macOS (Apple Silicon)** | [`AnimeLab-v0.4.11-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-macOS-arm64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
+| **macOS (Intel x64)** | [`AnimeLab-v0.4.11-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.4.11/AnimeLab-v0.4.11-macOS-x64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
 
 ---
 

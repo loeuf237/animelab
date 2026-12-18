@@ -833,13 +833,26 @@ class TransferWorker:
                     validate_hls_capabilities(playlist_text)
 
             segments = []
+            segment_durations: list[float] = []
+            discontinuities: list[int] = []
             encryption = []
             current_key = None
+            pending_duration: float | None = None
+            pending_discontinuity = False
             sequence = 0
             for line in playlist_text.splitlines():
                 line = line.strip()
                 if line.startswith("#EXT-X-MEDIA-SEQUENCE:"):
                     sequence = int(line.split(":", 1)[1])
+                elif line.startswith("#EXT-X-DISCONTINUITY") and not line.startswith("#EXT-X-DISCONTINUITY-SEQUENCE"):
+                    pending_discontinuity = True
+                elif line.startswith("#EXTINF:"):
+                    raw_dur = line.split(":", 1)[1].split(",", 1)[0].strip()
+                    try:
+                        parsed_dur = float(raw_dur)
+                        pending_duration = parsed_dur if parsed_dur > 0 else None
+                    except ValueError:
+                        pending_duration = None
                 elif line.startswith("#EXT-X-KEY:"):
                     attrs = dict(re.findall(r'(\w+)=("[^"\n]*"|[^,\n]*)', line.split(":", 1)[1]))
                     method = attrs.get("METHOD", "NONE")
@@ -856,7 +869,12 @@ class TransferWorker:
                 elif line.startswith(("#EXT-X-BYTERANGE:", "#EXT-X-MAP:")):
                     raise ValueError("HLS byte ranges and initialization maps require a dedicated assembler")
                 elif line and not line.startswith("#"):
+                    if pending_discontinuity and segments:
+                        discontinuities.append(len(segments))
+                    pending_discontinuity = False
                     segments.append(urljoin(sub_url, line))
+                    segment_durations.append(pending_duration if pending_duration is not None else 10.0)
+                    pending_duration = None
                     encryption.append((current_key[0], current_key[1] or sequence.to_bytes(16, "big")) if current_key else None)
                     sequence += 1
             keys = {}
@@ -1069,7 +1087,14 @@ class TransferWorker:
         if task.downloadSubtitles:
             await ctx._download_subtitles(task)
         ctx.scheduler.release_network(task.id)
-        if not await ctx.media_pipeline.assemble_hls(task, output_path, segments_dir, total_segments):
+        if not await ctx.media_pipeline.assemble_hls(
+            task,
+            output_path,
+            segments_dir,
+            total_segments,
+            segment_durations=segment_durations,
+            discontinuities=discontinuities,
+        ):
             return
 
         await ctx._finalize_task(task)
