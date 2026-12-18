@@ -1,6 +1,7 @@
 """Shared subtitle representation used by extractors and downloads."""
 import html
 import json
+import re
 from collections.abc import Callable
 from urllib.parse import urljoin
 from typing import Any
@@ -82,19 +83,99 @@ def hls_playlist_segments(playlist_text: str, base_url: str) -> list[str]:
             if line.strip() and not line.startswith("#")]
 
 
+_TIMESTAMP_MAP_RE = re.compile(r"X-TIMESTAMP-MAP\s*=\s*(.+)", re.IGNORECASE)
+_MPEGTS_RE = re.compile(r"MPEGTS\s*:\s*(\d+)", re.IGNORECASE)
+_LOCAL_RE = re.compile(r"LOCAL\s*:\s*(\d{1,3}:\d{2}(?::\d{2})?[.,]\d{3})", re.IGNORECASE)
+_VTT_CUE_TIMING_RE = re.compile(
+    r"^(\d{1,3}:\d{2}(?::\d{2})?[.,]\d{3})\s+-->\s+(\d{1,3}:\d{2}(?::\d{2})?[.,]\d{3})"
+)
+_MPEGTS_WRAP_TICKS = 1 << 33
+
+
+def _parse_timestamp_map_offset(header_text: str) -> float | None:
+    """Return (MPEGTS / 90000 - LOCAL) in seconds if X-TIMESTAMP-MAP is present."""
+    from animelab.services.subtitles.timing import seconds as _ts_seconds
+
+    match = _TIMESTAMP_MAP_RE.search(header_text)
+    if not match:
+        return None
+    mapping = match.group(1)
+    mpegts_m = _MPEGTS_RE.search(mapping)
+    local_m = _LOCAL_RE.search(mapping)
+    if not (mpegts_m and local_m):
+        return None
+    mpegts_ticks = int(mpegts_m.group(1)) % _MPEGTS_WRAP_TICKS
+    return (mpegts_ticks / 90000.0) - _ts_seconds(local_m.group(1))
+
+
+def _canonical_vtt_cue(block: str) -> tuple[float, float, str] | None:
+    """Extract (start_sec, end_sec, normalized_cue) stripping optional cue identifiers."""
+    from animelab.services.subtitles.timing import seconds as _ts_seconds
+
+    lines = block.split("\n")
+    timing_idx = -1
+    timing_match = None
+    for idx, line in enumerate(lines):
+        m = _VTT_CUE_TIMING_RE.match(line.strip())
+        if m:
+            timing_idx = idx
+            timing_match = m
+            break
+    if timing_idx < 0 or timing_match is None:
+        return None
+    # Drop cue identifier line(s) before timing so segment-local IDs (1, 2, 3...)
+    # never cause boundary-repeated cues to duplicate or mismatch.
+    cue_lines = lines[timing_idx:]
+    cue_body = "\n".join(cue_lines).strip("\n")
+    return _ts_seconds(timing_match.group(1)), _ts_seconds(timing_match.group(2)), cue_body
+
+
 def merge_webvtt_segments(texts: list[str]) -> str:
-    """Join HLS WebVTT segments into one file (cue times are already absolute)."""
-    blocks: list[str] = []
+    """Join HLS WebVTT segments into one monotonic, deduplicated WebVTT file.
+
+    Handles both absolute-timestamp segments (e.g. Lulustream) and relative
+    segments whose ``X-TIMESTAMP-MAP`` advances per segment (RFC 8216 §3.5).
+    """
+    from animelab.services.subtitles.timing import shift as _shift_subtitles
+
+    entries: list[tuple[float, float, int, str]] = []
     seen: set[str] = set()
-    for text in texts:
-        text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
-        for block in text.split("\n\n"):
+    base_ts_offset: float | None = None
+    order = 0
+
+    for raw in texts:
+        text = raw.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+        seg_offset = _parse_timestamp_map_offset(text)
+        delta = 0.0
+        if seg_offset is not None:
+            if base_ts_offset is None:
+                base_ts_offset = seg_offset
+            else:
+                delta = seg_offset - base_ts_offset
+                wrap_sec = _MPEGTS_WRAP_TICKS / 90000.0
+                if delta < -(wrap_sec / 2.0):
+                    delta += wrap_sec
+                elif delta > (wrap_sec / 2.0):
+                    delta -= wrap_sec
+
+        if abs(delta) > 0.001:
+            text = _shift_subtitles(text.encode("utf-8"), delta, ".vtt").decode("utf-8")
+
+        for block in re.split(r"\n{2,}", text):
             block = block.strip("\n")
-            if not block or block.startswith(("WEBVTT", "X-TIMESTAMP-MAP")):
+            if not block or block.startswith(("WEBVTT", "X-TIMESTAMP-MAP", "NOTE")):
                 continue
-            if block not in seen:  # cues spanning a segment boundary are repeated
-                seen.add(block)
-                blocks.append(block)
+            parsed = _canonical_vtt_cue(block)
+            if parsed is None:
+                continue
+            start_s, end_s, cue_body = parsed
+            if cue_body not in seen:  # cues spanning a segment boundary are repeated
+                seen.add(cue_body)
+                entries.append((start_s, end_s, order, cue_body))
+                order += 1
+
+    entries.sort(key=lambda item: (item[0], item[1], item[2]))
+    blocks = [item[3] for item in entries]
     return "WEBVTT\n\n" + "\n\n".join(blocks) + ("\n" if blocks else "")
 
 

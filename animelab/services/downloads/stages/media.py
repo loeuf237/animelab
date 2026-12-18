@@ -659,50 +659,143 @@ class MediaPipeline:
             logger.error("Error generating NFO: %s", e)
 
 
-    async def assemble_hls(self, task, output_path, segments_dir, total_segments):
+    async def assemble_hls(
+        self,
+        task,
+        output_path,
+        segments_dir,
+        total_segments,
+        *,
+        segment_durations: list[float] | None = None,
+        discontinuities: list[int] | None = None,
+    ):
         task.phase = 'assembling'
         self.manager.broadcast_update(task)
-        return await self.budget.run(task, self.jobs, self._assemble_hls,
-                                     task, output_path, segments_dir, total_segments)
+        return await self.budget.run(
+            task,
+            self.jobs,
+            self._assemble_hls,
+            task,
+            output_path,
+            segments_dir,
+            total_segments,
+            segment_durations=segment_durations,
+            discontinuities=discontinuities,
+        )
 
-    def _assemble_hls(self, task, output_path, segments_dir, total_segments):
+    def _assemble_hls(
+        self,
+        task,
+        output_path,
+        segments_dir,
+        total_segments,
+        *,
+        segment_durations: list[float] | None = None,
+        discontinuities: list[int] | None = None,
+    ):
         ctx = self.manager
-        # FFmpeg's concat demuxer resolves segment names relative to its list.
-        # JNI has no per-command working directory: never change process cwd.
+        # FFmpeg's HLS demuxer resolves segment names relative to the playlist
+        # without changing process cwd (critical for Android JNI).
+        # Using a local HLS playlist preserves continuous MPEG-TS PTS across
+        # segment boundaries, avoiding the cumulative PTS-gap drift (~70-125ms
+        # per segment on Lulustream/staggered A/V TS streams) that FFmpeg's
+        # `concat` demuxer introduces when stitching independent segment durations.
         output_path = Path(output_path).resolve()
         segments_dir = Path(segments_dir).resolve()
         task.phase = "assembling"
         task.reset_speed()
 
-        # Assemblage final sans perte des segments HLS
         logger.info("Assembling %d HLS segments to %s", total_segments, task.fileName)
-        temp_output = output_path.with_suffix(".tmp.mp4")
+        target_suffix = output_path.suffix.lower() if output_path.suffix.lower() in (".mp4", ".mkv") else ".mp4"
+        temp_output = output_path.with_suffix(".tmp" + target_suffix)
         if temp_output.exists():
             temp_output.unlink(missing_ok=True)
 
-        concat_file = segments_dir / "concat_list.txt"
-        with open(concat_file, "w", encoding="utf-8") as f_concat:
-            for idx in range(total_segments):
-                sf = segments_dir / f"seg_{idx:05d}.ts"
-                f_concat.write(f"file '{sf.name}'\n")
+        disc_set = set(discontinuities or ())
+        durations = [
+            float(segment_durations[idx])
+            if segment_durations and idx < len(segment_durations) and segment_durations[idx] > 0
+            else 10.0
+            for idx in range(total_segments)
+        ]
+        target_duration = max(1, int(-(-max(durations, default=10.0) // 1)))
+
+        playlist_file = segments_dir / "local.m3u8"
+        playlist_lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:3",
+            f"#EXT-X-TARGETDURATION:{target_duration}",
+            "#EXT-X-PLAYLIST-TYPE:VOD",
+            "#EXT-X-MEDIA-SEQUENCE:0",
+        ]
+        for idx in range(total_segments):
+            if idx in disc_set and idx > 0:
+                playlist_lines.append("#EXT-X-DISCONTINUITY")
+            playlist_lines.append(f"#EXTINF:{durations[idx]:.3f},")
+            playlist_lines.append(f"seg_{idx:05d}.ts")
+        playlist_lines.append("#EXT-X-ENDLIST")
+        playlist_file.write_text("\n".join(playlist_lines) + "\n", encoding="utf-8")
 
         merged = False
-        if ctx.is_ffmpeg_available() and task.fileName.endswith(".mp4"):
+        if ctx.is_ffmpeg_available() and task.fileName.lower().endswith((".mp4", ".mkv")):
             remux_cmd = [
                 "ffmpeg", "-v", "error", "-y",
-                "-f", "concat",
-                "-safe", "0",
-                "-i", str(concat_file),
+                "-protocol_whitelist", "file,crypto,data",
+                "-allowed_extensions", "ALL",
+                "-f", "hls",
+                "-i", str(playlist_file),
+                "-map", "0:v",
+                "-map", "0:a?",
+                "-dn",
                 "-c", "copy",
-                "-bsf:a", "aac_adtstoasc",
-                str(temp_output)
             ]
+            if target_suffix == ".mp4":
+                remux_cmd.extend(["-bsf:a", "aac_adtstoasc", "-movflags", "+faststart"])
+            remux_cmd.append(str(temp_output))
             result = self._run_media(task, remux_cmd)
             r_rc = result.returncode
-            if r_rc and media_tools.is_native():
-                raise RuntimeError("Android HLS remux failed: " + result.stderr[-1000:])
             if r_rc == 0 and temp_output.exists() and temp_output.stat().st_size > 0:
                 merged = True
+            elif not media_tools.is_native() and not disc_set:
+                # Fallback 1: direct MPEG-TS byte-stream concatenation preserves continuous PTS
+                # without concat-demuxer duration inflation when there are no discontinuities.
+                temp_output.unlink(missing_ok=True)
+                combined_ts = segments_dir / "combined.tmp.ts"
+                try:
+                    all_mpegts = total_segments > 0
+                    with open(combined_ts, "wb") as out_ts:
+                        for idx in range(total_segments):
+                            sf = segments_dir / f"seg_{idx:05d}.ts"
+                            if not sf.is_file() or sf.stat().st_size == 0:
+                                all_mpegts = False
+                                break
+                            with open(sf, "rb") as in_ts:
+                                head = in_ts.read(1)
+                                if head != b"\x47":
+                                    all_mpegts = False
+                                    break
+                                out_ts.write(head)
+                                shutil.copyfileobj(in_ts, out_ts, length=65536)
+                    if all_mpegts:
+                        ts_cmd = [
+                            "ffmpeg", "-v", "error", "-y",
+                            "-f", "mpegts",
+                            "-i", str(combined_ts),
+                            "-map", "0:v",
+                            "-map", "0:a?",
+                            "-dn",
+                            "-c", "copy",
+                        ]
+                        if target_suffix == ".mp4":
+                            ts_cmd.extend(["-bsf:a", "aac_adtstoasc", "-movflags", "+faststart"])
+                        ts_cmd.append(str(temp_output))
+                        ts_res = self._run_media(task, ts_cmd)
+                        if ts_res.returncode == 0 and temp_output.exists() and temp_output.stat().st_size > 0:
+                            merged = True
+                finally:
+                    combined_ts.unlink(missing_ok=True)
+            if not merged and media_tools.is_native():
+                raise RuntimeError("Android HLS remux failed: " + result.stderr[-1000:])
 
         if not merged:
             # Fallback concaténation binaire directe

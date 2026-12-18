@@ -319,3 +319,209 @@ def test_cancel_download_clears_orphaned_verification_block(monkeypatch):
         assert state.last_error is None
     finally:
         state.blocked_url, state.blocked_scope, state.last_error = old
+
+
+def test_merge_webvtt_segments_handles_advancing_timestamp_map_and_cue_ids():
+    from animelab.services.subtitles.service import merge_webvtt_segments
+
+    merged_relative = merge_webvtt_segments([
+        (
+            "WEBVTT\r\n"
+            "X-TIMESTAMP-MAP=MPEGTS:90000,LOCAL:00:00:00.000\r\n\r\n"
+            "NOTE Segment 0\r\n\r\n"
+            "1\r\n"
+            "00:00:01.000 --> 00:00:04.000\r\n"
+            "Premiere ligne\r\n\r\n"
+            "2\r\n"
+            "00:00:08.000 --> 00:00:10.000\r\n"
+            "Fin seg 0"
+        ),
+        (
+            "WEBVTT\r\n"
+            "X-TIMESTAMP-MAP=MPEGTS:990000,LOCAL:00:00:00.000\r\n\r\n"
+            "1\r\n"
+            "00:00:01.500 --> 00:00:03.500\r\n"
+            "Apres dix secondes"
+        ),
+    ])
+    assert "NOTE Segment 0" not in merged_relative
+    assert "X-TIMESTAMP-MAP" not in merged_relative
+    assert "00:00:11.500 --> 00:00:13.500\nApres dix secondes" in merged_relative
+    assert merged_relative.index("Fin seg 0") < merged_relative.index("Apres dix secondes")
+
+    # Constant X-TIMESTAMP-MAP keeps cues unshifted, strips segment-local cue IDs, and deduplicates.
+    merged_constant = merge_webvtt_segments([
+        "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n2\n00:00:08.000 --> 00:00:12.000\nFrontiere\n",
+        "WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n1\n00:00:08.000 --> 00:00:12.000\nFrontiere\n\n2\n00:00:12.000 --> 00:00:14.000\nB\n",
+    ])
+    assert merged_constant.count("Frontiere") == 1
+    assert "00:00:08.000 --> 00:00:12.000\nFrontiere" in merged_constant
+    assert "00:00:12.000 --> 00:00:14.000\nB" in merged_constant
+
+
+def test_assemble_hls_preserves_continuous_ts_pts_without_concat_drift(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+    import pytest
+
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        pytest.skip("FFmpeg and ffprobe required")
+
+    from animelab.models.download_task import DownloadTask
+    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.library_service import library_service
+
+    # Produce staggered A/V HLS segments (audio offset early so TS segment format.duration
+    # exceeds true video PTS length, reproducing Lulustream's concat-demuxer drift).
+    src_dir = tmp_path / "hls_src"
+    src_dir.mkdir()
+    master_m3u8 = src_dir / "play.m3u8"
+    subprocess.run([
+        "ffmpeg", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "testsrc=size=160x90:rate=24:duration=12",
+        "-f", "lavfi", "-itsoffset", "-0.09", "-i", "sine=frequency=440:sample_rate=48000:duration=12",
+        "-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-keyint_min", "24", "-sc_threshold", "0",
+        "-c:a", "aac",
+        "-f", "hls", "-hls_time", "3", "-hls_list_size", "0",
+        str(master_m3u8),
+    ], check=True)
+
+    seg_files = sorted(src_dir.glob("*.ts"))
+    assert len(seg_files) >= 3
+    extinfs = [
+        float(line.split(":", 1)[1].rstrip(","))
+        for line in master_m3u8.read_text().splitlines()
+        if line.startswith("#EXTINF:")
+    ]
+
+    segs_dir = tmp_path / "segments"
+    segs_dir.mkdir()
+    for idx, seg_file in enumerate(seg_files):
+        seg_file.replace(segs_dir / f"seg_{idx:05d}.ts")
+
+    manager = DownloadManagerService()
+    manager.download_dir = str(tmp_path)
+    monkeypatch.setattr(library_service, "save_task", lambda task: None)
+    monkeypatch.setattr(manager, "broadcast_update", lambda task: None)
+
+    out_mp4 = tmp_path / "episode.mp4"
+    task = DownloadTask(
+        animeName="Drift Test",
+        episodeNumber=1,
+        fileName=out_mp4.name,
+        savePath=str(out_mp4),
+        subtitlesJson=json.dumps([{"url": "https://cdn.test/sub.vtt", "lang": "fr", "label": "Français"}]),
+    )
+    ok = manager.media_pipeline._assemble_hls(
+        task, out_mp4, segs_dir, len(seg_files), segment_durations=extinfs
+    )
+    assert ok and out_mp4.is_file()
+
+    pts_lines = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(out_mp4)],
+        text=True,
+    ).splitlines()
+    vtimes = sorted(float(x) for x in pts_lines if x and x != "N/A")
+    assert len(vtimes) == 288
+    gaps = [vtimes[i + 1] - vtimes[i] for i in range(len(vtimes) - 1) if (vtimes[i + 1] - vtimes[i]) > 0.08]
+    assert gaps == [], f"Unexpected inter-segment PTS freeze gaps: {gaps}"
+    assert abs((vtimes[-1] - vtimes[0]) - (12.0 - 1.0 / 24.0)) < 0.15
+
+    # Now mux an absolute WebVTT track into MKV and confirm duration stays aligned.
+    vtt_path = tmp_path / "episode.sub1.Francais.vtt"
+    vtt_path.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nDebut\n\n00:00:10.500 --> 00:00:11.800\nFin\n", encoding="utf-8")
+    task.savePathSubtitle = json.dumps([str(vtt_path)])
+    task.subtitlesJson = json.dumps([{"url": "https://cdn.test/sub.vtt", "lang": "fr", "label": "Français", "path": str(vtt_path)}])
+    manager.media_pipeline._mux_subtitles_with_ffmpeg(task)
+    assert task.savePath.endswith(".mkv")
+    srt_out = subprocess.check_output(
+        ["ffmpeg", "-v", "error", "-i", task.savePath, "-map", "0:s:0", "-f", "srt", "-"],
+        text=True,
+    )
+    assert "00:00:10,500 --> 00:00:11,800" in srt_out and "Fin" in srt_out
+
+
+def test_output_processor_acquire_inputs_supports_hls_webvtt_subtitles(tmp_path, monkeypatch):
+    import asyncio
+    from pathlib import Path
+    import httpx
+    import pytest
+
+    from animelab.models.download_task import DownloadTask
+    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.library_service import library_service
+    from animelab.services.media.output_processor import LocalTrack, OutputError
+    from animelab.services.media.output_profiles import snapshot
+
+    master_video = tmp_path / "ep.mp4"
+    master_video.write_bytes(b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isom")
+
+    manager = DownloadManagerService()
+    manager.download_dir = str(tmp_path)
+    monkeypatch.setattr(library_service, "save_task", lambda task: None)
+    monkeypatch.setattr(manager, "broadcast_update", lambda task: None)
+    monkeypatch.setattr("animelab.services.media.output_processor.is_safe_url", lambda url, *a, **kw: True)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/subs/index.m3u8":
+            return httpx.Response(200, text="#EXTM3U\n#EXTINF:10,\nseg-1.vtt\n#EXTINF:10,\nseg-2.vtt\n")
+        if request.url.path == "/subs/seg-1.vtt":
+            return httpx.Response(200, text="WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nSalut\n")
+        if request.url.path == "/subs/seg-2.vtt":
+            return httpx.Response(200, text="WEBVTT\n\n00:00:11.000 --> 00:00:12.000\nSuite\n")
+        raise AssertionError(f"Unexpected URL: {request.url}")
+
+    monkeypatch.setattr(
+        manager,
+        "_create_async_client",
+        lambda **kwargs: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            follow_redirects=True,
+            headers=kwargs.get("headers"),
+        ),
+    )
+
+    proc = manager.media_pipeline.output_processor
+    sub_track = LocalTrack(
+        id="sub:hls1",
+        kind="subtitle",
+        path=master_video,
+        lang="fr",
+        label="Français",
+        codec="vtt",
+        remote={"url": "https://cdn.example/subs/index.m3u8", "headers": {}},
+    )
+    video_track = LocalTrack(id="v:0", kind="video", path=master_video, codec="h264")
+    audio_track = LocalTrack(id="a:0", kind="audio", path=master_video, codec="aac")
+
+    task = DownloadTask(
+        animeName="Test",
+        episodeNumber=1,
+        fileName="ep.mp4",
+        savePath=str(master_video),
+        outputProfileJson=snapshot({"mode": "MKV_SOFT"}),
+    )
+    state = {"source": str(master_video), "resources": {}}
+    task.mediaJson = json.dumps({"outputState": state})
+
+    monkeypatch.setattr(proc, "inventory", lambda t, create_master=False: ([video_track, audio_track, sub_track], {"streams": [], "format": {}}))
+    monkeypatch.setattr(proc, "select", lambda t, tracks: tracks)
+
+    asyncio.run(proc.acquire_inputs(task))
+    resources = json.loads(task.mediaJson)["outputState"]["resources"]
+    cached_sub = Path(resources["sub:hls1"]["path"])
+    assert cached_sub.is_file() and cached_sub.suffix == ".vtt"
+    merged_text = cached_sub.read_text(encoding="utf-8")
+    assert "Salut" in merged_text and "Suite" in merged_text
+
+    # Audio tracks pointing to .m3u8 playlists remain rejected.
+    bad_audio = LocalTrack(
+        id="a:hls1",
+        kind="audio",
+        path=master_video,
+        codec="aac",
+        remote={"url": "https://cdn.example/audio/index.m3u8", "headers": {}},
+    )
+    monkeypatch.setattr(proc, "select", lambda t, tracks: [video_track, bad_audio])
+    with pytest.raises(OutputError, match="segmenté"):
+        asyncio.run(proc.acquire_inputs(task))

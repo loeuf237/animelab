@@ -23,7 +23,13 @@ from animelab.services.library.service import library_service
 from animelab.services.media.contracts import normalize_tracks
 from animelab.services.media.execution import MediaInterrupted
 from animelab.services.media.output_profiles import OutputProfile
-from animelab.services.subtitles.service import normalize_subtitles, subtitle_extension, subtitle_language
+from animelab.services.subtitles.service import (
+    fetch_hls_webvtt,
+    is_hls_playlist,
+    normalize_subtitles,
+    subtitle_extension,
+    subtitle_language,
+)
 from animelab.services.subtitles.timing import shift, intervals
 from animelab.services.network.http import VerificationRequired, RateLimited
 
@@ -364,7 +370,11 @@ class OutputProcessor:
                 if is_safe_path(path, [directory]) and path.is_file() and await asyncio.to_thread(digest, path, task) == cached['sha256']:
                     continue
             url = row['url']
-            if not is_safe_url(url) or urlparse(url).path.lower().endswith(('.m3u8', '.mpd')):
+            url_path_lower = urlparse(url).path.lower()
+            if not is_safe_url(url) or (
+                url_path_lower.endswith('.mpd')
+                or (url_path_lower.endswith('.m3u8') and track.kind != 'subtitle')
+            ):
                 raise OutputError('Cette piste externe nécessite un transfert segmenté non encore disponible')
             limit = 10 * 1024 * 1024 if track.kind == 'subtitle' else 2 * 1024 ** 3
             headers = dict(row.get('headers') or {})
@@ -402,6 +412,27 @@ class OutputProcessor:
                                 await self.manager._apply_throttle(task, len(block))
                             output.flush()
                             os.fsync(output.fileno())
+                    if track.kind == 'subtitle' and size > 0:
+                        raw_bytes = staging.read_bytes()
+                        if is_hls_playlist(raw_bytes):
+                            vtt_text = await fetch_hls_webvtt(
+                                client,
+                                raw_bytes.decode('utf-8-sig', errors='replace'),
+                                url,
+                                headers=headers,
+                                cancel_check=lambda: bool(task.paused or task.cancelled),
+                            )
+                            if task.paused or task.cancelled:
+                                raise MediaInterrupted('Récupération de piste interrompue')
+                            merged_bytes = vtt_text.encode('utf-8')
+                            size = len(merged_bytes)
+                            if size > limit:
+                                raise OutputError('Piste externe trop volumineuse')
+                            fingerprint = hashlib.sha256(merged_bytes)
+                            with staging.open('wb') as output:
+                                output.write(merged_bytes)
+                                output.flush()
+                                os.fsync(output.fileno())
                 if size == 0:
                     raise OutputError('Piste externe vide')
                 extension = subtitle_extension(staging.read_bytes()) if track.kind == 'subtitle' else '.audio'
