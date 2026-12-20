@@ -16,8 +16,8 @@ import pytest
 
 from animelab.services.experimental.manifest_relay import ManifestRelay,byte_range
 from animelab.services.experimental.nm3u8dl_backend import N_m3u8Backend,namespace_available,LOCK
-from animelab.services.media_contracts import ResolvedMedia,UnsupportedMedia
-from animelab.services.media_execution import MediaInterrupted
+from animelab.services.media.contracts import ResolvedMedia,UnsupportedMedia
+from animelab.services.media.execution import MediaInterrupted
 from scripts.evaluate_nm3u8dl import FixtureOrigin
 from scripts.nm3u8dl_fixtures import generate
 
@@ -178,7 +178,7 @@ async def test_network_cut_truncation_and_stop_leave_only_complete_verified_frag
 
 
 def test_production_never_silently_selects_the_experimental_backend(tmp_path):
-    from animelab.services.transfer_backends import TransferPlanner
+    from animelab.services.downloads.backends import TransferPlanner
     with pytest.raises(UnsupportedMedia):N_m3u8Backend(tmp_path,'/missing')
     planner=TransferPlanner(object())
     assert planner.select(ResolvedMedia('https://fixture.example/a.mp4')).name=='http-range'
@@ -220,10 +220,10 @@ def test_actual_network_namespace_has_no_external_route():
 
 @pytest.mark.asyncio
 async def test_relay_uses_source_http_refreshed_sessions_and_account_isolation(tmp_path,monkeypatch):
-    from animelab.services.source_http import SourceHTTPService
-    from animelab.services.proxy_service import proxy_service
+    from animelab.services.network.http import SourceHTTPService
+    from animelab.services.network.proxy import proxy_service
     from test_source_http import FakeSession
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url',lambda url:True)
     monkeypatch.setattr(proxy_service,'get_random_proxy',lambda:None)
     seen=[]
     class Raw:

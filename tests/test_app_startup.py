@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from animelab.config import settings
 from animelab.database import create_database_engine
 from animelab.migrations import migrate
-from animelab.services import app_preferences
-from animelab.services.app_updates import AppUpdates, normalize_feed, version_key, current_version, MAX_FEED_BYTES
+from animelab.services.app import preferences as app_preferences
+from animelab.services.app.updates import AppUpdates, normalize_feed, version_key, current_version, MAX_FEED_BYTES
 
 
 @pytest.fixture
@@ -22,7 +22,7 @@ def installation(tmp_path, monkeypatch):
     engine.dispose()
     monkeypatch.setattr(settings, 'DATABASE_PATH', str(path))
     monkeypatch.setattr(settings, 'DOWNLOAD_DIR', str(tmp_path / 'downloads'))
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     monkeypatch.setattr(download_manager, 'download_dir', settings.DOWNLOAD_DIR)
     monkeypatch.setattr(download_manager, 'tasks', {})
     monkeypatch.delenv('ANIMELAB_SHARED_WORKER', raising=False)
@@ -43,7 +43,7 @@ def mock_feed(monkeypatch, response):
         if isinstance(response, Exception):
             raise response
         return response
-    monkeypatch.setattr('animelab.services.app_updates.httpx.AsyncClient',
+    monkeypatch.setattr('animelab.services.app.updates.httpx.AsyncClient',
                         lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs))
     return requests
 
@@ -160,7 +160,7 @@ async def test_setup_preferences_persist_and_reject_arbitrary_configuration(inst
 async def test_selected_directory_persists_without_moving_existing_files(installation, tmp_path, monkeypatch):
     existing = tmp_path / 'existing.mp4'; existing.write_bytes(b'personal video')
     new = tmp_path / 'new-folder'
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app(), client=('127.0.0.1', 123)), base_url='http://localhost') as client:
         response = await client.post('/api/app/directory', json={'path': str(new)})
         assert response.status_code == 200
@@ -242,7 +242,7 @@ async def test_remote_preferences_do_not_disclose_host_paths(installation):
 
 @pytest.mark.asyncio
 async def test_active_media_processing_prevents_directory_changes(installation, tmp_path, monkeypatch):
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     monkeypatch.setattr(download_manager, 'tasks', {'episode': SimpleNamespace(status=SimpleNamespace(value='MUXING'))})
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app(), client=('127.0.0.1', 1)), base_url='http://test') as client:
         assert (await client.post('/api/app/directory', json={'path': str(tmp_path / 'new')})).status_code == 409
@@ -267,12 +267,12 @@ async def test_in_app_release_download_checksum_verification_and_install(install
     import io
     import tarfile
     from animelab import platform_events
-    from animelab.services.app_updates import app_updates
+    from animelab.services.app.updates import app_updates
 
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.setenv('ANIMELAB_RELEASE_VERSION', '0.1.7-beta.1')
-    monkeypatch.setattr('animelab.services.app_updates.is_safe_url_async', AsyncMock(return_value=True))
-    from animelab.services import app_updates as app_updates_module
+    monkeypatch.setattr('animelab.services.app.updates.is_safe_url_async', AsyncMock(return_value=True))
+    from animelab.services.app import updates as app_updates_module
     from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
 
     priv_pem, pub_pem = generate_ed25519_keypair()
@@ -339,7 +339,7 @@ async def test_in_app_release_download_checksum_verification_and_install(install
         return httpx.Response(404)
 
     monkeypatch.setattr(
-        'animelab.services.app_updates.httpx.AsyncClient',
+        'animelab.services.app.updates.httpx.AsyncClient',
         lambda **kwargs: original_client(**({'transport': httpx.MockTransport(handler)} | kwargs)),
     )
     app_updates.cache.clear()
@@ -390,7 +390,7 @@ async def test_extract_release_archive_preserves_internal_symlinks_and_rejects_e
     import stat
     import tarfile
     import zipfile
-    from animelab.services.app_updates import _extract_release_archive
+    from animelab.services.app.updates import _extract_release_archive
 
     tar_path = tmp_path / 'AnimeLab-v0.3.1-Linux-x64.tar.gz'
     with tarfile.open(tar_path, 'w:gz') as tf:
@@ -450,7 +450,7 @@ async def test_extract_release_archive_preserves_internal_symlinks_and_rejects_e
 
 
 def test_clean_update_launch_env_and_desktop_commands(tmp_path, monkeypatch):
-    from animelab.services.app_updates import _clean_update_launch_env, _desktop_launch_command
+    from animelab.services.app.updates import _clean_update_launch_env, _desktop_launch_command
 
     monkeypatch.setattr(sys, 'frozen', True, raising=False)
     monkeypatch.setattr(sys, '_MEIPASS', str(tmp_path / 'old_mei'), raising=False)
@@ -483,7 +483,7 @@ def test_clean_update_launch_env_and_desktop_commands(tmp_path, monkeypatch):
         '--launch',
         '--replace-instance',
     ]
-    monkeypatch.setattr('animelab.services.app_updates.shutil.which', lambda name: '/usr/bin/open' if name == 'open' else None)
+    monkeypatch.setattr('animelab.services.app.updates.shutil.which', lambda name: '/usr/bin/open' if name == 'open' else None)
     mac_bin = tmp_path / 'AnimeLab.app' / 'Contents' / 'MacOS' / 'AnimeLab'
     assert _desktop_launch_command(mac_bin, 'darwin') == [
         'open',
@@ -500,7 +500,7 @@ async def test_desktop_apply_launches_clean_replacement_and_skips_early_exit_wit
     installation, tmp_path, monkeypatch
 ):
     from animelab.desktop import state as desktop_state
-    from animelab.services.app_updates import app_updates
+    from animelab.services.app.updates import app_updates
 
     desk_dir = tmp_path / 'desktop-state'
     desk_dir.mkdir()
@@ -530,8 +530,8 @@ async def test_desktop_apply_launches_clean_replacement_and_skips_early_exit_wit
     }
     popens = []
     exits = []
-    monkeypatch.setattr('animelab.services.app_updates.subprocess.Popen', lambda cmd, **kw: popens.append((cmd, kw)))
-    monkeypatch.setattr('animelab.services.app_updates.os._exit', exits.append)
+    monkeypatch.setattr('animelab.services.app.updates.subprocess.Popen', lambda cmd, **kw: popens.append((cmd, kw)))
+    monkeypatch.setattr('animelab.services.app.updates.os._exit', exits.append)
 
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://localhost') as local:
         res = await local.post('/api/app/updates/apply')
@@ -554,12 +554,12 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
 ):
     import hashlib
     from animelab import platform_events
-    from animelab.services.app_updates import app_updates
+    from animelab.services.app.updates import app_updates
 
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.setenv('ANIMELAB_RELEASE_VERSION', '0.3.0')
-    monkeypatch.setattr('animelab.services.app_updates.is_safe_url_async', AsyncMock(return_value=True))
-    from animelab.services import app_updates as app_updates_module
+    monkeypatch.setattr('animelab.services.app.updates.is_safe_url_async', AsyncMock(return_value=True))
+    from animelab.services.app import updates as app_updates_module
     from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
 
     priv_pem, pub_pem = generate_ed25519_keypair()
@@ -599,7 +599,7 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
         return httpx.Response(404)
 
     monkeypatch.setattr(
-        'animelab.services.app_updates.httpx.AsyncClient',
+        'animelab.services.app.updates.httpx.AsyncClient',
         lambda **kwargs: original_client(**({'transport': httpx.MockTransport(handler)} | kwargs)),
     )
     app_updates.cache.clear()
@@ -641,8 +641,8 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
 @pytest.mark.asyncio
 async def test_app_update_fail_closed_when_checksums_or_signature_missing_or_invalid(monkeypatch, tmp_path):
     import hashlib
-    from animelab.services import app_updates as app_updates_module
-    from animelab.services.app_updates import AppUpdates
+    from animelab.services.app import updates as app_updates_module
+    from animelab.services.app.updates import AppUpdates
     from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
 
     priv_pem, pub_pem = generate_ed25519_keypair()
@@ -678,7 +678,7 @@ async def test_app_update_fail_closed_when_checksums_or_signature_missing_or_inv
             return httpx.Response(200, content=apk_bytes)
 
         monkeypatch.setattr(
-            'animelab.services.app_updates.httpx.AsyncClient',
+            'animelab.services.app.updates.httpx.AsyncClient',
             lambda **kwargs: original_client(**({'transport': httpx.MockTransport(handler)} | kwargs)),
         )
         svc = AppUpdates()

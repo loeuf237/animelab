@@ -2,11 +2,11 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.download_manager import download_manager as manager
-from animelab.services.library_service import library_service
-from animelab.services.extension_service import ExtensionService
-from animelab.services.aniyomi_dex_parser import SourceRecipe, AniyomiDexParser
-from animelab.services.aniyomi_container import AniyomiContainerSource
+from animelab.services.downloads.manager import download_manager as manager
+from animelab.services.library.service import library_service
+from animelab.services.extensions.service import ExtensionService
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe, AniyomiDexParser
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 
 
 @pytest.fixture
@@ -165,7 +165,7 @@ def test_repeated_requests_do_not_queue_same_episode_twice(isolated, monkeypatch
 async def test_source_http_blocks_redirect_to_private_host(isolated, monkeypatch, tmp_path):
     import httpx
     from curl_cffi.requests import Cookies
-    from animelab.services.source_http import SourceHTTPService
+    from animelab.services.network.http import SourceHTTPService
     calls = []
     class FakeSession:
         def __init__(self, **kwargs): self.cookies = Cookies()
@@ -174,7 +174,7 @@ async def test_source_http_blocks_redirect_to_private_host(isolated, monkeypatch
             return httpx.Response(302, headers={'location':'http://127.0.0.1/admin'}, request=httpx.Request(method, url))
         def close(self): pass
     transport = SourceHTTPService(storage=tmp_path, session_factory=FakeSession)
-    monkeypatch.setattr('animelab.services.aniyomi_container.source_http', transport)
+    monkeypatch.setattr('animelab.services.extensions.aniyomi.container.source_http', transport)
     source = AniyomiContainerSource(SourceRecipe(pkg='test', base_url='https://source.example'))
     try:
         with pytest.raises(ValueError, match='URL source non autorisée'):
@@ -370,7 +370,7 @@ async def test_jetanime_dooplay_deduplicates_episodes_excludes_sidebar_and_prese
       </aside>
     </body></html>
     """
-    monkeypatch.setattr('animelab.services.aniyomi_container.is_safe_url', lambda _url: True)
+    monkeypatch.setattr('animelab.services.extensions.aniyomi.container.is_safe_url', lambda _url: True)
     monkeypatch.setattr(source, '_fetch_html', AsyncMock(return_value=html))
     detail = await source.get_anime_detail('https://on.jetanimes.com/serie/the-ramparts-of-ice/')
     assert detail is not None

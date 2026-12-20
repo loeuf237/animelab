@@ -272,6 +272,27 @@ class UnsupportedMedia(AnimeLabError, ValueError):
         ValueError.__init__(self, message or self.localized_message())
 
 
+class MediaUnavailableError(AnimeLabError, ValueError):
+    """The remote hoster explicitly reports that the media file expired or was deleted."""
+
+    def __init__(self, message: str = "", *, hoster: str = "", url: str = "") -> None:
+        self.hoster = hoster
+        self._set_error_metadata(
+            code="media_unavailable",
+            category="media",
+            action="none",
+            http_status=410,
+            retryable=False,
+            url=url or None,
+        )
+        default_msg = (
+            f"Vidéo supprimée ou expirée sur l'hébergeur ({hoster}). Essayez une autre source."
+            if hoster
+            else "Vidéo supprimée ou expirée sur l'hébergeur. Essayez une autre source."
+        )
+        ValueError.__init__(self, message or default_msg)
+
+
 class MediaInterrupted(AnimeLabError, RuntimeError):
     """FFmpeg or media pipeline execution was interrupted or cancelled."""
 

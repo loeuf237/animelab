@@ -1,7 +1,7 @@
-from animelab.services.animepahe_service import animepahe_service
-from animelab.services.french_stream_service import french_stream_service
-from animelab.services.scraping_service import scraping_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.sources.animepahe import animepahe_service
+from animelab.services.sources.french_stream import french_stream_service
+from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.voiranime import voiranime_service
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlparse
 
@@ -12,12 +12,12 @@ from fastapi.testclient import TestClient
 from run import app
 from animelab.models.anime import AnimeResult
 from animelab.routers import anime as anime_router
-from animelab.services.source_catalogue import SourceCatalogueService, CatalogueError
-from animelab.services.source_http import VerificationRequired
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe
-from animelab.services.extension_service import extension_service
-from animelab.services.seanime_service import seanime_service
+from animelab.services.sources.catalogue import SourceCatalogueService, CatalogueError
+from animelab.services.network.http import VerificationRequired
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
+from animelab.services.extensions.service import extension_service
+from animelab.services.extensions.seanime.service import seanime_service
 
 
 @pytest.mark.parametrize('endpoint', ['catalogue?mode=search&q=bleach', 'filters'])
@@ -28,7 +28,7 @@ from animelab.services.seanime_service import seanime_service
 ])
 def test_catalogue_preserves_source_failure_details(monkeypatch, endpoint, failure, code, status):
     from animelab.routers.sources import source_catalogue
-    from animelab.services.source_http import SourceNetworkError, RateLimited
+    from animelab.services.network.http import SourceNetworkError, RateLimited
     url = 'https://source.example/catalogue/?s=bleach'
     response = httpx.Response(403 if failure == 'geo' else 429, request=httpx.Request('GET', url))
     response.extensions['animelab_geo_blocked'] = failure == 'geo'
@@ -76,8 +76,8 @@ def test_global_search_keeps_results_and_exposes_challenges(providers, monkeypat
 
 def test_targeted_search_challenge_and_cookie_validation_retry(providers, monkeypatch, tmp_path):
     from curl_cffi.requests import Cookies
-    from animelab.services.source_http import SourceHTTPService
-    from animelab.services.browser_verification import BrowserVerificationService
+    from animelab.services.network.http import SourceHTTPService
+    from animelab.services.network.verification.browser import BrowserVerificationService
     from animelab.routers import network
     import time
     url = 'https://source.example/search?q=naruto'
@@ -88,7 +88,7 @@ def test_targeted_search_challenge_and_cookie_validation_retry(providers, monkey
             return httpx.Response(200 if success else 403, text='Naruto' if success else 'challenge',
                 headers={'cache-control':'no-store', **({} if success else {'cf-mitigated':'challenge'})}, request=httpx.Request(method, target))
         def close(self): pass
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url', lambda target: target == url)
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url', lambda target: target == url)
     transport = SourceHTTPService(storage=tmp_path, min_interval=0, session_factory=Session)
     browser = BrowserVerificationService(transport)
     browser._cdp = AsyncMock(return_value={'cookies':[{'name':'clearance','value':'verified','domain':'source.example'}]})
@@ -214,7 +214,7 @@ async def test_franime_api_tags_search_and_pagination(catalogue, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_animesama_multi_group_tags_and_custom_feeds(catalogue, monkeypatch):
-    from animelab.services.aniyomi_dex_parser import AniyomiDexParser
+    from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser
     recipe = SourceRecipe(pkg='eu.kanade.tachiyomi.animeextension.fr.animesama', name='Anime-Sama')
     AniyomiDexParser._fill_heuristics(recipe)
     source = AniyomiContainerSource(recipe)

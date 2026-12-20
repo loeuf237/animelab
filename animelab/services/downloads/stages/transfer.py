@@ -29,7 +29,8 @@ from animelab.services.sources.french_manga import scraping_service
 from animelab.services.sources.voiranime import voiranime_service
 from animelab.services.media.integrity import verification_service
 from animelab.services.extractors import extractor_registry
-from animelab.services.download_errors import SubtitleError
+from animelab.errors.base import MediaUnavailableError
+from animelab.errors import SubtitleError
 from animelab.services.media.contracts import ProtocolRedirect, merge_stream_metadata, UnsupportedMedia, validate_hls_capabilities
 from animelab.services.media.hls import parse_hls_master, select_hls_variant
 from animelab.services.downloads.resume import (RESUME_OVERLAP, ResumeMismatch, read_metadata,
@@ -164,10 +165,11 @@ class TransferWorker:
                         ctx.broadcast_update(task)
                         library_service.save_task(task)
                         return
-                    if isinstance(e, (SubtitleError, UnsupportedMedia)):
-                        if isinstance(e, UnsupportedMedia):
+                    if isinstance(e, (SubtitleError, UnsupportedMedia, MediaUnavailableError)):
+                        if isinstance(e, (UnsupportedMedia, MediaUnavailableError)):
                             transition(task, DownloadStatus.FAILED)
                             task.error = str(e)
+                            task.speed = 0
                             ctx.broadcast_update(task)
                             library_service.save_task(task)
                             return

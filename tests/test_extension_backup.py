@@ -5,14 +5,14 @@ import zipfile
 
 import pytest
 
-from animelab.services.extension_backup import export_backup,restore_backup
-from animelab.services.extension_service import ExtensionService
+from animelab.services.extensions.backup import export_backup,restore_backup
+from animelab.services.extensions.service import ExtensionService
 
 
 @pytest.fixture
 def services(tmp_path,monkeypatch):
     cache=tmp_path/'cache'; cache.mkdir()
-    monkeypatch.setattr('animelab.services.extension_service.APKS_DIR',cache)
+    monkeypatch.setattr('animelab.services.extensions.service.APKS_DIR',cache)
     source=ExtensionService(str(tmp_path/'source.sqlite'))
     target=ExtensionService(str(tmp_path/'target.sqlite'))
     with source._get_conn() as conn:

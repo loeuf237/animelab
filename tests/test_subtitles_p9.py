@@ -13,14 +13,14 @@ import pytest
 from pydantic import ValidationError
 
 from animelab.database import init_db, sqlite_connection
-from animelab.services.download_subtitles import DownloadSubtitles
-from animelab.services.media_execution import MediaInterrupted
-from animelab.services.subdl_provider import SubDLProvider, normalize_subdl
-from animelab.services.subtitle_matching import compare, deduplicate
-from animelab.services.subtitle_provider import ProviderError, SubtitleQuery, match_criteria
-from animelab.services.subtitle_sync import TimingCorrection, correct, timing_srt, replace_times, overlap, capabilities, alass_times
-from animelab.services.subtitle_timing import intervals
-from animelab.services.subtitle_vault import SubtitleVault
+from animelab.services.downloads.subtitles import DownloadSubtitles
+from animelab.services.media.execution import MediaInterrupted
+from animelab.services.subtitles.subdl import SubDLProvider, normalize_subdl
+from animelab.services.subtitles.matching import compare, deduplicate
+from animelab.services.subtitles.provider import ProviderError, SubtitleQuery, match_criteria
+from animelab.services.subtitles.sync import TimingCorrection, correct, timing_srt, replace_times, overlap, capabilities, alass_times
+from animelab.services.subtitles.timing import intervals
+from animelab.services.subtitles.vault import SubtitleVault
 import test_subtitles_p8 as previous
 
 media_case = previous.media_case
@@ -250,7 +250,7 @@ async def test_cancel_sync_retains_lock_until_actual_worker_stops(output_case,mo
 
 
 def test_sync_optional_path_and_android(monkeypatch,tmp_path):
-    import animelab.services.subtitle_sync as sync
+    import animelab.services.subtitles.sync as sync
     monkeypatch.setattr(sync.media_tools,'is_native',lambda:False)
     monkeypatch.setenv('ANIMELAB_ALASS_PATH','relative/alass')
     assert capabilities()['alass'] is False
@@ -330,7 +330,7 @@ def test_shared_worker_inherits_only_operator_tool_path_not_provider_secrets(tmp
 
 @pytest.mark.asyncio
 async def test_nontext_reference_returns_actionable_error_without_changing_import(output_case,monkeypatch):
-    from animelab.services.output_processor import OutputError
+    from animelab.services.media.output_processor import OutputError
     manager,task,files,requests=output_case;manager.tasks[task.id]=task
     service=DownloadSubtitles(manager,previous.make_provider(lambda r:httpx.Response(200)))
     package=await service.upload(task.id,SRT,'original.srt')

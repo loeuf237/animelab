@@ -13,11 +13,11 @@ from animelab import database, platform_events
 from animelab.database import Base
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, DownloadStatus, ExportStatus
 from animelab.models.favorite import FavoriteAnime
-from animelab.services.library_service import library_service
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.verification_service import verification_service, VerificationResult
+from animelab.services.library.service import library_service
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.media.integrity import verification_service, VerificationResult
 
-library_module = importlib.import_module("animelab.services.library_service")
+library_module = importlib.import_module("animelab.services.library.service")
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ async def test_failed_export_is_independent_persistent_and_retryable_offline(exp
         return {"uris": ["content://downloads/7"], "destination": "Downloads/AnimeLab"}
     monkeypatch.setattr(platform_events, "completed_handler", copy_local)
     # A retry operates only on the existing private file.
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     monkeypatch.setattr(source_http, "request", lambda *a, **k: pytest.fail("Export fetched network media"))
     await restored.export_task(again, manual=True)
     assert public.read_bytes() == b"verified private file"

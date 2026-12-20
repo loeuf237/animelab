@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from animelab.services import android_extensions as native
-from animelab.services.extension_service import ExtensionService
-from animelab.services.extension_references import NativeReferences
+from animelab.services.extensions import android as native
+from animelab.services.extensions.service import ExtensionService
+from animelab.services.extensions.references import NativeReferences
 from animelab.api_errors import APIProblem
 
 
@@ -154,7 +154,7 @@ async def test_external_uninstall_and_reinstall_preserve_private_reference_and_l
 
 
 def test_metadata_backup_excludes_private_callback_data(restarted):
-    from animelab.services.extension_backup import snapshot
+    from animelab.services.extensions.backup import snapshot
     import json
     _,open_source=restarted
     service,source=open_source()

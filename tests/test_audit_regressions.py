@@ -1,5 +1,5 @@
-from animelab.services.extension_service import extension_service
-from animelab.services.scraping_service import scraping_service
+from animelab.services.extensions.service import extension_service
+from animelab.services.sources.french_manga import scraping_service
 """Regressions for progress, episode identity, byte ranges and proxy redirects."""
 import importlib
 import socket
@@ -16,9 +16,9 @@ from animelab.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.routers import anime, download, library, media
-from animelab.services.library_service import library_service
+from animelab.services.library.service import library_service
 
-library_module = importlib.import_module("animelab.services.library_service")
+library_module = importlib.import_module("animelab.services.library.service")
 
 
 @pytest.fixture

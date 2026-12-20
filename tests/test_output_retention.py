@@ -6,8 +6,8 @@ import pytest
 
 from animelab import platform_events
 from animelab.models.download_task import DownloadStatus
-from animelab.services.output_profiles import snapshot
-from animelab.services.verification_service import VerificationResult, verification_service
+from animelab.services.media.output_profiles import snapshot
+from animelab.services.media.integrity import VerificationResult, verification_service
 import test_output_profiles_p6_p7 as reference
 
 output_case = reference.output_case

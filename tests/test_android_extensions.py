@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from animelab.services import android_extensions as native
-from animelab.services.extension_service import ExtensionService
-from animelab.services.source_http import VerificationRequired
+from animelab.services.extensions import android as native
+from animelab.services.extensions.service import ExtensionService
+from animelab.services.network.http import VerificationRequired
 
 
 def package(pkg='fixture.one', source='1152921504606846977'):
@@ -36,9 +36,9 @@ def test_native_discovery_retains_ids_and_source_instance_metadata(host):
     assert len(sources)==2
     assert {s.source_id for s in sources}=={'aniyomi:1152921504606846977','aniyomi:1152921504606846978'}
     assert service.get_container_source_by_id('fixture.one') is None
-    from animelab.services.source_registry import SourceRegistry
+    from animelab.services.sources.registry import SourceRegistry
     assert {entry.id for entry in SourceRegistry(natives={},extensions=service).all()}=={source.source_id for source in sources}
-    from animelab.services.source_settings_service import SourceSettingsService
+    from animelab.services.sources.settings import SourceSettingsService
     settings=SourceSettingsService(service.db_path).get_all_sources_with_settings()
     assert {s['id'] for s in settings if s['type']=='imported'}=={source.source_id for source in sources}
     source=sources[0]
@@ -151,7 +151,7 @@ def test_native_network_verification_is_not_hidden():
 
 def test_native_default_user_agent_matches_the_verification_session(monkeypatch):
     import android_runtime
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     monkeypatch.setattr(source_http, 'default_user_agent', 'Actual Android WebView UA')
     assert json.loads(android_runtime.extension_http('{"action":"user_agent"}'))=={'userAgent':'Actual Android WebView UA'}
 
@@ -160,7 +160,7 @@ def test_native_default_user_agent_matches_the_verification_session(monkeypatch)
     ('dns','network_dns'),('tls','network_tls'),('timeout','network_timeout'),('network','network_error')])
 def test_android_network_gateway_keeps_the_failure_category(monkeypatch,kind,expected):
     import android_runtime
-    from animelab.services.source_http import source_http, SourceNetworkError
+    from animelab.services.network.http import source_http, SourceNetworkError
     class FailedClient:
         async def __aenter__(self):
             raise SourceNetworkError('Private transport details must remain private',kind,'https://fixture.example')
@@ -177,7 +177,7 @@ def test_android_network_gateway_keeps_the_failure_category(monkeypatch,kind,exp
 def test_android_network_gateway_keeps_derived_client_policy_within_parent_budgets(monkeypatch,options,timeout,follow_ssl):
     import android_runtime
     import httpx
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     class Client:
         async def __aenter__(self): return self
         async def __aexit__(self,*args): return False
@@ -261,8 +261,8 @@ async def test_retrying_install_upserts_existing_operation_id(host, monkeypatch,
     import hashlib
     import io
     import zipfile
-    from animelab.services import extension_service as ext_mod
-    from animelab.services.source_http import source_http
+    from animelab.services.extensions import service as ext_mod
+    from animelab.services.network.http import source_http
 
     service, _ = host
     monkeypatch.setattr(ext_mod, 'APKS_DIR', tmp_path / 'apks')

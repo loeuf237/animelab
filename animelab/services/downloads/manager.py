@@ -1,5 +1,5 @@
 from animelab.services.downloads.stages.state import transition
-from animelab.services.download_errors import SubtitleError
+from animelab.errors import SubtitleError
 from animelab.services.downloads.stages.transfer import TransferWorker
 from animelab.services.downloads.stages.media import MediaPipeline
 from animelab.services.downloads.stages.export import ExportCoordinator

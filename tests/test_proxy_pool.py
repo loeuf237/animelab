@@ -7,16 +7,16 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from animelab.services.proxy_service import ProxyService
-from animelab.services.proxy_pool import ProxyPool, PROVIDERS, HEALTH_TTL, normalize_proxy, parse_list
-from animelab.services.source_http import VerificationRequired, RateLimited
+from animelab.services.network.proxy import ProxyService
+from animelab.services.network.proxy_pool import ProxyPool, PROVIDERS, HEALTH_TTL, normalize_proxy, parse_list
+from animelab.services.network.http import VerificationRequired, RateLimited
 from test_source_http import transport, response
 
 
 @pytest.fixture
 def pool(tmp_path, monkeypatch):
     pool = ProxyPool(ProxyService(str(tmp_path / 'network.sqlite')))
-    monkeypatch.setattr('animelab.services.proxy_pool.proxy_pool', pool)
+    monkeypatch.setattr('animelab.services.network.proxy_pool.proxy_pool', pool)
     return pool
 
 
@@ -166,7 +166,7 @@ async def test_health_watch_checks_only_when_opted_in_and_obeys_five_minute_budg
     ticks, checks = 0, 0
     # A fresh runner can have less than five minutes of machine uptime. Zero
     # means no probe yet, not a probe performed at boot.
-    monkeypatch.setattr('animelab.services.proxy_pool.time.monotonic', lambda: 100.0)
+    monkeypatch.setattr('animelab.services.network.proxy_pool.time.monotonic', lambda: 100.0)
     async def tick(_):
         nonlocal ticks
         ticks += 1
@@ -176,7 +176,7 @@ async def test_health_watch_checks_only_when_opted_in_and_obeys_five_minute_budg
         nonlocal checks
         checks += 1
         pool.last_check = time.monotonic()
-    monkeypatch.setattr('animelab.services.proxy_pool.asyncio.sleep', tick)
+    monkeypatch.setattr('animelab.services.network.proxy_pool.asyncio.sleep', tick)
     monkeypatch.setattr(pool, 'check', check)
     with pytest.raises(asyncio.CancelledError): await pool.watch()
     assert ticks == 4 and checks == 1
@@ -227,7 +227,7 @@ def test_successful_auto_retry_and_manual_config_deferred_until_stream_finishes(
     service = transport(handler)
     assert service.client().get('https://source.example/').status_code == 200
     state = service.state('https://source.example/')
-    from animelab.services.proxy_service import proxy_service
+    from animelab.services.network.proxy import proxy_service
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: 'http://manual:8080')
     with service.lease(state):
         service.apply_proxy_settings()
@@ -334,7 +334,7 @@ def test_rotation_endpoint_known_domain_resumes_and_rejects_open_browser(pool, t
     from animelab.routers import network
     service = transport(lambda s, m, u, k: response(u))
     service.state('https://source.example/').last_error = 'geo_blocked'
-    monkeypatch.setattr('animelab.services.source_http.source_http', service)
+    monkeypatch.setattr('animelab.services.network.http.source_http', service)
     monkeypatch.setattr(network.download_manager, 'resume_verified_domain', lambda domain: 2)
     pool.entries = {'http://8.8.8.8:8080': entry()}
     app = FastAPI(); app.include_router(network.router)
@@ -376,8 +376,12 @@ def test_public_proxy_keeps_tls_verification_even_if_manual_option_disabled(pool
 @pytest.mark.parametrize('service_class', ['ScrapingService', 'VoirAnimeScrapingService', 'AnimepaheService'])
 async def test_cached_native_feed_waits_for_browser_without_rotation_when_challenged(pool, transport, monkeypatch, service_class):
     import importlib
-    name = {'ScrapingService': 'scraping_service', 'VoirAnimeScrapingService': 'voiranime_service', 'AnimepaheService': 'animepahe_service'}[service_class]
-    module = importlib.import_module('animelab.services.' + name)
+    name = {
+        'ScrapingService': 'animelab.services.sources.french_manga',
+        'VoirAnimeScrapingService': 'animelab.services.sources.voiranime',
+        'AnimepaheService': 'animelab.services.sources.animepahe',
+    }[service_class]
+    module = importlib.import_module(name)
     cls = getattr(module, service_class)
     native = cls.__new__(cls)
     native.base_url = 'https://source.example/'
@@ -438,7 +442,7 @@ def test_rotation_endpoint_never_refreshes_public_pool_for_a_captcha(pool, trans
     from unittest.mock import AsyncMock
     service = transport(lambda s, m, u, k: response(u))
     service.state('https://source.example').last_error = 'challenge'
-    monkeypatch.setattr('animelab.services.source_http.source_http', service)
+    monkeypatch.setattr('animelab.services.network.http.source_http', service)
     refresh = AsyncMock()
     monkeypatch.setattr(pool, 'refresh', refresh)
     app = FastAPI(); app.include_router(network.router)

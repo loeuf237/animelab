@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
-from animelab.services.android_extensions import AndroidAPKSource
-from animelab.services.extension_service import extension_service
-from animelab.services.download_manager import download_manager
+from animelab.services.extensions.android import AndroidAPKSource
+from animelab.services.extensions.service import extension_service
+from animelab.services.downloads.manager import download_manager
 from run import app
 
 

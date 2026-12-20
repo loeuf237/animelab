@@ -5,8 +5,8 @@ import pytest
 
 from animelab.config import Settings
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, ensure_utc
-from animelab.services.background import spawn, _background_tasks
-from animelab.services.proxy_service import ProxyService
+from animelab.services.app.background import spawn, _background_tasks
+from animelab.services.network.proxy import ProxyService
 from animelab.routers.media import (
     _put_memory_cached_image,
     _get_memory_cached_image,
@@ -120,8 +120,8 @@ async def test_verify_task_async_does_not_block_event_loop(monkeypatch, tmp_path
     import threading
     import time as _time
     import importlib
-    dm_mod = importlib.import_module("animelab.services.download_manager")
-    from animelab.services.verification_service import VerificationResult
+    dm_mod = importlib.import_module("animelab.services.downloads.manager")
+    from animelab.services.media.integrity import VerificationResult
 
     f = tmp_path / "v.mp4"
     f.write_bytes(b"x" * 10)

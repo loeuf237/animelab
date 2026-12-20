@@ -37,9 +37,9 @@ heavy = [
         "yt_dlp",
         "curl_cffi",
         "structlog",
-        "animelab.services.extension_service",
-        "animelab.services.seanime_service",
-        "animelab.services.download_manager",
+        "animelab.services.extensions.service",
+        "animelab.services.extensions.seanime.service",
+        "animelab.services.downloads.manager",
         "animelab.routers.extensions",
         "animelab.routers.download",
         "animelab.routers.media",
@@ -247,8 +247,7 @@ def test_concurrent_init_db_and_app_preferences_load_on_fresh_sqlite(tmp_path, m
     from concurrent.futures import ThreadPoolExecutor
     from animelab.config import settings
     import animelab.database as db_mod
-    from animelab.services import app_preferences
-
+    from animelab.services.app import preferences as app_preferences
     db_path = tmp_path / "concurrent" / "animan.sqlite3"
     fresh_engine = db_mod.create_database_engine("sqlite:///" + str(db_path))
     monkeypatch.setattr(settings, "DATABASE_PATH", str(db_path))

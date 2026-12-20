@@ -7,10 +7,10 @@ import pytest
 
 from animelab.api_errors import APIProblem
 from animelab.models.anime import AnimeResult,AnimeDetail,Episode
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe
-from animelab.services.source_registry import SourceProvider,SourceRegistry
-from animelab.services.source_catalogue import SourceCatalogueService
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
+from animelab.services.sources.registry import SourceProvider,SourceRegistry
+from animelab.services.sources.catalogue import SourceCatalogueService
 from animelab.routers import anime as router
 
 
@@ -31,7 +31,7 @@ async def test_all_source_entry_points_share_the_registry_without_mutating_provi
         get_container_source_by_id=lambda key:extension if key==extension.pkg else None)
     registry=SourceRegistry(natives,extensions)
     monkeypatch.setattr(router,'source_registry',registry)
-    monkeypatch.setattr('animelab.services.source_catalogue.source_registry',registry)
+    monkeypatch.setattr('animelab.services.sources.catalogue.source_registry',registry)
     monkeypatch.setattr(router.library_service,'get_all_favorites',lambda:[])
     monkeypatch.setattr(router.library_service,'get_history',lambda:[])
     registered=registry.get(sid)

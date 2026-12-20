@@ -55,29 +55,29 @@ from animelab.i18n import (
     t,
     translator,
 )
-from animelab.services.aniyomi_dex_parser import RecipeVersionError as LegacyRecipeVersionError
-from animelab.services.download_errors import SubtitleError as LegacySubtitleError
-from animelab.services.download_resume import ResumeMismatch as LegacyResumeMismatch
-from animelab.services.extension_observability import (
+from animelab.services.extensions.aniyomi.dex_parser import RecipeVersionError as LegacyRecipeVersionError
+from animelab.errors import SubtitleError as LegacySubtitleError
+from animelab.services.downloads.resume import ResumeMismatch as LegacyResumeMismatch
+from animelab.services.extensions.observability import (
     APIOnlyExtensionError as LegacyAPIOnlyExtensionError,
     HEALTH_MESSAGES,
     InvalidSelector as LegacyInvalidSelector,
     SelectorMismatch as LegacySelectorMismatch,
 )
-from animelab.services.media_contracts import UnsupportedMedia as LegacyUnsupportedMedia
-from animelab.services.media_execution import MediaInterrupted as LegacyMediaInterrupted
-from animelab.services.output_processor import OutputError as LegacyOutputError
-from animelab.services.seanime_runtime import (
+from animelab.services.media.contracts import UnsupportedMedia as LegacyUnsupportedMedia
+from animelab.services.media.execution import MediaInterrupted as LegacyMediaInterrupted
+from animelab.services.media.output_processor import OutputError as LegacyOutputError
+from animelab.services.extensions.seanime.runtime import (
     SeanimeRuntimeError as LegacySeanimeRuntimeError,
     SeanimeSyntaxError as LegacySeanimeSyntaxError,
 )
-from animelab.services.source_catalogue import CatalogueError as LegacyCatalogueError
-from animelab.services.source_http import (
+from animelab.services.sources.catalogue import CatalogueError as LegacyCatalogueError
+from animelab.services.network.http import (
     RateLimited as LegacyRateLimited,
     SourceNetworkError as LegacySourceNetworkError,
     VerificationRequired as LegacyVerificationRequired,
 )
-from animelab.services.subtitle_provider import ProviderError as LegacyProviderError
+from animelab.services.subtitles.provider import ProviderError as LegacyProviderError
 from animelab.shared.accounts import PasswordBusy as LegacyPasswordBusy
 
 

@@ -10,11 +10,11 @@ import pytest
 
 from animelab import media_tools, platform_events
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.library_service import library_service
-from animelab.services.output_profiles import snapshot
-from animelab.services.output_processor import OutputError
-from animelab.services.subtitle_timing import shift
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.library.service import library_service
+from animelab.services.media.output_profiles import snapshot
+from animelab.services.media.output_processor import OutputError
+from animelab.services.subtitles.timing import shift
 from scripts.media_pipeline_fixtures import generate
 
 VTT = b'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n'
@@ -128,7 +128,7 @@ async def test_sidecar_offsets_keep_ass_style_and_source(output_case):
     sidecars = json.loads(task.savePathSubtitle)
     content = Path(sidecars[0]).read_text()
     assert '[V4+ Styles]' in content
-    from animelab.services.subtitle_timing import seconds
+    from animelab.services.subtitles.timing import seconds
     packet = json.loads(subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 's', '-show_packets', '-of', 'json', str(files['mkv'])],
                                       check=True, capture_output=True, text=True).stdout)['packets'][0]
     start = content.split('Dialogue: ', 1)[1].split(',')[1]
@@ -247,7 +247,7 @@ async def test_hardsub_converts_pcm_audio_to_aac(output_case):
 
 @pytest.mark.asyncio
 async def test_cancelled_encode_retains_master_and_restarts_without_video_download(output_case, monkeypatch):
-    from animelab.services.media_execution import MediaInterrupted
+    from animelab.services.media.execution import MediaInterrupted
     manager, task, files, requests = output_case
     task.outputProfileJson = snapshot({'mode': 'MP4_HARD', 'keepOriginals': True})
     run = manager.media_pipeline._run_media
@@ -483,7 +483,7 @@ async def test_removal_waits_for_actual_media_job_before_private_cleanup(output_
     assert not master.exists() and files['mkv'].exists()
     # A late finalization callback cannot resurrect the deleted row.
     import importlib
-    module = importlib.import_module('animelab.services.library_service')
+    module = importlib.import_module('animelab.services.library.service')
     monkeypatch.setattr(module, 'transaction', lambda *args: pytest.fail('Removed task must not be persisted'))
     type(library_service).save_task(library_service, task)
     library_service.save_tasks_batch([task])

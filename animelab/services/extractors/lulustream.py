@@ -3,6 +3,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
+from animelab.errors.base import MediaUnavailableError
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
 from animelab.services.media.hls import parse_hls_master, select_hls_variant, variants_to_quality_map
 from animelab.services.network.http import source_http
@@ -23,6 +24,15 @@ LULU_DOMAINS = [
 ]
 _LULU_CDN_SUFFIXES = ("tnmr.org", "cdn-tnmr.org")
 _FILE_RE = re.compile(r"""file\s*:\s*["']([^"']+\.(?:m3u8|mp4)[^"']*)["']""", re.IGNORECASE)
+_UNAVAILABLE_RE = re.compile(
+    r"(?:file\s+is\s+no\s+longer\s+available|expired\s+or\s+has\s+been\s+deleted|file\s+was\s+deleted|file\s+not\s+found|video\s+has\s+been\s+removed|removed\s+due\s+to\s+copyright)",
+    re.IGNORECASE,
+)
+
+
+def is_lulu_unavailable_page(html: str) -> bool:
+    """Return True when a Lulustream embed page explicitly signals permanent removal/expiration."""
+    return bool(html) and bool(_UNAVAILABLE_RE.search(html))
 
 
 def is_lulu_url(url: str) -> bool:
@@ -135,10 +145,14 @@ class LulustreamExtractor(BaseVideoExtractor):
             headers = self.get_headers(url)
             async with self.create_async_client(headers=headers, timeout=15.0) as client:
                 resp = await client.get(url)
+                if resp.status_code in (404, 410):
+                    raise MediaUnavailableError(hoster="Lulustream", url=url)
                 if resp.status_code != 200:
                     return None
                 urls = parse_lulu_sources(resp.text)
                 if not urls:
+                    if is_lulu_unavailable_page(resp.text):
+                        raise MediaUnavailableError(hoster="Lulustream", url=url)
                     return None
                 final_url = str(getattr(resp, "url", "") or "")
                 cdn_headers = effective_embed_headers(url, final_url)
@@ -166,7 +180,7 @@ class LulustreamExtractor(BaseVideoExtractor):
                 subtitles=subtitles,
             )
         except Exception as e:
-            if e.__class__.__name__ == "VerificationRequired":
+            if isinstance(e, MediaUnavailableError) or e.__class__.__name__ == "VerificationRequired":
                 raise
             logger.debug("Lulustream extraction failed for %s: %s", url, e)
             return None

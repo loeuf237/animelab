@@ -3,7 +3,7 @@ import os
 import tempfile
 from pathlib import Path
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.download_manager import download_manager
+from animelab.services.downloads.manager import download_manager
 
 @pytest.mark.asyncio
 async def test_html_response_rejection(tmp_path, monkeypatch):

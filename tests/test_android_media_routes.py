@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from animelab.api_errors import APIProblem, install_error_handlers
 from animelab.routers import media, download
-from animelab.services.android_extensions import AndroidAPKSource
-from animelab.services.extension_service import extension_service
+from animelab.services.extensions.android import AndroidAPKSource
+from animelab.services.extensions.service import extension_service
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def native_client(monkeypatch):
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda key:source if key==source.source_id else None)
     monkeypatch.setattr(media.library_service,'find_downloaded_episode',lambda **kwargs:None)
     monkeypatch.setattr('animelab.security.is_safe_url',lambda url:True)
-    monkeypatch.setattr('animelab.services.extension_media.validate_media_url',lambda url:None)
+    monkeypatch.setattr('animelab.services.extensions.media.validate_media_url',lambda url:None)
     app=FastAPI()
     install_error_handlers(app)
     app.include_router(media.router)

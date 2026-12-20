@@ -7,8 +7,8 @@ import subprocess
 import pytest
 
 from animelab import media_tools
-from animelab.services.android_hardsub import subtitle_filter
-from animelab.services.output_profiles import available_profiles, require_available
+from animelab.services.media.android_hardsub import subtitle_filter
+from animelab.services.media.output_profiles import available_profiles, require_available
 
 
 @pytest.mark.parametrize('payload', [
@@ -101,14 +101,14 @@ def test_absolute_filter_handles_unicode_apostrophe_and_graph_syntax(tmp_path):
 
 
 def test_android_media_budget_is_one_worker(monkeypatch):
-    from animelab.services.download_stages.media import MediaPipeline
+    from animelab.services.downloads.stages.media import MediaPipeline
     monkeypatch.setattr(media_tools, '_native_media', object())
     assert MediaPipeline(object()).budget.limit == 1
 
 
 def test_android_p15_keeps_native_backends_and_refuses_unsupported_dash(monkeypatch):
-    from animelab.services.media_contracts import ResolvedMedia, UnsupportedMedia
-    from animelab.services.transfer_backends import TransferPlanner
+    from animelab.services.media.contracts import ResolvedMedia, UnsupportedMedia
+    from animelab.services.downloads.backends import TransferPlanner
     monkeypatch.setattr(media_tools, '_native_media', object())
     planner = TransferPlanner(object())
     assert planner.select(ResolvedMedia('https://fixture.example/video.mp4')).name == 'http-range'

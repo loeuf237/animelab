@@ -1,7 +1,7 @@
-from animelab.services.animepahe_service import animepahe_service
-from animelab.services.french_stream_service import french_stream_service
-from animelab.services.scraping_service import scraping_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.sources.animepahe import animepahe_service
+from animelab.services.sources.french_stream import french_stream_service
+from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.voiranime import voiranime_service
 import pytest
 from fastapi.testclient import TestClient
 from run import app
@@ -153,7 +153,7 @@ def test_system_storage_real_stats(client):
     assert "downloadDir" in data
 
 def test_clear_history_memory_sync(client):
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     from animelab.models.download_task import DownloadTask, DownloadStatus
     task = DownloadTask(
         id="test-clear-sync-1",
@@ -198,11 +198,11 @@ def test_search_api_contextual_and_grouping(client, monkeypatch):
             AnimeResult(id="ap1", title="AP Anime 1", url="https://animepahe.ru/anime/1", source="animepahe")
         ]
 
-    from animelab.services.scraping_service import scraping_service
-    from animelab.services.voiranime_service import voiranime_service
-    from animelab.services.animepahe_service import animepahe_service
-    from animelab.services.french_stream_service import french_stream_service
-    from animelab.services.extension_service import extension_service
+    from animelab.services.sources.french_manga import scraping_service
+    from animelab.services.sources.voiranime import voiranime_service
+    from animelab.services.sources.animepahe import animepahe_service
+    from animelab.services.sources.french_stream import french_stream_service
+    from animelab.services.extensions.service import extension_service
     monkeypatch.setattr(scraping_service, "search_anime", mock_fm_search)
     monkeypatch.setattr(voiranime_service, "search_anime", mock_va_search)
     monkeypatch.setattr(animepahe_service, "search_anime", mock_ap_search)

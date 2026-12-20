@@ -10,16 +10,16 @@ import pytest
 from animelab import config as app_config
 from animelab.api_errors import install_error_handlers
 from animelab.routers import anime as anime_router, media as media_router
-from animelab.services.french_stream_service import (
+from animelab.services.sources.french_stream import (
     FrenchStreamService,
     extract_mirror_from_portal_html,
     is_french_stream_url,
     normalize_french_stream_url,
 )
-from animelab.services.library_service import equivalent_url_variants
-from animelab.services.source_catalogue import source_catalogue
-from animelab.services.source_http import VerificationRequired
-from animelab.services.source_registry import source_registry
+from animelab.services.library.service import equivalent_url_variants
+from animelab.services.sources.catalogue import source_catalogue
+from animelab.services.network.http import VerificationRequired
+from animelab.services.sources.registry import source_registry
 
 
 PORTAL_HTML = """
@@ -191,7 +191,7 @@ async def test_series_and_film_detail_parsing_excludes_nav_genres_and_deduplicat
     monkeypatch.setattr(app_config.settings, "CACHE_DIR", tmp_path)
     svc = FrenchStreamService()
     svc.base_url = "https://fs016.lol"
-    monkeypatch.setattr("animelab.services.french_stream_service.is_safe_url", lambda url: True)
+    monkeypatch.setattr("animelab.services.sources.french_stream.is_safe_url", lambda url: True)
 
     async def fake_request(method, path_or_url, **_kwargs):
         url_str = str(path_or_url)
@@ -241,7 +241,7 @@ async def test_mirror_fallback_and_verification_challenge_propagation(tmp_path, 
     monkeypatch.setattr(app_config.settings, "CACHE_DIR", tmp_path)
     svc = FrenchStreamService()
     svc.base_url = "https://fs015.lol"
-    monkeypatch.setattr("animelab.services.french_stream_service.is_safe_url", lambda url: True)
+    monkeypatch.setattr("animelab.services.sources.french_stream.is_safe_url", lambda url: True)
 
     seen_urls: list[str] = []
 
@@ -262,7 +262,7 @@ async def test_mirror_fallback_and_verification_challenge_propagation(tmp_path, 
             return await super().request(method, url, *args, **kwargs)
 
     monkeypatch.setattr(
-        "animelab.services.french_stream_service.source_http.async_client",
+        "animelab.services.sources.french_stream.source_http.async_client",
         lambda **_kw: MockSourceAsyncClient(transport=httpx.MockTransport(handler), trust_env=False),
     )
 
@@ -277,7 +277,7 @@ async def test_mirror_fallback_and_verification_challenge_propagation(tmp_path, 
             raise VerificationRequired("https://fstream.net/")
 
     monkeypatch.setattr(
-        "animelab.services.french_stream_service.source_http.async_client",
+        "animelab.services.sources.french_stream.source_http.async_client",
         lambda **_kw: MockSourceAsyncClient(transport=ChallengeTransport(), trust_env=False),
     )
     with pytest.raises(VerificationRequired):
