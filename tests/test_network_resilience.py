@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.download_manager import download_manager, DownloadManagerService
-from animelab.services.download_resume import prepare_hls_cache, write_metadata, segment_digest
+from animelab.services.downloads.manager import download_manager, DownloadManagerService
+from animelab.services.downloads.resume import prepare_hls_cache, write_metadata, segment_digest
 
 
 @pytest.mark.asyncio

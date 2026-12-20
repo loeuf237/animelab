@@ -1,7 +1,7 @@
 import json
 
 from animelab.services.extractors.lulustream import is_lulu_url, parse_lulu_sources
-from animelab.services.scraping_service import ScrapingService
+from animelab.services.sources.french_manga import ScrapingService
 
 PLAYERS = {
     "vf": {},
@@ -44,7 +44,7 @@ MASTER = (
 
 def test_master_is_split_into_muxed_variant_and_subtitle_track():
     from animelab.services.extractors.lulustream import parse_lulu_master
-    from animelab.services.media_contracts import validate_hls_capabilities
+    from animelab.services.media.contracts import validate_hls_capabilities
 
     video, subs = parse_lulu_master(MASTER, "https://cdn.tnmr.org/m/master.m3u8")
     assert video == "https://cdn.tnmr.org/v_h/index-v1-a1.m3u8?t=1&s=2"
@@ -52,7 +52,7 @@ def test_master_is_split_into_muxed_variant_and_subtitle_track():
     assert subs[0]["lang"] == "fr" and subs[0]["label"] == "Français"
     # The raw master is what used to fail with "pistes séparées non prises en charge".
     import pytest
-    from animelab.services.media_contracts import UnsupportedMedia
+    from animelab.services.media.contracts import UnsupportedMedia
     with pytest.raises(UnsupportedMedia):
         validate_hls_capabilities(MASTER)
     # The variant (AES-128, muxed audio) is accepted by the native engine.
@@ -66,7 +66,7 @@ def test_media_playlist_is_left_alone():
 
 
 def test_hls_webvtt_segments_are_merged_without_duplicates():
-    from animelab.services.subtitle_service import merge_webvtt_segments, hls_playlist_segments, is_hls_playlist
+    from animelab.services.subtitles.service import merge_webvtt_segments, hls_playlist_segments, is_hls_playlist
     assert is_hls_playlist("#EXTM3U\n#EXTINF:10,\nseg-1.vtt")
     assert hls_playlist_segments("#EXTM3U\n#EXTINF:10,\nseg-1.vtt?x=1\n", "https://h/a/i.m3u8") == ["https://h/a/seg-1.vtt?x=1"]
     cue = "00:00:11.000 --> 00:00:12.000\nBonjour"
@@ -81,7 +81,7 @@ def test_hls_webvtt_segments_are_merged_without_duplicates():
 
 def test_fetch_hls_webvtt_downloads_every_segment():
     import asyncio
-    from animelab.services.subtitle_service import fetch_hls_webvtt
+    from animelab.services.subtitles.service import fetch_hls_webvtt
 
     class Resp:
         def __init__(self, text): self.text = text
@@ -109,7 +109,7 @@ def test_lulustream_extractor_propagates_redirect_ua_and_rejects_403_master(monk
     import asyncio
     import httpx
     from animelab.services.extractors.lulustream import LulustreamExtractor
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
 
     embed_html = '<script>jwplayer("v").setup({sources:[{file:"https://cdn1015.cdn-tnmr.org/hls2/01/master.m3u8?t=1"}]})</script>'
     webview_ua = "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/158.0.0.0 Safari/537.36"
@@ -163,7 +163,7 @@ def test_fetch_hls_webvtt_retries_503_and_respects_cancel(monkeypatch):
     import asyncio
     from unittest.mock import AsyncMock
     import httpx
-    from animelab.services.subtitle_service import fetch_hls_webvtt
+    from animelab.services.subtitles.service import fetch_hls_webvtt
 
     monkeypatch.setattr(asyncio, "sleep", AsyncMock())
     attempts = {"seg1": 0}
@@ -209,7 +209,7 @@ def test_stage_budget_hold_keeps_task_runs_contiguous():
     import asyncio
     import threading
     from animelab.models.download_task import DownloadTask
-    from animelab.services.download_stages.budget import StageBudget
+    from animelab.services.downloads.stages.budget import StageBudget
 
     async def scenario():
         budget = StageBudget(1)
@@ -279,9 +279,9 @@ def test_ytdlp_fallback_rejects_generic_embed_html_response(monkeypatch):
 
 def test_cancel_download_clears_orphaned_verification_block(monkeypatch):
     from animelab.models.download_task import DownloadStatus, DownloadTask
-    from animelab.services.download_manager import DownloadManagerService
-    from animelab.services.library_service import library_service
-    from animelab.services.source_http import source_http
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.library.service import library_service
+    from animelab.services.network.http import source_http
 
     manager = DownloadManagerService()
     monkeypatch.setattr(library_service, "save_task", lambda task: None)
@@ -368,8 +368,8 @@ def test_assemble_hls_preserves_continuous_ts_pts_without_concat_drift(tmp_path,
         pytest.skip("FFmpeg and ffprobe required")
 
     from animelab.models.download_task import DownloadTask
-    from animelab.services.download_manager import DownloadManagerService
-    from animelab.services.library_service import library_service
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.library.service import library_service
 
     # Produce staggered A/V HLS segments (audio offset early so TS segment format.duration
     # exceeds true video PTS length, reproducing Lulustream's concat-demuxer drift).
@@ -448,8 +448,8 @@ def test_output_processor_acquire_inputs_supports_hls_webvtt_subtitles(tmp_path,
     import pytest
 
     from animelab.models.download_task import DownloadTask
-    from animelab.services.download_manager import DownloadManagerService
-    from animelab.services.library_service import library_service
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.library.service import library_service
     from animelab.services.media.output_processor import LocalTrack, OutputError
     from animelab.services.media.output_profiles import snapshot
 
@@ -525,3 +525,170 @@ def test_output_processor_acquire_inputs_supports_hls_webvtt_subtitles(tmp_path,
     monkeypatch.setattr(proc, "select", lambda t, tracks: [video_track, bad_audio])
     with pytest.raises(OutputError, match="segmenté"):
         asyncio.run(proc.acquire_inputs(task))
+
+
+# --- Expired / deleted hoster files: explicit error, no retries --------------------------------
+
+EXPIRED_HTML = (
+    '<html><body><center><div>File is no longer available as it expired or has been deleted.'
+    '</div></center></body></html>'
+)
+
+
+def _lulu_extractor_with(monkeypatch, handler):
+    import httpx
+    from animelab.services.extractors.lulustream import LulustreamExtractor
+
+    ext = LulustreamExtractor()
+    monkeypatch.setattr(
+        ext,
+        "create_async_client",
+        lambda **kwargs: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            follow_redirects=True,
+            headers=kwargs.get("headers"),
+        ),
+    )
+    return ext
+
+
+def test_is_lulu_unavailable_page_detects_removal_notice():
+    from animelab.services.extractors.lulustream import is_lulu_unavailable_page
+
+    assert is_lulu_unavailable_page(EXPIRED_HTML)
+    assert is_lulu_unavailable_page("<p>File Not Found</p>")
+    assert not is_lulu_unavailable_page('<script>jwplayer("v").setup({sources:[{file:"https://c/x.m3u8"}]})</script>')
+    assert not is_lulu_unavailable_page("")
+
+
+def test_lulustream_extractor_raises_media_unavailable_on_expired_page_and_410(monkeypatch):
+    import asyncio
+    import httpx
+    import pytest
+    from animelab.errors import MediaUnavailableError
+
+    status = {"code": 200}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status["code"], text=EXPIRED_HTML)
+
+    ext = _lulu_extractor_with(monkeypatch, handler)
+    with pytest.raises(MediaUnavailableError) as info:
+        asyncio.run(ext.extract("https://lplaygo.com/e/gone"))
+    assert info.value.code == "media_unavailable"
+    assert info.value.retryable is False
+    assert info.value.hoster == "Lulustream"
+    assert "Lulustream" in str(info.value)
+
+    status["code"] = 410
+    with pytest.raises(MediaUnavailableError):
+        asyncio.run(ext.extract("https://lplaygo.com/e/gone"))
+
+    # A plain server error stays a soft failure (retry-able), not a permanent removal.
+    status["code"] = 503
+    assert asyncio.run(ext.extract("https://lplaygo.com/e/gone")) is None
+
+
+def test_extractor_registry_does_not_fall_back_to_ytdlp_for_unavailable_media(monkeypatch):
+    import asyncio
+    import pytest
+    from animelab.errors import MediaUnavailableError
+    from animelab.services.extractors.registry import ExtractorRegistry
+
+    registry = ExtractorRegistry()
+    registry._ensure_loaded()
+    fallback_calls = []
+
+    async def lulu_extract(self, url, referer=None, preferred_quality=None):
+        raise MediaUnavailableError(hoster="Lulustream", url=url)
+
+    async def fallback_extract(url, referer=None, preferred_quality=None):
+        fallback_calls.append(url)
+        return None
+
+    lulu = registry.find_extractor("https://lplaygo.com/e/gone")
+    monkeypatch.setattr(type(lulu), "extract", lulu_extract)
+    monkeypatch.setattr(registry._fallback_extractor, "extract", fallback_extract)
+
+    with pytest.raises(MediaUnavailableError):
+        asyncio.run(registry.extract("https://lplaygo.com/e/gone"))
+    assert fallback_calls == []
+
+
+def _imported_task(source="french-manga"):
+    from animelab.models.download_task import DownloadTask
+
+    return DownloadTask(
+        animeName="Sparks",
+        episodeNumber=6,
+        fileName="Sparks - Episode 6 [VF].mp4",
+        fileUrl="https://lplaygo.com/e/gone",
+        source=source,
+    )
+
+
+def test_resolve_imported_surfaces_media_unavailable_instead_of_generic_error():
+    import asyncio
+    import pytest
+    from animelab.errors import MediaUnavailableError
+    from animelab.services.sources.resolvers import resolve_imported
+
+    class Ctx:
+        async def resolve_imported_video_stream(self, url, **kwargs):
+            raise MediaUnavailableError(hoster="Lulustream", url=url)
+
+    task = _imported_task()
+    with pytest.raises(MediaUnavailableError):
+        asyncio.run(resolve_imported(Ctx(), task, task.fileUrl, False))
+
+
+def test_resolve_imported_builtin_source_generic_error_names_the_source():
+    import asyncio
+    import pytest
+    from animelab.services.sources.resolvers import resolve_imported
+
+    class Ctx:
+        async def resolve_imported_video_stream(self, url, **kwargs):
+            return None
+
+    task = _imported_task("french-manga")
+    with pytest.raises(ValueError) as info:
+        asyncio.run(resolve_imported(Ctx(), task, task.fileUrl, False))
+    assert "(french-manga)" in str(info.value)
+    assert "importée" not in str(info.value)
+
+
+def test_transfer_worker_fails_fast_without_retries_on_media_unavailable(tmp_path, monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock
+    from animelab.errors import MediaUnavailableError
+    from animelab.models.download_task import DownloadStatus
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.downloads.stages.transfer import TransferWorker
+    from animelab.services.library.service import library_service
+
+    manager = DownloadManagerService()
+    manager.download_dir = str(tmp_path)
+    monkeypatch.setattr(manager, "broadcast_update", lambda task: None)
+    monkeypatch.setattr(manager, "_recover_muxed_file", lambda task: None)
+    monkeypatch.setattr(library_service, "save_task", lambda task: None)
+
+    worker = TransferWorker(manager)
+    resolve = AsyncMock(side_effect=MediaUnavailableError(hoster="Lulustream", url="https://lplaygo.com/e/gone"))
+    monkeypatch.setattr(worker.resolvers, "resolve", resolve)
+    sleeps = []
+
+    async def fake_sleep(delay):
+        sleeps.append(delay)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+
+    task = _imported_task()
+    task.savePath = str(tmp_path / "ep.mp4")
+    asyncio.run(worker._execute_download(task))
+
+    assert task.status == DownloadStatus.FAILED
+    assert task.retryCount == 0
+    assert resolve.await_count == 1
+    assert sleeps == []
+    assert "Lulustream" in task.error and "Reprise" not in task.error

@@ -5,7 +5,7 @@ The engine package is `animelab`. Use imports such as:
 ```python
 from animelab.config import settings
 from animelab.models.download_task import DownloadTask
-from animelab.services.download_manager import download_manager
+from animelab.services.downloads.manager import download_manager
 ```
 
 The package contains the engine, routers, services, desktop launcher

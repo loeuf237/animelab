@@ -19,19 +19,19 @@ from animelab.database import create_database_engine
 from animelab.migrations import MIGRATIONS, migrate
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.models.media_state import tracks, attempts
-from animelab.services.download_manager import DownloadManagerService
+from animelab.services.downloads.manager import DownloadManagerService
 from animelab.services.extractors.ytdlp_fallback import YtDlpFallbackExtractor
-from animelab.services.library_service import library_service
-from animelab.services.media_contracts import ResolvedMedia, UnsupportedMedia
-from animelab.services.media_execution import MediaInterrupted, run_process
-from animelab.services.output_profiles import snapshot, require_available
+from animelab.services.library.service import library_service
+from animelab.services.media.contracts import ResolvedMedia, UnsupportedMedia
+from animelab.services.media.execution import MediaInterrupted, run_process
+from animelab.services.media.output_profiles import snapshot, require_available
 
 
 @pytest.fixture
 def private_library(tmp_path, monkeypatch):
     engine = create_database_engine('sqlite:///' + str(tmp_path / 'private.sqlite3'))
     migrate(engine)
-    monkeypatch.setattr(importlib.import_module('animelab.services.library_service'), 'SessionLocal', sessionmaker(bind=engine))
+    monkeypatch.setattr(importlib.import_module('animelab.services.library.service'), 'SessionLocal', sessionmaker(bind=engine))
     yield engine
     engine.dispose()
 
@@ -42,7 +42,7 @@ async def test_direct_source_metadata_reaches_task_and_private_database(tmp_path
     manager.download_dir = str(tmp_path / 'downloads')
     monkeypatch.setattr(manager, '_trigger_process_queue', lambda: None)
     monkeypatch.setattr(manager, 'get_remote_file_size', AsyncMock(return_value=100))
-    from animelab.services.extension_service import extension_service
+    from animelab.services.extensions.service import extension_service
     source = SimpleNamespace(base_url='https://source.example', get_episode_sources=AsyncMock(return_value=[{
         'url': 'https://cdn.example/episode.mp4', 'headers': {'Referer': 'https://source.example', 'Cookie': 'private'},
         'subtitleTracks': [{'url': '/fr.vtt', 'lang': 'fr', 'headers': {'Authorization': 'secret'}}],
@@ -233,7 +233,7 @@ def test_reference_media_inventory_is_reproducible_offline(tmp_path):
 def test_public_api_rejects_unsupported_output_before_creating_task(monkeypatch):
     from fastapi.testclient import TestClient
     from run import app
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
     created = []
     monkeypatch.setattr(media_tools, 'is_native', lambda: True)
     monkeypatch.setattr(download_manager, 'start_download', lambda **kwargs: created.append(kwargs))
@@ -246,7 +246,7 @@ def test_public_api_rejects_unsupported_output_before_creating_task(monkeypatch)
 
 
 def test_two_accounts_do_not_share_media_inventory(tmp_path, monkeypatch):
-    module = importlib.import_module('animelab.services.library_service')
+    module = importlib.import_module('animelab.services.library.service')
     for name, language in [('alice', 'fr'), ('bob', 'ja')]:
         engine = create_database_engine('sqlite:///' + str(tmp_path / (name + '.sqlite3')))
         migrate(engine)

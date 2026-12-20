@@ -12,11 +12,11 @@ import pytest
 import test_output_profiles_p6_p7 as reference
 from animelab.database import init_db, sqlite_connection
 from animelab.models.download_task import DownloadStatus, DownloadTask
-from animelab.services.download_subtitles import DownloadSubtitles
-from animelab.services.output_profiles import snapshot
-from animelab.services.subtitle_imports import unpack, parse_text
-from animelab.services.subtitle_provider import OpenSubtitlesProvider, ProviderError, SubtitleQuery, match_criteria
-from animelab.services.subtitle_vault import SubtitleVault
+from animelab.services.downloads.subtitles import DownloadSubtitles
+from animelab.services.media.output_profiles import snapshot
+from animelab.services.subtitles.imports import unpack, parse_text
+from animelab.services.subtitles.provider import OpenSubtitlesProvider, ProviderError, SubtitleQuery, match_criteria
+from animelab.services.subtitles.vault import SubtitleVault
 
 media_case = reference.output_case
 
@@ -412,7 +412,7 @@ async def test_no_key_file_means_memory_only_and_remember_is_refused(tmp_path):
 
 @pytest.mark.asyncio
 async def test_disk_import_cancel_keeps_mutation_lock_until_worker_finished(output_case, monkeypatch):
-    from animelab.services import download_subtitles as module
+    from animelab.services.downloads import subtitles as module
     manager, task, files, requests = output_case
     manager.tasks[task.id] = task
     service = DownloadSubtitles(manager, make_provider(lambda req: httpx.Response(200, json={})))

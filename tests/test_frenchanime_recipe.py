@@ -5,12 +5,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from animelab.services.aniyomi_container import AniyomiContainerSource, _safe_select
-from animelab.services.aniyomi_dex_parser import AniyomiDexParser, SourceRecipe
-from animelab.services.extension_service import ExtensionService
-from animelab.services.recipe_plans import source_key
-from animelab.services.source_catalogue import SourceCatalogueService
-from animelab.services.source_registry import SourceRegistry
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource, _safe_select
+from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
+from animelab.services.extensions.service import ExtensionService
+from animelab.services.extensions.recipes.plans import source_key
+from animelab.services.sources.catalogue import SourceCatalogueService
+from animelab.services.sources.registry import SourceRegistry
 
 PKG = 'eu.kanade.tachiyomi.animeextension.fr.frenchanime'
 BASE = 'https://french-anime.com'

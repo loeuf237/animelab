@@ -63,7 +63,7 @@ async def evaluate(tool,work):
     from scripts.nm3u8dl_fixtures import generate
     from animelab.services.experimental.nm3u8dl_backend import N_m3u8Backend,LOCK
     from animelab.services.experimental.manifest_relay import ManifestRelay
-    from animelab.services.media_contracts import ResolvedMedia,validate_hls_capabilities,UnsupportedMedia
+    from animelab.services.media.contracts import ResolvedMedia,validate_hls_capabilities,UnsupportedMedia
     paths=generate(work/'fixtures');origin=FixtureOrigin(work/'fixtures');rows=[]
     reference=video_hash(work/'fixtures/reference.mp4')
     for name,path in paths.items():
@@ -91,7 +91,7 @@ async def evaluate(tool,work):
                  'streamTypes':[s['codec_type'] for s in inventory['streams']], 'videoFramesMatchReference':video_hash(result.path)==reference}
             if name in ('subtitle','discontinuity'):
                 subs=subprocess.run(['ffmpeg','-v','error','-nostdin','-i',result.path,'-map','0:s:0','-f','srt','-'],capture_output=True,check=True).stdout.decode('utf-8-sig')
-                from animelab.services.subtitle_timing import intervals
+                from animelab.services.subtitles.timing import intervals
                 row['subtitleTimes']=intervals(subs.encode(),'.srt')
                 row['subtitleClockCorrect']=all(abs(a-b)<.04 for pair,expected in zip(row['subtitleTimes'],[(.2,.8),(2.2,2.8)]) for a,b in zip(pair,expected)) and len(row['subtitleTimes'])==2
             rows.append(row)

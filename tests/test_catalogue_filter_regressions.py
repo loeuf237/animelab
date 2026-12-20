@@ -5,10 +5,10 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 import pytest
 
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe, AniyomiDexParser
-from animelab.services.source_catalogue import SourceCatalogueService, CatalogueError
-from animelab.services.source_registry import SourceRegistry
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe, AniyomiDexParser
+from animelab.services.sources.catalogue import SourceCatalogueService, CatalogueError
+from animelab.services.sources.registry import SourceRegistry
 
 
 def catalogue(name):

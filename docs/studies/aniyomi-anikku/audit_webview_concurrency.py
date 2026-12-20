@@ -18,9 +18,9 @@ sys.path.insert(0,str(ROOT))
 
 async def audit(directory):
     import httpx
-    from animelab.services.browser_verification import BrowserVerificationService
-    from animelab.services.source_http import SourceHTTPService
-    from animelab.services.proxy_service import proxy_service
+    from animelab.services.network.verification.browser import BrowserVerificationService
+    from animelab.services.network.http import SourceHTTPService
+    from animelab.services.network.proxy import proxy_service
 
     class Window:
         open=True
@@ -41,7 +41,7 @@ async def audit(directory):
     service.platform='android'
     service.webview_opener=lambda url:window
     with patch.object(proxy_service,'get_random_proxy',return_value=None), \
-         patch('animelab.services.browser_verification.is_safe_url',return_value=True), \
+         patch('animelab.services.network.verification.browser.is_safe_url',return_value=True), \
          patch.object(transport,'request',side_effect=request):
         state=transport.state('https://fixture.invalid/catalogue')
         state.blocked_url='https://fixture.invalid/catalogue'

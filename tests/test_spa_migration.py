@@ -11,7 +11,7 @@ from animelab.routers.web import DESTINATIONS
 
 @pytest.mark.parametrize('path,target', DESTINATIONS.items())
 def test_bookmarks_redirect_without_contacting_sources(path, target, monkeypatch):
-    from animelab.services.scraping_service import scraping_service
+    from animelab.services.sources.french_manga import scraping_service
     source = AsyncMock(side_effect=AssertionError('A bookmark must not contact a source'))
     monkeypatch.setattr(scraping_service, 'get_latest_releases', source)
     with TestClient(app, follow_redirects=False) as client:

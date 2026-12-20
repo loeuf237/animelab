@@ -103,7 +103,7 @@ def test_offline_proxy_edits_preserve_masked_credentials_and_stay_out_of_exports
 
 def test_native_connect_timeout_reaches_shared_transport(monkeypatch):
     from animelab.config import settings
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     monkeypatch.setenv('ANIMAN_DESKTOP_PREFERENCES', '{}')
     monkeypatch.setattr(settings, 'CONNECTION_TIMEOUT', 23)
     assert source_http.timeout(45) == (23, 45)

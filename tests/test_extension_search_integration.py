@@ -1,16 +1,16 @@
-from animelab.services.animepahe_service import animepahe_service
-from animelab.services.french_stream_service import french_stream_service
-from animelab.services.scraping_service import scraping_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.sources.animepahe import animepahe_service
+from animelab.services.sources.french_stream import french_stream_service
+from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.voiranime import voiranime_service
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 from run import app
 from animelab.models.anime import AnimeResult
-from animelab.services.aniyomi_dex_parser import AniyomiDexParser, SourceRecipe
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.extension_service import extension_service
+from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.service import extension_service
 
 
 @pytest.fixture

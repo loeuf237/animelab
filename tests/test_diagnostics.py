@@ -58,7 +58,7 @@ async def test_export_is_local_only_and_excludes_raw_download_data(monkeypatch):
     import importlib
     from fastapi import FastAPI
     from animelab.routers.diagnostics import router
-    module=importlib.import_module('animelab.services.download_manager')
+    module=importlib.import_module('animelab.services.downloads.manager')
     monkeypatch.setattr(module.download_manager,'tasks',{'secret':SimpleNamespace(status=DownloadStatus.COMPLETED,error='Cookie: private',fileUrl='https://private.example')})
     app=FastAPI();app.include_router(router)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app,client=('127.0.0.1',123)),base_url='http://local') as client:

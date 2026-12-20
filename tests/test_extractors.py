@@ -268,7 +268,7 @@ async def test_kwik_extractor():
     extractor = KwikExtractor()
     assert extractor.matches("https://kwik.cx/e/stream_token") is True
 
-    with patch("animelab.services.animepahe_service.animepahe_service.extract_kwik_stream", new_callable=AsyncMock) as mock_extract:
+    with patch("animelab.services.sources.animepahe.animepahe_service.extract_kwik_stream", new_callable=AsyncMock) as mock_extract:
         mock_extract.return_value = "https://kwik.cx/direct/stream.mp4"
         res = await extractor.extract("https://kwik.cx/e/stream_token")
         assert res is not None

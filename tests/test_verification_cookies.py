@@ -10,17 +10,17 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from animelab.services.source_http import SourceHTTPService
-from animelab.services.verification_cookies import snapshot, merge
+from animelab.services.network.http import SourceHTTPService
+from animelab.services.network.verification.cookies import snapshot, merge
 from animelab.browser_settings import VerificationSettings, executable
-from animelab.services.browser_verification import BrowserVerificationService
+from animelab.services.network.verification.browser import BrowserVerificationService
 
 URL = 'https://source.example/episode'
 
 
 @pytest.fixture
 def transport(tmp_path, monkeypatch):
-    from animelab.services.proxy_service import proxy_service
+    from animelab.services.network.proxy import proxy_service
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
     value = SourceHTTPService(storage=tmp_path / 'sessions')
     yield value
@@ -159,11 +159,11 @@ async def test_real_chromium_shares_native_identity_and_resumes_only_after_close
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f'http://127.0.0.1:{server.server_port}'
     import importlib
-    browser_module = importlib.import_module('animelab.services.browser_verification')
-    http_module = importlib.import_module('animelab.services.source_http')
+    browser_module = importlib.import_module('animelab.services.network.verification.browser')
+    http_module = importlib.import_module('animelab.services.network.http')
     monkeypatch.setattr(browser_module, 'is_safe_url', lambda url: url.startswith(base))
     monkeypatch.setattr(http_module, 'is_safe_url', lambda url: url.startswith(base))
-    from animelab.services.proxy_service import proxy_service
+    from animelab.services.network.proxy import proxy_service
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
     transport = SourceHTTPService(storage=tmp_path / 'sessions', min_interval=0)
     config = VerificationSettings(tmp_path / 'browser.json')
@@ -176,7 +176,7 @@ async def test_real_chromium_shares_native_identity_and_resumes_only_after_close
     try:
         with pytest.raises(Exception) as caught:
             await transport.async_client().get(base + '/episode')
-        from animelab.services.source_http import VerificationRequired
+        from animelab.services.network.http import VerificationRequired
         assert isinstance(caught.value, VerificationRequired)
         started = await service.start('127.0.0.1')
         job = service.jobs[started['id']]
@@ -293,7 +293,7 @@ async def test_headless_account_client_can_verify_but_cannot_configure_host_exec
 
 
 def test_verification_does_not_resume_downloads_for_read_only_accounts(monkeypatch):
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     monkeypatch.setenv('ANIMELAB_SHARED_WORKER', '1')
     monkeypatch.setenv('ANIMELAB_SHARED_DOWNLOAD', '0')
     manager = DownloadManagerService()

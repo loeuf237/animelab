@@ -41,7 +41,7 @@ def test_native_media_rejects_global_working_directory(native):
 
 def test_android_hls_assembly_uses_absolute_paths_without_process_cwd(tmp_path, monkeypatch):
     from animelab.models.download_task import DownloadTask
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     from pathlib import Path
 
     folder = tmp_path / "episode's segments"
@@ -177,9 +177,9 @@ async def test_android_rejects_unauthenticated_websocket():
 async def test_paused_native_export_keeps_the_private_video_completed(monkeypatch, tmp_path):
     from animelab import platform_events
     from animelab.models.download_task import DownloadTask, DownloadStatus
-    from animelab.services.download_manager import DownloadManagerService
-    from animelab.services.library_service import library_service
-    from animelab.services.verification_service import verification_service, VerificationResult
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.library.service import library_service
+    from animelab.services.media.integrity import verification_service, VerificationResult
     manager = DownloadManagerService()
     task = DownloadTask(status=DownloadStatus.DOWNLOADING, savePath=str(tmp_path / "episode.mp4"))
     monkeypatch.setattr(verification_service, "verify_file", lambda **kwargs: VerificationResult(valid=True, status="VALID"))
@@ -199,8 +199,8 @@ async def test_paused_native_export_keeps_the_private_video_completed(monkeypatc
 
 def test_interrupted_mux_is_restored_as_paused(monkeypatch, tmp_path):
     from animelab.models.download_task import DownloadTask, DownloadStatus
-    from animelab.services.download_manager import DownloadManagerService
-    from animelab.services.library_service import library_service
+    from animelab.services.downloads.manager import DownloadManagerService
+    from animelab.services.library.service import library_service
     manager = DownloadManagerService()
     task = DownloadTask(status=DownloadStatus.MUXING, savePath=str(tmp_path / "missing.mp4"))
     class Entity:
@@ -223,8 +223,8 @@ async def test_storage_controls_validate_actions_and_retry_export(monkeypatch, t
     from animelab import platform_events
     from animelab.routers.library import router
     from animelab.routers.download import router as downloads_router
-    from animelab.services.download_manager import download_manager
-    from animelab.services.library_service import library_service
+    from animelab.services.downloads.manager import download_manager
+    from animelab.services.library.service import library_service
     from animelab.models.download_task import DownloadTask, DownloadStatus
     app = FastAPI()
     app.include_router(router)
@@ -285,9 +285,9 @@ async def test_remove_task_and_history_purge_private_files_only_on_android(monke
     from animelab import platform_events
     from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
     from animelab.routers.library import router
-    from animelab.services.download_manager import DownloadManagerService
-    lib_mod = importlib.import_module('animelab.services.library_service')
-    dm_mod = importlib.import_module('animelab.services.download_manager')
+    from animelab.services.downloads.manager import DownloadManagerService
+    lib_mod = importlib.import_module('animelab.services.library.service')
+    dm_mod = importlib.import_module('animelab.services.downloads.manager')
 
     engine = create_engine(f"sqlite:///{tmp_path / 'storage.sqlite'}", connect_args={'check_same_thread': False})
     Base.metadata.create_all(engine)
@@ -364,10 +364,10 @@ async def test_android_storage_cleanup_and_startup_gc(monkeypatch, tmp_path):
     from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
     from animelab.routers.library import router
     from animelab.routers import library as lib_router
-    from animelab.services import android_extensions
-    from animelab.services.download_manager import DownloadManagerService
-    ext_mod = importlib.import_module('animelab.services.extension_service')
-    lib_mod = importlib.import_module('animelab.services.library_service')
+    from animelab.services.extensions import android as android_extensions
+    from animelab.services.downloads.manager import DownloadManagerService
+    ext_mod = importlib.import_module('animelab.services.extensions.service')
+    lib_mod = importlib.import_module('animelab.services.library.service')
 
     engine = create_engine(f"sqlite:///{tmp_path / 'gc.sqlite'}", connect_args={'check_same_thread': False})
     Base.metadata.create_all(engine)

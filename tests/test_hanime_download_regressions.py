@@ -11,15 +11,15 @@ from sqlalchemy.orm import sessionmaker
 
 from animelab.database import Base
 from animelab.models.download_task import DownloadStatus, DownloadTask, DownloadTaskEntity
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe
-from animelab.services.browser_verification import BrowserVerificationService
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.media_contracts import ResolvedMedia
-from animelab.services.recipe_plans import compile_operations
-from animelab.services.recipe_runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt
-from animelab.services.source_http import SourceHTTPService, VerificationRequired
-from animelab.services.source_resolvers import resolve_imported
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
+from animelab.services.network.verification.browser import BrowserVerificationService
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.media.contracts import ResolvedMedia
+from animelab.services.extensions.recipes.plans import compile_operations
+from animelab.services.extensions.recipes.runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt
+from animelab.services.network.http import SourceHTTPService, VerificationRequired
+from animelab.services.sources.resolvers import resolve_imported
 
 
 class _FakeSession:
@@ -51,8 +51,8 @@ def _make_memory_db(monkeypatch):
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
     Base.metadata.create_all(bind=engine)
     factory = sessionmaker(bind=engine, expire_on_commit=False)
-    lib_mod = importlib.import_module("animelab.services.library_service")
-    dm_mod = importlib.import_module("animelab.services.download_manager")
+    lib_mod = importlib.import_module("animelab.services.library.service")
+    dm_mod = importlib.import_module("animelab.services.downloads.manager")
     monkeypatch.setattr(lib_mod, "SessionLocal", factory)
     return lib_mod.library_service, dm_mod, factory
 
@@ -239,7 +239,7 @@ async def test_hanime_handshake_normalizes_challenge_and_forwards_headers_to_res
             raise VerificationRequired(url)
         return _OkRaw(url)
 
-    with patch("animelab.services.recipe_runtime.source_http.request", side_effect=blocked_handshake):
+    with patch("animelab.services.extensions.recipes.runtime.source_http.request", side_effect=blocked_handshake):
         with pytest.raises(VerificationRequired) as exc_info:
             await container.get_episode_sources("https://hanime.tv/videos/hentai/ane-wa-yanmama-junyuu-chuu-1")
     assert exc_info.value.url == "https://hanime.tv/videos/hentai/ane-wa-yanmama-junyuu-chuu-1"
@@ -281,8 +281,8 @@ async def test_hanime_handshake_normalizes_challenge_and_forwards_headers_to_res
         savePath=str(tmp_path / "ep1.mp4"),
     )
     stub = _ManagerStub()
-    with patch("animelab.services.recipe_runtime.source_http.request", side_effect=ok_handshake):
-        with patch("animelab.services.extension_service.extension_service.get_container_source_by_id", return_value=container):
+    with patch("animelab.services.extensions.recipes.runtime.source_http.request", side_effect=ok_handshake):
+        with patch("animelab.services.extensions.service.extension_service.get_container_source_by_id", return_value=container):
             direct, server, _ = await resolve_imported(stub, task, task.fileUrl, skip_local=False)
 
     assert direct == "https://cdn.example/video_token_no_ext"
@@ -301,7 +301,7 @@ def test_batch_download_accepts_api_marker_recipe_selectors(monkeypatch):
     from fastapi.testclient import TestClient
 
     from animelab.routers import download as download_router
-    from animelab.services.extension_service import extension_service
+    from animelab.services.extensions.service import extension_service
 
     api_recipe = SourceRecipe(
         pkg="eu.kanade.tachiyomi.animeextension.en.hanime",
@@ -344,7 +344,7 @@ def test_batch_download_accepts_api_marker_recipe_selectors(monkeypatch):
 
 def test_android_verification_window_scopes_new_clearance_cookie_to_parent_dot_domain(tmp_path):
     from android_runtime import VerificationWindow
-    from animelab.services.verification_cookies import merge
+    from animelab.services.network.verification.cookies import merge
 
     seen = []
 

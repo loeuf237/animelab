@@ -7,11 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.download_stages.budget import StageBudget
-from animelab.services.download_stages.state import transition
-from animelab.services.library_service import library_service
-from animelab.services.verification_service import verification_service, VerificationResult
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.downloads.stages.budget import StageBudget
+from animelab.services.downloads.stages.state import transition
+from animelab.services.library.service import library_service
+from animelab.services.media.integrity import verification_service, VerificationResult
 from animelab import platform_events
 
 
@@ -138,7 +138,7 @@ async def test_shutdown_persists_pause_and_restart_keeps_the_transfer_retryable(
     engine=create_database_engine('sqlite:///'+str(tmp_path/'restart.sqlite'))
     migrate(engine)
     sessions=sessionmaker(bind=engine)
-    monkeypatch.setattr(importlib.import_module('animelab.services.library_service'),'SessionLocal',sessions)
+    monkeypatch.setattr(importlib.import_module('animelab.services.library.service'),'SessionLocal',sessions)
     manager=DownloadManagerService()
     monkeypatch.setattr(manager,'broadcast_update',lambda task:None)
     task=DownloadTask(savePath=str(tmp_path/'video.mp4'),fileUrl='https://cdn.example/video.mp4')

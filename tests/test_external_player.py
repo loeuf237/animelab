@@ -16,9 +16,9 @@ from animelab.android_security import AndroidSessionMiddleware
 from animelab.api_errors import install_error_handlers
 from animelab.routers import media
 from animelab.security import is_safe_path
-from animelab.services import external_player as ep_mod
-from animelab.services.download_manager import download_manager
-from animelab.services.extension_media import extension_media
+from animelab.services.media import external_player as ep_mod
+from animelab.services.downloads.manager import download_manager
+from animelab.services.extensions.media import extension_media
 
 
 def _make_fake_player(directory: Path, name: str = 'mpv') -> Path:
@@ -205,7 +205,7 @@ async def test_android_intent_uses_exported_uri_fileprovider_and_scoped_tickets(
     monkeypatch.setattr(ep_mod, 'external_media_tickets', ep_mod.ExternalMediaTickets())
     monkeypatch.setattr(media, 'external_media_tickets', ep_mod.external_media_tickets)
     monkeypatch.setattr(platform_events, 'exported_copy_exists_handler', lambda uri: uri.endswith('valid'))
-    monkeypatch.setattr('animelab.services.extension_media.validate_media_url', lambda url: None)
+    monkeypatch.setattr('animelab.services.extensions.media.validate_media_url', lambda url: None)
 
     dl_dir = tmp_path / 'downloads'
     dl_dir.mkdir(parents=True, exist_ok=True)

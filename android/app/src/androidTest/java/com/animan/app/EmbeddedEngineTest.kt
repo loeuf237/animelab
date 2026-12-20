@@ -296,7 +296,7 @@ class EmbeddedEngineTest {
             assertEquals(200, request("/api/download/status").first)
             assertTrue("SeanimeJsBridge must be available on Android", SeanimeJsBridge.isAvailable())
             val seanimeShim = Python.getInstance()
-                .getModule("animelab.services.seanime_runtime")
+                .getModule("animelab.services.extensions.seanime.runtime")
                 .callAttr("load_shim_source")
                 .toString()
             val sampleProvider = """

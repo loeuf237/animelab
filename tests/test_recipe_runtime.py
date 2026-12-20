@@ -1,8 +1,8 @@
 import json
 from unittest.mock import AsyncMock, patch
 import pytest
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 
 @pytest.mark.asyncio
 async def test_json_recipe_search_detail_sources():
@@ -55,7 +55,7 @@ async def test_json_recipe_search_detail_sources():
         assert len(detail.episodes) == 1
 
         # 4. Sources via Hanime v11 handshake + fallback to v8
-        from animelab.services.recipe_runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt, source_http
+        from animelab.services.extensions.recipes.runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt, source_http
 
         handshake_requests = []
 
@@ -315,7 +315,7 @@ def test_hanime_handshake_android_javax_crypto_fallback(monkeypatch):
     import sys
     import types
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from animelab.services.recipe_runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt
+    from animelab.services.extensions.recipes.runtime import _hanime_handshake_decrypt, _hanime_handshake_encrypt
 
     calls = []
 

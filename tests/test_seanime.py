@@ -12,19 +12,19 @@ import pytest
 from fastapi.testclient import TestClient
 
 from animelab.database import init_db, sqlite_connection
-from animelab.services.seanime_catalog import (
+from animelab.services.extensions.seanime.catalog import (
     compare_seanime_versions,
     normalize_manifest,
     read_seanime_catalog,
 )
-from animelab.services.seanime_runtime import (
+from animelab.services.extensions.seanime.runtime import (
     MiniRacerSeanimeRuntime,
     SeanimeRuntimeError,
     host_fetch_json,
 )
-from animelab.services.seanime_service import SeanimeExtensionService
-from animelab.services.seanime_ts import transpile_typescript
-from animelab.services.source_resolvers import resolve_imported
+from animelab.services.extensions.seanime.service import SeanimeExtensionService
+from animelab.services.extensions.seanime.ts import transpile_typescript
+from animelab.services.sources.resolvers import resolve_imported
 from run import app
 
 
@@ -387,18 +387,18 @@ async def test_seanime_service_and_end_to_end_api_flow(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "_fetch_bytes", fake_fetch_bytes)
 
     # Wire isolated service & DB cleanly into FastAPI routers & source registry
-    import animelab.services.seanime_service as seanime_mod
+    import animelab.services.extensions.seanime.service as seanime_mod
     from animelab.config import settings
-    from animelab.services.source_registry import SourceRegistry
+    from animelab.services.sources.registry import SourceRegistry
     import animelab.routers.anime as anime_router
-    import animelab.services.source_catalogue as cat_mod
-    from animelab.services.tmdb_service import tmdb_service
-    from animelab.services.watchdog_service import watchdog_service
+    import animelab.services.sources.catalogue as cat_mod
+    from animelab.services.sources.tmdb import tmdb_service
+    from animelab.services.library.watchdog import watchdog_service
 
     monkeypatch.setattr(settings, "DATABASE_PATH", str(db_file))
     monkeypatch.setattr(seanime_mod, "seanime_service", service)
     monkeypatch.setattr(
-        "animelab.services.extension_service.extension_service.db_path",
+        "animelab.services.extensions.service.extension_service.db_path",
         str(db_file),
     )
 
@@ -423,15 +423,15 @@ async def test_seanime_service_and_end_to_end_api_flow(tmp_path, monkeypatch):
     monkeypatch.setattr(anime_router, "source_registry", test_registry)
     monkeypatch.setattr(cat_mod, "source_registry", test_registry)
     monkeypatch.setattr(
-        "animelab.services.extension_service.extension_service.get_container_source_by_id",
+        "animelab.services.extensions.service.extension_service.get_container_source_by_id",
         lambda _sid: None,
     )
     monkeypatch.setattr(
-        "animelab.services.extension_service.extension_service.get_enabled_container_sources",
+        "animelab.services.extensions.service.extension_service.get_enabled_container_sources",
         lambda: [],
     )
     monkeypatch.setattr(
-        "animelab.services.extension_service.extension_service.get_visible_extensions",
+        "animelab.services.extensions.service.extension_service.get_visible_extensions",
         lambda: [],
     )
 
@@ -582,7 +582,7 @@ async def test_seanime_service_and_end_to_end_api_flow(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_swallowed_verification_required_bubbles_on_empty_result():
-    from animelab.services.source_http import VerificationRequired
+    from animelab.services.network.http import VerificationRequired
 
     class ChallengeClient:
         def __init__(self, **_kwargs):
@@ -622,7 +622,7 @@ async def test_swallowed_verification_required_bubbles_on_empty_result():
 
 @pytest.mark.asyncio
 async def test_shim_script_style_each_headers_abort_and_placeholders():
-    from animelab.services.seanime_runtime import apply_user_config_placeholders
+    from animelab.services.extensions.seanime.runtime import apply_user_config_placeholders
 
     captured_headers: list[dict[str, str]] = []
 
@@ -707,7 +707,7 @@ async def test_shim_script_style_each_headers_abort_and_placeholders():
 @pytest.mark.asyncio
 async def test_source_no_results_fast_server_return_canonical_pref_and_diagnose(tmp_path):
     import time as time_mod
-    from animelab.services.seanime_source import SeanimeSource
+    from animelab.services.extensions.seanime.source import SeanimeSource
 
     class SlowServerClient:
         def __init__(self, **_kwargs):
@@ -810,11 +810,11 @@ async def test_source_no_results_fast_server_return_canonical_pref_and_diagnose(
 @pytest.mark.asyncio
 async def test_anilist_enrichment_and_502_on_runtime_error(tmp_path, monkeypatch):
     import animelab.routers.anime as anime_router
-    import animelab.services.seanime_service as seanime_mod
-    import animelab.services.seanime_source as source_mod
-    import animelab.services.source_catalogue as cat_mod
+    import animelab.services.extensions.seanime.service as seanime_mod
+    import animelab.services.extensions.seanime.source as source_mod
+    import animelab.services.sources.catalogue as cat_mod
     from animelab.config import settings
-    from animelab.services.source_registry import SourceRegistry
+    from animelab.services.sources.registry import SourceRegistry
 
     db_file = tmp_path / "err_502.db"
     init_db(db_file)
@@ -903,10 +903,10 @@ async def test_anilist_enrichment_and_502_on_runtime_error(tmp_path, monkeypatch
 async def test_detail_returns_502_on_seanime_error_and_non_seanime_stream_resolves(tmp_path, monkeypatch):
     import animelab.routers.anime as anime_router
     import animelab.routers.media as media_router
-    import animelab.services.seanime_service as seanime_mod
+    import animelab.services.extensions.seanime.service as seanime_mod
     from animelab.config import settings
-    from animelab.services.library_service import library_service
-    from animelab.services.source_registry import SourceRegistry
+    from animelab.services.library.service import library_service
+    from animelab.services.sources.registry import SourceRegistry
 
     db_file = tmp_path / "detail_502_and_apk.db"
     init_db(db_file)
@@ -1051,7 +1051,7 @@ async def test_seanime_detail_resolves_per_episode_version_from_json_id(tmp_path
 @pytest.mark.asyncio
 async def test_seanime_fetch_bytes_retries_with_app_user_agent_on_403(tmp_path, monkeypatch):
     from animelab import __version__
-    from animelab.services.source_http import AsyncSourceClient
+    from animelab.services.network.http import AsyncSourceClient
 
     db_file = tmp_path / "seanime_403.db"
     init_db(db_file)
@@ -1060,7 +1060,7 @@ async def test_seanime_fetch_bytes_retries_with_app_user_agent_on_403(tmp_path, 
     async def always_safe(_url: str, *, allow_private: bool = False) -> bool:
         return True
 
-    monkeypatch.setattr("animelab.services.seanime_service.is_safe_url_async", always_safe)
+    monkeypatch.setattr("animelab.services.extensions.seanime.service.is_safe_url_async", always_safe)
 
     expected_ua = f"AnimeLab/{__version__}"
     calls: list[tuple[str, str, dict[str, object]]] = []
@@ -1091,12 +1091,12 @@ async def test_seanime_fetch_bytes_retries_with_app_user_agent_on_403(tmp_path, 
 
 @pytest.mark.asyncio
 async def test_android_seanime_runtime_executes_caches_and_propagates_verification(monkeypatch):
-    from animelab.services.seanime_runtime import (
+    from animelab.services.extensions.seanime.runtime import (
         AndroidSeanimeRuntime,
         SeanimeRuntimeFacade,
         host_fetch_json_sync,
     )
-    from animelab.services.source_http import VerificationRequired
+    from animelab.services.network.http import VerificationRequired
 
     recorded_invokes: list[dict[str, object]] = []
 
@@ -1188,7 +1188,7 @@ async def test_android_seanime_runtime_executes_caches_and_propagates_verificati
         fetch_calls.append(req_json_str)
         return json.dumps({"status": 200, "bodyText": "cached-body", "contentLength": 11, "headers": {}, "rawHeaders": {}, "cookies": {}})
 
-    monkeypatch.setattr("animelab.services.seanime_runtime.host_fetch_json_sync", fake_sync_fetch)
+    monkeypatch.setattr("animelab.services.extensions.seanime.runtime.host_fetch_json_sync", fake_sync_fetch)
     req_payload = json.dumps({"url": "https://ext.example/api", "method": "GET"})
     first = runtime.fetch_sync(req_payload, extension_id="demo-android")
     second = runtime.fetch_sync(req_payload, extension_id="demo-android")
@@ -1212,8 +1212,8 @@ async def test_android_seanime_runtime_executes_caches_and_propagates_verificati
             seen_kwargs.append(kwargs)
             return httpx.Response(200, text="ok", request=httpx.Request(method, url))
 
-    monkeypatch.setattr("animelab.services.seanime_runtime.is_safe_url", lambda _u, **_kw: True)
-    monkeypatch.setattr("animelab.services.seanime_runtime.source_http.client", lambda **_kw: FakeSyncClient())
+    monkeypatch.setattr("animelab.services.extensions.seanime.runtime.is_safe_url", lambda _u, **_kw: True)
+    monkeypatch.setattr("animelab.services.extensions.seanime.runtime.source_http.client", lambda **_kw: FakeSyncClient())
     sync_out = json.loads(host_fetch_json_sync(json.dumps({"url": "https://ext.example/page", "method": "GET"})))
     assert sync_out["status"] == 200
     assert seen_kwargs[0]["max_response_bytes"] == 16 * 1024 * 1024
@@ -1261,7 +1261,7 @@ async def test_seanime_infinite_loop_aborts_cleanly_in_validation_and_invoke(mon
 
         request = staticmethod(fake_fetch)
 
-    monkeypatch.setattr("animelab.services.seanime_runtime.is_safe_url_async", lambda *_a, **_kw: asyncio.sleep(0, result=True))
+    monkeypatch.setattr("animelab.services.extensions.seanime.runtime.is_safe_url_async", lambda *_a, **_kw: asyncio.sleep(0, result=True))
     after_await_runtime = MiniRacerSeanimeRuntime(client_factory=lambda **_kw: FakeClient())
     loop_after_fetch = 'class Provider { async search() { await fetch("https://ext.example/x"); while(true){} } }'
     t2 = time.monotonic()

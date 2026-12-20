@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import patch, AsyncMock
 from animelab.models.anime import AnimeDetail, Episode
-from animelab.services.tmdb_service import tmdb_service
+from animelab.services.sources.tmdb import tmdb_service
 
 def test_tmdb_sanitize_title():
     assert tmdb_service.sanitize_title("One Piece (VF)") == "One Piece"

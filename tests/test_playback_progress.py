@@ -8,7 +8,7 @@ from animelab.database import create_database_engine,transaction
 from animelab.migrations import migrate
 from animelab.models.download_task import DownloadTaskEntity
 from animelab.models.playback import PlaybackProgress
-from animelab.services.playback_service import PlaybackOpen,PlaybackSave,PlaybackSelection,PlaybackService
+from animelab.services.media.playback import PlaybackOpen,PlaybackSave,PlaybackSelection,PlaybackService
 
 
 @pytest.fixture

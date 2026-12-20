@@ -1,6 +1,6 @@
-from animelab.services.extension_service import extension_service
-from animelab.services.scraping_service import scraping_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.extensions.service import extension_service
+from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.voiranime import voiranime_service
 import json
 from unittest.mock import patch, AsyncMock
 import pytest
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from run import app
 from animelab.security import is_safe_url
-from animelab.services.animepahe_service import animepahe_service
+from animelab.services.sources.animepahe import animepahe_service
 from animelab.models.anime import AnimeResult, AnimeDetail
 
 
@@ -225,7 +225,7 @@ async def test_kwik_stream_extraction_unpack():
         async def get(self, url):
             return MockResponse()
 
-    with patch("animelab.services.animepahe_service.source_http.async_client", side_effect=MockAsyncClient):
+    with patch("animelab.services.sources.animepahe.source_http.async_client", side_effect=MockAsyncClient):
         stream_url = await animepahe_service.extract_kwik_stream("https://kwik.cx/e/testembed")
         assert stream_url is not None
         assert "https://na-01.kwik.cx/teststream.mp4" in stream_url
@@ -249,8 +249,8 @@ def test_animepahe_security_ssrf_whitelist():
 
 
 def test_routes_animepahe_search_integration(monkeypatch):
-    from animelab.services.french_stream_service import french_stream_service
-    from animelab.services.seanime_service import seanime_service
+    from animelab.services.sources.french_stream import french_stream_service
+    from animelab.services.extensions.seanime.service import seanime_service
 
     monkeypatch.setattr(scraping_service, 'search_anime', AsyncMock(return_value=[]))
     monkeypatch.setattr(voiranime_service, 'search_anime', AsyncMock(return_value=[]))
@@ -322,7 +322,7 @@ async def test_resolve_stream_animepahe():
 
 @pytest.mark.asyncio
 async def test_animepahe_episode_size_estimation_avoids_kwik_spam():
-    from animelab.services.download_manager import download_manager
+    from animelab.services.downloads.manager import download_manager
 
     with patch.object(animepahe_service, "get_episode_sources", new_callable=AsyncMock) as mock_sources:
         mock_sources.return_value = [
@@ -350,7 +350,7 @@ async def test_animepahe_episode_size_estimation_avoids_kwik_spam():
 
 @pytest.mark.asyncio
 async def test_animepahe_api_challenge_normalizes_to_landing_page(monkeypatch):
-    from animelab.services.source_http import VerificationRequired, source_http
+    from animelab.services.network.http import VerificationRequired, source_http
 
     class _BlockedClient:
         async def __aenter__(self):
@@ -423,10 +423,10 @@ async def test_animepahe_sources_beautifulsoup_and_pickdownload_fallback(monkeyp
 
 @pytest.mark.asyncio
 async def test_kwik_hunter_decode_and_pahe_win_post_flow(monkeypatch):
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     from animelab.models.download_task import DownloadTask
-    from animelab.services.source_resolvers import resolve_animepahe
-    from animelab.services.unpacking import unpack_kwik_hunter
+    from animelab.services.sources.resolvers import resolve_animepahe
+    from animelab.services.extractors.unpacking import unpack_kwik_hunter
 
     # Encode a realistic Kwik /f/ download form using Hunter (h,u,n,t,e,r) base-7 cipher.
     plain_js = '<form action="/d/token123" method="POST"><input type="hidden" name="_token" value="tok999"></form>'
@@ -482,7 +482,7 @@ async def test_kwik_hunter_decode_and_pahe_win_post_flow(monkeypatch):
             calls.append(("POST", url, data, headers))
             return _FakeResp(url, "", headers={"location": "https://uwucdn.top/stream/video.mp4"})
 
-    monkeypatch.setattr("animelab.services.animepahe_service.source_http.async_client", lambda **kw: _FakeClient(**kw))
+    monkeypatch.setattr("animelab.services.sources.animepahe.source_http.async_client", lambda **kw: _FakeClient(**kw))
 
     task = DownloadTask(
         id="ap-1",
@@ -515,9 +515,9 @@ def test_animepahe_cdn_domains_and_headers():
 async def test_animepahe_play_urls_route_to_animepahe_resolver_not_imported(monkeypatch):
     """AnimePahe /play/ pages on .pw or .org must never be hijacked to resolve_imported."""
     from animelab.models.download_task import DownloadTask
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     from animelab.services.extractors import extractor_registry
-    from animelab.services.source_resolvers import SourceResolverRegistry
+    from animelab.services.sources.resolvers import SourceResolverRegistry
 
     assert extractor_registry.is_known_embed("https://animepahe.pw/play/abc/def") is False
     assert extractor_registry.is_known_embed("https://animepahe.org/play/abc/def") is False
@@ -565,11 +565,11 @@ async def test_animepahe_play_urls_route_to_animepahe_resolver_not_imported(monk
 
 
 def test_animepahe_prefers_verified_mirror_in_candidate_bases(tmp_path, monkeypatch):
-    from animelab.services.source_http import SourceHTTPService
+    from animelab.services.network.http import SourceHTTPService
 
     transport = SourceHTTPService(storage=tmp_path / "cookies", min_interval=0)
     try:
-        monkeypatch.setattr("animelab.services.animepahe_service.source_http", transport)
+        monkeypatch.setattr("animelab.services.sources.animepahe.source_http", transport)
         original_base = animepahe_service.base_url
         original_backups = list(animepahe_service.backup_urls)
         try:

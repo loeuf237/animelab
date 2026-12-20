@@ -29,7 +29,7 @@ from animelab.services.library.service import library_service
 from animelab.services.media.integrity import verification_service
 from animelab.services.subtitles.service import (fetch_hls_webvtt, is_hls_playlist, normalize_subtitles,
                                                 subtitle_extension, subtitle_language)
-from animelab.services.download_errors import SubtitleError
+from animelab.errors import SubtitleError
 from animelab.services.downloads.resume import valid_cached_segment, publish_file
 from animelab.security import is_safe_path, is_safe_url
 

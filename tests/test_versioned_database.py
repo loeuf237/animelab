@@ -10,10 +10,10 @@ from animelab.database import create_database_engine, sqlite_connection, transac
 from animelab.migrations import MIGRATIONS, Migration, migrate
 from animelab.models.download_task import DownloadTask, DownloadStatus, DownloadTaskEntity, ExportStatus
 from animelab.models.watch_progress import WatchProgress
-from animelab.services.library_service import library_service
-from animelab.services.proxy_service import ProxyService
-from animelab.services.source_settings_service import SourceSettingsService
-from animelab.services.extension_service import ExtensionService
+from animelab.services.library.service import library_service
+from animelab.services.network.proxy import ProxyService
+from animelab.services.sources.settings import SourceSettingsService
+from animelab.services.extensions.service import ExtensionService
 
 
 def test_upgrade_backup_is_repeatable_and_keeps_all_existing_rows(tmp_path):
@@ -94,7 +94,7 @@ def test_settings_connections_share_policy_rollback_and_close(tmp_path):
 
 def test_completion_progress_export_and_tracking_commit_or_roll_back_as_one(tmp_path, monkeypatch):
     import importlib
-    library = importlib.import_module('animelab.services.library_service')
+    library = importlib.import_module('animelab.services.library.service')
     from animelab.models.auto_download import AutoDownloadEpisode
     engine = create_database_engine('sqlite:///' + str(tmp_path / 'atomic.sqlite'))
     migrate(engine)

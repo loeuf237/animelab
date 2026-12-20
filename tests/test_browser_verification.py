@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from animelab.services.browser_verification import BrowserVerificationService
-from animelab.services.source_http import SourceHTTPService, VerificationRequired
-from animelab.services.proxy_service import proxy_service
+from animelab.services.network.verification.browser import BrowserVerificationService
+from animelab.services.network.http import SourceHTTPService, VerificationRequired
+from animelab.services.network.proxy import proxy_service
 
 
 @pytest.fixture
@@ -80,7 +80,7 @@ async def test_verification_cannot_open_an_arbitrary_domain(verification):
 @pytest.mark.asyncio
 async def test_closed_browser_can_be_reopened(verification, monkeypatch):
     import importlib
-    module = importlib.import_module('animelab.services.browser_verification')
+    module = importlib.import_module('animelab.services.network.verification.browser')
     service, transport, state = verification
     old = MagicMock()
     old.poll.return_value = 0
@@ -90,7 +90,7 @@ async def test_closed_browser_can_be_reopened(verification, monkeypatch):
     new.wait.return_value = 0
     monkeypatch.setattr(service, 'installed_browsers', lambda: [{'name': 'installed', 'path': '/fake/browser'}])
     monkeypatch.setattr(module, 'is_safe_url', lambda url: True)
-    monkeypatch.setattr(importlib.import_module('animelab.services.verification_platform').subprocess, 'Popen', lambda *args, **kwargs: new)
+    monkeypatch.setattr(importlib.import_module('animelab.services.network.verification.platform').subprocess, 'Popen', lambda *args, **kwargs: new)
     monkeypatch.setenv('DISPLAY', ':test')
     job = await service.start('SOURCE.EXAMPLE')
     assert job['domain'] == 'source.example' and job['id'] != 'job'
@@ -99,10 +99,10 @@ async def test_closed_browser_can_be_reopened(verification, monkeypatch):
 
 
 def test_download_resume_requires_validated_domain(verification, monkeypatch):
-    from animelab.services.download_manager import DownloadManagerService, library_service
+    from animelab.services.downloads.manager import DownloadManagerService, library_service
     from animelab.models.download_task import DownloadTask, DownloadStatus
     import importlib
-    module=importlib.import_module('animelab.services.download_manager')
+    module=importlib.import_module('animelab.services.downloads.manager')
     service, transport, state = verification
     manager=DownloadManagerService()
     task=DownloadTask(status=DownloadStatus.VERIFICATION_REQUIRED,verificationUrl=state.blocked_url)
@@ -147,7 +147,7 @@ async def test_installed_chrome_cookie_exchange_with_local_server(tmp_path, monk
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     base=f'http://127.0.0.1:{server.server_port}'
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url',lambda url:url.startswith(base+'/'))
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url',lambda url:url.startswith(base+'/'))
     monkeypatch.setattr(proxy_service,'get_random_proxy',lambda:None)
     transport=SourceHTTPService(storage=tmp_path/'cookies',min_interval=0)
     service=BrowserVerificationService(transport)
@@ -207,10 +207,10 @@ async def test_installed_chrome_cookie_exchange_with_local_server(tmp_path, monk
 @pytest.mark.asyncio
 async def test_compact_chromium_app_args_and_auto_close_detection(tmp_path, monkeypatch):
     import importlib
-    from animelab.services.verification_platform import ChromiumVerification
+    from animelab.services.network.verification.platform import ChromiumVerification
 
-    platform_mod = importlib.import_module('animelab.services.verification_platform')
-    browser_mod = importlib.import_module('animelab.services.browser_verification')
+    platform_mod = importlib.import_module('animelab.services.network.verification.platform')
+    browser_mod = importlib.import_module('animelab.services.network.verification.browser')
     transport = SourceHTTPService(storage=tmp_path / 'cookies', min_interval=0)
     service = BrowserVerificationService(transport)
     state = transport.state('https://source.example/episode')
@@ -271,8 +271,8 @@ async def test_edge_uses_new_window_isolated_profile_and_navigates_newtab(tmp_pa
     """Edge ignores --app=about:blank; verify unique per-job profile, --new-window, and target navigation."""
     import importlib
 
-    platform_mod = importlib.import_module('animelab.services.verification_platform')
-    browser_mod = importlib.import_module('animelab.services.browser_verification')
+    platform_mod = importlib.import_module('animelab.services.network.verification.platform')
+    browser_mod = importlib.import_module('animelab.services.network.verification.browser')
     transport = SourceHTTPService(storage=tmp_path / 'cookies', min_interval=0)
     service = BrowserVerificationService(transport)
     state = transport.state('https://animepahe.pw/')
@@ -336,7 +336,7 @@ async def test_edge_uses_new_window_isolated_profile_and_navigates_newtab(tmp_pa
 @pytest.mark.asyncio
 async def test_webview_cookies_uses_final_records_after_window_closes(tmp_path):
     """Closing a desktop WebView must still read final cookies even after earlier watcher ticks."""
-    from animelab.services.verification_platform import WebViewVerification
+    from animelab.services.network.verification.platform import WebViewVerification
 
     class FakeWindow:
         def __init__(self):

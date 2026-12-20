@@ -6,10 +6,10 @@ import pytest
 from animelab.config import settings
 from animelab.database import init_db, create_database_engine
 from animelab.migrations import migrate, MIGRATIONS
-from animelab.services import download_preferences
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.proxy_service import proxy_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.downloads import preferences as download_preferences
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.network.proxy import proxy_service
+from animelab.services.sources.voiranime import voiranime_service
 
 
 @pytest.fixture

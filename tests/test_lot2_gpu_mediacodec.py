@@ -7,9 +7,9 @@ import pytest
 
 from animelab import media_tools
 from animelab.models.download_task import DownloadStatus
-from animelab.services.media_execution import MediaInterrupted
-from animelab.services.output_profiles import snapshot
-from animelab.services.output_processor import _mediacodec_video_bitrate
+from animelab.services.media.execution import MediaInterrupted
+from animelab.services.media.output_profiles import snapshot
+from animelab.services.media.output_processor import _mediacodec_video_bitrate
 import test_output_profiles_p6_p7 as reference
 
 output_case = reference.output_case

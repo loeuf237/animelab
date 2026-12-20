@@ -57,13 +57,13 @@ Les extraits amont ont été conservés temporairement pour l'analyse ; leur cod
 
 État `75c84ecac74454db5f1a95c6dfa81a699e2ffcc9`. Les chemins ci-dessous sont relatifs à la racine du dépôt.
 
-- [animelab/services/extension_service.py](../../../animelab/services/extension_service.py) — Import, visibilité, activation, réconciliation, mises à jour et cache APK.
-- [animelab/services/aniyomi_dex_parser.py](../../../animelab/services/aniyomi_dex_parser.py) — Extraction DEX et modèle SourceRecipe.
-- [animelab/services/aniyomi_container.py](../../../animelab/services/aniyomi_container.py) — Source exécutable déclarative et identifiant-package.
-- [animelab/services/recipe_runtime.py](../../../animelab/services/recipe_runtime.py) — Interprétation des plans sérialisés.
-- [animelab/services/recipe_plans.py](../../../animelab/services/recipe_plans.py) — Plans et corrections de compatibilité.
-- [animelab/services/extension_observability.py](../../../animelab/services/extension_observability.py) — Historique des recettes et santé par opération.
-- [animelab/services/source_http.py](../../../animelab/services/source_http.py) — Transport, sessions et vérifications.
+- [animelab/services/extensions/service.py](../../../animelab/services/extensions/service.py) — Import, visibilité, activation, réconciliation, mises à jour et cache APK.
+- [animelab/services/extensions/aniyomi/dex_parser.py](../../../animelab/services/extensions/aniyomi/dex_parser.py) — Extraction DEX et modèle SourceRecipe.
+- [animelab/services/extensions/aniyomi/container.py](../../../animelab/services/extensions/aniyomi/container.py) — Source exécutable déclarative et identifiant-package.
+- [animelab/services/extensions/recipes/runtime.py](../../../animelab/services/extensions/recipes/runtime.py) — Interprétation des plans sérialisés.
+- [animelab/services/extensions/recipes/plans.py](../../../animelab/services/extensions/recipes/plans.py) — Plans et corrections de compatibilité.
+- [animelab/services/extensions/observability.py](../../../animelab/services/extensions/observability.py) — Historique des recettes et santé par opération.
+- [animelab/services/network/http.py](../../../animelab/services/network/http.py) — Transport, sessions et vérifications.
 - [animelab/migrations.py](../../../animelab/migrations.py) — Schéma des dépôts, extensions et révisions.
 - [animelab/routers/extensions.py](../../../animelab/routers/extensions.py) — Actions publiques de gestion.
 - [frontend/src/views/ExtensionsView.vue](../../../frontend/src/views/ExtensionsView.vue) — Interface de gestion des extensions.

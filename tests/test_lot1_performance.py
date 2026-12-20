@@ -7,9 +7,10 @@ import pytest
 
 from animelab import media_tools
 from animelab.models.download_task import DownloadTask
-from animelab.services import download_resume, output_processor as op_mod
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.library_service import library_service
+from animelab.services.downloads import resume as download_resume
+from animelab.services.media import output_processor as op_mod
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.library.service import library_service
 
 
 def test_commit_segment_uses_streaming_digest_without_reread_or_fsync(tmp_path, monkeypatch):
@@ -81,8 +82,7 @@ def test_ensure_master_computes_hash_in_single_pass_and_isolates_source(tmp_path
 
 
 def test_media_execution_applies_os_priority_budget(monkeypatch):
-    from animelab.services import media_execution
-
+    from animelab.services.media import execution as media_execution
     calls = []
     monkeypatch.setattr(media_tools, "media_thread_budget", lambda: (3, 1, 10))
 

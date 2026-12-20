@@ -51,8 +51,8 @@ async def test_api_anime_detail_success(client):
         ],
     )
 
-    with patch("animelab.services.extension_service.extension_service.get_container_source_by_id", return_value=None):
-        with patch("animelab.services.scraping_service.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
+    with patch("animelab.services.extensions.service.extension_service.get_container_source_by_id", return_value=None):
+        with patch("animelab.services.sources.french_manga.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
             mock_get.return_value = mock_detail
 
             resp = client.get(
@@ -78,7 +78,7 @@ async def test_api_anime_detail_success(client):
 
 @pytest.mark.asyncio
 async def test_api_anime_detail_not_found(client):
-    with patch("animelab.services.scraping_service.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
+    with patch("animelab.services.sources.french_manga.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
         mock_get.return_value = None
 
         resp = client.get(
@@ -104,10 +104,10 @@ async def test_api_home_feed(client):
         )
     ]
 
-    with patch("animelab.services.scraping_service.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
-        with patch("animelab.services.voiranime_service.voiranime_service.get_latest_releases", new_callable=AsyncMock) as m_va:
-            with patch("animelab.services.animepahe_service.animepahe_service.get_latest_releases", new_callable=AsyncMock) as m_ap:
-                with patch("animelab.services.french_stream_service.french_stream_service.get_latest_releases", new_callable=AsyncMock) as m_fs:
+    with patch("animelab.services.sources.french_manga.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
+        with patch("animelab.services.sources.voiranime.voiranime_service.get_latest_releases", new_callable=AsyncMock) as m_va:
+            with patch("animelab.services.sources.animepahe.animepahe_service.get_latest_releases", new_callable=AsyncMock) as m_ap:
+                with patch("animelab.services.sources.french_stream.french_stream_service.get_latest_releases", new_callable=AsyncMock) as m_fs:
                     m_fm.return_value = mock_releases
                     m_va.return_value = []
                     m_ap.return_value = []
@@ -125,7 +125,7 @@ async def test_api_home_feed(client):
 
 @pytest.mark.asyncio
 async def test_api_home_summary_skips_remote_scraping(client):
-    with patch("animelab.services.scraping_service.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
+    with patch("animelab.services.sources.french_manga.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
         resp = client.get("/api/home/summary")
         assert resp.status_code == 200
         data = resp.json()
@@ -150,7 +150,7 @@ async def test_api_source_feed(client):
         )
     ]
 
-    with patch("animelab.services.voiranime_service.voiranime_service.get_latest_releases", new_callable=AsyncMock) as mock_va:
+    with patch("animelab.services.sources.voiranime.voiranime_service.get_latest_releases", new_callable=AsyncMock) as mock_va:
         mock_va.return_value = mock_releases
 
         resp = client.get("/api/sources/voir-anime/feed")

@@ -54,7 +54,7 @@ erreur sur Android. Point d’entrée :
 stable/bêta, liens de release, téléchargement in-app avec barre de progression,
 vérification `SHA256SUMS.txt`, relais vers Android `PackageInstaller` et
 extraction d’archives Desktop livrés en `v0.2.0` dans
-[`app_updates.py`](../animelab/services/app_updates.py) et
+[`app_updates.py`](../animelab/services/app/updates.py) et
 [`startup.py`](../animelab/routers/startup.py), avec tests dans
 [`test_app_startup.py`](../tests/test_app_startup.py). Voir le
 [guide de démarrage et mises à jour](startup-and-updates.md).
@@ -94,7 +94,7 @@ cas, identifier l’étape responsable et vérifier si d’autres sources sont a
 La correction doit couvrir les demandes répétées, les ajouts en lot ou
 automatiques, les requêtes concurrentes, la reprise après redémarrage et
 l’enregistrement/export du fichier final. Examiner les protections existantes
-dans [`download_manager.py`](../animelab/services/download_manager.py) avant
+dans [`download_manager.py`](../animelab/services/downloads/manager.py) avant
 d’ajouter un mécanisme parallèle.
 
 **Validation attendue :** tests de régression montrant qu’une même demande ne
@@ -110,10 +110,10 @@ si l’utilisateur veut retélécharger.
 **Disponible :** exécution isolée des APK Android via `:extension-runtime`,
 et moteur multiplateforme de traduction de bytecode DEX en recettes sûres sur
 PC/Serveur/Web dans
-[`aniyomi_dex_parser.py`](../animelab/services/aniyomi_dex_parser.py),
-[`recipe_plans.py`](../animelab/services/recipe_plans.py),
-[`recipe_runtime.py`](../animelab/services/recipe_runtime.py) et
-[`aniyomi_container.py`](../animelab/services/aniyomi_container.py) (avec prise
+[`aniyomi_dex_parser.py`](../animelab/services/extensions/aniyomi/dex_parser.py),
+[`recipe_plans.py`](../animelab/services/extensions/recipes/plans.py),
+[`recipe_runtime.py`](../animelab/services/extensions/recipes/runtime.py) et
+[`aniyomi_container.py`](../animelab/services/extensions/aniyomi/container.py) (avec prise
 en charge du nouveau format BDD `lien:` / `epsJeton` d’Anime-Sama en `v0.2.0`).
 **Reste à faire (#61, #62) :** résoudre les extensions **Anikku**, **Animiru**
 et **Aniyomi** encore défaillantes en améliorant le parseur DEX/héritage et les
@@ -357,7 +357,7 @@ URI de dossiers autorisés ; ne pas promettre la lecture de tous les formats.
 **Disponible :** les extensions Seanime JS/TS fonctionnent déjà sur PC/Serveur
 via `mini-racer` (V8), et un premier pont `WebView` hors écran existe dans
 [`SeanimeJsBridge.kt`](../android/app/src/main/java/com/animan/app/SeanimeJsBridge.kt),
-[`seanime_runtime.py`](../animelab/services/seanime_runtime.py) et
+[`seanime_runtime.py`](../animelab/services/extensions/seanime/runtime.py) et
 [`android_runtime.py`](../android_runtime.py).
 
 **Objectif (#63) :** corriger l’interopérabilité Kotlin/Chaquopy (`@JvmStatic`
@@ -379,10 +379,10 @@ et les paquets `.cs3` sur toutes les plateformes :
 - **Desktop / Serveur / PC (#64) :** inspecter les archives `.cs3`
   (`manifest.json` + `classes.dex`) et concevoir/implémenter un moteur sûr sur
   PC (extension du traducteur statique DEX vers recettes dans
-  [`aniyomi_dex_parser.py`](../animelab/services/aniyomi_dex_parser.py) /
-  [`recipe_runtime.py`](../animelab/services/recipe_runtime.py) ou interpréteur
+  [`aniyomi_dex_parser.py`](../animelab/services/extensions/aniyomi/dex_parser.py) /
+  [`recipe_runtime.py`](../animelab/services/extensions/recipes/runtime.py) ou interpréteur
   isolé) sans exécution de code arbitraire sur l’hôte, en routant toutes les
-  requêtes HTTP via [`source_http.py`](../animelab/services/source_http.py).
+  requêtes HTTP via [`source_http.py`](../animelab/services/network/http.py).
 - **Android (#65) :** exécuter nativement les plugins `.cs3` vérifiés dans le
   processus isolé `:extension-runtime` après approbation explicite et contrôle
   SHA-256, via une couche de compatibilité `com.lagradost.cloudstream3.*`
@@ -399,7 +399,7 @@ fixture `.cs3`.
 permettre de générer des sous-titres synchronisés (`.srt`/`.vtt`/`.ass`) à
 partir de la piste audio d’un épisode téléchargé grâce à l’extraction FFmpeg
 ([`media_tools.py`](../animelab/media_tools.py),
-[`output_processor.py`](../animelab/services/output_processor.py)) associée à
+[`output_processor.py`](../animelab/services/media/output_processor.py)) associée à
 des moteurs de transcription modulaires :
 
 - **Whisper local hors ligne** (`faster-whisper`, `whisper.cpp` ou binaire

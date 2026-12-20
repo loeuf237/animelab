@@ -15,15 +15,15 @@ from animelab.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.routers import anime, media
-from animelab.services.download_manager import download_manager
-from animelab.services.extension_service import extension_service
-from animelab.services.library_service import library_service
-from animelab.services.local_media import find_downloaded_file_on_disk, local_media
-from animelab.services.playback_service import PlaybackOpen, playback_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.downloads.manager import download_manager
+from animelab.services.extensions.service import extension_service
+from animelab.services.library.service import library_service
+from animelab.services.media.local import find_downloaded_file_on_disk, local_media
+from animelab.services.media.playback import PlaybackOpen, playback_service
+from animelab.services.sources.voiranime import voiranime_service
 
 database_module = importlib.import_module("animelab.database")
-library_module = importlib.import_module("animelab.services.library_service")
+library_module = importlib.import_module("animelab.services.library.service")
 
 
 @pytest.fixture

@@ -4,9 +4,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from animelab.services.aniyomi_container import AniyomiContainerSource
-from animelab.services.aniyomi_dex_parser import SourceRecipe
-from animelab.services.recipe_plans import section_listing_plan
+from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
+from animelab.services.extensions.recipes.plans import section_listing_plan
 
 PKG = 'eu.kanade.tachiyomi.animeextension.fr.animesama'
 BASE = 'https://anime-sama.to'
@@ -118,8 +118,8 @@ async def test_section_listing_runs_as_a_serializable_recipe_for_an_unrelated_pu
 
 @pytest.mark.asyncio
 async def test_source_catalogue_and_palette_search_return_the_same_seasons(source, monkeypatch):
-    from animelab.services.source_catalogue import SourceCatalogueService
-    from animelab.services.extension_service import extension_service
+    from animelab.services.sources.catalogue import SourceCatalogueService
+    from animelab.services.extensions.service import extension_service
     service = SourceCatalogueService()
     monkeypatch.setattr(extension_service, 'get_container_source_by_id', lambda sid: source)
     monkeypatch.setattr(extension_service, 'get_enabled_container_sources', lambda: [source])

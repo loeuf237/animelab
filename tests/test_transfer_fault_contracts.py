@@ -8,9 +8,9 @@ import httpx
 import pytest
 
 from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.download_resume import write_metadata, media_resource
-from animelab.services.library_service import library_service
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.downloads.resume import write_metadata, media_resource
+from animelab.services.library.service import library_service
 from test_auto_export_migrations import exports
 
 

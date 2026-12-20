@@ -11,10 +11,10 @@ import pytest
 
 from animelab import platform_events
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.android_extensions import AndroidAPKSource
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.extension_service import extension_service
-from animelab.services.library_service import library_service
+from animelab.services.extensions.android import AndroidAPKSource
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.extensions.service import extension_service
+from animelab.services.library.service import library_service
 
 
 @pytest.mark.asyncio
@@ -87,7 +87,7 @@ async def test_native_queue_preserves_episode_fragment_and_uses_apk_resolution_a
     'https://video.sibnet.ru/shell.php?videoid=123#players=%5B%22https%3A%2F%2Fvideo.fixture.invalid%2Fepisode.mp4%22%5D',
 ])
 async def test_desktop_recipe_receives_its_complete_episode_fragment(monkeypatch, url):
-    from animelab.services.source_resolvers import SourceResolverRegistry
+    from animelab.services.sources.resolvers import SourceResolverRegistry
     video = 'https://video.fixture.invalid/episode.mp4'
     service = SimpleNamespace(runtime='recipe', get_episode_sources=AsyncMock(return_value=[{'url':video,'quality':'HD'}]))
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda source:service)
@@ -104,7 +104,7 @@ async def test_desktop_recipe_receives_its_complete_episode_fragment(monkeypatch
 @pytest.mark.asyncio
 async def test_unavailable_native_source_is_not_replaced_by_a_generic_extractor(monkeypatch):
     from animelab.api_errors import APIProblem
-    from animelab.services.source_resolvers import SourceResolverRegistry
+    from animelab.services.sources.resolvers import SourceResolverRegistry
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda sid:None)
     generic=AsyncMock()
     ctx=SimpleNamespace(_needs_scraping_resolution=lambda url:False,resolve_imported_video_stream=generic)

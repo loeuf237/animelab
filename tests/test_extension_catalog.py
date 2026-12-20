@@ -6,8 +6,8 @@ import json
 import httpx
 import pytest
 
-from animelab.services.extension_catalog import decode_index, read_catalog, normalize_entries
-from animelab.services.extension_versions import newer
+from animelab.services.extensions.catalog import decode_index, read_catalog, normalize_entries
+from animelab.services.extensions.versions import newer
 
 
 def field(number, value):
@@ -81,7 +81,7 @@ def test_malformed_protobuf_is_rejected(wire):
 
 
 def test_gzip_expansion_budget_and_duplicate_packages(monkeypatch):
-    module=importlib.import_module('animelab.services.extension_catalog')
+    module=importlib.import_module('animelab.services.extensions.catalog')
     monkeypatch.setattr(module,'MAX_INDEX_BYTES',1024)
     with pytest.raises(ValueError): decode_index(gzip.compress(b' '*2048))
     with pytest.raises(ValueError,match='dupliqué'): normalize_entries([entry(),entry()],'https://store.example')
@@ -98,7 +98,7 @@ def test_update_uses_numeric_build_identity(remote,local,rc,lc,expected):
 
 @pytest.mark.asyncio
 async def test_bounded_source_response_closes_before_consuming_the_remaining_body(monkeypatch):
-    module=importlib.import_module('animelab.services.source_http')
+    module=importlib.import_module('animelab.services.network.http')
     state={'chunks':0,'closed':False}
     class Response:
         status_code=200
@@ -122,7 +122,7 @@ async def test_bounded_source_response_closes_before_consuming_the_remaining_bod
 def test_default_user_agent_matches_source_http_chrome_profile(monkeypatch):
     import os
     from animelab.config import _default_chrome_user_agent, settings
-    from animelab.services.source_http import USER_AGENT
+    from animelab.services.network.http import USER_AGENT
 
     assert "Chrome/125." not in _default_chrome_user_agent()
     assert _default_chrome_user_agent() == USER_AGENT
@@ -134,11 +134,11 @@ def test_default_user_agent_matches_source_http_chrome_profile(monkeypatch):
 @pytest.mark.asyncio
 async def test_extension_catalog_fetch_omits_stale_ua_and_retries_with_app_ua_on_403(tmp_path, monkeypatch):
     from animelab import __version__
-    from animelab.services.extension_service import ExtensionService
-    from animelab.services.source_http import AsyncSourceClient
+    from animelab.services.extensions.service import ExtensionService
+    from animelab.services.network.http import AsyncSourceClient
 
     service = ExtensionService(db_path=str(tmp_path / "codeberg.db"))
-    monkeypatch.setattr("animelab.services.extension_service.is_safe_url", lambda _url: True)
+    monkeypatch.setattr("animelab.services.extensions.service.is_safe_url", lambda _url: True)
 
     calls = []
     index_url = "https://codeberg.org/hollow/aniyomi-extensions-fr/media/branch/repo/index.min.json"
