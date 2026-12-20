@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.models.download_task import DownloadStatus
 from animelab.services.media.execution import MediaInterrupted
 from animelab.services.media.output_profiles import snapshot

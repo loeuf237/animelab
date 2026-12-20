@@ -28,7 +28,7 @@ export ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/l
 
 ### Packaging Constraint for Python Changes
 - Check `android/requirements.txt`: `cryptography` is **intentionally excluded** on Android (`# Android AES uses javax.crypto`).
-- Any desktop `cryptography` import in backend modules imported during Android startup or scraping **must** be lazy with a `javax.crypto` (`java.jclass`) fallback when `ModuleNotFoundError` occurs (see `animelab/services/extensions/recipes/runtime.py` and `animelab/media_tools.py`).
+- Any desktop `cryptography` import in backend modules imported during Android startup or scraping **must** be lazy with a `javax.crypto` (`java.jclass`) fallback when `ModuleNotFoundError` occurs (see `animelab/services/extensions/recipes/runtime.py` and `animelab/media/tools.py`).
 - Never edit generated copies under `android/app/src/main/python/` directly; edit top-level `animelab/` or `android_runtime.py` and let `:app:syncPythonSource` copy them during Gradle build.
 - Before assembling the APK for startup/verification/source changes, also run quick local invariant checks:
   `uv run --locked python -m pytest tests/test_android_release.py tests/test_lazy_boot_invariants.py -q`.

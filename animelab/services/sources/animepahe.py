@@ -11,9 +11,9 @@ from urllib.parse import quote_plus, urljoin, urlparse
 from bs4 import BeautifulSoup
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.extractors.unpacking import try_unpack, unpack_all
 
 logger = logging.getLogger("animelab.animepahe")

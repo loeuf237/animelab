@@ -1,5 +1,5 @@
 import os
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 import sys
 from pathlib import Path
 
@@ -117,7 +117,7 @@ class Settings:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         BASE_DIR: Path = Path(sys._MEIPASS) / "animelab"
     else:
-        BASE_DIR: Path = Path(__file__).resolve().parent
+        BASE_DIR: Path = Path(__file__).resolve().parent.parent
     STATIC_DIR: Path = BASE_DIR / "static"
     CACHE_DIR: Path = Path(getenv("ANIMAN_CACHE_DIR", str(DEFAULT_CACHE_DIR)))
 

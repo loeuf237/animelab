@@ -9,9 +9,9 @@ from typing import Any
 from urllib.parse import urlparse
 
 from animelab import __version__
-from animelab.config import settings
-from animelab.database import sqlite_connection
-from animelab.security import is_safe_url_async
+from animelab.core.config import settings
+from animelab.db.database import sqlite_connection
+from animelab.security.policy import is_safe_url_async
 from animelab.services.extensions.seanime.catalog import (
     EXECUTABLE_SEANIME_TYPES,
     SEANIME_TYPES,

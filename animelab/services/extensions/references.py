@@ -6,8 +6,8 @@ These records are not executable trust and are excluded from metadata backups.
 """
 import json
 
-from animelab.api_errors import APIProblem
-from animelab.database import sqlite_connection
+from animelab.errors import APIProblem
+from animelab.db.database import sqlite_connection
 
 MAX_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 250_000

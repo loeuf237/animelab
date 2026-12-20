@@ -5,7 +5,7 @@ import re
 import sys
 
 from animelab import __version__
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 
 VERSION = re.compile(r'^(?:android-)?v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)[.-]?(\d+))?(?:\+[\w.-]+)?$')
 

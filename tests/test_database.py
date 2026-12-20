@@ -1,5 +1,5 @@
 import pytest
-from animelab.database import init_db
+from animelab.db.database import init_db
 from animelab.services.library.service import library_service
 from animelab.models.download_task import DownloadTask, DownloadStatus
 

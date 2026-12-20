@@ -7,14 +7,15 @@ import tempfile
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
-from animelab import __version__, platform_events
-from animelab.api_contracts import ContractRoute
-from animelab.config import settings, IS_ANDROID
-from animelab.environment import getenv
-from animelab.request_origin import is_local
-from animelab.security import anonymize_path
+from animelab import __version__
+from animelab.core import platform_events
+from animelab.api.contracts import ContractRoute
+from animelab.core.config import settings, IS_ANDROID
+from animelab.core.environment import getenv
+from animelab.security.request_origin import is_local
+from animelab.security.policy import anonymize_path
 from animelab.services.app import preferences as app_preferences
-from animelab.version_info import current_version
+from animelab.core.version_info import current_version
 
 router = APIRouter(route_class=ContractRoute, prefix='/api/app')
 
@@ -73,7 +74,7 @@ async def save_startup_preferences(body: Preferences):
     changes = body.model_dump(exclude_none=True)
     saved = await asyncio.to_thread(app_preferences.save, changes)
     if 'cpuAllocationPercent' in changes:
-        from animelab import media_tools
+        from animelab.media import tools as media_tools
         media_tools.sync_native_worker_priority(saved.get('cpuAllocationPercent'))
     return visible_preferences(saved)
 

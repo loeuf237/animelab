@@ -41,7 +41,7 @@ def save_proxy(path, values):
     data['port'] = int(port) if port not in ('', None) else None
     if data['password'] == '******': data['password'] = old['password']
     if data['custom_url'] == masked_url(old['custom_url']): data['custom_url'] = old['custom_url']
-    from animelab.database import init_db
+    from animelab.db.database import init_db
     path.parent.mkdir(parents=True, exist_ok=True)
     init_db(str(path))
     with closing(sqlite3.connect(path)) as db, db:

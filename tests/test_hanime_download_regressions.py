@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab.database import Base
+from animelab.db.database import Base
 from animelab.models.download_task import DownloadStatus, DownloadTask, DownloadTaskEntity
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
@@ -172,7 +172,7 @@ def test_source_http_inherits_parent_dot_cookies_and_ua_on_subdomain(tmp_path):
 
 @pytest.mark.asyncio
 async def test_browser_verification_complete_unblocks_subdomains(tmp_path):
-    from animelab.browser_settings import VerificationSettings
+    from animelab.core.browser_settings import VerificationSettings
 
     transport = SourceHTTPService(storage=tmp_path / "sessions")
     service = BrowserVerificationService(transport, VerificationSettings(tmp_path / "browser.json"))

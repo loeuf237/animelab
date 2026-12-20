@@ -58,7 +58,7 @@ def main():
         fixture = command('exec', '-T', 'animelab', 'python', '-c', '''
 import json, os, subprocess
 from pathlib import Path
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.services.library.service import library_service
 assert os.getuid() == 1000 and os.getgid() == 1000
@@ -103,7 +103,7 @@ print(json.dumps({'prefix':p.read_bytes()[:64].hex(), 'size':p.stat().st_size}))
             raise RuntimeError('Settings did not survive container replacement')
         command('exec', '-T', 'animelab', 'python', '-c', '''
 from pathlib import Path
-from animelab.config import settings
+from animelab.core.config import settings
 for parent in [Path.home()/'.animan/extensions', settings.CACHE_DIR/'http_sessions']:
     assert (parent/'.docker-smoke-marker').read_text() == 'persistent'
 ''')

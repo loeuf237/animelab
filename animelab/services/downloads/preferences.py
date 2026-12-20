@@ -1,5 +1,5 @@
 """Persistent server preferences, independent of the lifetime of a process."""
-from animelab.database import sqlite_connection
+from animelab.db.database import sqlite_connection
 
 
 def load():

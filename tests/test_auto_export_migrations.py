@@ -9,8 +9,9 @@ from fastapi import FastAPI
 from sqlalchemy import MetaData, Table, create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab import database, platform_events
-from animelab.database import Base
+from animelab.db import database
+from animelab.core import platform_events
+from animelab.db.database import Base
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, DownloadStatus, ExportStatus
 from animelab.models.favorite import FavoriteAnime
 from animelab.services.library.service import library_service
@@ -208,8 +209,8 @@ def test_browser_settings_import_does_not_eagerly_freeze_config():
     import sys
     code = (
         "import sys; "
-        "import animelab.browser_settings; "
-        "assert 'animelab.config' not in sys.modules"
+        "import animelab.core.browser_settings; "
+        "assert 'animelab.core.config' not in sys.modules"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
 

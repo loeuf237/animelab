@@ -11,11 +11,12 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from animelab import config as app_config, platform_events
-from animelab.android_security import AndroidSessionMiddleware
-from animelab.api_errors import install_error_handlers
+from animelab.core import config as app_config
+from animelab.core import platform_events
+from animelab.security.android import AndroidSessionMiddleware
+from animelab.errors import install_error_handlers
 from animelab.routers import media
-from animelab.security import is_safe_path
+from animelab.security.policy import is_safe_path
 from animelab.services.media import external_player as ep_mod
 from animelab.services.downloads.manager import download_manager
 from animelab.services.extensions.media import extension_media

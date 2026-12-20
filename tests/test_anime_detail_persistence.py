@@ -9,10 +9,11 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab import config as app_config, security
-from animelab.api_errors import install_error_handlers
-from animelab.database import Base, create_database_engine
-from animelab.migrations import MIGRATIONS, migrate
+from animelab.core import config as app_config
+from animelab.security import policy as security
+from animelab.errors import install_error_handlers
+from animelab.db.database import Base, create_database_engine
+from animelab.db.migrations import MIGRATIONS, migrate
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.anime_detail_cache import AnimeDetailSnapshot
 from animelab.routers import anime, library, media
@@ -23,7 +24,7 @@ from animelab.services.media.local import local_media
 from animelab.services.sources.tmdb import tmdb_service
 from animelab.services.sources.voiranime import voiranime_service
 
-database_module = importlib.import_module("animelab.database")
+database_module = importlib.import_module("animelab.db.database")
 library_module = importlib.import_module("animelab.services.library.service")
 
 

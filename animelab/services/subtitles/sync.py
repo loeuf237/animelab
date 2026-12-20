@@ -16,7 +16,7 @@ import threading
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.services.media.execution import run_process, MediaInterrupted
 from animelab.services.subtitles.provider import ProviderError
 from animelab.services.subtitles.timing import intervals, shift, stamp

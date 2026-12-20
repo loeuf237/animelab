@@ -111,7 +111,7 @@ def test_completed_downloads_remain_playable_after_restart(monkeypatch, tmp_path
     import importlib
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
-    from animelab.database import Base
+    from animelab.db.database import Base
     from animelab.models.download_task import ExportStatus
     from animelab.services.downloads.manager import DownloadManagerService
     from animelab.services.library.service import library_service

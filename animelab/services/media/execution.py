@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.services.media.contracts import MediaEvent
 
 MAX_OUTPUT = 2 * 1024 * 1024

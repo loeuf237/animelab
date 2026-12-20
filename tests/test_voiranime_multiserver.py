@@ -4,7 +4,7 @@ from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
 
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, DownloadStatus
 from animelab.services.sources.voiranime import voiranime_service, VoirAnimeScrapingService
 from animelab.services.downloads.manager import download_manager

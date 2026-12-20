@@ -1,4 +1,4 @@
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 import asyncio
 import logging
 import os
@@ -10,7 +10,7 @@ from typing import List, Optional, Dict, Any, Union
 from urllib.parse import quote
 
 import httpx
-from animelab.config import settings
+from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.proxy_service")
 
@@ -63,7 +63,7 @@ class ProxyService:
                     self.proxy_username = str(row["username"] or "").strip()
                     self.proxy_password = str(row["password"] or "")
                     self.custom_proxy_url = str(row["custom_url"] or "").strip()
-                    from animelab.diagnostics import remember_secret
+                    from animelab.core.diagnostics import remember_secret
                     remember_secret(self.proxy_password)
         except Exception as e:
             logger.debug("[proxy_service] Impossible de charger les réglages de proxy depuis SQLite: %s", e)
@@ -252,7 +252,7 @@ class ProxyService:
             if new_custom != self.mask_url(self.custom_proxy_url) or not new_custom:
                 self.custom_proxy_url = new_custom
 
-        from animelab.diagnostics import remember_secret
+        from animelab.core.diagnostics import remember_secret
         remember_secret(self.proxy_password)
         try:
             with self._get_conn() as conn:

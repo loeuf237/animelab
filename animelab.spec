@@ -39,19 +39,18 @@ for name in ('ffmpeg', 'ffprobe'):
 hiddenimports = ['uvicorn.logging', 'uvicorn.loops.auto', 'uvicorn.loops.asyncio',
     'uvicorn.protocols.http.h11_impl', 'uvicorn.protocols.websockets.websockets_impl',
     'uvicorn.lifespan.on', 'sqlalchemy.dialects.sqlite', 'yt_dlp', '_cffi_backend', 'PySide6.QtWidgets']
+hiddenimports += collect_submodules('animelab.api')
+hiddenimports += collect_submodules('animelab.core')
+hiddenimports += collect_submodules('animelab.db')
+hiddenimports += collect_submodules('animelab.media')
 hiddenimports += collect_submodules('animelab.models')
 hiddenimports += collect_submodules('animelab.ports')
 hiddenimports += collect_submodules('animelab.errors')
 hiddenimports += collect_submodules('animelab.i18n')
 hiddenimports += collect_submodules('animelab.routers')
+hiddenimports += collect_submodules('animelab.security')
 hiddenimports += collect_submodules('animelab.services')
 hiddenimports += [
-    'animelab.database',
-    'animelab.migrations',
-    'animelab.progressive',
-    'animelab.request_origin',
-    'animelab.sqlite_conn',
-    'animelab.version_info',
     'py_mini_racer',
     'structlog',
 ]

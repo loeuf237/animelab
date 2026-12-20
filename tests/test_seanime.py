@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 from animelab.services.extensions.seanime.catalog import (
     compare_seanime_versions,
     normalize_manifest,
@@ -388,7 +388,7 @@ async def test_seanime_service_and_end_to_end_api_flow(tmp_path, monkeypatch):
 
     # Wire isolated service & DB cleanly into FastAPI routers & source registry
     import animelab.services.extensions.seanime.service as seanime_mod
-    from animelab.config import settings
+    from animelab.core.config import settings
     from animelab.services.sources.registry import SourceRegistry
     import animelab.routers.anime as anime_router
     import animelab.services.sources.catalogue as cat_mod
@@ -813,7 +813,7 @@ async def test_anilist_enrichment_and_502_on_runtime_error(tmp_path, monkeypatch
     import animelab.services.extensions.seanime.service as seanime_mod
     import animelab.services.extensions.seanime.source as source_mod
     import animelab.services.sources.catalogue as cat_mod
-    from animelab.config import settings
+    from animelab.core.config import settings
     from animelab.services.sources.registry import SourceRegistry
 
     db_file = tmp_path / "err_502.db"
@@ -904,7 +904,7 @@ async def test_detail_returns_502_on_seanime_error_and_non_seanime_stream_resolv
     import animelab.routers.anime as anime_router
     import animelab.routers.media as media_router
     import animelab.services.extensions.seanime.service as seanime_mod
-    from animelab.config import settings
+    from animelab.core.config import settings
     from animelab.services.library.service import library_service
     from animelab.services.sources.registry import SourceRegistry
 

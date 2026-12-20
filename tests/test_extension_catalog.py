@@ -121,7 +121,7 @@ async def test_bounded_source_response_closes_before_consuming_the_remaining_bod
 
 def test_default_user_agent_matches_source_http_chrome_profile(monkeypatch):
     import os
-    from animelab.config import _default_chrome_user_agent, settings
+    from animelab.core.config import _default_chrome_user_agent, settings
     from animelab.services.network.http import USER_AGENT
 
     assert "Chrome/125." not in _default_chrome_user_agent()

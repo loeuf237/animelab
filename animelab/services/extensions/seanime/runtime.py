@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from animelab.security import is_safe_url, is_safe_url_async
+from animelab.security.policy import is_safe_url, is_safe_url_async
 from animelab.services.extensions.seanime.ts import prepare_extension_source
 from animelab.services.network.http import VerificationRequired, source_http
 

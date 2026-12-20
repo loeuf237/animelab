@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 from fastapi import FastAPI
-from animelab.config import settings
-from animelab.database import create_database_engine
-from animelab.migrations import migrate
+from animelab.core.config import settings
+from animelab.db.database import create_database_engine
+from animelab.db.migrations import migrate
 from animelab.services.app import preferences as app_preferences
 from animelab.services.app.updates import AppUpdates, normalize_feed, version_key, current_version, MAX_FEED_BYTES
 
@@ -266,7 +266,7 @@ async def test_in_app_release_download_checksum_verification_and_install(install
     import hashlib
     import io
     import tarfile
-    from animelab import platform_events
+    from animelab.core import platform_events
     from animelab.services.app.updates import app_updates
 
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
@@ -553,7 +553,7 @@ async def test_android_update_lifecycle_syncs_status_reuses_verified_apk_and_con
     installation, tmp_path, monkeypatch
 ):
     import hashlib
-    from animelab import platform_events
+    from animelab.core import platform_events
     from animelab.services.app.updates import app_updates
 
     monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
@@ -697,7 +697,7 @@ async def test_app_update_fail_closed_when_checksums_or_signature_missing_or_inv
 
 @pytest.mark.asyncio
 async def test_cpu_allocation_preference_defaults_validates_and_syncs_native_priority(installation, monkeypatch):
-    from animelab import media_tools
+    from animelab.media import tools as media_tools
 
     synced = []
 

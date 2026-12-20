@@ -13,7 +13,7 @@ from typing import Any, Callable
 from urllib.parse import quote, unquote, urlparse
 
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
-from animelab.security import is_safe_url_async
+from animelab.security.policy import is_safe_url_async
 from animelab.services.extensions.references import NativeReferences
 from animelab.services.media.contracts import normalize_tracks
 from animelab.services.extensions.seanime.runtime import SeanimeRuntimeError

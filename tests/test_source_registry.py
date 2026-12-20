@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 from animelab.models.anime import AnimeResult,AnimeDetail,Episode
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe

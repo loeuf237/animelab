@@ -13,7 +13,8 @@ import logging
 import os
 import shutil
 import subprocess
-from animelab import media_tools, platform_events
+from animelab.media import tools as media_tools
+from animelab.core import platform_events
 import tempfile
 import xml.sax.saxutils as saxutils
 from datetime import datetime, timezone
@@ -23,7 +24,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
 from animelab.services.library.service import library_service
 from animelab.services.media.integrity import verification_service
@@ -31,7 +32,7 @@ from animelab.services.subtitles.service import (fetch_hls_webvtt, is_hls_playli
                                                 subtitle_extension, subtitle_language)
 from animelab.errors import SubtitleError
 from animelab.services.downloads.resume import valid_cached_segment, publish_file
-from animelab.security import is_safe_path, is_safe_url
+from animelab.security.policy import is_safe_path, is_safe_url
 
 logger = logging.getLogger("animelab.download.media")
 

@@ -5,7 +5,7 @@ import json
 import logging
 from logging.handlers import RotatingFileHandler
 import os
-from animelab.environment import getenv, update_environment
+from animelab.core.environment import getenv, update_environment
 from pathlib import Path
 import shutil
 import socket
@@ -72,7 +72,7 @@ def start_server(port):
         return start_asgi_server(app, port, shared=True)
     update_environment(ANIMAN_PORT=str(port), ANIMAN_HOST="127.0.0.1", ANIMAN_RELOAD="false",
                       ANIMAN_ALLOWED_HOSTS='127.0.0.1,localhost')
-    from animelab.config import settings
+    from animelab.core.config import settings
     settings.PORT, settings.HOST = port, "127.0.0.1"
     settings.ALLOWED_HOSTS = ['127.0.0.1', 'localhost']
     from run import app
@@ -153,7 +153,7 @@ def self_test():
             server.should_exit = True
             worker.join(timeout=20)
             if worker.is_alive(): raise RuntimeError("Packaged server failed to stop")
-            from animelab.database import engine
+            from animelab.db.database import engine
             engine.dispose()
             gc.collect()  # Release SQLite handles before Windows removes temporary storage.
 
@@ -163,7 +163,7 @@ def authentication_self_test():
     import secrets
     import httpx
     from animelab.shared.accounts import Accounts
-    from animelab.diagnostics import remember_secret, redact_text
+    from animelab.core.diagnostics import remember_secret, redact_text
     previous = os.environ.get('ANIMELAB_DESKTOP_AUTH')
     with tempfile.TemporaryDirectory(prefix='animelab-auth-check-') as temporary:
         root = Path(temporary)
@@ -209,7 +209,7 @@ def authentication_self_test():
 
 
 def configure_file_logging(path):
-    from animelab.diagnostics import install_logging
+    from animelab.core.diagnostics import install_logging
     install_logging()
     logging.getLogger().addHandler(RotatingFileHandler(path, maxBytes=2_000_000, backupCount=2, encoding='utf-8'))
 
@@ -223,7 +223,7 @@ def engine_worker(args, directory):
                      exc_info=(arguments.exc_type, arguments.exc_value, arguments.exc_traceback))
     threading.excepthook = thread_failure
     if args.control_url:
-        from animelab.diagnostics import remember_secret
+        from animelab.core.diagnostics import remember_secret
         remember_secret(args.control_url.partition('#')[2])
     workdir = Path(args.worker)
     from animelab.desktop.lifetime import acquire_engine_lock, parent_watch
@@ -258,7 +258,7 @@ def run_engine(args, workdir):
         if worker.is_alive():
             raise RuntimeError('Engine did not shut down in time')
         if not os.getenv('ANIMELAB_DESKTOP_AUTH'):
-            from animelab.database import engine
+            from animelab.db.database import engine
             engine.dispose()
 
 
@@ -303,7 +303,7 @@ def main():
     parser.add_argument('--account-worker', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--control-url', help=argparse.SUPPRESS)
     parser.add_argument('--replace-instance', action='store_true', help=argparse.SUPPRESS)
-    from animelab.browser_settings import add_browser_arguments, apply_browser_arguments
+    from animelab.core.browser_settings import add_browser_arguments, apply_browser_arguments
     add_browser_arguments(parser)
     args = parser.parse_args()
     apply_browser_arguments(args)

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from animelab import platform_events
+from animelab.core import platform_events
 from animelab.models.download_task import DownloadStatus
 from animelab.services.media.output_profiles import snapshot
 from animelab.services.media.integrity import VerificationResult, verification_service

@@ -14,9 +14,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
-from animelab import media_tools
-from animelab.database import create_database_engine
-from animelab.migrations import MIGRATIONS, migrate
+from animelab.media import tools as media_tools
+from animelab.db.database import create_database_engine
+from animelab.db.migrations import MIGRATIONS, migrate
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.models.media_state import tracks, attempts
 from animelab.services.downloads.manager import DownloadManagerService

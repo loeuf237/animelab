@@ -7,7 +7,7 @@ import threading
 from urllib.request import ProxyHandler, Request, build_opener
 
 from .state import read_json
-from animelab.diagnostics import remember_secret
+from animelab.core.diagnostics import remember_secret
 
 
 class ControlServer:

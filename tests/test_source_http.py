@@ -415,7 +415,7 @@ def test_normal_page_with_captcha_widget_is_not_blocked(transport):
 @pytest.mark.parametrize('streaming', [False, True])
 async def test_media_policy_checks_every_redirect_even_when_source_cache_is_warm(transport, streaming):
     from fastapi import HTTPException
-    from animelab.media_policy import validate_media_url
+    from animelab.media.policy import validate_media_url
     from unittest.mock import patch
     class Raw:
         def __init__(self, url, code, headers):
@@ -505,7 +505,7 @@ def test_browser_identity_rejects_invalid_headers_without_mutating_session(trans
 
 
 def test_browser_identity_never_survives_a_route_change_or_wrong_owner_route(transport):
-    from animelab.api_errors import APIProblem
+    from animelab.errors import APIProblem
     service = transport(lambda *args: None)
     state = service.state('https://source.example')
     service.adopt_browser_identity('https://source.example', 'Browser UA')
@@ -669,7 +669,7 @@ async def test_stream_still_rejects_actual_html_and_non_html_403(transport):
 @pytest.mark.asyncio
 async def test_source_http_and_stream_pin_validated_dns_ips(tmp_path, monkeypatch):
     from curl_cffi.const import CurlOpt
-    from animelab import security
+    from animelab.security import policy as security
 
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
     monkeypatch.setattr(security, '_resolve_dns', lambda host: ['93.184.216.34'] if host == 'pinned.example' else ['2606:4700:4700::1111'])
@@ -724,7 +724,7 @@ async def test_source_http_and_stream_pin_validated_dns_ips(tmp_path, monkeypatc
 async def test_dns_ipv4_first_multi_ip_resolve_and_empty_not_cached(tmp_path, monkeypatch):
     from curl_cffi.const import CurlOpt
 
-    from animelab import security
+    from animelab.security import policy as security
     from animelab.services.network.http import SourceNetworkError
 
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)

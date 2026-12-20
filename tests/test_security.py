@@ -2,8 +2,8 @@ import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
 from run import app
-from animelab.config import settings
-from animelab.security import is_safe_url, is_safe_path, anonymize_path
+from animelab.core.config import settings
+from animelab.security.policy import is_safe_url, is_safe_path, anonymize_path
 from animelab.services.downloads.manager import download_manager
 
 @pytest.fixture(scope="module")

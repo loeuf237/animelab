@@ -6,7 +6,7 @@ import re
 import uuid
 from urllib.parse import urljoin
 
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 
 _bridge = None
@@ -305,7 +305,7 @@ class AndroidAPKSource:
 
     async def resolve_candidate(self, candidate):
         video = await self.call('resolve_video', candidate['_native_video'])
-        from animelab.security import is_safe_url
+        from animelab.security.policy import is_safe_url
         resources = [video.get('videoUrl'), *[t.get('url') for key in ('subtitleTracks', 'audioTracks') for t in video.get(key, [])]]
         for url in resources:
             if not url or not await asyncio.to_thread(is_safe_url, url):

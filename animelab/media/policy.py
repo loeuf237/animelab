@@ -4,7 +4,7 @@ import re
 
 from fastapi import HTTPException
 
-from animelab.security import get_all_allowed_domains, is_safe_url
+from animelab.security.policy import get_all_allowed_domains, is_safe_url
 
 
 def media_domains():

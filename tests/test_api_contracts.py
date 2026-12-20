@@ -6,8 +6,8 @@ import pytest
 from fastapi import FastAPI
 from pydantic import ValidationError
 
-from animelab.api_contracts import ContractRoute, DownloadTaskResponse, install_contract_schema
-from animelab.api_errors import ErrorContractMiddleware, install_error_handlers, APIProblem
+from animelab.api.contracts import ContractRoute, DownloadTaskResponse, install_contract_schema
+from animelab.errors import ErrorContractMiddleware, install_error_handlers, APIProblem
 from animelab.services.network.http import VerificationRequired, SourceNetworkError, RateLimited
 
 
