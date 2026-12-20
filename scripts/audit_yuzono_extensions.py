@@ -681,8 +681,8 @@ def cmd_static_android(args: argparse.Namespace) -> None:
 
 def cmd_static_desktop(args: argparse.Namespace) -> None:
     import soupsieve
-    from animelab.services.aniyomi_container import _translate_jsoup_selector
-    from animelab.services.aniyomi_dex_parser import AniyomiDexParser
+    from animelab.services.extensions.aniyomi.container import _translate_jsoup_selector
+    from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser
 
     cache: Path = args.cache_dir
     out_dir: Path = args.out_dir
@@ -792,10 +792,10 @@ def cmd_static_desktop(args: argparse.Namespace) -> None:
 
 async def _run_live_desktop_async(args: argparse.Namespace) -> None:
     import httpx
-    from animelab.services.aniyomi_container import AniyomiContainerSource
-    from animelab.services.aniyomi_dex_parser import AniyomiDexParser
-    from animelab.services.extension_observability import APIOnlyExtensionError, SelectorMismatch
-    from animelab.services.source_http import VerificationRequired
+    from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+    from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser
+    from animelab.services.extensions.observability import APIOnlyExtensionError, SelectorMismatch
+    from animelab.services.network.http import VerificationRequired
 
     cache: Path = args.cache_dir
     out_dir: Path = args.out_dir

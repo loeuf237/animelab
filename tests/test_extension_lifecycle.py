@@ -7,15 +7,15 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from animelab.services.extension_service import ExtensionService
-from animelab.services.aniyomi_dex_parser import SourceRecipe
+from animelab.services.extensions.service import ExtensionService
+from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     cache = tmp_path / 'apks'
     cache.mkdir()
-    monkeypatch.setattr('animelab.services.extension_service.APKS_DIR', cache)
-    monkeypatch.setattr('animelab.services.extension_service.is_safe_url', lambda _: True)
+    monkeypatch.setattr('animelab.services.extensions.service.APKS_DIR', cache)
+    monkeypatch.setattr('animelab.services.extensions.service.is_safe_url', lambda _: True)
     return ExtensionService(str(tmp_path / 'study.sqlite'))
 
 def item(pkg='study.alpha', version='14.2', sources=None):
@@ -23,7 +23,7 @@ def item(pkg='study.alpha', version='14.2', sources=None):
             'sources': sources or [{'id':101,'lang':'fr','name':'Alpha','baseUrl':'https://source.example'}]}
 
 def response(monkeypatch, entries):
-    monkeypatch.setattr('animelab.services.source_http.AsyncSourceClient.get', AsyncMock(return_value=
+    monkeypatch.setattr('animelab.services.network.http.AsyncSourceClient.get', AsyncMock(return_value=
         httpx.Response(200,json=entries,request=httpx.Request('GET','https://repo.example/index.min.json'))))
 
 def mark_installed(service, pkg='study.alpha', enabled=True):

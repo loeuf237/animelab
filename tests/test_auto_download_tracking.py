@@ -11,13 +11,13 @@ from animelab.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.auto_download import AutoDownloadEpisode
 from animelab.models.download_task import DownloadStatus
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.library_service import library_service
-from animelab.services.source_catalogue import source_catalogue
-from animelab.services.watchdog_service import WatchdogService
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.library.service import library_service
+from animelab.services.sources.catalogue import source_catalogue
+from animelab.services.library.watchdog import WatchdogService
 
-library_module = importlib.import_module("animelab.services.library_service")
-watchdog_module = importlib.import_module("animelab.services.watchdog_service")
+library_module = importlib.import_module("animelab.services.library.service")
+watchdog_module = importlib.import_module("animelab.services.library.watchdog")
 
 
 @pytest.fixture

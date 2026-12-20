@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 
 from run import app
 from animelab.database import init_db
-from animelab.services.voiranime_service import voiranime_service
-from animelab.services.download_manager import download_manager, ResolvedVideoInfo
+from animelab.services.sources.voiranime import voiranime_service
+from animelab.services.downloads.manager import download_manager, ResolvedVideoInfo
 
 init_db()
 client = TestClient(app)

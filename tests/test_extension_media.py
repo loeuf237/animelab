@@ -2,8 +2,8 @@ import re
 import pytest
 from fastapi import HTTPException
 
-from animelab.services.extension_media import ExtensionMedia
-from animelab.services.subtitle_service import to_webvtt
+from animelab.services.extensions.media import ExtensionMedia
+from animelab.services.subtitles.service import to_webvtt
 
 
 @pytest.fixture
@@ -11,7 +11,7 @@ def media(monkeypatch):
     def validate(url):
         if not url.startswith(('https://fixture.example/','https://cdn.example/')):
             raise HTTPException(400,'forbidden')
-    monkeypatch.setattr('animelab.services.extension_media.validate_media_url',validate)
+    monkeypatch.setattr('animelab.services.extensions.media.validate_media_url',validate)
     return ExtensionMedia()
 
 

@@ -16,15 +16,15 @@ from animelab.migrations import MIGRATIONS, migrate
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.anime_detail_cache import AnimeDetailSnapshot
 from animelab.routers import anime, library, media
-from animelab.services.download_manager import download_manager
-from animelab.services.extension_service import extension_service
-from animelab.services.library_service import library_service
-from animelab.services.local_media import local_media
-from animelab.services.tmdb_service import tmdb_service
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.downloads.manager import download_manager
+from animelab.services.extensions.service import extension_service
+from animelab.services.library.service import library_service
+from animelab.services.media.local import local_media
+from animelab.services.sources.tmdb import tmdb_service
+from animelab.services.sources.voiranime import voiranime_service
 
 database_module = importlib.import_module("animelab.database")
-library_module = importlib.import_module("animelab.services.library_service")
+library_module = importlib.import_module("animelab.services.library.service")
 
 
 @pytest.fixture

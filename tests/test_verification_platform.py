@@ -6,8 +6,8 @@ import pytest
 from fastapi import FastAPI
 
 from animelab.api_errors import APIProblem
-from animelab.services.browser_verification import BrowserVerificationService
-from animelab.services.source_http import SourceHTTPService
+from animelab.services.network.verification.browser import BrowserVerificationService
+from animelab.services.network.http import SourceHTTPService
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ async def test_unsupported_mode_does_not_open_window(service, monkeypatch):
     state.proxy = 'http://proxy.example:8080'
     opener = AsyncMock()
     monkeypatch.setattr(browser.mechanisms['webview'], 'open', opener)
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     with pytest.raises(APIProblem):
         await browser.start('source.example', mode='webview')
     opener.assert_not_called()
@@ -60,7 +60,7 @@ async def test_unsupported_mode_does_not_open_window(service, monkeypatch):
 @pytest.mark.asyncio
 async def test_route_change_never_imports_cookies_or_clears_challenge(service, monkeypatch):
     browser, state = service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     job = await browser.start('source.example', mode='webview')
     state.generation += 1  # An automatic rotation/reconfiguration happened.
     importer = AsyncMock()
@@ -76,7 +76,7 @@ async def test_route_change_never_imports_cookies_or_clears_challenge(service, m
 @pytest.mark.asyncio
 async def test_webview_captures_without_a_probe_and_duplicate_complete_is_idempotent(service, monkeypatch):
     browser, state = service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     def unexpected_request(*args,**kwargs):
         pytest.fail('WebView completion must not send an emulated HTTP probe')
     monkeypatch.setattr(browser.transport, 'request', unexpected_request)
@@ -97,7 +97,7 @@ async def test_webview_watcher_never_probes_or_resumes_while_the_window_is_open(
         'closed':False,'get_cookies':lambda self:[SimpleCookie('cf_clearance=fresh')],
         'is_closed':lambda self:self.closed,'destroy':lambda self:setattr(self,'closed',True)})()
     browser.webview_opener=lambda url:window
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url',lambda url:True)
     def unexpected_request(*args,**kwargs):
         pytest.fail('The watcher issued an upstream probe')
     monkeypatch.setattr(browser.transport,'request',unexpected_request)
@@ -132,7 +132,7 @@ async def test_webview_watcher_never_probes_or_resumes_while_the_window_is_open(
 async def test_webview_drains_active_handles_before_navigation_and_cancel_releases_gate(service,monkeypatch):
     import asyncio
     browser,state=service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url',lambda url:True)
     opened=[]
     old=browser.webview_opener
     browser.webview_opener=lambda url:opened.append(url) or old(url)
@@ -163,13 +163,13 @@ async def test_webview_drains_active_handles_before_navigation_and_cancel_releas
 @pytest.mark.parametrize('bounded',[False,True])
 async def test_webview_gate_blocks_even_explicit_challenge_probes_before_network_io(service,monkeypatch,bounded):
     browser,state=service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url',lambda url:True)
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url',lambda url:True)
     job=await browser.start('source.example',mode='webview')
     def no_session(**kwargs):
         pytest.fail('An emulated HTTP session was created while the WebView was open')
     monkeypatch.setattr(browser.transport,'session_factory',no_session)
-    from animelab.services.source_http import VerificationRequired
+    from animelab.services.network.http import VerificationRequired
     try:
         with pytest.raises(VerificationRequired):
             if bounded:
@@ -201,7 +201,7 @@ def test_webview_drain_timeout_does_not_leave_a_session_locked(service):
 @pytest.mark.asyncio
 async def test_failed_native_close_keeps_the_gate_and_job_until_close_is_confirmed(service,monkeypatch):
     browser,state=service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url',lambda url:True)
     job=await browser.start('source.example',mode='webview')
     close=AsyncMock(side_effect=RuntimeError('Native window is still active'))
     monkeypatch.setattr(browser.mechanisms['webview'],'close',close)
@@ -217,7 +217,7 @@ async def test_failed_native_close_keeps_the_gate_and_job_until_close_is_confirm
 @pytest.mark.asyncio
 async def test_partial_open_with_failed_close_remains_owned_until_cleanup_succeeds(service,monkeypatch):
     browser,state=service
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url',lambda url:True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url',lambda url:True)
     mechanism=browser.mechanisms['webview']
     monkeypatch.setattr(mechanism,'open',AsyncMock(side_effect=ValueError('Partial native open')))
     close=AsyncMock(side_effect=RuntimeError('Native shutdown not confirmed'))
@@ -265,7 +265,7 @@ async def test_webview_uses_native_identity_before_seeding_and_navigation(servic
         assert state.verification_owner
         order.append('seed')
     browser.webview_opener.seed_cookies = seed
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     job = await browser.start('source.example', mode='webview')
     assert order == ['identity', 'seed']
     await browser.complete(job['id'])
@@ -281,7 +281,7 @@ async def test_closed_desktop_webview_reuses_scoped_capture_without_touching_des
     window = SimpleNamespace(events=SimpleNamespace(closed=closed),
         get_cookies=lambda: [SimpleCookie('cf_clearance=captured')], destroy=lambda: pytest.fail('Already closed'))
     browser.webview_opener = lambda url: window
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     job = await browser.start('source.example', mode='webview')
     await browser.synchronize(browser.jobs[job['id']])
     closed.set()
@@ -315,7 +315,7 @@ async def test_auto_mode_prefers_webview_and_open_url_disables_auto_close(servic
         )()
 
     browser.webview_opener = opener
-    monkeypatch.setattr('animelab.services.browser_verification.is_safe_url', lambda url: True)
+    monkeypatch.setattr('animelab.services.network.verification.browser.is_safe_url', lambda url: True)
     job = await browser.start('source.example', mode='auto')
     assert job['mode'] == 'webview'
     assert seen_calls == [(state.blocked_url, True)]

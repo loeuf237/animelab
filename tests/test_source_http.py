@@ -8,8 +8,8 @@ import httpx
 import pytest
 from curl_cffi.requests import Cookies
 
-from animelab.services.proxy_service import proxy_service
-from animelab.services.source_http import SourceHTTPService, VerificationRequired, RateLimited, SourceNetworkError, USER_AGENT, PROFILE
+from animelab.services.network.proxy import proxy_service
+from animelab.services.network.http import SourceHTTPService, VerificationRequired, RateLimited, SourceNetworkError, USER_AGENT, PROFILE
 
 
 class FakeSession:
@@ -37,7 +37,7 @@ class RedirectRaw:
 @pytest.mark.parametrize('bounded',[False,True])
 @pytest.mark.parametrize('follow_ssl',[False,True])
 async def test_redirect_scheme_policy_is_respected_before_forwarding_credentials(transport,monkeypatch,bounded,follow_ssl):
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url',lambda url:url.startswith(('https://','http://')))
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url',lambda url:url.startswith(('https://','http://')))
     visited=[]
     def handler(session,method,url,kwargs):
         assert '_follow_ssl_redirects' not in kwargs
@@ -75,7 +75,7 @@ async def test_bounded_requests_preserve_http_redirect_method_and_body_semantics
 
 @pytest.fixture
 def transport(tmp_path, monkeypatch):
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url', lambda url: url.startswith('https://'))
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url', lambda url: url.startswith('https://'))
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
     services = []
     def make(handler, **options):
@@ -270,7 +270,7 @@ async def test_challenge_media_stream_releases_connection(transport):
 
 @pytest.mark.asyncio
 async def test_download_challenge_is_persisted_without_retry_and_resumes_after_verification(monkeypatch,tmp_path):
-    from animelab.services.download_manager import DownloadManagerService, library_service
+    from animelab.services.downloads.manager import DownloadManagerService, library_service
     from animelab.models.download_task import DownloadTask, DownloadStatus
     manager=DownloadManagerService()
     task=DownloadTask(fileUrl='https://cdn.example/episode.mp4', savePath=str(tmp_path/'episode.mp4'))
@@ -290,7 +290,7 @@ async def test_download_challenge_is_persisted_without_retry_and_resumes_after_v
 
 @pytest.mark.asyncio
 async def test_hls_rate_limit_stops_segment_retries(monkeypatch, tmp_path):
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     from animelab.models.download_task import DownloadTask
     blocked = RateLimited(response('https://cdn.example/segment.ts', 429), 120)
     calls = []
@@ -313,7 +313,7 @@ async def test_hls_rate_limit_stops_segment_retries(monkeypatch, tmp_path):
 async def test_native_hls_aes128_uses_shared_transport_and_correct_media_sequence(monkeypatch,tmp_path):
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     from cryptography.hazmat.primitives.padding import PKCS7
-    from animelab.services.download_manager import DownloadManagerService
+    from animelab.services.downloads.manager import DownloadManagerService
     from animelab.models.download_task import DownloadTask
     key=b'0123456789abcdef'
     plaintext=b'video segment for unit test'
@@ -379,7 +379,7 @@ async def test_real_curl_transport_decompresses_once_and_streams_without_bufferi
     thread=threading.Thread(target=server.serve_forever,daemon=True)
     thread.start()
     url=f'http://127.0.0.1:{server.server_port}/test'
-    monkeypatch.setattr('animelab.services.source_http.is_safe_url',lambda candidate:candidate==url)
+    monkeypatch.setattr('animelab.services.network.http.is_safe_url',lambda candidate:candidate==url)
     service=transport(lambda *args:None)
     service.session_factory=Session
     try:
@@ -517,7 +517,7 @@ def test_browser_identity_never_survives_a_route_change_or_wrong_owner_route(tra
 
 
 def test_legacy_random_agent_preference_now_uses_a_stable_native_default(monkeypatch):
-    from animelab.services.source_http import source_http
+    from animelab.services.network.http import source_http
     monkeypatch.setattr(source_http, 'default_user_agent', 'Actual default WebView UA')
     monkeypatch.setattr(proxy_service, 'selected_user_agent', 'Random (Rotator)')
     assert {proxy_service.get_user_agent() for _ in range(12)} == {'Actual default WebView UA'}
@@ -725,7 +725,7 @@ async def test_dns_ipv4_first_multi_ip_resolve_and_empty_not_cached(tmp_path, mo
     from curl_cffi.const import CurlOpt
 
     from animelab import security
-    from animelab.services.source_http import SourceNetworkError
+    from animelab.services.network.http import SourceNetworkError
 
     monkeypatch.setattr(proxy_service, 'get_random_proxy', lambda: None)
     security._DNS_CACHE.clear()

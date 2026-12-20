@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, patch, MagicMock
 from fastapi.testclient import TestClient
 
 from run import app
-from animelab.services.extension_service import extension_service
-from animelab.services.download_manager import download_manager
+from animelab.services.extensions.service import extension_service
+from animelab.services.downloads.manager import download_manager
 from animelab.models.download_task import DownloadStatus
 
 @pytest.fixture

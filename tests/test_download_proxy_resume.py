@@ -6,9 +6,9 @@ import pytest
 from curl_cffi.requests.exceptions import RequestException
 
 from animelab.models.download_task import DownloadTask
-from animelab.services.download_manager import DownloadManagerService
-from animelab.services.download_resume import RESUME_OVERLAP, write_metadata
-from animelab.services.source_http import SourceNetworkError
+from animelab.services.downloads.manager import DownloadManagerService
+from animelab.services.downloads.resume import RESUME_OVERLAP, write_metadata
+from animelab.services.network.http import SourceNetworkError
 from test_proxy_pool import pool, entry
 from test_source_http import transport
 

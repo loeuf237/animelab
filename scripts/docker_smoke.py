@@ -60,7 +60,7 @@ import json, os, subprocess
 from pathlib import Path
 from animelab.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus
-from animelab.services.library_service import library_service
+from animelab.services.library.service import library_service
 assert os.getuid() == 1000 and os.getgid() == 1000
 assert Path.home() == Path('/data')
 assert not Path('/app/android').exists() and not Path('/app/.git').exists()

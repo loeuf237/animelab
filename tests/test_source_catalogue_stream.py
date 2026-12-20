@@ -5,10 +5,10 @@ import pytest
 from fastapi import FastAPI
 from animelab.models.anime import AnimeResult
 from animelab.routers.sources import router as sources_router
-from animelab.services.recipe_plans import section_listing_plan
-from animelab.services.recipe_runtime import RecipeRuntime
-from animelab.services.source_catalogue import source_catalogue
-from animelab.services.source_http import VerificationRequired
+from animelab.services.extensions.recipes.plans import section_listing_plan
+from animelab.services.extensions.recipes.runtime import RecipeRuntime
+from animelab.services.sources.catalogue import source_catalogue
+from animelab.services.network.http import VerificationRequired
 
 
 @pytest.mark.asyncio

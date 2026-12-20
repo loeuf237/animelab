@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from animelab.services.media_contracts import (
+from animelab.services.media.contracts import (
     BackendCapabilities, ResolvedMedia, TrackKind, UnsupportedMedia,
     normalize_tracks, validate_hls_capabilities,
 )

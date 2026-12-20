@@ -14,9 +14,9 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from animelab.services.media_execution import run_process
-from animelab.services.subtitle_sync import capabilities, overlap, timing_srt, tool
-from animelab.services.subtitle_timing import intervals
+from animelab.services.media.execution import run_process
+from animelab.services.subtitles.sync import capabilities, overlap, timing_srt, tool
+from animelab.services.subtitles.timing import intervals
 
 
 def main():

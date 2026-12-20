@@ -1,6 +1,6 @@
 import pytest
 from bs4 import BeautifulSoup
-from animelab.services.voiranime_service import voiranime_service
+from animelab.services.sources.voiranime import voiranime_service
 
 SAMPLE_MADARA_CARD_HTML = """
 <div class="page-item-detail video">
@@ -261,7 +261,7 @@ def test_voiranime_default_base_url_is_cx():
 
 
 def test_normalize_voiranime_url():
-    from animelab.services.voiranime_service import normalize_voiranime_url
+    from animelab.services.sources.voiranime import normalize_voiranime_url
 
     assert (
         normalize_voiranime_url("https://voir-anime.to/anime/frieren/?ref=1")
@@ -293,7 +293,7 @@ def test_normalize_voiranime_url():
 def test_voiranime_load_persistent_cache_migrates_legacy_urls(monkeypatch, tmp_path):
     import json
     from animelab.config import settings
-    from animelab.services.voiranime_service import VoirAnimeScrapingService
+    from animelab.services.sources.voiranime import VoirAnimeScrapingService
 
     cache_file = tmp_path / "latest_voir_anime.json"
     cache_file.write_text(
@@ -327,7 +327,7 @@ def test_voiranime_load_persistent_cache_migrates_legacy_urls(monkeypatch, tmp_p
 @pytest.mark.asyncio
 async def test_voiranime_service_methods_normalize_legacy_urls(monkeypatch):
     from unittest.mock import MagicMock
-    from animelab.services.voiranime_service import VoirAnimeScrapingService
+    from animelab.services.sources.voiranime import VoirAnimeScrapingService
 
     svc = VoirAnimeScrapingService()
     requested_async: list[str] = []
@@ -384,8 +384,8 @@ async def test_voiranime_service_methods_normalize_legacy_urls(monkeypatch):
 @pytest.mark.asyncio
 async def test_download_manager_detects_voiranime_cx_without_explicit_source(monkeypatch):
     import json
-    from animelab.services.download_manager import download_manager
-    from animelab.services.extension_service import extension_service
+    from animelab.services.downloads.manager import download_manager
+    from animelab.services.extensions.service import extension_service
 
     ep_url = "https://voiranime.cx/anime/test-cx/ep-unique-cx/"
     called_with: list[str] = []

@@ -9,20 +9,20 @@ import httpx
 import pytest
 
 import android_runtime
-from animelab.services import android_extensions as native
-from animelab.services.aniyomi_container import (
+from animelab.services.extensions import android as native
+from animelab.services.extensions.aniyomi.container import (
     AniyomiContainerSource,
     _join_base_url,
     _safe_select,
 )
-from animelab.services.aniyomi_dex_parser import (
+from animelab.services.extensions.aniyomi.dex_parser import (
     AniyomiDexParser,
     SourceRecipe,
     _reconstruct_request_path,
     _reconstruct_search_path,
 )
-from animelab.services.extension_observability import APIOnlyExtensionError, classify
-from animelab.services.source_http import source_http
+from animelab.services.extensions.observability import APIOnlyExtensionError, classify
+from animelab.services.network.http import source_http
 
 
 def _uleb128(val: int) -> bytes:
@@ -357,7 +357,7 @@ def test_android_runtime_extension_http_deduplicates_clearance_cookies(tmp_path,
 
 def test_yuzono_audit_base_url_and_request_path_fixes():
     from pathlib import Path
-    from animelab.services.aniyomi_dex_parser import _is_valid_base_url, _sanitize_selector
+    from animelab.services.extensions.aniyomi.dex_parser import _is_valid_base_url, _sanitize_selector
 
     # Accept valid single-char subdomain hosts (e.g. m.asd.homes, l.ennovelas-tv.com)
     assert _is_valid_base_url("https://m.asd.homes")
@@ -450,8 +450,8 @@ async def test_container_handles_null_dooplayer_embed_and_missing_iframe_src(mon
 async def test_android_apk_without_supports_latest_falls_back_to_popular_and_keeps_catalogue_error_message(monkeypatch):
     from fastapi import FastAPI
     from animelab.routers.sources import router as sources_router
-    from animelab.services.source_catalogue import SourceCatalogueService
-    from animelab.services.extension_service import extension_service
+    from animelab.services.sources.catalogue import SourceCatalogueService
+    from animelab.services.extensions.service import extension_service
 
     monkeypatch.setattr(native, "_bridge", object())
     pkg_info = {"pkg": "eu.kanade.tachiyomi.animeextension.all.xvideos", "name": "Xvideos", "version": "14.4", "versionCode": "1"}
@@ -499,7 +499,7 @@ async def test_android_apk_without_supports_latest_falls_back_to_popular_and_kee
 
 @pytest.mark.asyncio
 async def test_dex_parser_and_container_support_single_video_xvideos_flow(monkeypatch):
-    from animelab.services.source_registry import SourceRegistry
+    from animelab.services.sources.registry import SourceRegistry
 
     apk = _build_synthetic_dex_apk(
         class_desc="Leu/kanade/tachiyomi/animeextension/all/xvideos/Xvideos;",
@@ -582,7 +582,7 @@ async def test_dex_parser_and_container_support_single_video_xvideos_flow(monkey
     assert len(detail.episodes) == 1
     assert detail.episodes[0].playerUrl == popular[0].url
 
-    monkeypatch.setattr("animelab.services.aniyomi_container.is_safe_url", lambda u, **kw: u.startswith("https://"))
+    monkeypatch.setattr("animelab.services.extensions.aniyomi.container.is_safe_url", lambda u, **kw: u.startswith("https://"))
     streams = await source.get_episode_sources(detail.episodes[0].playerUrl)
     assert [(s["quality"], s["format"], s["url"]) for s in streams] == [
         ("HLS", "hls", "https://cdn.example/hls.m3u8"),
@@ -593,13 +593,13 @@ async def test_dex_parser_and_container_support_single_video_xvideos_flow(monkey
 
 @pytest.mark.asyncio
 async def test_compile_extension_recipe_refreshes_stale_404_apk_and_auto_heals_catalogue(tmp_path, monkeypatch):
-    from animelab.services.extension_service import ExtensionService
-    from animelab.services.source_catalogue import SourceCatalogueService
+    from animelab.services.extensions.service import ExtensionService
+    from animelab.services.sources.catalogue import SourceCatalogueService
 
     cache = tmp_path / "apks"
     cache.mkdir()
-    monkeypatch.setattr("animelab.services.extension_service.APKS_DIR", cache)
-    monkeypatch.setattr("animelab.services.extension_service.is_safe_url", lambda url: True)
+    monkeypatch.setattr("animelab.services.extensions.service.APKS_DIR", cache)
+    monkeypatch.setattr("animelab.services.extensions.service.is_safe_url", lambda url: True)
 
     fresh_apk = _build_synthetic_dex_apk(
         class_desc="Leu/kanade/tachiyomi/animeextension/all/xvideos/Xvideos;",
@@ -662,9 +662,9 @@ async def test_compile_extension_recipe_refreshes_stale_404_apk_and_auto_heals_c
         raise AssertionError(f"Unexpected URL: {url}")
 
     monkeypatch.setattr(service, "_fetch_catalog_bytes", fake_fetch_catalog)
-    monkeypatch.setattr("animelab.services.source_http.AsyncSourceClient.get", fake_get)
-    monkeypatch.setattr("animelab.services.extension_service.extension_service", service)
-    monkeypatch.setattr("animelab.services.source_catalogue.extension_service", service)
+    monkeypatch.setattr("animelab.services.network.http.AsyncSourceClient.get", fake_get)
+    monkeypatch.setattr("animelab.services.extensions.service.extension_service", service)
+    monkeypatch.setattr("animelab.services.sources.catalogue.extension_service", service)
 
     catalogue = SourceCatalogueService()
 

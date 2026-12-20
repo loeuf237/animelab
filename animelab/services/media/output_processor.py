@@ -18,7 +18,7 @@ import httpx
 
 from animelab import media_tools
 from animelab.security import is_safe_path, is_safe_url
-from animelab.services.download_errors import SubtitleError
+from animelab.errors import SubtitleError
 from animelab.services.library.service import library_service
 from animelab.services.media.contracts import normalize_tracks
 from animelab.services.media.execution import MediaInterrupted
