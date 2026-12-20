@@ -14,7 +14,7 @@ import zipfile
 
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.errors import VerificationRequired
 from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
 from animelab.services.network.http import source_http

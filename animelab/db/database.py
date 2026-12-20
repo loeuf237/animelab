@@ -5,8 +5,8 @@ import threading
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
-from animelab.config import settings
-from animelab.sqlite_conn import configure_connection, sqlite_connection
+from animelab.core.config import settings
+from animelab.db.sqlite_conn import configure_connection, sqlite_connection
 
 Base = declarative_base()
 _INIT_DB_LOCK = threading.Lock()
@@ -40,7 +40,7 @@ def init_db(path=None):
     with _INIT_DB_LOCK:
         import animelab.models  # Register models before applying the first migration.
         animelab.models.register_all()
-        from animelab.migrations import migrate
+        from animelab.db.migrations import migrate
         owned = path is not None and str(path) != str(settings.DATABASE_PATH)
         db_path = str(path or settings.DATABASE_PATH)
         if db_path != ':memory:':

@@ -103,8 +103,8 @@ async def test_tmdb_uses_shared_source_http_client(monkeypatch):
     from animelab.services.sources.tmdb import TmdbService
 
     service = TmdbService()
-    monkeypatch.setattr("animelab.config.settings.TMDB_ENABLED", True)
-    monkeypatch.setattr("animelab.config.settings.TMDB_API_KEY", "dummy-key")
+    monkeypatch.setattr("animelab.core.config.settings.TMDB_ENABLED", True)
+    monkeypatch.setattr("animelab.core.config.settings.TMDB_API_KEY", "dummy-key")
 
     seen_calls = []
 

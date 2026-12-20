@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Optional, Deque, Tuple
 from urllib.parse import urlparse
 from sqlalchemy import Column, Integer, BigInteger, Float, String, Boolean, DateTime
-from animelab.database import Base
+from animelab.db.database import Base
 from animelab.models import media_state  # Register additive media tables for fresh databases.
 
 def ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:

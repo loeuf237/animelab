@@ -1,6 +1,6 @@
 import asyncio
 
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 from animelab.i18n import (
     CONTRIBUTE_URL,
     DEFAULT_LANGUAGE,

@@ -1,8 +1,8 @@
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 import json
 import logging
 from typing import Dict, Any, Optional, List
-from animelab.config import settings
+from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.source_settings")
 

@@ -7,7 +7,7 @@ import pytest
 
 from animelab.desktop.launcher_model import LauncherModel
 
-CONFIG = Path(__file__).resolve().parents[1] / 'animelab/config.py'
+CONFIG = Path(__file__).resolve().parents[1] / 'animelab/core/config.py'
 
 
 @pytest.mark.parametrize('android', [False, True])

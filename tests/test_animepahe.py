@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from run import app
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.sources.animepahe import animepahe_service
 from animelab.models.anime import AnimeResult, AnimeDetail
 
@@ -232,7 +232,7 @@ async def test_kwik_stream_extraction_unpack():
 
 
 def test_animepahe_security_ssrf_whitelist():
-    from animelab.security import ALLOWED_SCRAPING_DOMAINS
+    from animelab.security.policy import ALLOWED_SCRAPING_DOMAINS
 
     # Whitelisted legitimate AnimePahe and Kwik domains
     assert is_safe_url("https://animepahe.ru/anime/test", allowed_domains=ALLOWED_SCRAPING_DOMAINS) is True
@@ -501,7 +501,7 @@ async def test_kwik_hunter_decode_and_pahe_win_post_flow(monkeypatch):
 
 
 def test_animepahe_cdn_domains_and_headers():
-    from animelab.security import ALLOWED_SCRAPING_DOMAINS
+    from animelab.security.policy import ALLOWED_SCRAPING_DOMAINS
     from animelab.services.extractors import extractor_registry
 
     assert "uwucdn.top" in ALLOWED_SCRAPING_DOMAINS

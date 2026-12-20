@@ -1,7 +1,7 @@
 """Installation/account preferences, independent of WebView origins and ports."""
 import json
 import sqlite3
-from animelab.sqlite_conn import sqlite_connection
+from animelab.db.sqlite_conn import sqlite_connection
 
 DEFAULTS = {'onboardingCompleted': False, 'theme': None, 'palette': None,
             'checkUpdates': True, 'updateChannel': 'beta', 'downloadDirectory': None, 'lastSeenVersion': None,
@@ -24,7 +24,7 @@ def load():
     except sqlite3.OperationalError as exc:
         if not _needs_schema_init(exc):
             raise
-        from animelab.database import init_db
+        from animelab.db.database import init_db
         init_db()
         row = _read_startup_row()
     return {**DEFAULTS, **(json.loads(row['value']) if row else {})}
@@ -48,14 +48,14 @@ def save(changes):
     except sqlite3.OperationalError as exc:
         if not _needs_schema_init(exc):
             raise
-        from animelab.database import init_db
+        from animelab.db.database import init_db
         init_db()
         return _write_startup_values(changes)
 
 
 def restore_download_directory():
-    from animelab.config import settings, IS_ANDROID
-    from animelab.environment import getenv
+    from animelab.core.config import settings, IS_ANDROID
+    from animelab.core.environment import getenv
     if IS_ANDROID or getenv('ANIMELAB_SHARED_WORKER') == '1':
         return
     # An explicit operator/launcher override always wins over a saved choice.

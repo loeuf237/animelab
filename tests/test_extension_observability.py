@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 import httpx
 import pytest
-from animelab.database import sqlite_connection
+from animelab.db.database import sqlite_connection
 from animelab.services.extensions.service import ExtensionService
 from animelab.services.extensions.observability import extension_observability as health,save_recipe_revision,classify,SelectorMismatch,InvalidSelector
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource,_safe_select
@@ -13,7 +13,7 @@ from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe,RecipeV
 from animelab.services.sources.registry import SourceRegistry
 from animelab.services.network.http import VerificationRequired,SourceNetworkError,RateLimited
 from bs4 import BeautifulSoup
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 
 FIXTURES=Path(__file__).parent/'fixtures'/'extensions'
 

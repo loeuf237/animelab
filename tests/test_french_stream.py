@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from animelab import config as app_config
-from animelab.api_errors import install_error_handlers
+from animelab.core import config as app_config
+from animelab.errors import install_error_handlers
 from animelab.routers import anime as anime_router, media as media_router
 from animelab.services.sources.french_stream import (
     FrenchStreamService,

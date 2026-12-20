@@ -30,7 +30,7 @@ class VerificationSettings:
     def path(self):
         if self._path is not None:
             return self._path
-        from animelab.config import settings
+        from animelab.core.config import settings
         return settings.CACHE_DIR / 'verification-browser.json'
 
     def snapshot(self):

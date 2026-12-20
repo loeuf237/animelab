@@ -431,7 +431,7 @@ def test_actual_engines_isolate_libraries_settings_media_and_restart(accounts):
         media.write_bytes(bytes(range(256)) * 64)
         # Seed a completed local file using the actual ORM defaults, then restart.
         from sqlalchemy.orm import Session
-        from animelab.database import create_database_engine
+        from animelab.db.database import create_database_engine
         from animelab.models.download_task import DownloadTaskEntity
         engine = create_database_engine('sqlite:///' + str(pool.home(alice_id) / '.animan/db/animan.sqlite3'))
         with Session(engine) as db:

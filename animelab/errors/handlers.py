@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 import httpx
 from starlette.exceptions import HTTPException
 
-from animelab.diagnostics import (
+from animelab.core.diagnostics import (
     bind_log_context,
     current_trace_id,
     get_logger,

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from animelab.config import Settings
+from animelab.core.config import Settings
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, ensure_utc
 from animelab.services.app.background import spawn, _background_tasks
 from animelab.services.network.proxy import ProxyService

@@ -6,8 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from animelab import media_tools
-from animelab.diagnostics import telemetry
+from animelab.media import tools as media_tools
+from animelab.core.diagnostics import telemetry
 from animelab.ports import MediaPlatform, SourceProvider, TelemetryPort
 from animelab.services.extensions.seanime.runtime import load_shim_source
 from animelab.services.sources.registry import SourceProvider as RegistrySourceProvider

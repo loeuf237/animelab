@@ -1,4 +1,4 @@
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 import asyncio
 import logging
 import shutil
@@ -8,10 +8,10 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.library.service import library_service
-from animelab.security import anonymize_path
-from animelab import platform_events
+from animelab.security.policy import anonymize_path
+from animelab.core import platform_events
 
 logger = logging.getLogger("animelab.router.library")
 router = APIRouter(route_class=ContractRoute)

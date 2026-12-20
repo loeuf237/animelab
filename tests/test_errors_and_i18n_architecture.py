@@ -9,9 +9,9 @@ from fastapi import FastAPI
 import httpx
 import pytest
 
-from animelab.api_errors import APIProblem as LegacyAPIProblem, MESSAGES as LEGACY_MESSAGES
+from animelab.errors import APIProblem as LegacyAPIProblem, MESSAGES as LEGACY_MESSAGES
 from animelab.desktop.launcher_i18n import TEXT as LAUNCHER_TEXT, language as launcher_language
-from animelab.diagnostics import bind_log_context, clear_log_context, get_logger, install_logging, remember_secret
+from animelab.core.diagnostics import bind_log_context, clear_log_context, get_logger, install_logging, remember_secret
 from animelab.errors import (
     APIOnlyExtensionError,
     APIProblem,

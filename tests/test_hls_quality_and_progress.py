@@ -4,7 +4,7 @@ import subprocess
 import httpx
 import pytest
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.services.downloads.manager import download_manager
 from animelab.services.extractors.lulustream import LulustreamExtractor

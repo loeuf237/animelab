@@ -4,7 +4,7 @@ import re
 from typing import Dict, Optional
 from urllib.parse import urlparse
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
 from animelab.services.extractors.unpacking import try_unpack
 

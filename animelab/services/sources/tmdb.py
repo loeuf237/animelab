@@ -6,7 +6,7 @@ from urllib.parse import quote_plus
 
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.services.network.http import source_http
 

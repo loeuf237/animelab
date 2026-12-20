@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from unittest.mock import AsyncMock
 
 @pytest.fixture(scope="module")

@@ -12,7 +12,7 @@ class Migration:
 
 
 def bootstrap(conn):
-    from animelab.database import Base
+    from animelab.db.database import Base
     Base.metadata.create_all(bind=conn)
 
 

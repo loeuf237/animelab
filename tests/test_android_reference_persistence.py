@@ -7,7 +7,7 @@ import pytest
 from animelab.services.extensions import android as native
 from animelab.services.extensions.service import ExtensionService
 from animelab.services.extensions.references import NativeReferences
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 
 
 @pytest.fixture

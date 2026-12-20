@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.parse
 
-from animelab.config import settings
+from animelab.core.config import settings
 
 PRESETS = frozenset(
     {'none', 'system', 'mpv', 'vlc', 'celluloid', 'smplayer', 'totem', 'haruna', 'iina', 'custom'}

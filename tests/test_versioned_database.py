@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from animelab import database
-from animelab.database import create_database_engine, sqlite_connection, transaction, Base
-from animelab.migrations import MIGRATIONS, Migration, migrate
+from animelab.db import database
+from animelab.db.database import create_database_engine, sqlite_connection, transaction, Base
+from animelab.db.migrations import MIGRATIONS, Migration, migrate
 from animelab.models.download_task import DownloadTask, DownloadStatus, DownloadTaskEntity, ExportStatus
 from animelab.models.watch_progress import WatchProgress
 from animelab.services.library.service import library_service

@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, ValidationError, field_validator
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
-from animelab.api_errors import Problem, problem_for
+from animelab.errors import Problem, problem_for
 from animelab.i18n import match_supported_language
 from animelab.services.media.output_profiles import OutputProfile
 

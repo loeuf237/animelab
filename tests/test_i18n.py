@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from animelab.services.i18n_service import (
     i18n_service,
     t,

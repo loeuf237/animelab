@@ -276,7 +276,7 @@ class ProgressiveAppLoader:
         async with self._get_lock("__db__"):
             if self._db_initialized or self.core_initialized:
                 return
-            from animelab.database import init_db
+            from animelab.db.database import init_db
 
             await asyncio.to_thread(init_db)
             self._db_initialized = True
@@ -300,9 +300,9 @@ class ProgressiveAppLoader:
 
     def initialize_core_services_eager(self) -> None:
         """Run full lifespan core startup synchronously inside async lifespan."""
-        from animelab.config import IS_ANDROID
-        from animelab.database import init_db
-        from animelab.environment import getenv
+        from animelab.core.config import IS_ANDROID
+        from animelab.db.database import init_db
+        from animelab.core.environment import getenv
         from animelab.services.app import preferences as app_preferences
         from animelab.services.network.verification.browser import browser_verification
         from animelab.services.downloads.manager import download_manager
@@ -371,7 +371,7 @@ class ProgressiveAppLoader:
             self._fire_hooks("core_services")
 
             def _blocking_core_setup() -> None:
-                from animelab.database import init_db
+                from animelab.db.database import init_db
                 from animelab.services.app import preferences as app_preferences
                 from animelab.services.network.http import source_http
 
@@ -384,7 +384,7 @@ class ProgressiveAppLoader:
 
             await asyncio.to_thread(_blocking_core_setup)
 
-            from animelab.config import IS_ANDROID
+            from animelab.core.config import IS_ANDROID
             from animelab.services.network.verification.browser import browser_verification
             from animelab.services.downloads.manager import download_manager
             from animelab.services.network.http import source_http
@@ -464,7 +464,7 @@ class ProgressiveAppLoader:
                 await self.ensure_group(group)
                 await asyncio.sleep(0.08)
 
-            from animelab.environment import getenv
+            from animelab.core.environment import getenv
             if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
                 self._task_bucket().append(asyncio.create_task(self._deferred_native_cache_warmup()))
 

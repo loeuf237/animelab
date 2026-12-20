@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 import stat
 
-from animelab.database import sqlite_connection
+from animelab.db.database import sqlite_connection
 from animelab.services.subtitles.provider import ProviderError
 
 

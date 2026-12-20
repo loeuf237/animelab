@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import os
-from animelab.environment import getenv, update_environment
-from animelab.diagnostics import install_logging
+from animelab.core.environment import getenv, update_environment
+from animelab.core.diagnostics import install_logging
 install_logging()
 logging.basicConfig(
     level=logging.INFO,
@@ -20,9 +20,9 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
-from animelab.config import IS_ANDROID, settings
+from animelab.core.config import IS_ANDROID, settings
 from animelab import __version__
-from animelab.progressive import ProgressiveAppLoader, ProgressiveRouteMiddleware
+from animelab.core.progressive import ProgressiveAppLoader, ProgressiveRouteMiddleware
 from animelab.i18n import current_request_lang, detect_client_language, match_supported_language
 
 logger = logging.getLogger("animelab")
@@ -238,9 +238,9 @@ app.include_router(i18n_router)
 async def engine_readiness():
     return progressive_loader.readiness_snapshot()
 
-from animelab.api_errors import ErrorContractMiddleware, install_error_handlers
+from animelab.errors import ErrorContractMiddleware, install_error_handlers
 install_error_handlers(app)
-from animelab.api_contracts import install_contract_schema
+from animelab.api.contracts import install_contract_schema
 install_contract_schema(app)
 app.add_middleware(ErrorContractMiddleware)
 # Validate Host before CSRF checks, CORS preflights and route handling.
@@ -268,7 +268,7 @@ _LAZY_RUN_ATTRS = {
     "subtitles_router": ("animelab.routers.subtitles", "router"),
     "playback_router": ("animelab.routers.playback", "router"),
     "i18n_router": ("animelab.routers.i18n", "router"),
-    "init_db": ("animelab.database", "init_db"),
+    "init_db": ("animelab.db.database", "init_db"),
 }
 
 
@@ -338,7 +338,7 @@ def stop_embedded_server():
 if __name__ == "__main__":
     import os
     import argparse
-    from animelab.browser_settings import add_browser_arguments, apply_browser_arguments
+    from animelab.core.browser_settings import add_browser_arguments, apply_browser_arguments
     parser = argparse.ArgumentParser(description='AnimeLab web server')
     add_browser_arguments(parser)
     apply_browser_arguments(parser.parse_args())

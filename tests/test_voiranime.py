@@ -254,7 +254,7 @@ def test_voiranime_parse_asp_html():
 
 
 def test_voiranime_default_base_url_is_cx():
-    from animelab.config import settings
+    from animelab.core.config import settings
 
     assert settings.VOIR_ANIME_URL == "https://voiranime.cx"
     assert voiranime_service.base_url == "https://voiranime.cx"
@@ -292,7 +292,7 @@ def test_normalize_voiranime_url():
 
 def test_voiranime_load_persistent_cache_migrates_legacy_urls(monkeypatch, tmp_path):
     import json
-    from animelab.config import settings
+    from animelab.core.config import settings
     from animelab.services.sources.voiranime import VoirAnimeScrapingService
 
     cache_file = tmp_path / "latest_voir_anime.json"

@@ -1,5 +1,5 @@
-from animelab.api_contracts import ContractRoute
-from animelab.api_errors import APIProblem
+from animelab.api.contracts import ContractRoute
+from animelab.errors import APIProblem
 from animelab.services.network.http import source_http, VerificationRequired
 import asyncio
 import json
@@ -14,10 +14,11 @@ from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import httpx
-from animelab import config as app_config, platform_events
-from animelab.config import settings
-from animelab.security import is_safe_url, is_safe_url_async, is_safe_path
-from animelab.media_policy import validate_media_url
+from animelab.core import config as app_config
+from animelab.core import platform_events
+from animelab.core.config import settings
+from animelab.security.policy import is_safe_url, is_safe_url_async, is_safe_path
+from animelab.media.policy import validate_media_url
 from animelab.routers.network import is_local
 from animelab.services.downloads.manager import download_manager
 from animelab.services.media.external_player import (
@@ -1291,7 +1292,7 @@ async def hls_proxy_segment(
                         HLS_KEY_CACHE[key] = key_bytes
 
                 if key_bytes and len(key_bytes) == 16:
-                    from animelab.media_tools import decrypt_aes_cbc
+                    from animelab.media.tools import decrypt_aes_cbc
                     iv = seq.to_bytes(16, "big")
                     seg_bytes = decrypt_aes_cbc(seg_bytes, key_bytes, iv)
 

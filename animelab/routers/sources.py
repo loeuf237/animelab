@@ -1,5 +1,5 @@
-from animelab.api_contracts import ContractRoute
-from animelab.api_errors import APIProblem, MESSAGES, problem_for
+from animelab.api.contracts import ContractRoute
+from animelab.errors import APIProblem, MESSAGES, problem_for
 from animelab.services.network.http import RateLimited, SourceNetworkError, VerificationRequired
 import json
 import logging

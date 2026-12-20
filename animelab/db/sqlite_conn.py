@@ -5,7 +5,7 @@ import sqlite3
 import threading
 import time
 
-from animelab.config import settings
+from animelab.core.config import settings
 
 _WAL_LOCK = threading.Lock()
 

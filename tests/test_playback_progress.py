@@ -3,9 +3,9 @@ import math
 import pytest
 from sqlalchemy.orm import sessionmaker
 from pydantic import ValidationError
-from animelab import database
-from animelab.database import create_database_engine,transaction
-from animelab.migrations import migrate
+from animelab.db import database
+from animelab.db.database import create_database_engine,transaction
+from animelab.db.migrations import migrate
 from animelab.models.download_task import DownloadTaskEntity
 from animelab.models.playback import PlaybackProgress
 from animelab.services.media.playback import PlaybackOpen,PlaybackSave,PlaybackSelection,PlaybackService
@@ -81,7 +81,7 @@ async def test_playback_api_contract_and_missing_identity(playback):
     import httpx
     from fastapi import FastAPI
     from animelab.routers.playback import router
-    from animelab.api_errors import install_error_handlers,ErrorContractMiddleware
+    from animelab.errors import install_error_handlers,ErrorContractMiddleware
     app=FastAPI();app.include_router(router);install_error_handlers(app);app.add_middleware(ErrorContractMiddleware)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
         result=await client.post('/api/playback/session',json={'source':'source','animeUrl':'https://example.org/series','episodeNumber':3,'version':'VF'})

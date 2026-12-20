@@ -1,7 +1,7 @@
 """Lightweight local-origin helpers shared across routers without heavy service imports."""
 from fastapi import HTTPException, Request
 
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 
 
 def is_local(request: Request) -> bool:

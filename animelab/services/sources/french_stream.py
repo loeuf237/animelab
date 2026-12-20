@@ -12,9 +12,9 @@ from urllib.parse import urljoin, urlparse, urlunparse
 from bs4 import BeautifulSoup
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.app.background import spawn
 from animelab.services.extractors import extractor_registry
 from animelab.services.sources.french_manga import scraping_service

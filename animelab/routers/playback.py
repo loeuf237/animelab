@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 from animelab.services.media.playback import playback_service, PlaybackOpen, PlaybackSave, PlaybackState
 
 router=APIRouter(route_class=ContractRoute,prefix='/api/playback')

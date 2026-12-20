@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Boolean, DateTime
-from animelab.database import Base
+from animelab.db.database import Base
 
 class FavoriteAnime(Base):
     __tablename__ = "favorites"

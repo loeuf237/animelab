@@ -12,7 +12,7 @@ from animelab.services.downloads.stages.budget import StageBudget
 from animelab.services.downloads.stages.state import transition
 from animelab.services.library.service import library_service
 from animelab.services.media.integrity import verification_service, VerificationResult
-from animelab import platform_events
+from animelab.core import platform_events
 
 
 @pytest.mark.asyncio
@@ -132,8 +132,8 @@ async def test_waiting_media_job_is_protected_from_removal_and_resume(monkeypatc
 @pytest.mark.asyncio
 async def test_shutdown_persists_pause_and_restart_keeps_the_transfer_retryable(tmp_path,monkeypatch):
     import importlib
-    from animelab.database import create_database_engine
-    from animelab.migrations import migrate
+    from animelab.db.database import create_database_engine
+    from animelab.db.migrations import migrate
     from sqlalchemy.orm import sessionmaker
     engine=create_database_engine('sqlite:///'+str(tmp_path/'restart.sqlite'))
     migrate(engine)

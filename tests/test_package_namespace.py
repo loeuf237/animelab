@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_animelab_owns_the_runtime_resources():
     import animelab
-    from animelab.config import settings
+    from animelab.core.config import settings
 
     assert Path(animelab.__file__).resolve().parent == ROOT / 'animelab'
     assert importlib.util.find_spec('animan') is None
@@ -45,7 +45,7 @@ def test_frozen_runtime_resolves_assets_in_the_renamed_package(tmp_path):
 import json, sys
 sys.frozen = True
 sys._MEIPASS = sys.argv[1]
-from animelab.config import settings
+from animelab.core.config import settings
 print(json.dumps(str(settings.BASE_DIR)))
 ''', str(tmp_path)], cwd=ROOT, env=env, text=True, capture_output=True, check=True, timeout=15)
     assert Path(json.loads(result.stdout)) == tmp_path / 'animelab'
@@ -56,7 +56,7 @@ def test_previous_data_directory_and_android_installation_identity_are_preserved
     env.update(HOME=str(tmp_path), USERPROFILE=str(tmp_path))
     result = subprocess.run([sys.executable, '-c', '''
 import json
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.desktop.state import state_directory
 print(json.dumps({'database': str(settings.DATABASE_PATH), 'desktop': str(state_directory())}))
 '''], cwd=ROOT, env=env, text=True, capture_output=True, check=True, timeout=15)

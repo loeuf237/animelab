@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.routers.extensions import router as extensions_router
 from animelab.sdk import SDK_API_VERSION

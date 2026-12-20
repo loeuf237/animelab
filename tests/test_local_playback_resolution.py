@@ -9,9 +9,10 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab import config as app_config, platform_events
-from animelab.api_errors import install_error_handlers
-from animelab.database import Base
+from animelab.core import config as app_config
+from animelab.core import platform_events
+from animelab.errors import install_error_handlers
+from animelab.db.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.routers import anime, media
@@ -22,7 +23,7 @@ from animelab.services.media.local import find_downloaded_file_on_disk, local_me
 from animelab.services.media.playback import PlaybackOpen, playback_service
 from animelab.services.sources.voiranime import voiranime_service
 
-database_module = importlib.import_module("animelab.database")
+database_module = importlib.import_module("animelab.db.database")
 library_module = importlib.import_module("animelab.services.library.service")
 
 

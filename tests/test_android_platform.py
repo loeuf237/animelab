@@ -5,8 +5,8 @@ import subprocess
 import httpx
 import pytest
 
-from animelab import media_tools
-from animelab.android_security import AndroidSessionMiddleware
+from animelab.media import tools as media_tools
+from animelab.security.android import AndroidSessionMiddleware
 
 
 @pytest.fixture
@@ -175,7 +175,7 @@ async def test_android_rejects_unauthenticated_websocket():
 
 @pytest.mark.asyncio
 async def test_paused_native_export_keeps_the_private_video_completed(monkeypatch, tmp_path):
-    from animelab import platform_events
+    from animelab.core import platform_events
     from animelab.models.download_task import DownloadTask, DownloadStatus
     from animelab.services.downloads.manager import DownloadManagerService
     from animelab.services.library.service import library_service
@@ -220,7 +220,7 @@ def test_interrupted_mux_is_restored_as_paused(monkeypatch, tmp_path):
 @pytest.mark.asyncio
 async def test_storage_controls_validate_actions_and_retry_export(monkeypatch, tmp_path):
     from fastapi import FastAPI
-    from animelab import platform_events
+    from animelab.core import platform_events
     from animelab.routers.library import router
     from animelab.routers.download import router as downloads_router
     from animelab.services.downloads.manager import download_manager
@@ -263,8 +263,8 @@ async def test_storage_controls_validate_actions_and_retry_export(monkeypatch, t
 @pytest.mark.asyncio
 async def test_storage_failure_never_invents_available_capacity(monkeypatch, tmp_path):
     from animelab.routers.library import get_system_storage
-    from animelab.config import settings
-    from animelab import platform_events
+    from animelab.core.config import settings
+    from animelab.core import platform_events
     import shutil
     monkeypatch.setattr(settings, 'DOWNLOAD_DIR', str(tmp_path))
     monkeypatch.setattr(platform_events, 'storage_status_handler', None)
@@ -281,8 +281,8 @@ async def test_remove_task_and_history_purge_private_files_only_on_android(monke
     from fastapi import FastAPI
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
-    from animelab.database import Base
-    from animelab import platform_events
+    from animelab.db.database import Base
+    from animelab.core import platform_events
     from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
     from animelab.routers.library import router
     from animelab.services.downloads.manager import DownloadManagerService
@@ -359,8 +359,8 @@ async def test_android_storage_cleanup_and_startup_gc(monkeypatch, tmp_path):
     from fastapi import FastAPI
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
-    from animelab.database import Base
-    from animelab import platform_events
+    from animelab.db.database import Base
+    from animelab.core import platform_events
     from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus
     from animelab.routers.library import router
     from animelab.routers import library as lib_router

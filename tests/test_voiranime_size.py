@@ -4,7 +4,7 @@ from unittest.mock import patch, MagicMock, AsyncMock
 from fastapi.testclient import TestClient
 
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from animelab.services.sources.voiranime import voiranime_service
 from animelab.services.downloads.manager import download_manager, ResolvedVideoInfo
 

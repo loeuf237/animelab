@@ -7,10 +7,10 @@ from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from animelab import __version__
-from animelab.api_contracts import ContractRoute
-from animelab.config import IS_ANDROID
-from animelab.diagnostics import read_android_crash, telemetry
-from animelab.environment import getenv
+from animelab.api.contracts import ContractRoute
+from animelab.core.config import IS_ANDROID
+from animelab.core.diagnostics import read_android_crash, telemetry
+from animelab.core.environment import getenv
 
 router = APIRouter(route_class=ContractRoute, prefix='/api/diagnostics')
 _TOKEN = re.compile(r'[^A-Za-z0-9_.:-]+')
@@ -53,7 +53,7 @@ async def export_diagnostics(request: Request):
     recent_errors = sum(1 for row in events if row.get('event') in _ERROR_EVENTS)
     data_dir = getenv('ANIMAN_DATA_DIR')
     if not data_dir and IS_ANDROID:
-        from animelab.config import APP_STORAGE_DIR
+        from animelab.core.config import APP_STORAGE_DIR
         data_dir = str(APP_STORAGE_DIR)
     last_crash = read_android_crash(data_dir)
     # No raw task.to_dict(), URLs, headers, recipes or database files.

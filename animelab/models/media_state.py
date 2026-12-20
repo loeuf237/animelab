@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import Column, ForeignKey, Integer, String, Table, delete, select
 
-from animelab.database import Base
+from animelab.db.database import Base
 
 tracks = Table('media_track', Base.metadata,
     Column('task_id', String, ForeignKey('download_tasks.id', ondelete='CASCADE'), primary_key=True),

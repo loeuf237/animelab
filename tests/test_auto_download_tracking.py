@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab import platform_events
-from animelab.database import Base
+from animelab.core import platform_events
+from animelab.db.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.auto_download import AutoDownloadEpisode
 from animelab.models.download_task import DownloadStatus

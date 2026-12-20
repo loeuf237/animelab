@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import uuid
 import webbrowser
 
-from animelab.config import settings
+from animelab.core.config import settings
 
 logger = logging.getLogger('animelab.desktop.windows_webview')
 

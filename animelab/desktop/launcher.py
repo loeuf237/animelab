@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QToolButton, QButtonGroup, QStackedWidget, QLabel, QPushButton,
     QFrame, QMessageBox)
 
-from animelab.diagnostics import redact_text
+from animelab.core.diagnostics import redact_text
 from animelab.i18n import SUPPORTED_LANGUAGES
 from .launcher_i18n import language, TEXT
 from .launcher_model import LauncherModel

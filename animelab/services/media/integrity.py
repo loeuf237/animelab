@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any, Optional
 from pydantic import BaseModel
 
-from animelab.config import settings
-from animelab import media_tools
+from animelab.core.config import settings
+from animelab.media import tools as media_tools
 from animelab.models.download_task import format_bytes
 
 logger = logging.getLogger("animelab.verification")

@@ -54,7 +54,7 @@ def merge(transport, url, browser, previous_browser, previous_engine, expected_r
     if visible_only: browser = visible(url, browser)
     with state.condition:
         if (state.proxy, state.generation) != expected_route:
-            from animelab.api_errors import APIProblem
+            from animelab.errors import APIProblem
             raise APIProblem('verification_route_changed', status=409, category='protection', action='verify')
         current = snapshot(transport, url, visible_only)
         changes = {key for key in previous_browser.keys() | browser.keys()

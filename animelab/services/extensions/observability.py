@@ -4,8 +4,8 @@ import hashlib
 import json
 import httpx
 from pydantic import ValidationError
-from animelab.database import sqlite_connection
-from animelab.diagnostics import telemetry, domain
+from animelab.db.database import sqlite_connection
+from animelab.core.diagnostics import telemetry, domain
 
 
 from animelab.errors import APIOnlyExtensionError, InvalidSelector, SelectorMismatch
@@ -20,7 +20,7 @@ HEALTH_MESSAGES = {
 def classify(error):
     from animelab.services.network.http import VerificationRequired, RateLimited
     from animelab.services.extensions.aniyomi.dex_parser import RecipeVersionError
-    from animelab.api_errors import APIProblem
+    from animelab.errors import APIProblem
     if isinstance(error,APIProblem) and error.problem.code=='source_operation_unsupported': return 'unsupported','operation_unsupported'
     if isinstance(error,RecipeVersionError): return 'unsupported','recipe_schema_unsupported'
     if isinstance(error, VerificationRequired): return 'protection','verification_required'

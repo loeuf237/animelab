@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from animelab import security
+from animelab.security import policy as security
 
 
 def test_fixture_domains_resolve_offline_with_original_socket_parameters():

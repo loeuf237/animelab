@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 import test_output_profiles_p6_p7 as reference
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.services.downloads.subtitles import DownloadSubtitles
 from animelab.services.media.output_profiles import snapshot
@@ -338,7 +338,7 @@ async def test_import_mutation_blocks_resume_and_forced_transfer_keeps_local_ass
 def test_subtitle_routes_bound_uploads_validate_and_hide_provider_secrets(output_case, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from animelab.api_errors import install_error_handlers, ErrorContractMiddleware
+    from animelab.errors import install_error_handlers, ErrorContractMiddleware
     from animelab.routers import subtitles as routes
     manager, task, files, requests = output_case
     manager.tasks[task.id] = task

@@ -335,7 +335,7 @@ class EmbeddedEngineTest {
                 val contentUri = Uri.parse(ExtensionBridge.selfUpdateUri(probeApk.path))
                 assertEquals("content", contentUri.scheme)
                 assertEquals(0, JSONObject(ExtensionBridge.appUpdateStatus("nonexistent-probe")).length())
-                val eventsModule = Python.getInstance().getModule("animelab.platform_events")
+                val eventsModule = Python.getInstance().getModule("animelab.core.platform_events")
                 assertNotNull(eventsModule["app_update_install_handler"])
                 assertNotNull(eventsModule["app_update_status_handler"])
                 assertNotNull(eventsModule["app_update_confirm_handler"])

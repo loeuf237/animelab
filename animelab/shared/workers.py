@@ -4,7 +4,7 @@ import hashlib
 from dataclasses import dataclass
 import json
 import os
-from animelab.environment import with_aliases
+from animelab.core.environment import with_aliases
 from pathlib import Path
 import re
 import secrets
@@ -159,7 +159,7 @@ class WorkerBoundary:
     """Capability checked before every route, static file, stream or socket."""
     def __init__(self, app, token):
         self.app, self.token = app, token.encode()
-        from animelab.diagnostics import remember_secret
+        from animelab.core.diagnostics import remember_secret
         remember_secret(token)
 
     async def __call__(self, scope, receive, send):

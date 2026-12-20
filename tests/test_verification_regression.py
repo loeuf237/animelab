@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock
 from fastapi import FastAPI
 import pytest
 
-from animelab.progressive import ProgressiveAppLoader
+from animelab.core.progressive import ProgressiveAppLoader
 from animelab.services.network.http import SourceHTTPService, VerificationRequired
 from animelab.services.network.verification.browser import BrowserVerificationService
 

@@ -1,6 +1,6 @@
 from animelab import __version__
 from animelab.services.extensions.observability import save_recipe_revision,extension_observability,HEALTH_MESSAGES
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 from animelab.services.network.http import source_http, VerificationRequired
 import asyncio
 import threading
@@ -19,8 +19,8 @@ from urllib.parse import urlparse, urljoin
 import httpx
 import zipfile
 
-from animelab.security import is_safe_url
-from animelab.config import settings
+from animelab.security.policy import is_safe_url
+from animelab.core.config import settings
 from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions import android_ops as _android_ops, compiler as _compiler
@@ -874,7 +874,7 @@ class ExtensionService:
             raise
         except Exception as exc:
             status,code=classify(exc)
-            from animelab.api_errors import APIProblem
+            from animelab.errors import APIProblem
             if isinstance(exc,(TimeoutError,APIProblem)):
                 extension_observability.record(ext['pkg'],'latest',error=exc,db_path=self.db_path,base_url=source.base_url,recipe_revision=ext['recipe_revision'])
             return {'success':False,'count':0,'status':status,'code':code,'message':HEALTH_MESSAGES[status]}

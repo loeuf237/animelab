@@ -4,7 +4,7 @@ import logging
 from types import SimpleNamespace
 import httpx
 import pytest
-from animelab.diagnostics import Telemetry,install_logging,remember_secret,redact_text
+from animelab.core.diagnostics import Telemetry,install_logging,remember_secret,redact_text
 from animelab.models.download_task import DownloadStatus
 
 
@@ -23,7 +23,7 @@ def test_phase_durations_only_on_transition(monkeypatch):
     recorder=Telemetry()
     task=SimpleNamespace(id='task',source='source',phase='transfer',status=DownloadStatus.DOWNLOADING,
                          verificationUrl=None,directDownloadUrl='https://host.example/video?key=secret',fileUrl='')
-    import animelab.diagnostics as module
+    import animelab.core.diagnostics as module
     ticks=iter([10,12,15]);monkeypatch.setattr(module.time,'monotonic',lambda:next(ticks))
     recorder.task_phase(task);recorder.task_phase(task)
     task.phase='mux';recorder.task_phase(task)
@@ -73,8 +73,8 @@ async def test_export_is_local_only_and_excludes_raw_download_data(monkeypatch):
 @pytest.mark.asyncio
 async def test_client_error_report_and_android_crash_summary_are_local_and_redacted(tmp_path, monkeypatch):
     from fastapi import FastAPI
-    from animelab.api_errors import install_error_handlers
-    import animelab.diagnostics as diag_module
+    from animelab.errors import install_error_handlers
+    import animelab.core.diagnostics as diag_module
     from animelab.routers.diagnostics import router
 
     remember_secret('super-secret-token-999')

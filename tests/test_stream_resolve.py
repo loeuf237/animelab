@@ -6,7 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.services.downloads.manager import download_manager
 from animelab.services.library.service import library_service

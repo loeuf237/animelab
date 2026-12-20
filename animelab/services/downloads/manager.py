@@ -16,7 +16,8 @@ import re
 import shutil
 import socket
 import subprocess
-from animelab import media_tools, platform_events
+from animelab.media import tools as media_tools
+from animelab.core import platform_events
 import tempfile
 import time
 import xml.sax.saxutils as saxutils
@@ -28,7 +29,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus, format_bytes, ensure_utc
 from animelab.services.library.service import library_service
 from animelab.services.downloads import preferences as download_preferences
@@ -43,7 +44,7 @@ from animelab.services.media.output_profiles import snapshot, require_available
 from animelab.services.downloads.resume import (RESUME_OVERLAP, ResumeMismatch, read_metadata,
     valid_cached_segment, commit_segment, publish_file, media_resource,
                                             write_metadata, representation, response_range, prepare_hls_cache)
-from animelab.security import is_safe_path, is_safe_url
+from animelab.security.policy import is_safe_path, is_safe_url
 from animelab.services.downloads import resolver as _resolver, storage as _storage
 from animelab.services.downloads.events import DownloadEventBus
 from animelab.services.downloads.resolver import ResolvedVideoInfo

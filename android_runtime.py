@@ -5,7 +5,7 @@ from email.utils import formatdate
 from http.cookies import SimpleCookie
 import json
 import os
-from animelab.environment import update_environment
+from animelab.core.environment import update_environment
 from pathlib import Path
 import time
 from urllib.parse import urlparse
@@ -73,7 +73,7 @@ def _ensure_download_hooks_configured():
     if "download_hooks" in _configured_bridges:
         return
     from java import jclass
-    from animelab import platform_events
+    from animelab.core import platform_events
     from animelab.models.download_task import DownloadStatus, ExportStatus
     from animelab.services.downloads.manager import download_manager
 
@@ -280,7 +280,8 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     import tempfile
     tempfile.tempdir = cache_dir
     from java import jclass
-    from animelab import media_tools, platform_events
+    from animelab.media import tools as media_tools
+    from animelab.core import platform_events
     media_tools.configure_android(jclass("com.animan.app.MediaBridge"), jclass("com.animan.app.CryptoBridge"))
     hooks = jclass("com.animan.app.NativeHooks")
     storage = jclass("com.animan.app.StorageAccess")
@@ -301,7 +302,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     platform_events.app_update_confirm_handler = lambda op_id, path: json.loads(str(extension_bridge.confirmAppUpdate(op_id or "", path or "")))
 
     import run
-    from animelab.android_security import AndroidSessionMiddleware
+    from animelab.security.android import AndroidSessionMiddleware
     run.app.add_middleware(AndroidSessionMiddleware, token=token)
 
     _CORE_BRIDGE_NAMES = frozenset({
@@ -417,8 +418,8 @@ def native_probe(include_media=True):
     """Called by instrumentation, not by a public API or untrusted WebView."""
     import cffi, curl_cffi, pydantic, sqlalchemy, websockets, yt_dlp
     from bs4 import BeautifulSoup
-    from animelab import media_tools
-    from animelab.database import engine
+    from animelab.media import tools as media_tools
+    from animelab.db.database import engine
     from animelab.services.network.http import source_http
     from animelab.models.anime import AnimeResult
     assert AnimeResult(id="probe", title="Offline", url="https://example.com").model_dump()["id"] == "probe"
@@ -427,7 +428,7 @@ def native_probe(include_media=True):
     assert media_tools.which("ffmpeg") and media_tools.which("ffprobe")
     # Exercise the exact publication step implicated in Errno 13 without
     # relying on ARM-translated FFmpeg command execution in the emulator.
-    from animelab.config import settings
+    from animelab.core.config import settings
     from animelab.services.downloads.manager import download_manager
     publish_root = Path(settings.DOWNLOAD_DIR) / "native-publish-probe"
     publish_root.mkdir(parents=True, exist_ok=True)
@@ -465,8 +466,9 @@ def media_pipeline_probe():
     """Real JNI media operations and the shared direct/HLS/subtitle pipeline."""
     import httpx
     from java import jclass
-    from animelab import media_tools, platform_events
-    from animelab.config import settings
+    from animelab.media import tools as media_tools
+    from animelab.core import platform_events
+    from animelab.core.config import settings
     from animelab.models.download_task import DownloadTask, DownloadStatus
     import importlib
     media_module = importlib.import_module("animelab.services.downloads.stages.media")

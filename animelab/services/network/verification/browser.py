@@ -14,9 +14,9 @@ import httpx
 import websockets
 
 from animelab.services.network.verification.platform import ChromiumVerification, WebViewVerification
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.network.http import source_http, VerificationRequired
-from animelab.browser_settings import verification_settings, executable
+from animelab.core.browser_settings import verification_settings, executable
 from animelab.services.network.verification.cookies import snapshot, merge
 
 
@@ -212,7 +212,7 @@ class BrowserVerificationService:
         mode = self._resolve_mode(state, mode)
         supported = next((item for item in self.modes(state) if item["id"] == mode and item["available"]), None)
         if not supported or mode == "manual":
-            from animelab.api_errors import APIProblem
+            from animelab.errors import APIProblem
             raise APIProblem("verification_mode_unavailable", status=409, category="protection", action="open_site")
         async with self._lock:
             await self.expire()
@@ -245,7 +245,7 @@ class BrowserVerificationService:
                 raise
             if (job["routeProxy"], job["routeGeneration"]) != (state.proxy, state.generation):
                 await self._abort_open(job)
-                from animelab.api_errors import APIProblem
+                from animelab.errors import APIProblem
                 raise APIProblem("verification_route_changed", status=409, category="protection", action="verify")
             # Browser identity adoption can invalidate old clearance cookies.
             initial = snapshot(self.transport, url, visible_only=mode == 'webview')
@@ -348,7 +348,7 @@ class BrowserVerificationService:
             await mechanism.push(self, job, updates)
         # A route change during CDP/Android I/O invalidates this entire exchange.
         if route != (state.proxy, state.generation):
-            from animelab.api_errors import APIProblem
+            from animelab.errors import APIProblem
             raise APIProblem('verification_route_changed', status=409, category='protection', action='verify')
         job['browserCookies'], job['engineCookies'] = engine, engine
         return changed
@@ -367,10 +367,10 @@ class BrowserVerificationService:
         state = self.transport.state(job["url"])
         def check_route():
             if self.jobs.get(job_id) is not job:
-                from animelab.api_errors import APIProblem
+                from animelab.errors import APIProblem
                 raise APIProblem("verification_cancelled", status=409, category="protection", action="verify")
             if "routeProxy" in job and (job["routeProxy"] != state.proxy or job["routeGeneration"] != state.generation):
-                from animelab.api_errors import APIProblem
+                from animelab.errors import APIProblem
                 raise APIProblem("verification_route_changed", status=409, category="protection", action="verify")
         check_route()
         await self.synchronize(job)
@@ -452,11 +452,11 @@ class BrowserVerificationService:
                     except VerificationRequired:
                         pass  # The page still needs a user's verification.
                     except (ValueError, httpx.HTTPError, OSError) as exc:
-                        from animelab.diagnostics import redact_text
+                        from animelab.core.diagnostics import redact_text
                         job['error'] = redact_text(str(exc))
                     except Exception as exc:
-                        from animelab.api_errors import APIProblem
-                        from animelab.diagnostics import redact_text
+                        from animelab.errors import APIProblem
+                        from animelab.core.diagnostics import redact_text
                         job['error'] = exc.problem.code if isinstance(exc, APIProblem) else redact_text(str(exc))
                         process = job.get('process')
                         if process and process.poll() is not None:

@@ -1,4 +1,4 @@
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 import logging
 from typing import Any, Optional
 from fastapi import APIRouter, HTTPException, Body, Query, Request

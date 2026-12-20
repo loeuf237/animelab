@@ -1,5 +1,5 @@
-from animelab.api_contracts import ContractRoute
-from animelab.api_errors import APIProblem
+from animelab.api.contracts import ContractRoute
+from animelab.errors import APIProblem
 from animelab.services.network.http import VerificationRequired
 import asyncio
 import json
@@ -13,7 +13,7 @@ from animelab.models.download_task import DownloadStatus
 from animelab.services.downloads.manager import download_manager
 from animelab.services.network.proxy import proxy_service
 from animelab.services.sources.voiranime import voiranime_service
-from animelab import platform_events
+from animelab.core import platform_events
 from animelab.services.media.output_profiles import OutputProfile
 
 logger = logging.getLogger("animelab.router.download")
@@ -169,7 +169,7 @@ async def get_output_profiles():
 
 @router.get('/api/download/media-capabilities')
 async def get_media_capabilities():
-    from animelab import media_tools
+    from animelab.media import tools as media_tools
     return await asyncio.to_thread(media_tools.capabilities)
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.models.download_task import DownloadTask
 from animelab.services.downloads import resume as download_resume
 from animelab.services.media import output_processor as op_mod

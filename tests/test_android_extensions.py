@@ -198,7 +198,7 @@ def test_android_network_gateway_keeps_derived_client_policy_within_parent_budge
     ('extension_untrusted',409,'permission'),('extension_runtime_timeout',504,'internal'),
     ('source_operation_unsupported',400,'validation'),('network_dns',502,'network')])
 def test_native_failures_keep_their_actual_category(code,status,category):
-    from animelab.api_errors import APIProblem
+    from animelab.errors import APIProblem
     with pytest.raises(APIProblem) as caught:
         native.unpack(json.dumps({'ok':False,'code':code}))
     assert caught.value.status==status and caught.value.problem.category==category

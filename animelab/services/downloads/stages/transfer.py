@@ -13,7 +13,7 @@ import logging
 import math
 import re
 import shutil
-from animelab import media_tools
+from animelab.media import tools as media_tools
 import time
 from pathlib import Path
 from typing import List
@@ -21,7 +21,7 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, format_bytes
 from animelab.services.library.service import library_service
 from animelab.services.network.proxy import proxy_service

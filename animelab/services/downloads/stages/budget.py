@@ -2,7 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import time
-from animelab.diagnostics import telemetry,domain
+from animelab.core.diagnostics import telemetry,domain
 from collections.abc import Callable
 
 

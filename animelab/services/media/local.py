@@ -10,9 +10,9 @@ import re
 import threading
 from typing import Optional, Union
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.auto_download import episode_version
-from animelab.security import is_safe_path
+from animelab.security.policy import is_safe_path
 
 _VIDEO_EXTENSIONS = frozenset({".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v"})
 _SUBTITLE_EXTENSIONS = frozenset({".vtt", ".srt", ".ass", ".ssa"})

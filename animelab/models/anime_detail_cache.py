@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, Text
 
-from animelab.database import Base
+from animelab.db.database import Base
 
 
 class AnimeDetailSnapshot(Base):

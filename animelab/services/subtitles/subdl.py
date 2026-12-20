@@ -12,7 +12,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import httpx
 
 from animelab import __version__
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.subtitles.provider import ProviderError, MAX_FILE
 
 
