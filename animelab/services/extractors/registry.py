@@ -5,7 +5,7 @@ import threading
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 
 logger = logging.getLogger(__name__)

@@ -3,11 +3,11 @@ from dataclasses import dataclass
 import time
 import asyncio
 from pathlib import Path
-from animelab.diagnostics import telemetry,domain
+from animelab.core.diagnostics import telemetry,domain
 from typing import Protocol, runtime_checkable
 from urllib.parse import urlparse
 
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 from animelab.models.anime import AnimeResult, AnimeDetail
 from animelab.ports.source import SourceProvider
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe

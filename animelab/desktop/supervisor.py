@@ -19,7 +19,7 @@ from urllib.request import ProxyHandler, build_opener
 import webbrowser
 
 from animelab import __version__
-from animelab.diagnostics import redact_text
+from animelab.core.diagnostics import redact_text
 from .control import ControlServer
 from .state import valid_port, write_json
 from .options import engine_environment, normalize_config, preferences, ui_path
@@ -129,7 +129,7 @@ class Supervisor:
 
         def database():
             # Importing config is safe; never import the engine or export its contents.
-            from animelab.config import settings
+            from animelab.core.config import settings
             path = Path(settings.DATABASE_PATH).resolve()
             if not path.is_file():
                 return 'Database not created yet'
@@ -149,7 +149,7 @@ class Supervisor:
                 if (payload.get('version') if shared else payload['info']['version']) != __version__:
                     raise RuntimeError('Unexpected engine version')
 
-        from animelab.config import settings
+        from animelab.core.config import settings
         check('frontend', frontend)
         check('desktop_storage', lambda: writable(self.directory))
         check('download_storage', lambda: writable(Path(settings.DOWNLOAD_DIR)))

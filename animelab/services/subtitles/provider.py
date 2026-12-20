@@ -13,7 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from animelab import __version__
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 
 API_HOSTS = {'api.opensubtitles.com', 'vip-api.opensubtitles.com'}
 FILE_HOSTS = {'www.opensubtitles.com', 'dl.opensubtitles.com'}

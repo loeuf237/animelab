@@ -8,7 +8,8 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
-from animelab import media_tools, platform_events
+from animelab.media import tools as media_tools
+from animelab.core import platform_events
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.services.downloads.manager import DownloadManagerService
 from animelab.services.library.service import library_service

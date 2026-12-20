@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from animelab.database import Base
+from animelab.db.database import Base
 from animelab.models.anime import AnimeDetail, Episode
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.routers import anime, download, library, media

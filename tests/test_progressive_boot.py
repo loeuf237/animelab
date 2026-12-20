@@ -10,9 +10,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from animelab.android_security import AndroidSessionMiddleware
-from animelab.api_contracts import install_contract_schema
-from animelab.progressive import ProgressiveAppLoader, ProgressiveRouteMiddleware, resolve_groups_for_path
+from animelab.security.android import AndroidSessionMiddleware
+from animelab.api.contracts import install_contract_schema
+from animelab.core.progressive import ProgressiveAppLoader, ProgressiveRouteMiddleware, resolve_groups_for_path
 from animelab.routers.diagnostics import router as diagnostics_router
 from animelab.routers.i18n import router as i18n_router
 from animelab.routers.startup import router as startup_router
@@ -116,14 +116,14 @@ def _build_staged_test_app(token: str | None = None):
 
 @pytest.mark.asyncio
 async def test_stage0_fresh_db_and_auth_boundary_without_loading_heavy_groups(tmp_path, monkeypatch):
-    from animelab.config import settings
-    from animelab.database import create_database_engine
+    from animelab.core.config import settings
+    from animelab.db.database import create_database_engine
 
     db_path = tmp_path / "fresh" / "animan.sqlite3"
     monkeypatch.setattr(settings, "DATABASE_PATH", str(db_path))
     monkeypatch.setattr(settings, "DOWNLOAD_DIR", str(tmp_path / "downloads"))
     monkeypatch.setattr(settings, "CACHE_DIR", tmp_path / "cache")
-    import animelab.database as db_mod
+    import animelab.db.database as db_mod
     fresh_engine = create_database_engine("sqlite:///" + str(db_path))
     monkeypatch.setattr(db_mod, "engine", fresh_engine)
 
@@ -155,10 +155,10 @@ async def test_stage0_fresh_db_and_auth_boundary_without_loading_heavy_groups(tm
 
 @pytest.mark.asyncio
 async def test_on_demand_route_group_loading_across_all_stages(tmp_path, monkeypatch):
-    from animelab.config import settings
-    from animelab.database import create_database_engine
-    from animelab.migrations import migrate
-    import animelab.database as db_mod
+    from animelab.core.config import settings
+    from animelab.db.database import create_database_engine
+    from animelab.db.migrations import migrate
+    import animelab.db.database as db_mod
 
     db_path = tmp_path / "staged.sqlite3"
     engine = create_database_engine("sqlite:///" + str(db_path))
@@ -237,16 +237,23 @@ def test_android_spa_packaging_and_interceptor_rules():
 def test_pyinstaller_spec_collects_lazily_imported_animelab_submodules():
     root = Path(__file__).resolve().parents[1]
     spec_text = (root / "animelab.spec").read_text(encoding="utf-8")
-    for pkg in ("animelab.models", "animelab.routers", "animelab.services"):
+    for pkg in (
+        "animelab.api",
+        "animelab.core",
+        "animelab.db",
+        "animelab.media",
+        "animelab.models",
+        "animelab.routers",
+        "animelab.security",
+        "animelab.services",
+    ):
         assert f"collect_submodules('{pkg}')" in spec_text
-    for mod in ("animelab.database", "animelab.migrations", "animelab.progressive", "animelab.sqlite_conn"):
-        assert f"'{mod}'" in spec_text
 
 
 def test_concurrent_init_db_and_app_preferences_load_on_fresh_sqlite(tmp_path, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
-    from animelab.config import settings
-    import animelab.database as db_mod
+    from animelab.core.config import settings
+    import animelab.db.database as db_mod
     from animelab.services.app import preferences as app_preferences
     db_path = tmp_path / "concurrent" / "animan.sqlite3"
     fresh_engine = db_mod.create_database_engine("sqlite:///" + str(db_path))
@@ -265,10 +272,10 @@ def test_concurrent_init_db_and_app_preferences_load_on_fresh_sqlite(tmp_path, m
 @pytest.mark.asyncio
 async def test_startup_does_not_import_watch_or_refresh_public_proxy_pool(tmp_path, monkeypatch):
     import sys as py_sys
-    from animelab.config import settings
-    from animelab.database import create_database_engine
-    from animelab.migrations import migrate
-    import animelab.database as db_mod
+    from animelab.core.config import settings
+    from animelab.db.database import create_database_engine
+    from animelab.db.migrations import migrate
+    import animelab.db.database as db_mod
     from animelab.services.network import proxy_pool as proxy_pool_mod
 
     db_path = tmp_path / "no-proxy-boot.sqlite3"

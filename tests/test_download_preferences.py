@@ -3,9 +3,9 @@ import sqlite3
 
 import pytest
 
-from animelab.config import settings
-from animelab.database import init_db, create_database_engine
-from animelab.migrations import migrate, MIGRATIONS
+from animelab.core.config import settings
+from animelab.db.database import init_db, create_database_engine
+from animelab.db.migrations import migrate, MIGRATIONS
 from animelab.services.downloads import preferences as download_preferences
 from animelab.services.downloads.manager import DownloadManagerService
 from animelab.services.network.proxy import proxy_service

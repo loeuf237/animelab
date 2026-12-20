@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Integer, String, UniqueConstraint
 
-from animelab.database import Base
+from animelab.db.database import Base
 
 
 def episode_version(value):

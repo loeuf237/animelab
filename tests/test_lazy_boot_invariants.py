@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from animelab.config import settings
-from animelab.progressive import (
+from animelab.core.config import settings
+from animelab.core.progressive import (
     ALL_ROUTE_GROUPS,
     ROUTE_GROUP_SPECS,
     ProgressiveAppLoader,

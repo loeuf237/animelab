@@ -15,11 +15,11 @@ import html
 import httpx
 from bs4 import BeautifulSoup
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.models.download_task import format_bytes
 from animelab.services.network.proxy import proxy_service
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 
 logger = logging.getLogger("animelab.voiranime")
 

@@ -6,8 +6,8 @@ from collections.abc import Iterable
 import logging
 from typing import List
 
-from animelab import platform_events
-from animelab.diagnostics import telemetry
+from animelab.core import platform_events
+from animelab.core.diagnostics import telemetry
 from animelab.models.download_task import DownloadTask
 
 logger = logging.getLogger("animelab.download_manager")

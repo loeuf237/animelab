@@ -2,7 +2,7 @@
 import json
 from contextlib import closing
 import os
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 from pathlib import Path
 import shutil
 import socket
@@ -132,7 +132,7 @@ class LauncherModel:
         return {'configured': configured, 'root': str(root)}
 
     def create_administrator(self, username, password):
-        from animelab.diagnostics import remember_secret
+        from animelab.core.diagnostics import remember_secret
         remember_secret(password)
         from animelab.shared.accounts import Accounts
         store = Accounts(shared_directory(self.directory))

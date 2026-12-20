@@ -18,13 +18,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 import httpx
-from animelab import __version__, platform_events
-from animelab.config import IS_ANDROID, settings
-from animelab.diagnostics import telemetry
-from animelab.environment import getenv
-from animelab.security import is_safe_url_async
+from animelab import __version__
+from animelab.core import platform_events
+from animelab.core.config import IS_ANDROID, settings
+from animelab.core.diagnostics import telemetry
+from animelab.core.environment import getenv
+from animelab.security.policy import is_safe_url_async
 from animelab.services.sources.plugins.trust import verify_ed25519_signature
-from animelab.version_info import VERSION, current_version, version_key
+from animelab.core.version_info import VERSION, current_version, version_key
 
 logger = logging.getLogger(__name__)
 

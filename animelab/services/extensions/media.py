@@ -11,7 +11,7 @@ import secrets
 import time
 from urllib.parse import urljoin, urlsplit
 
-from animelab.media_policy import validate_media_url
+from animelab.media.policy import validate_media_url
 
 
 def prioritize_candidates(candidates, server=None, quality=None):

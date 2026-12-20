@@ -1,10 +1,10 @@
 import asyncio
 import logging
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.library.service import library_service
 from animelab.services.sources.catalogue import source_catalogue
 from animelab.models.auto_download import episode_version
-from animelab import platform_events
+from animelab.core import platform_events
 from animelab.services.downloads.manager import download_manager
 
 logger = logging.getLogger("animelab.watchdog")

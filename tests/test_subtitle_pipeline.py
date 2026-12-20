@@ -178,7 +178,7 @@ def test_existing_mkv_is_preserved_and_new_export_gets_unique_name(video, monkey
             raise OSError(errno.EACCES if hardlinks == "permission_denied" else errno.EOPNOTSUPP, "Hard links unavailable")
         monkeypatch.setattr(os, "link", unsupported)
         if hardlinks == "android":
-            from animelab import media_tools
+            from animelab.media import tools as media_tools
             monkeypatch.setattr(media_tools, "is_native", lambda: True)
             # Exercise the real mux/probe pipeline, isolating the storage policy
             # from the Android-only JNI implementation.

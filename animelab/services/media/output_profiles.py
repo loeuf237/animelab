@@ -50,11 +50,11 @@ def snapshot(value=None, *, legacy_subtitles=False) -> str:
 def require_available(value) -> OutputProfile:
     profile = OutputProfile.model_validate_json(value) if isinstance(value, str) else OutputProfile.model_validate(value)
     if profile.strict and profile.mode in ('SIDECAR', 'MKV_SOFT'):
-        from animelab import media_tools
+        from animelab.media import tools as media_tools
         if not (media_tools.which('ffmpeg') and media_tools.which('ffprobe')):
             raise ValueError('FFmpeg et FFprobe sont requis')
     if profile.mode == 'MP4_HARD':
-        from animelab import media_tools
+        from animelab.media import tools as media_tools
         if media_tools.is_native():
             status = media_tools.native_hardsub_status()
             if not status['available']:
@@ -66,7 +66,7 @@ def require_available(value) -> OutputProfile:
 
 
 def available_profiles() -> list[dict]:
-    from animelab import media_tools
+    from animelab.media import tools as media_tools
     mux_available = bool(media_tools.which('ffmpeg') and media_tools.which('ffprobe'))
     hard_available = False
     native_status = media_tools.native_hardsub_status() if media_tools.is_native() else None

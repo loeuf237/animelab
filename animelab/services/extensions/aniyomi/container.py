@@ -9,10 +9,10 @@ from urllib.parse import urljoin, quote_plus, urlparse
 from bs4 import BeautifulSoup
 import httpx
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.extensions.observability import APIOnlyExtensionError, InvalidSelector, SelectorMismatch
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 from animelab.services.network.proxy import proxy_service
 

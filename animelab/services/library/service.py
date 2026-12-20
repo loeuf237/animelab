@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional, Set
 from urllib.parse import urlparse, urlunparse
 
-from animelab import platform_events
-from animelab.config import settings
-from animelab.database import SessionLocal, transaction
+from animelab.core import platform_events
+from animelab.core.config import settings
+from animelab.db.database import SessionLocal, transaction
 from animelab.models.favorite import FavoriteAnime
 from animelab.models.anime_detail_cache import AnimeDetailSnapshot
 from animelab.models.watch_progress import WatchProgress

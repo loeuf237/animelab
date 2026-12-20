@@ -42,7 +42,7 @@ def test_templates_and_legacy_scripts_are_not_shipped():
                  'animelab/static/js/app.js', 'animelab/static/js/pwa.js', 'animelab/static/css/style.css'):
         assert not (root / name).exists()
     assert 'jinja2' not in (root / 'requirements.txt').read_text().lower()
-    assert 'TEMPLATES_DIR' not in (root / 'animelab/config.py').read_text()
+    assert 'TEMPLATES_DIR' not in (root / 'animelab/core/config.py').read_text()
 
 
 def test_missing_spa_build_is_explicit_instead_of_falling_back_to_jinja(monkeypatch, tmp_path):

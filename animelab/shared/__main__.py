@@ -2,7 +2,7 @@
 import argparse
 import getpass
 import os
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 from pathlib import Path
 import sys
 
@@ -26,7 +26,7 @@ def main():
     serve.add_argument('--trusted-proxy', action='append',
         default=[value.strip() for value in os.getenv('ANIMELAB_TRUSTED_PROXIES', '').split(',') if value.strip()], metavar='IP_OR_CIDR',
         help='Trust forwarding headers only from this proxy address/network; repeat for multiple proxies')
-    from animelab.browser_settings import add_browser_arguments, apply_browser_arguments
+    from animelab.core.browser_settings import add_browser_arguments, apply_browser_arguments
     add_browser_arguments(serve)
     args = parser.parse_args()
     if args.command == 'serve': apply_browser_arguments(args)

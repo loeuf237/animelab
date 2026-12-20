@@ -5,7 +5,7 @@ from animelab.services.sources.voiranime import voiranime_service
 import pytest
 from fastapi.testclient import TestClient
 from run import app
-from animelab.database import init_db
+from animelab.db.database import init_db
 from unittest.mock import AsyncMock
 
 @pytest.fixture(scope="module")

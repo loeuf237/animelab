@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 from email.utils import parsedate_to_datetime
 import uuid
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.services.network.verification.cookies import snapshot
 
 

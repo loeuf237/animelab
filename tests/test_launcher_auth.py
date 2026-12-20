@@ -101,7 +101,7 @@ def test_real_desktop_gateway_starts_authenticates_and_stops_account_engines(mod
             model.engine_api('/api/proxy/settings')
         assert not model.paths()['database'].exists()
     except Exception:
-        from animelab.diagnostics import redact_text
+        from animelab.core.diagnostics import redact_text
         for logfile in Path(model.authentication_status()['root']).glob('users/*/engine.log'):
             print('Private engine startup diagnostics:', redact_text(logfile.read_text(errors='replace')[-16000:]))
         raise

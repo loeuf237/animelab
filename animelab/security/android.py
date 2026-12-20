@@ -9,7 +9,7 @@ class AndroidSessionMiddleware:
     def __init__(self, app: ASGIApp, token: str) -> None:
         if len(token) < 32:
             raise ValueError("Android session token is too short")
-        from animelab.diagnostics import remember_secret
+        from animelab.core.diagnostics import remember_secret
         remember_secret(token)
         self.app, self.token = app, token
 

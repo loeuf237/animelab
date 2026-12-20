@@ -16,7 +16,7 @@ import time
 from typing import Any
 import zipfile
 
-from animelab.config import HOME_DIR, IS_ANDROID
+from animelab.core.config import HOME_DIR, IS_ANDROID
 from animelab.ports.source import SourceProvider
 from animelab.sdk.base import ExtractorPlugin, SourcePlugin
 from animelab.sdk.context import build_plugin_context
@@ -81,7 +81,7 @@ def default_plugins_dir() -> Path:
     if env_dir:
         return Path(env_dir)
     if IS_ANDROID:
-        from animelab.config import APP_STORAGE_DIR
+        from animelab.core.config import APP_STORAGE_DIR
 
         return APP_STORAGE_DIR / "source_plugins"
     return HOME_DIR / ".animan" / "source_plugins"

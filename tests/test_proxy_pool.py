@@ -361,7 +361,7 @@ def test_restart_does_not_restore_cookies_from_a_different_proxy(pool, transport
 
 
 def test_public_proxy_keeps_tls_verification_even_if_manual_option_disabled(pool, transport, monkeypatch):
-    from animelab.config import settings
+    from animelab.core.config import settings
     monkeypatch.setattr(settings, 'SSL_VERIFY', False)
     service = transport(lambda s, m, u, k: response(u))
     state = service.state('https://source.example/')

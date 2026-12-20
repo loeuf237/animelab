@@ -1,7 +1,7 @@
 """Validated native-launcher preferences and their engine startup mapping."""
 import math
 import os
-from animelab.environment import getenv, with_aliases
+from animelab.core.environment import getenv, with_aliases
 from animelab.i18n import SUPPORTED_LANGUAGES
 from pathlib import Path
 
@@ -48,7 +48,7 @@ def normalize_config(data):
     if (not isinstance(options['startPage'], str) or options['startPage'] not in PAGES
             or options['language'] not in ('auto', *SUPPORTED_LANGUAGES)):
         raise ValueError('Invalid language or initial page')
-    from animelab.browser_settings import executable
+    from animelab.core.browser_settings import executable
     browser_path = options['chromiumPath']
     if (not isinstance(browser_path, str) or len(browser_path) > 4096 or
             any(c in browser_path for c in '\x00\r\n')):

@@ -1,9 +1,9 @@
-from animelab.api_contracts import ContractRoute
+from animelab.api.contracts import ContractRoute
 """Local browser verification and safe transport diagnostics."""
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from animelab.request_origin import is_local, local_only
+from animelab.security.request_origin import is_local, local_only
 from animelab.services.network.verification.browser import browser_verification
 from animelab.services.downloads.manager import download_manager
 

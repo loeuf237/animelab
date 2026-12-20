@@ -1,7 +1,7 @@
 """Resume identity is stable across quality, host and local/remote playback."""
 from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Float, DateTime, UniqueConstraint
-from animelab.database import Base
+from animelab.db.database import Base
 
 
 class PlaybackProgress(Base):

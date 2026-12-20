@@ -1,5 +1,5 @@
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, UniqueConstraint
-from animelab.database import Base
+from animelab.db.database import Base
 
 class WatchProgress(Base):
     __tablename__ = "watch_progress"

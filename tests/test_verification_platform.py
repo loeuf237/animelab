@@ -5,7 +5,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 from animelab.services.network.verification.browser import BrowserVerificationService
 from animelab.services.network.http import SourceHTTPService
 

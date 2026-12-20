@@ -57,8 +57,7 @@ ignore = ["F401", "F841"]
 python_version = "3.12"
 files = [
     "animelab/models/anime.py",
-    "animelab/android_security.py",
-    "animelab/api_errors.py",
+    "animelab/security/android.py",
     "animelab/errors/taxonomy.py",
     "animelab/errors/base.py",
     "animelab/errors/handlers.py",

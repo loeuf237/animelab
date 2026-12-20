@@ -137,7 +137,7 @@ async def test_cancellation_during_mux_retains_worker_and_prevents_parallel_publ
 
 @pytest.mark.asyncio
 async def test_repeated_finalization_does_not_duplicate_native_export(exports, monkeypatch):
-    from animelab import platform_events
+    from animelab.core import platform_events
     manager, task, _ = exports
     calls = []
     monkeypatch.setattr(platform_events, 'completed_handler', lambda task: calls.append(task.id) or {'uris': ['content://downloads/1']})

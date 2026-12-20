@@ -152,8 +152,8 @@ async def test_api_markers_can_be_configured_but_invalid_css_is_rejected(install
 
 
 def test_pending_domain_migration_keeps_version_8_installations(tmp_path):
-    from animelab.database import create_database_engine
-    from animelab.migrations import migrate, MIGRATIONS
+    from animelab.db.database import create_database_engine
+    from animelab.db.migrations import migrate, MIGRATIONS
     engine = create_database_engine('sqlite:///' + str(tmp_path / 'version8.sqlite'))
     try:
         migrate(engine, MIGRATIONS[:8])

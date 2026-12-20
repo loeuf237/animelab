@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from animelab import media_tools
+from animelab.media import tools as media_tools
 from animelab.services.media.android_hardsub import subtitle_filter
 from animelab.services.media.output_profiles import available_profiles, require_available
 

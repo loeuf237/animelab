@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from animelab import platform_events
+from animelab.core import platform_events
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.services.extensions.android import AndroidAPKSource
 from animelab.services.downloads.manager import DownloadManagerService
@@ -44,8 +44,8 @@ async def test_native_queue_preserves_episode_fragment_and_uses_apk_resolution_a
         return {'videoUrl':video_url, 'videoTitle':'360p', 'headers':list(headers.items()), 'subtitleTracks':[], 'audioTracks':[]}
     apk.call = invoke
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda sid: apk if sid == apk.source_id else None)
-    monkeypatch.setattr('animelab.security.is_safe_url',lambda url,**kwargs: url == video_url)
-    monkeypatch.setattr('animelab.media_policy.is_safe_url',lambda url,**kwargs: url == video_url)
+    monkeypatch.setattr('animelab.security.policy.is_safe_url',lambda url,**kwargs: url == video_url)
+    monkeypatch.setattr('animelab.media.policy.is_safe_url',lambda url,**kwargs: url == video_url)
     manager = DownloadManagerService()
     monkeypatch.setattr(manager,'broadcast_update',lambda task:None)
     monkeypatch.setattr(manager,'_trigger_process_queue',lambda:None)
@@ -91,7 +91,7 @@ async def test_desktop_recipe_receives_its_complete_episode_fragment(monkeypatch
     video = 'https://video.fixture.invalid/episode.mp4'
     service = SimpleNamespace(runtime='recipe', get_episode_sources=AsyncMock(return_value=[{'url':video,'quality':'HD'}]))
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda source:service)
-    monkeypatch.setattr('animelab.media_policy.is_safe_url',lambda target,**kwargs: target == video)
+    monkeypatch.setattr('animelab.media.policy.is_safe_url',lambda target,**kwargs: target == video)
     ctx = SimpleNamespace(_needs_scraping_resolution=lambda target:False,
         resolve_imported_video_stream=AsyncMock(return_value={'videoUrl':video}),
         _update_resolved_subtitles=lambda *args:None)
@@ -103,7 +103,7 @@ async def test_desktop_recipe_receives_its_complete_episode_fragment(monkeypatch
 
 @pytest.mark.asyncio
 async def test_unavailable_native_source_is_not_replaced_by_a_generic_extractor(monkeypatch):
-    from animelab.api_errors import APIProblem
+    from animelab.errors import APIProblem
     from animelab.services.sources.resolvers import SourceResolverRegistry
     monkeypatch.setattr(extension_service,'get_container_source_by_id',lambda sid:None)
     generic=AsyncMock()

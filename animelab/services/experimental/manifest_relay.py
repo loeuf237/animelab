@@ -16,7 +16,7 @@ import shutil
 from urllib.parse import urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
-from animelab.media_policy import validate_media_url
+from animelab.media.policy import validate_media_url
 from animelab.services.network.http import source_http
 from animelab.services.media.contracts import UnsupportedMedia
 from animelab.services.media.execution import MediaInterrupted

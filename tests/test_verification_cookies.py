@@ -12,7 +12,7 @@ import pytest
 
 from animelab.services.network.http import SourceHTTPService
 from animelab.services.network.verification.cookies import snapshot, merge
-from animelab.browser_settings import VerificationSettings, executable
+from animelab.core.browser_settings import VerificationSettings, executable
 from animelab.services.network.verification.browser import BrowserVerificationService
 
 URL = 'https://source.example/episode'
@@ -52,7 +52,7 @@ def test_browser_changes_cannot_survive_proxy_rotation(transport):
     state = transport.state(URL)
     route = (state.proxy, state.generation)
     state.generation += 1
-    from animelab.api_errors import APIProblem
+    from animelab.errors import APIProblem
     with pytest.raises(APIProblem) as caught:
         merge(transport, URL, [dict(name='access', value='secret')], initial, initial, route)
     assert caught.value.problem.code == 'verification_route_changed'
@@ -242,7 +242,7 @@ def test_launcher_and_cli_propagate_the_operator_browser(tmp_path, monkeypatch):
     import argparse
     import sys
     from animelab.desktop.options import normalize_config, engine_environment
-    from animelab.browser_settings import add_browser_arguments, apply_browser_arguments
+    from animelab.core.browser_settings import add_browser_arguments, apply_browser_arguments
     monkeypatch.setenv('ANIMELAB_CHROMIUM_PATH', '')
     monkeypatch.setenv('ANIMELAB_CHROMIUM_HEADLESS', 'false')
     parser = argparse.ArgumentParser()

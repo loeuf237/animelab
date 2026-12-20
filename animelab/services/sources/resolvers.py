@@ -9,7 +9,7 @@ import shutil
 from urllib.parse import urlparse
 
 from animelab.services.network.http import VerificationRequired
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 from animelab.errors.base import MediaUnavailableError
 from animelab.services.extractors import extractor_registry
 from animelab.services.sources.french_manga import scraping_service

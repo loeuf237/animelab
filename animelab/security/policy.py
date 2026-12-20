@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Iterable, Optional, Union
 from urllib.parse import urlparse
 
-from animelab.config import settings
+from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.security")
 

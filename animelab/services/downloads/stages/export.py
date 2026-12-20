@@ -7,11 +7,11 @@ if TYPE_CHECKING:
 import asyncio
 import json
 import logging
-from animelab import platform_events
+from animelab.core import platform_events
 from datetime import datetime, timezone
 
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, ExportStatus
 from animelab.services.library.service import library_service
 

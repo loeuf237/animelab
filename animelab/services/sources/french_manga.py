@@ -11,12 +11,12 @@ from urllib.parse import urljoin, parse_qs, urlparse
 import httpx
 from bs4 import BeautifulSoup
 
-from animelab.config import settings
+from animelab.core.config import settings
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.services.network.proxy import proxy_service
 from animelab.services.extractors.unpacking import try_unpack
 from animelab.services.subtitles.service import normalize_subtitles
-from animelab.security import is_safe_url
+from animelab.security.policy import is_safe_url
 from animelab.services.extractors.lulustream import (
     effective_embed_headers,
     is_lulu_url,

@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from pydantic import BaseModel, Field, ConfigDict
-from animelab.api_errors import APIProblem
+from animelab.errors import APIProblem
 
 
 class PlaybackSelection(BaseModel):
@@ -45,7 +45,7 @@ class PlaybackState(BaseModel):
 class PlaybackService:
     def open(self, body: PlaybackOpen):
         from sqlalchemy import select
-        from animelab.database import transaction
+        from animelab.db.database import transaction
         from animelab.models.playback import PlaybackProgress
         from animelab.models.download_task import DownloadTaskEntity
         from animelab.models.auto_download import episode_version
@@ -77,7 +77,7 @@ class PlaybackService:
 
     def save(self, body: PlaybackSave):
         from sqlalchemy import select
-        from animelab.database import transaction
+        from animelab.db.database import transaction
         from animelab.models.playback import PlaybackProgress
 
         with transaction() as db:

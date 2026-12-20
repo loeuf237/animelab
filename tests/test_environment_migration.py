@@ -4,7 +4,7 @@ import runpy
 
 import pytest
 
-from animelab.environment import getenv, update_environment, with_aliases
+from animelab.core.environment import getenv, update_environment, with_aliases
 from animelab.desktop.launcher_model import LauncherModel
 from animelab.desktop.options import engine_environment
 from animelab.shared.workers import Workers

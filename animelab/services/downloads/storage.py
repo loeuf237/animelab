@@ -8,9 +8,9 @@ import re
 import time
 from typing import Dict, List, Optional, Tuple
 
-from animelab import platform_events
+from animelab.core import platform_events
 from animelab.models.download_task import DownloadStatus, DownloadTask, ExportStatus
-from animelab.security import is_safe_path
+from animelab.security.policy import is_safe_path
 from animelab.services.downloads.stages.state import transition
 from animelab.services.library.service import library_service
 

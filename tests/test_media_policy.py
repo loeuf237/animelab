@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from animelab.media_policy import media_domains, validate_media_url
+from animelab.media.policy import media_domains, validate_media_url
 from animelab.routers import media
 from animelab.shared.workers import Workers
 

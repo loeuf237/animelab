@@ -10,7 +10,7 @@ import ipaddress
 import json
 import os
 import re
-from animelab.environment import getenv
+from animelab.core.environment import getenv
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -26,10 +26,10 @@ from curl_cffi.requests import Session
 from curl_cffi.requests.exceptions import RequestException as CurlRequestError
 from curl_cffi.requests.impersonate import DEFAULT_CHROME
 
-from animelab.config import settings
-from animelab.diagnostics import remember_secret
+from animelab.core.config import settings
+from animelab.core.diagnostics import remember_secret
 from animelab.errors import RateLimited, SourceNetworkError, VerificationRequired
-from animelab.security import is_safe_url, resolve_safe_url, resolve_safe_url_detailed
+from animelab.security.policy import is_safe_url, resolve_safe_url, resolve_safe_url_detailed
 
 _DEFAULT_IS_SAFE_URL = is_safe_url
 from curl_cffi.const import CurlOpt
@@ -503,7 +503,7 @@ class SourceHTTPService:
         user_agent = self.valid_user_agent(user_agent)
         with state.condition:
             if expected_route is not None and (state.proxy, state.generation) != expected_route:
-                from animelab.api_errors import APIProblem
+                from animelab.errors import APIProblem
                 raise APIProblem('verification_route_changed', status=409, category='protection', action='verify')
             if state.user_agent != user_agent:
                 # Clearance belongs to its browser identity; keep unrelated login cookies.
@@ -659,7 +659,7 @@ class SourceHTTPService:
         if isinstance(value, httpx.Timeout):
             return (value.connect or 15.0, value.read or 300.0)
         if getenv('ANIMAN_DESKTOP_PREFERENCES') and isinstance(value, (int, float)):
-            from animelab.config import settings
+            from animelab.core.config import settings
             return (settings.CONNECTION_TIMEOUT, value)
         return value
 
@@ -672,7 +672,7 @@ class SourceHTTPService:
         state = self.state(url)
         with state.condition:
             if expected_route is not None and (state.proxy, state.generation) != expected_route:
-                from animelab.api_errors import APIProblem
+                from animelab.errors import APIProblem
                 raise APIProblem('verification_route_changed', status=409, category='protection', action='verify')
             for item in cookies:
                 domain = str(item.get("domain", state.domain)).lower()

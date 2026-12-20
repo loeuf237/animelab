@@ -12,7 +12,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from animelab.database import init_db, sqlite_connection
+from animelab.db.database import init_db, sqlite_connection
 from animelab.services.downloads.subtitles import DownloadSubtitles
 from animelab.services.media.execution import MediaInterrupted
 from animelab.services.subtitles.subdl import SubDLProvider, normalize_subdl
