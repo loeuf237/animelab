@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from animelab.services.network.http import VerificationRequired
 from animelab.api_errors import APIProblem
+from animelab.errors.base import MediaUnavailableError
 from animelab.services.extractors import extractor_registry
 from animelab.services.sources.french_manga import scraping_service
 from animelab.services.sources.voiranime import voiranime_service
@@ -121,9 +122,14 @@ async def resolve_imported(ctx, task, direct_url, skip_local):
                 raise failures[0]
             kind = 'Seanime' if getattr(matched_container, 'runtime', '') == 'seanime' else 'APK'
             raise ValueError(f'Cette extension {kind} n’a renvoyé aucun flux vidéo pour cet épisode.')
+        unavailable = next((f for f in failures if isinstance(f, MediaUnavailableError)), None)
+        if unavailable is not None:
+            raise unavailable
         clean_t = target_url.split('#')[0].strip()
         if re.search(r'\.(mp4|m3u8|webm|mkv)(\?.*)?$', clean_t, re.IGNORECASE):
             resolved = {'videoUrl': clean_t, 'serverType': 'direct', 'selectedQuality': task.selectedQuality or 'HD'}
+        elif task.source in ("french-manga", "french-stream", "voir-anime", "animepahe"):
+            raise ValueError(f"Impossible de résoudre le flux vidéo ({task.source}) pour {task.fileName}")
         else:
             raise ValueError(f"Impossible de résoudre le flux vidéo de la source importée pour {task.fileName}")
 

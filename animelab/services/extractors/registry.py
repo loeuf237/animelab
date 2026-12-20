@@ -1,3 +1,4 @@
+from animelab.errors.base import MediaUnavailableError
 from animelab.services.network.http import VerificationRequired
 import logging
 import threading
@@ -170,7 +171,7 @@ class ExtractorRegistry:
                 res = await extractor.extract(url, referer=referer, preferred_quality=preferred_quality)
                 if res and res.video_url:
                     return res
-            except VerificationRequired:
+            except (VerificationRequired, MediaUnavailableError):
                 raise
             except Exception as e:
                 logger.debug("Échec de l'extracteur %s: %s", extractor.name, e)
@@ -182,7 +183,7 @@ class ExtractorRegistry:
             res_ytdl = await self._fallback_extractor.extract(url, referer=referer, preferred_quality=preferred_quality)
             if res_ytdl and res_ytdl.video_url:
                 return res_ytdl
-        except VerificationRequired:
+        except (VerificationRequired, MediaUnavailableError):
             raise
         except Exception as e:
             logger.debug("Échec du repli yt-dlp: %s", e)
