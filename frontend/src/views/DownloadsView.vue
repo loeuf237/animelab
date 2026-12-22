@@ -643,7 +643,15 @@
         <!-- Boutons d'Action Contextuels -->
         <div class="task-col-actions">
           <button
-            v-if="task.savePath && ['completed', 'error', 'failed', 'paused'].includes(task.status)"
+            v-if="
+              task.savePath &&
+              (task.status === 'completed' ||
+                (['error', 'failed', 'paused'].includes(task.status) &&
+                  (task.progress >= 100 ||
+                    ((task.downloadedBytes ?? 0) > 0 &&
+                      (task.totalBytes ?? 0) > 0 &&
+                      (task.downloadedBytes ?? 0) >= (task.totalBytes ?? 0)))))
+            "
             type="button"
             class="btn btn-sm"
             @click="outputTask = task"
