@@ -8,13 +8,13 @@ import time
 from typing import List, Dict, Any, Optional
 from urllib.parse import quote_plus, urljoin, urlparse
 
-from bs4 import BeautifulSoup
-import httpx
+lazy from bs4 import BeautifulSoup
+lazy import httpx
 
 from animelab.core.config import settings
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.security.policy import is_safe_url
-from animelab.services.extractors.unpacking import try_unpack, unpack_all
+lazy from animelab.services.extractors.unpacking import try_unpack, unpack_all
 
 logger = logging.getLogger("animelab.animepahe")
 

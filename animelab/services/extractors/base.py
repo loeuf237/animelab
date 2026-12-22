@@ -6,9 +6,9 @@ import logging
 from typing import Dict, List, Optional, Any
 from urllib.parse import urlparse
 
-import httpx
+lazy import httpx
 
-from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.network.proxy import proxy_service
 
 logger = logging.getLogger(__name__)
 

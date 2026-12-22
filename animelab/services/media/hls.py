@@ -1,5 +1,4 @@
 """Shared HLS master playlist parser and quality-aware variant selector."""
-from __future__ import annotations
 
 from dataclasses import dataclass
 import re
@@ -10,14 +9,14 @@ _ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 _RES_RE = re.compile(r"(\d+)\s*x\s*(\d+)", re.IGNORECASE)
 _QUALITY_NUM_RE = re.compile(r"(\d{3,4})\s*p?", re.IGNORECASE)
 
-_QUALITY_ALIASES: dict[str, int] = {
+_QUALITY_ALIASES: frozendict[str, int] = frozendict({
     "4k": 2160,
     "uhd": 2160,
     "fhd": 1080,
     "fullhd": 1080,
     "hd": 720,
     "sd": 480,
-}
+})
 
 _LOWEST_TOKENS = frozenset({"lowest", "min", "minimum", "eco", "smallest", "low"})
 _HIGHEST_TOKENS = frozenset({"auto", "best", "highest", "max", "maximum", "source", "original"})

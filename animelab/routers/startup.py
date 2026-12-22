@@ -2,8 +2,8 @@
 import asyncio
 import os
 from pathlib import Path
-import platform
-import tempfile
+lazy import platform
+lazy import tempfile
 from typing import Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +16,9 @@ from animelab.security.request_origin import is_local
 from animelab.security.policy import anonymize_path
 from animelab.services.app import preferences as app_preferences
 from animelab.core.version_info import current_version
+lazy from animelab.media import tools as media_tools
+lazy from animelab.services.app.updates import app_updates
+lazy from animelab.services.downloads.manager import download_manager
 
 router = APIRouter(route_class=ContractRoute, prefix='/api/app')
 
@@ -74,14 +77,12 @@ async def save_startup_preferences(body: Preferences):
     changes = body.model_dump(exclude_none=True)
     saved = await asyncio.to_thread(app_preferences.save, changes)
     if 'cpuAllocationPercent' in changes:
-        from animelab.media import tools as media_tools
         media_tools.sync_native_worker_priority(saved.get('cpuAllocationPercent'))
     return visible_preferences(saved)
 
 
 @router.get('/updates')
 async def check_application_updates(refresh: bool = False):
-    from animelab.services.app.updates import app_updates
     prefs = await asyncio.to_thread(app_preferences.load)
     # A total deadline also bounds DNS and a peer which drips an endless body.
     try:
@@ -93,7 +94,6 @@ async def check_application_updates(refresh: bool = False):
 
 @router.get('/updates/install')
 async def get_update_install_status(request: Request):
-    from animelab.services.app.updates import app_updates
     status = await asyncio.to_thread(app_updates.install_status)
     return _public_install_status(status, is_local(request))
 
@@ -102,7 +102,6 @@ async def get_update_install_status(request: Request):
 async def start_update_install(request: Request, body: UpdateInstallRequest | None = None):
     if not is_local(request):
         raise HTTPException(403, 'Application updates cannot be installed from a remote client')
-    from animelab.services.app.updates import app_updates
     prefs = await asyncio.to_thread(app_preferences.load)
     try:
         status = await app_updates.start_install(
@@ -118,7 +117,6 @@ async def start_update_install(request: Request, body: UpdateInstallRequest | No
 async def apply_update_install(request: Request):
     if not is_local(request):
         raise HTTPException(403, 'Application updates cannot be launched from a remote client')
-    from animelab.services.app.updates import app_updates
     try:
         status = await app_updates.apply_installed_update()
     except ValueError as exc:
@@ -130,7 +128,6 @@ async def apply_update_install(request: Request):
 async def save_download_directory(body: Directory, request: Request):
     if not is_local(request) or IS_ANDROID:
         raise HTTPException(403, 'Host storage cannot be changed from this client')
-    from animelab.services.downloads.manager import download_manager
     if any(task.status.value in ('DOWNLOADING', 'MUXING', 'RETRYING') for task in download_manager.tasks.values()):
         raise HTTPException(409, 'Pause active downloads before changing folders')
     path = Path(body.path).expanduser()

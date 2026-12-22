@@ -133,7 +133,7 @@ dependencies {
 
 chaquopy {
     defaultConfig {
-        version = "3.13"
+        version = "3.15"
         System.getenv("ANIMAN_BUILD_PYTHON")?.let { buildPython(it) }
         extractPackages("animelab")
         pip {
@@ -170,7 +170,7 @@ val syncPythonSource by tasks.registering(Sync::class) {
     }
 }
 
-// Chaquopy 17.1 packages .so files inside requirements-*.imy; AGP's native
+// Chaquopy 17.2 packages .so files inside requirements-*.imy; AGP's native
 // stripping cannot see them. Modify only generated archives, before build.json
 // computes their hashes. pip's unpacked inputs and downloaded wheels stay intact.
 tasks.matching { it.name.matches(Regex("generate(Release|Validation)PythonRequirementsAssets")) }

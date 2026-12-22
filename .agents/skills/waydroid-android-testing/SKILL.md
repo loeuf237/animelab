@@ -15,12 +15,12 @@ Waydroid on this host runs `x86_64` Android with native ARM64 translation (`ro.d
 
 ## 1. Host Prerequisites & Required Environment Variables
 
-System `java` may point to OpenJDK 25, which breaks Gradle 8.10.2 / Kotlin. Always pin Java 21, Android SDK, NDK `llvm-strip`, and Python 3.13:
+System `java` may point to OpenJDK 25, which breaks Gradle 8.10.2 / Kotlin. Always pin Java 21, Android SDK, NDK `llvm-strip`, and Python 3.15:
 
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 export ANDROID_HOME=/home/paulin/Android/Sdk
-export ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13
+export ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15
 export ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
 ```
 
@@ -58,7 +58,7 @@ Matches `.github/workflows/android-extensions.yml` `full-app` job:
 
 ```bash
 cd android && \
-ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13 \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
 ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
 ./gradlew :app:assembleValidation :app:assembleValidationAndroidTest \
@@ -73,7 +73,7 @@ Outputs:
 
 ```bash
 cd android && \
-ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.13.16-linux-x86_64-gnu/bin/python3.13 \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
 ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
 ./gradlew :extension-runtime:assembleDebug :extension-probe:assembleValidation :extension-probe:assembleValidationAndroidTest \

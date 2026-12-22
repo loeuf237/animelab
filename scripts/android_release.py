@@ -107,7 +107,7 @@ def manifest(apk, output, validation=False, optimized=False):
                    "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                    "physical_device_tested": False, "validation_key_only": validation,
                    "ffmpeg": "dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:6.0.4",
-                   "python": "3.13", "curl_cffi": "0.16.3"})
+                   "python": "3.15", "curl_cffi": "0.17.1"})
     (output / "Android-build-info.json").write_text(json.dumps(report, indent=2))
     (output / "SHA256SUMS.txt").write_text(hashlib.file_digest(apk.open("rb"), "sha256").hexdigest() + "  " + apk.name + "\n")
     if not validation and not os.getenv("ANIMAN_ANDROID_KEYSTORE"):

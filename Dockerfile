@@ -6,7 +6,7 @@ COPY animelab/locales/ ../animelab/locales/
 COPY frontend/ ./
 RUN npm run build
 
-FROM python:3.13-slim-bookworm AS server
+FROM python:3.15-slim-bookworm AS server
 LABEL org.opencontainers.image.title="AnimeLab" \
       org.opencontainers.image.source="https://github.com/loeuf237/animelab" \
       org.opencontainers.image.licenses="GPL-3.0-only" \

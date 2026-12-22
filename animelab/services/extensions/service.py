@@ -16,16 +16,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Set
 from urllib.parse import urlparse, urljoin
-import httpx
-import zipfile
+lazy import httpx
+lazy import zipfile
 
 from animelab.security.policy import is_safe_url
 from animelab.core.config import settings
-from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
-from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
-from animelab.services.extensions import android_ops as _android_ops, compiler as _compiler
+lazy from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
+lazy from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
+lazy from animelab.services.extensions import android_ops as _android_ops, compiler as _compiler
 from animelab.services.extensions.versions import newer, version_code
-from animelab.services.extensions.catalog import read_catalog, MAX_INDEX_BYTES
+lazy from animelab.services.extensions.catalog import read_catalog, MAX_INDEX_BYTES
 
 logger = logging.getLogger("animelab.extensions")
 

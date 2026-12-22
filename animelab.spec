@@ -53,6 +53,14 @@ hiddenimports += collect_submodules('animelab.services')
 hiddenimports += [
     'py_mini_racer',
     'structlog',
+    'bs4',
+    'soupsieve',
+    'lxml',
+    'httpx',
+    'curl_cffi',
+    'cryptography',
+    'uvicorn',
+    'sqlalchemy',
 ]
 if sys.platform == 'win32':
     hiddenimports += [

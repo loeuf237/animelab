@@ -8,6 +8,20 @@ from urllib.parse import urlparse
 from animelab.core.config import settings
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 
+lazy from animelab.services.extractors.vidmoly import VidmolyExtractor
+lazy from animelab.services.extractors.sibnet import SibnetExtractor
+lazy from animelab.services.extractors.sendvid import SendvidExtractor
+lazy from animelab.services.extractors.streamtape import StreamtapeExtractor
+lazy from animelab.services.extractors.voe import VoeExtractor
+lazy from animelab.services.extractors.uqload import UqloadExtractor
+lazy from animelab.services.extractors.filemoon import FilemoonExtractor
+lazy from animelab.services.extractors.doodstream import DoodstreamExtractor
+lazy from animelab.services.extractors.mp4upload import Mp4uploadExtractor
+lazy from animelab.services.extractors.mailru import MailRuExtractor
+lazy from animelab.services.extractors.kwik import KwikExtractor
+lazy from animelab.services.extractors.lulustream import LulustreamExtractor
+lazy from animelab.services.extractors.ytdlp_fallback import YtDlpFallbackExtractor
+
 logger = logging.getLogger(__name__)
 
 
@@ -25,19 +39,6 @@ class ExtractorRegistry:
         with self._load_lock:
             if self._loaded:
                 return
-            from animelab.services.extractors.vidmoly import VidmolyExtractor
-            from animelab.services.extractors.sibnet import SibnetExtractor
-            from animelab.services.extractors.sendvid import SendvidExtractor
-            from animelab.services.extractors.streamtape import StreamtapeExtractor
-            from animelab.services.extractors.voe import VoeExtractor
-            from animelab.services.extractors.uqload import UqloadExtractor
-            from animelab.services.extractors.filemoon import FilemoonExtractor
-            from animelab.services.extractors.doodstream import DoodstreamExtractor
-            from animelab.services.extractors.mp4upload import Mp4uploadExtractor
-            from animelab.services.extractors.mailru import MailRuExtractor
-            from animelab.services.extractors.kwik import KwikExtractor
-            from animelab.services.extractors.lulustream import LulustreamExtractor
-            from animelab.services.extractors.ytdlp_fallback import YtDlpFallbackExtractor
 
             self._fallback_extractor = YtDlpFallbackExtractor()
             for cls in (
