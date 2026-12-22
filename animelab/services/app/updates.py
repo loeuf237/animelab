@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 GITHUB_FEED = 'https://api.github.com/repos/loeuf237/animelab/releases?per_page=10'
 MAX_FEED_BYTES = 512 * 1024
 MAX_ASSET_BYTES = 512 * 1024 * 1024
+ORPHAN_MIN_AGE_SECONDS = 300.0
 
 RELEASE_SIGNING_PUBLIC_KEY_PEM = (
     '-----BEGIN PUBLIC KEY-----\n'
@@ -565,6 +566,7 @@ class AppUpdates:
         updates_dir = self._updates_dir()
         if updates_dir.is_dir():
             updates_root = updates_dir.resolve()
+            now_ts = time.time()
             for entry in updates_dir.iterdir():
                 if entry.is_symlink() or not entry.is_file():
                     continue
@@ -578,6 +580,10 @@ class AppUpdates:
                         continue
                     if keep_private is not None and resolved == keep_private:
                         continue
+                    if not force:
+                        age = now_ts - entry.stat().st_mtime
+                        if age < ORPHAN_MIN_AGE_SECONDS:
+                            continue
                     entry.unlink()
                     stats['removedOrphans'] += 1
                 except OSError:

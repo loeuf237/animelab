@@ -332,7 +332,7 @@ class EmbeddedEngineTest {
             report.put("seanime_webview", true)
             val eventsModule = Python.getInstance().getModule("animelab.core.platform_events")
             if (BuildConfig.EXTENSION_RUNTIME_ENABLED) {
-                val probeApk = File(context.filesDir, "engine-state/app-updates/self-update-probe.apk")
+                val probeApk = File(context.cacheDir, "app-updates/self-update-probe.apk")
                 probeApk.parentFile?.mkdirs()
                 try {
                     File(context.applicationInfo.sourceDir).copyTo(probeApk, overwrite = true)

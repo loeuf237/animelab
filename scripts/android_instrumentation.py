@@ -50,7 +50,12 @@ def validate(app, tests, output, skip_native_media=False, package="com.animan.ap
         (output / "logcat.txt").write_text(logs.stdout)
     else:
         logs = subprocess.run(
-            ["adb", "logcat", "-d", "-s", "AnimanEngine:V", "chromium:V", "AndroidRuntime:E", "TestRunner:E"],
+            [
+                "adb", "logcat", "-d", "-s",
+                "AnimanEngine:V", "chromium:V", "AndroidRuntime:E", "TestRunner:E",
+                "PackageManager:V", "PackageParser:V", "ParsingPackageUtils:V",
+                "ApkAssets:V", "ziparchive:V", "ApkSignatureVerifier:V",
+            ],
             capture_output=True, text=True, timeout=30,
         )
         tail = "\n".join(logs.stdout.splitlines()[-400:])

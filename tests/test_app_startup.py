@@ -990,3 +990,24 @@ async def test_update_purge_hardening_guards_confinement_uri_isolation_and_activ
         blocker.set()
         await app_updates._install_task
         app_updates._install_task = None
+
+    # Guard 4: Automatic startup orphan sweep (force=False) respects the grace window so
+    # freshly created files are never deleted mid-operation, while stale ones and force=True are purged.
+    import os
+    from animelab.services.app.updates import ORPHAN_MIN_AGE_SECONDS
+
+    fresh_orphan = updates_dir / 'fresh-probe.apk'
+    stale_orphan = updates_dir / 'stale-old.apk'
+    fresh_orphan.write_bytes(b'fresh')
+    stale_orphan.write_bytes(b'stale')
+    old_ts = os.path.getmtime(stale_orphan) - (ORPHAN_MIN_AGE_SECONDS + 60)
+    os.utime(stale_orphan, (old_ts, old_ts))
+
+    auto_stats = app_updates.cleanup_applied_updates(force=False)
+    assert auto_stats['removedOrphans'] == 1
+    assert fresh_orphan.is_file()
+    assert not stale_orphan.exists()
+
+    forced_stats = app_updates.cleanup_applied_updates(force=True)
+    assert forced_stats['removedOrphans'] >= 1
+    assert not fresh_orphan.exists()
