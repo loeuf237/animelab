@@ -404,3 +404,136 @@ async def test_synchronize_does_not_push_back_cookies_with_float_cdp_expiry(tran
         assert mechanism.push.await_count == 0
     finally:
         await service.close()
+
+
+def test_verification_settings_persistent_and_cookie_import_defaults(tmp_path):
+    store = VerificationSettings(tmp_path / 'settings.json')
+    snap = store.snapshot()
+    assert snap['persistSessions'] is True
+    assert snap['importBrowserCookies'] is True
+    assert snap['cookieSourceBrowser'] == ''
+
+    updated = store.save({
+        'chromiumPath': '',
+        'headless': False,
+        'persistSessions': False,
+        'importBrowserCookies': False,
+        'cookieSourceBrowser': 'chrome:Profile 2',
+    })
+    assert updated['persistSessions'] is False
+    assert updated['importBrowserCookies'] is False
+    assert updated['cookieSourceBrowser'] == 'chrome:Profile 2'
+
+    with pytest.raises(ValueError):
+        store.save({
+            'chromiumPath': '',
+            'headless': False,
+            'cookieSourceBrowser': 'unsupported-browser',
+        })
+
+
+def test_cleanup_stale_profiles_preserves_shared_dir(tmp_path):
+    from animelab.services.network.verification.platform import _cleanup_stale_profiles
+
+    shared = tmp_path / 'shared'
+    ephemeral = tmp_path / 'abc123_def456'
+    shared.mkdir()
+    ephemeral.mkdir()
+    old_time = time.time() - 7200
+    os.utime(shared, (old_time, old_time))
+    os.utime(ephemeral, (old_time, old_time))
+
+    _cleanup_stale_profiles(tmp_path, max_age_seconds=3600)
+    assert shared.is_dir()
+    assert not ephemeral.exists()
+
+
+def test_netscape_cookie_import_scopes_domains_and_mirrors_apex(transport):
+    from animelab.services.network.verification.browser_import import (
+        clear_engine_cookies,
+        import_from_netscape_file,
+    )
+
+    future = int(time.time()) + 3600
+    past = int(time.time()) - 3600
+    content = '\n'.join([
+        '# Netscape HTTP Cookie File',
+        f'#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t{future}\tSID\tsecret-yt-session',
+        f'.bank.example\tTRUE\t/\tTRUE\t{future}\tAUTH\tshould-be-ignored',
+        f'.youtube.com\tTRUE\t/\tTRUE\t{past}\tOLD\texpired-value',
+    ])
+    summary = import_from_netscape_file(content, transport, {'youtube.com', 'www.youtube.com'})
+    assert summary['imported'] == 1
+    assert summary['domains'] == ['youtube.com']
+
+    yt_www = [c.name for c in transport.state('https://www.youtube.com').cookies]
+    yt_apex = [c.name for c in transport.state('https://youtube.com').cookies]
+    bank = list(transport.state('https://bank.example').cookies)
+    assert yt_www == ['SID']
+    assert yt_apex == ['SID']
+    assert bank == []
+
+    assert clear_engine_cookies(transport) >= 2
+    assert list(transport.state('https://www.youtube.com').cookies) == []
+
+
+@pytest.mark.asyncio
+async def test_cookie_import_endpoint_requires_explicit_opt_in(transport, tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    import animelab.routers.network as network_router
+
+    service = BrowserVerificationService(transport, VerificationSettings(tmp_path / 'settings.json'))
+    monkeypatch.setattr(network_router, 'browser_verification', service)
+    monkeypatch.setattr(network_router.source_http_module, 'source_http', transport)
+    app = FastAPI()
+    app.include_router(network_router.router)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1') as client:
+        browsers = await client.get('/api/network/cookie-import/browsers')
+        assert browsers.status_code == 200
+        assert browsers.json()['available'] is True
+        assert browsers.json()['enabled'] is True
+
+        disabled = await client.post(
+            '/api/network/browser-settings',
+            json={
+                'chromiumPath': '',
+                'headless': False,
+                'persistSessions': True,
+                'importBrowserCookies': False,
+                'cookieSourceBrowser': '',
+            },
+        )
+        assert disabled.status_code == 200
+        assert disabled.json()['importBrowserCookies'] is False
+
+        denied = await client.post('/api/network/cookie-import/browser', json={'browser': 'firefox'})
+        assert denied.status_code == 409
+
+        file_denied = await client.post('/api/network/cookie-import/file', json={'content': '# empty\n'})
+        assert file_denied.status_code == 409
+
+        saved = await client.post(
+            '/api/network/browser-settings',
+            json={
+                'chromiumPath': '',
+                'headless': False,
+                'persistSessions': True,
+                'importBrowserCookies': True,
+                'cookieSourceBrowser': 'firefox',
+            },
+        )
+        assert saved.status_code == 200
+        assert saved.json()['importBrowserCookies'] is True
+
+        future = int(time.time()) + 3600
+        imported = await client.post(
+            '/api/network/cookie-import/file',
+            json={'content': f'.youtube.com\tTRUE\t/\tTRUE\t{future}\tTEST_SID\tval123\n'},
+        )
+        assert imported.status_code == 200
+        assert imported.json()['imported'] == 1
+
+        cleared = await client.post('/api/network/verification/sessions/clear')
+        assert cleared.status_code == 200
+        assert cleared.json()['success'] is True

@@ -313,7 +313,11 @@ async def test_edge_uses_new_window_isolated_profile_and_navigates_newtab(tmp_pa
     monkeypatch.setattr(platform_mod.subprocess, 'Popen', fake_popen)
     monkeypatch.setattr(platform_mod.subprocess, 'run', lambda cmd, **kw: killed_cmds.append(list(cmd)))
     monkeypatch.setenv('DISPLAY', ':0')
-    monkeypatch.setattr(service.configuration, 'snapshot', lambda: {'chromiumPath': '', 'headless': False})
+    monkeypatch.setattr(
+        service.configuration,
+        'snapshot',
+        lambda: {'chromiumPath': '', 'headless': False, 'persistSessions': False},
+    )
 
     first = await service.start('animepahe.pw', mode='browser')
     assert '--new-window' in launched_args[0]
@@ -328,6 +332,16 @@ async def test_edge_uses_new_window_isolated_profile_and_navigates_newtab(tmp_pa
     assert first_profile != second_profile
     if platform_mod.os.name == 'nt':
         assert any('taskkill' in cmd[0].lower() and str(procs[0].pid) in cmd for cmd in killed_cmds)
+
+    await service.cancel(second['id'])
+    monkeypatch.setattr(
+        service.configuration,
+        'snapshot',
+        lambda: {'chromiumPath': '', 'headless': False, 'persistSessions': True},
+    )
+    third = await service.start('animepahe.pw', mode='browser')
+    third_profile = next(a for a in launched_args[2] if a.startswith('--user-data-dir='))
+    assert third_profile.endswith('/shared') or third_profile.endswith('\\shared')
 
     await service.close()
     transport.close()
