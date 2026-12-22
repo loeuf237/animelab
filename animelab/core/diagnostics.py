@@ -8,9 +8,11 @@ from pathlib import Path
 import re
 import threading
 import time
-import traceback
+lazy import traceback
 from typing import Any
 from urllib.parse import urlsplit
+
+lazy import structlog
 
 _LOCK = threading.RLock()
 _STRUCTLOG_CONFIGURED = False
@@ -29,7 +31,6 @@ def get_trace_id() -> str:
 
 def _ensure_structlog(force: bool = False):
     global _STRUCTLOG_CONFIGURED
-    import structlog
 
     with _LOCK:
         if _STRUCTLOG_CONFIGURED and not force:

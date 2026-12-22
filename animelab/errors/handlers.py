@@ -1,5 +1,4 @@
 """FastAPI exception handlers, trace-ID correlation, and JSON ErrorContractMiddleware."""
-from __future__ import annotations
 
 import json
 import re

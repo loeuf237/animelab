@@ -1,7 +1,11 @@
 package com.animan.app
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.animan.extensions.IExtensionHttp
 import com.animan.extensions.ExtensionHostClient
@@ -26,6 +30,20 @@ object ExtensionBridge {
                 data.toByteArray(Charsets.UTF_8)
             }
         }
+    }
+
+    @JvmStatic fun configureHost(
+        activityProvider: () -> Activity?,
+        apkUriProvider: (Context, File) -> Uri?,
+    ) {
+        ExtensionPackages.activityProvider = activityProvider
+        ExtensionPackages.apkUriProvider = apkUriProvider
+    }
+
+    @JvmStatic fun openUnknownSourcesSettings(activity: Activity) {
+        activity.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")),
+        )
     }
 
     @JvmStatic @Synchronized fun initialize(value: Context) {

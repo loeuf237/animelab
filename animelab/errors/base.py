@@ -1,5 +1,4 @@
 """Dedicated domain exception hierarchy and ErrorMapper protocol for AnimeLab."""
-from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any, Protocol, runtime_checkable

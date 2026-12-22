@@ -3,7 +3,6 @@
 Network headers stay private. Public inventories deliberately omit URLs and
 credentials; a track ID identifies a selection independently of an expiring URL.
 """
-from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum

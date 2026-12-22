@@ -1,6 +1,6 @@
 from animelab.api.contracts import ContractRoute
 from animelab.errors import APIProblem
-from animelab.services.network.http import VerificationRequired
+lazy from animelab.services.network.http import VerificationRequired
 import asyncio
 import json
 import logging
@@ -9,11 +9,11 @@ from typing import Optional
 from fastapi import APIRouter, Request, Query, HTTPException
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from animelab.models.download_task import DownloadStatus
-from animelab.services.downloads.manager import download_manager
-from animelab.services.network.proxy import proxy_service
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.core import platform_events
+lazy from animelab.models.download_task import DownloadStatus
+lazy from animelab.services.downloads.manager import download_manager
+lazy from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.sources.voiranime import voiranime_service
+lazy from animelab.core import platform_events
 from animelab.services.media.output_profiles import OutputProfile
 
 logger = logging.getLogger("animelab.router.download")

@@ -12,6 +12,8 @@ class Migration:
 
 
 def bootstrap(conn):
+    import animelab.models
+    animelab.models.register_all()
     from animelab.db.database import Base
     Base.metadata.create_all(bind=conn)
 

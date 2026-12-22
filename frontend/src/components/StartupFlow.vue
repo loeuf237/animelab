@@ -112,6 +112,35 @@
               ></div>
             </div>
             <p
+              v-if="flow.installStatus.exportedPath"
+              class="setup-fine-print"
+              style="margin-top: 8px"
+            >
+              {{ $t('ui.downloaded_apk_saved_at', { p0: flow.installStatus.exportedPath }) }}
+            </p>
+            <div
+              v-if="flow.installStatus.exportedPath"
+              class="update-actions"
+              style="margin-top: 8px"
+            >
+              <button
+                v-if="flow.snapshot?.runtime === 'android'"
+                type="button"
+                class="btn btn-secondary"
+                @click="nativeAction('open_downloads')"
+              >
+                {{ $t('ui.open_folder') }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary"
+                :disabled="flow.installing"
+                @click="flow.cleanupUpdateArtifacts()"
+              >
+                {{ $t('ui.delete_downloaded_apk') }}
+              </button>
+            </div>
+            <p
               v-if="flow.installStatus.state === 'failed' && flow.installStatus.error"
               class="setup-error"
               role="alert"
@@ -363,7 +392,6 @@ import {
   Folder,
   FolderOpen,
   MessageCircle,
-  PackageOpen,
   RefreshCw,
   Rocket,
 } from 'lucide-vue-next'
@@ -405,13 +433,6 @@ const storageReady = computed(() =>
     : storageConfirmed.value,
 )
 const permissions = computed(() => [
-  {
-    action: 'install_apps',
-    title: 'Installation des extensions',
-    description: 'Pour installer les extensions APK depuis AnimeLab.',
-    icon: PackageOpen,
-    granted: native.value?.installAppsGranted,
-  },
   {
     action: 'notifications',
     title: 'Notifications',
@@ -464,10 +485,32 @@ const releaseNotes = computed(() =>
       text: line.replace(/^#{1,6}\s+|^[-*]\s+/g, '').replace(/\*\*/g, ''),
     })),
 )
+function isStandardAndroidApk(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower.endsWith('.apk') && (lower.includes('-standard-') || lower.endsWith('-standard.apk'))
+}
+
+function preferredDownloadAsset(assets: typeof downloadLinks.value) {
+  if (!assets.length) return null
+  if (flow.snapshot?.runtime === 'android') {
+    const flavor =
+      flow.snapshot.androidFlavor ||
+      (flow.snapshot.native?.apkInstallSupported === false ? 'standard' : 'full')
+    const wantStandard = flavor === 'standard'
+    const matched = assets.find((asset) => isStandardAndroidApk(asset.name) === wantStandard)
+    if (matched) return matched
+  }
+  return assets[0]
+}
+
 watch(
-  downloadLinks,
-  (assets) => {
-    selectedAsset.value = assets[0]?.url || ''
+  [
+    downloadLinks,
+    () => flow.snapshot?.androidFlavor,
+    () => flow.snapshot?.native?.apkInstallSupported,
+  ],
+  ([assets]) => {
+    selectedAsset.value = preferredDownloadAsset(assets)?.url || ''
   },
   { immediate: true },
 )

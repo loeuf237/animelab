@@ -1,6 +1,6 @@
 from animelab.api.contracts import ContractRoute
 from animelab.errors import APIProblem
-from animelab.services.network.http import source_http, VerificationRequired
+lazy from animelab.services.network.http import source_http, VerificationRequired
 import asyncio
 import json
 import logging
@@ -13,15 +13,15 @@ from fastapi import APIRouter, Request, Header, HTTPException, Response, Query
 from fastapi.responses import StreamingResponse, FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-import httpx
+lazy import httpx
 from animelab.core import config as app_config
-from animelab.core import platform_events
+lazy from animelab.core import platform_events
 from animelab.core.config import settings
-from animelab.security.policy import is_safe_url, is_safe_url_async, is_safe_path
-from animelab.media.policy import validate_media_url
-from animelab.routers.network import is_local
-from animelab.services.downloads.manager import download_manager
-from animelab.services.media.external_player import (
+lazy from animelab.security.policy import is_safe_url, is_safe_url_async, is_safe_path
+lazy from animelab.media.policy import validate_media_url
+lazy from animelab.routers.network import is_local
+lazy from animelab.services.downloads.manager import download_manager
+lazy from animelab.services.media.external_player import (
     append_media_ticket,
     build_player_command,
     external_media_tickets,
@@ -33,21 +33,21 @@ from animelab.services.media.external_player import (
     valid_ticket_format,
     validate_local_media_url,
 )
-from animelab.services.network.proxy import proxy_service
-from animelab.services.library.service import library_service
-from animelab.services.media.local import discover_sidecar_subtitles, local_media
-from animelab.services.sources.voiranime import voiranime_service, normalize_voiranime_url
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.extractors.lulustream import is_lulu_cdn_url, is_lulu_url, lulu_cdn_headers
-from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist
-from animelab.services.sources.french_stream import (
+lazy from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.library.service import library_service
+lazy from animelab.services.media.local import discover_sidecar_subtitles, local_media
+lazy from animelab.services.sources.voiranime import voiranime_service, normalize_voiranime_url
+lazy from animelab.services.sources.french_manga import scraping_service
+lazy from animelab.services.extractors.lulustream import is_lulu_cdn_url, is_lulu_url, lulu_cdn_headers
+lazy from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist
+lazy from animelab.services.sources.french_stream import (
     french_stream_service,
     is_french_stream_host,
     is_french_stream_url,
 )
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.extensions.service import extension_service
-from animelab.services.extractors import extractor_registry
+lazy from animelab.services.sources.animepahe import animepahe_service
+lazy from animelab.services.extensions.service import extension_service
+lazy from animelab.services.extractors import extractor_registry
 
 import hashlib
 

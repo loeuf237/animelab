@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any, Union
 from urllib.parse import quote
 
-import httpx
+lazy import httpx
 from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.proxy_service")

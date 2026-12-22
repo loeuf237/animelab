@@ -32,6 +32,17 @@ datas += collect_data_files('webview') + collect_data_files('curl_cffi') + colle
 metadata = project / 'build' / 'release-metadata'
 if metadata.exists(): datas.append((str(metadata), 'release-metadata'))
 binaries = collect_dynamic_libs('curl_cffi') + collect_dynamic_libs('py_mini_racer')
+if sys.platform == 'win32':
+    # Python 3.15 stable-ABI extensions (curl_cffi's abi3/abi3t `_wrapper.pyd`) import
+    # `python3t.dll` / `python3.dll`. On Windows CPython 3.15, `python3t.dll` lives under
+    # `<base_prefix>\abi3t-compat\`, which PyInstaller does not automatically discover.
+    base_prefix = Path(sys.base_prefix)
+    for rel in ('python3.dll', 'python3t.dll', 'abi3t-compat/python3t.dll'):
+        candidate = base_prefix / rel
+        if candidate.is_file():
+            binaries.append((str(candidate), '.'))
+            if '/' in rel:
+                binaries.append((str(candidate), str(Path(rel).parent)))
 for name in ('ffmpeg', 'ffprobe'):
     source = os.getenv('ANIMAN_' + name.upper() + '_BINARY') or shutil.which(name)
     if not source: raise RuntimeError(f'{name} must be available at build time')
@@ -53,6 +64,14 @@ hiddenimports += collect_submodules('animelab.services')
 hiddenimports += [
     'py_mini_racer',
     'structlog',
+    'bs4',
+    'soupsieve',
+    'lxml',
+    'httpx',
+    'curl_cffi',
+    'cryptography',
+    'uvicorn',
+    'sqlalchemy',
 ]
 if sys.platform == 'win32':
     hiddenimports += [

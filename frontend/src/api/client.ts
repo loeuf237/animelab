@@ -64,6 +64,7 @@ export interface AndroidStorageState {
   selectionPending: boolean
   notificationsGranted: boolean
   storageChosen?: boolean
+  apkInstallSupported?: boolean
   installAppsGranted?: boolean
   batteryUnrestricted?: boolean
   subtitleDestination?: string | null
@@ -220,14 +221,28 @@ export const api = {
   getUpdateInstallStatus(signal?: AbortSignal) {
     return request<UpdateInstallStatus>('/api/app/updates/install', { signal })
   },
-  installApplicationUpdate(url?: string) {
+  installApplicationUpdate(url?: string, targetFlavor?: 'full' | 'standard') {
+    const body: { url?: string; targetFlavor?: 'full' | 'standard' } = {}
+    if (url) body.url = url
+    if (targetFlavor) body.targetFlavor = targetFlavor
     return request<UpdateInstallStatus>('/api/app/updates/install', {
       method: 'POST',
-      body: JSON.stringify(url ? { url } : {}),
+      body: JSON.stringify(body),
     })
   },
   applyApplicationUpdate() {
     return request<UpdateInstallStatus>('/api/app/updates/apply', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    })
+  },
+  cleanupApplicationUpdate() {
+    return request<{
+      ok: boolean
+      removedPrivate: number
+      removedExported: number
+      removedOrphans: number
+    }>('/api/app/updates/cleanup', {
       method: 'POST',
       body: JSON.stringify({}),
     })

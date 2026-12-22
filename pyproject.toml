@@ -2,7 +2,7 @@
 name = "animelab"
 version = "0.4.11"
 description = "AnimeLab Python engine and web application"
-requires-python = ">=3.12,<3.14"
+requires-python = ">=3.15,<3.16"
 license = "GPL-3.0-only"
 dependencies = [
     "fastapi>=0.115.0",
@@ -10,20 +10,20 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "aiofiles>=24.1.0",
     "httpx[socks]>=0.27.0",
-    "curl-cffi>=0.16.3",
+    "curl-cffi>=0.17.1",
     "websockets>=15.0",
-    "cryptography>=43.0.0",
+    "cryptography>=46.0.0",
     "socksio>=1.0.0",
     "beautifulsoup4>=4.12.0",
     "yt-dlp>=2026.3.17",
-    "lxml>=5.2.0",
+    "lxml>=6.2.1",
     "mini-racer>=0.14.1",
     "structlog>=25.1.0",
 ]
 
 [dependency-groups]
 desktop = [
-    "pyside6-essentials>=6.8,<7",
+    "pyside6-essentials>=6.12.1,<7",
     "pywebview==6.2.1",
 ]
 dev = [
@@ -38,7 +38,7 @@ package = false
 required-version = "==0.13.1"
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py315"
 include = ["animelab/**/*.py", "scripts/**/*.py", "tests/**/*.py", "run.py", "desktop.py", "android_runtime.py"]
 
 [tool.ruff.lint]
@@ -54,7 +54,7 @@ ignore = ["F401", "F841"]
 "tests/test_transfer_fault_contracts.py" = ["F811"]
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.15"
 files = [
     "animelab/models/anime.py",
     "animelab/security/android.py",

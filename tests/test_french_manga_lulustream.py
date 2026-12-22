@@ -692,3 +692,38 @@ def test_transfer_worker_fails_fast_without_retries_on_media_unavailable(tmp_pat
     assert resolve.await_count == 1
     assert sleeps == []
     assert "Lulustream" in task.error and "Reprise" not in task.error
+
+
+def test_lulu_master_fallback_url_strips_lang_urlset():
+    from animelab.services.extractors.lulustream import lulu_master_fallback_url
+
+    with_lang = "https://cdn.tnmr.org/hls2/01/00001/,abc_h,lang/eng/abc_eng,.urlset/master.m3u8?t=1"
+    assert lulu_master_fallback_url(with_lang) == "https://cdn.tnmr.org/hls2/01/00001/,abc_h,.urlset/master.m3u8?t=1"
+    assert lulu_master_fallback_url("https://cdn.tnmr.org/hls2/01/00001/,abc_h,.urlset/master.m3u8?t=1") == ""
+    assert lulu_master_fallback_url("") == ""
+
+
+def test_lulustream_extractor_retries_plain_master_when_lang_urlset_404s(monkeypatch):
+    import asyncio
+    import httpx
+
+    lang_master = "https://cdn1015.cdn-tnmr.org/hls2/01/00001/,abc_h,lang/eng/abc_eng,.urlset/master.m3u8?t=1"
+    plain_master = "https://cdn1015.cdn-tnmr.org/hls2/01/00001/,abc_h,.urlset/master.m3u8?t=1"
+    embed_html = f'<script>jwplayer("v").setup({{sources:[{{file:"{lang_master}"}}]}})</script>'
+    requested_urls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        if request.url.host == "lplaygo.com":
+            return httpx.Response(200, text=embed_html)
+        if str(request.url) == lang_master:
+            return httpx.Response(404, text="Not Found")
+        if str(request.url) == plain_master:
+            return httpx.Response(200, text=MASTER)
+        raise AssertionError(f"Unexpected URL: {request.url}")
+
+    ext = _lulu_extractor_with(monkeypatch, handler)
+    res = asyncio.run(ext.extract("https://lplaygo.com/e/abc"))
+    assert res is not None
+    assert res.video_url == "https://cdn.tnmr.org/v_h/index-v1-a1.m3u8?t=1&s=2"
+    assert requested_urls == ["https://lplaygo.com/e/abc", lang_master, plain_master]

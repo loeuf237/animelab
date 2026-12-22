@@ -6,8 +6,8 @@ from functools import partial
 import time
 from urllib.parse import urljoin, urlparse
 
-from curl_cffi.requests.exceptions import RequestException as CurlRequestError
-import httpx
+lazy from curl_cffi.requests.exceptions import RequestException as CurlRequestError
+lazy import httpx
 
 from animelab.errors import RateLimited, SourceNetworkError, VerificationRequired
 from animelab.services.network.challenges import (
@@ -320,6 +320,9 @@ class SourceStream:
         await asyncio.to_thread(self.close)
 
 
+_STREAM_END = sentinel("_STREAM_END")
+
+
 class SourceStreamResponse:
     def __init__(self, context, response, initial_chunks=None, raw_iter=None):
         self._context, self._response = context, response
@@ -338,10 +341,9 @@ class SourceStreamResponse:
                 yield buffered[offset : offset + chunk_size]
         iterator = self._raw_iter if self._raw_iter is not None else iter(self._context.raw.iter_content())
         self._raw_iter = None
-        sentinel = object()
         while True:
             try:
-                chunk = await asyncio.to_thread(next, iterator, sentinel)
+                chunk = await asyncio.to_thread(next, iterator, _STREAM_END)
             except CurlRequestError as exc:
                 kind = network_error_kind(exc)
                 raise SourceNetworkError(
@@ -349,7 +351,7 @@ class SourceStreamResponse:
                     kind,
                     str(self.url),
                 ) from exc
-            if chunk is sentinel:
+            if chunk is _STREAM_END:
                 return
             for offset in range(0, len(chunk), chunk_size):
                 yield chunk[offset : offset + chunk_size]

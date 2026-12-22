@@ -6,21 +6,21 @@ import logging
 import re
 from typing import List, Dict, Any, Optional
 from urllib.parse import urljoin, quote_plus, urlparse
-from bs4 import BeautifulSoup
-import httpx
+lazy from bs4 import BeautifulSoup
+lazy import httpx
 
 from animelab.core.config import settings
 from animelab.services.extensions.observability import APIOnlyExtensionError, InvalidSelector, SelectorMismatch
 from animelab.models.anime import AnimeResult, AnimeDetail, Episode
 from animelab.security.policy import is_safe_url
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
-from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.network.proxy import proxy_service
 
 logger = logging.getLogger("animelab.container")
 
-from animelab.services.extensions.recipes.runtime import RecipeRuntime
-from animelab.services.extensions.recipes.plans import compile_operations, repair_legacy_recipe
-from animelab.services.extractors import extractor_registry
+lazy from animelab.services.extensions.recipes.runtime import RecipeRuntime
+lazy from animelab.services.extensions.recipes.plans import compile_operations, repair_legacy_recipe
+lazy from animelab.services.extractors import extractor_registry
 
 
 KNOWN_EMBED_HOSTS = {

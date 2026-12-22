@@ -733,3 +733,260 @@ async def test_cpu_allocation_preference_defaults_validates_and_syncs_native_pri
             assert resp.json()['cpuAllocationPercent'] == valid
             assert app_preferences.load()['cpuAllocationPercent'] == valid
             assert synced[-1] == expected_nice
+
+
+def test_select_platform_asset_aligns_android_full_and_standard_variants(monkeypatch):
+    from animelab.services.app.updates import select_platform_asset
+
+    full_asset = {'name': 'AnimeLab-v0.4.12-Android-arm64.apk', 'url': 'https://example.invalid/full.apk'}
+    standard_asset = {'name': 'AnimeLab-v0.4.12-Android-standard-arm64.apk', 'url': 'https://example.invalid/standard.apk'}
+    # ASCII release order puts `full` first so clients <= 0.4.11 never switch unexpectedly.
+    ordered_assets = sorted([standard_asset, full_asset], key=lambda item: item['name'])
+    assert ordered_assets[0]['name'] == full_asset['name']
+
+    monkeypatch.delenv('ANIMELAB_ANDROID_FLAVOR', raising=False)
+    assert select_platform_asset(ordered_assets, runtime='android')['name'] == full_asset['name']
+
+    monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'full')
+    assert select_platform_asset(ordered_assets, runtime='android')['name'] == full_asset['name']
+    # Even if GitHub returns standard first, `full` still chooses the full APK.
+    assert select_platform_asset([standard_asset, full_asset], runtime='android')['name'] == full_asset['name']
+
+    monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'standard')
+    assert select_platform_asset(ordered_assets, runtime='android')['name'] == standard_asset['name']
+
+
+@pytest.mark.asyncio
+async def test_startup_snapshot_exposes_android_flavor(installation, monkeypatch):
+    from animelab.routers import startup as startup_router
+
+    monkeypatch.setattr(startup_router, 'IS_ANDROID', True)
+    monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'standard')
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://test') as client:
+        data = (await client.get('/api/app/startup')).json()
+        assert data['runtime'] == 'android'
+        assert data['androidFlavor'] == 'standard'
+
+        monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'full')
+        data_full = (await client.get('/api/app/startup')).json()
+        assert data_full['androidFlavor'] == 'full'
+
+
+@pytest.mark.asyncio
+async def test_android_edition_switch_exports_recoverable_apk_and_auto_purges_once_applied(installation, monkeypatch, tmp_path):
+    import hashlib
+    from pathlib import Path
+    from animelab.core import platform_events
+    from animelab.services.app import updates as app_updates_module
+    from animelab.services.app.updates import app_updates
+    from animelab.services.sources.plugins.trust import generate_ed25519_keypair, sign_digest
+
+    priv_pem, pub_pem = generate_ed25519_keypair()
+    monkeypatch.setattr(app_updates_module, 'RELEASE_SIGNING_PUBLIC_KEY_PEM', pub_pem.decode('utf-8'))
+    monkeypatch.setattr(app_updates_module, 'IS_ANDROID', True)
+    monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
+
+    full_bytes = b'PK\x03\x04full-edition-apk'
+    std_bytes = b'PK\x03\x04standard-edition-apk'
+    full_name = 'AnimeLab-v0.4.12-Android-arm64.apk'
+    std_name = 'AnimeLab-v0.4.12-Android-standard-arm64.apk'
+    full_url = f'https://github.com/loeuf237/animelab/releases/download/v0.4.12/{full_name}'
+    std_url = f'https://github.com/loeuf237/animelab/releases/download/v0.4.12/{std_name}'
+    sums_text = (
+        f'{hashlib.sha256(full_bytes).hexdigest()}  {full_name}\n'
+        f'{hashlib.sha256(std_bytes).hexdigest()}  {std_name}\n'
+    )
+    sums_sig = sign_digest(hashlib.sha256(sums_text.encode('utf-8')).hexdigest(), priv_pem) + '\n'
+    feed_payload = [
+        {
+            'tag_name': 'v0.4.12',
+            'prerelease': False,
+            'html_url': 'https://github.com/loeuf237/animelab/releases/tag/v0.4.12',
+            'body': 'Dual edition release',
+            'assets': [
+                {'name': full_name, 'browser_download_url': full_url, 'size': len(full_bytes)},
+                {'name': std_name, 'browser_download_url': std_url, 'size': len(std_bytes)},
+                {'name': 'SHA256SUMS.txt', 'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.4.12/SHA256SUMS.txt', 'size': len(sums_text)},
+                {'name': 'SHA256SUMS.txt.sig', 'browser_download_url': 'https://github.com/loeuf237/animelab/releases/download/v0.4.12/SHA256SUMS.txt.sig', 'size': len(sums_sig)},
+            ],
+        }
+    ]
+    original_client = httpx.AsyncClient
+
+    def handler(request: httpx.Request):
+        u = str(request.url)
+        if 'api.github.com' in u:
+            return httpx.Response(200, json=feed_payload)
+        if u == full_url:
+            return httpx.Response(200, content=full_bytes, headers={'Content-Length': str(len(full_bytes))})
+        if u == std_url:
+            return httpx.Response(200, content=std_bytes, headers={'Content-Length': str(len(std_bytes))})
+        if u.endswith('SHA256SUMS.txt'):
+            return httpx.Response(200, text=sums_text)
+        if u.endswith('SHA256SUMS.txt.sig'):
+            return httpx.Response(200, text=sums_sig)
+        return httpx.Response(404)
+
+    monkeypatch.setattr(
+        'animelab.services.app.updates.httpx.AsyncClient',
+        lambda **kwargs: original_client(**({'transport': httpx.MockTransport(handler)} | kwargs)),
+    )
+
+    exported_store: dict[str, bytes] = {}
+    deleted_uris: list[str] = []
+
+    def fake_export(path: str) -> str:
+        uri = f'content://media/external/downloads/{Path(path).name}'
+        exported_store[uri] = Path(path).read_bytes()
+        return uri
+
+    def fake_delete(uri: str) -> bool:
+        deleted_uris.append(uri)
+        return exported_store.pop(uri, None) is not None
+
+    media_deletes: list[str] = []
+    monkeypatch.setattr(platform_events, 'export_update_apk_handler', fake_export)
+    monkeypatch.setattr(platform_events, 'delete_update_apk_handler', fake_delete)
+    monkeypatch.setattr(platform_events, 'delete_exported_copy_handler', lambda uri: (media_deletes.append(uri), True)[1])
+    monkeypatch.setattr(platform_events, 'exported_copy_exists_handler', lambda uri: uri in exported_store)
+    monkeypatch.setattr(platform_events, 'storage_status_handler', lambda: {'android': True, 'destination': 'Downloads/AnimeLab'})
+
+    # Case 1: Standard edition -> switch to Full (no PackageInstaller; exported to Downloads, private copy purged).
+    monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'standard')
+    monkeypatch.setattr(app_updates_module, 'current_version', lambda: '0.4.12')
+    monkeypatch.setattr(platform_events, 'app_update_install_handler', None)
+    monkeypatch.setattr(platform_events, 'app_update_status_handler', None)
+    monkeypatch.setattr(platform_events, 'app_update_confirm_handler', None)
+    app_updates.cache.clear()
+    app_updates._install_task = None
+    app_updates._install_state = app_updates._idle_state()
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://localhost') as local:
+        res = (await local.post('/api/app/updates/install', json={'targetFlavor': 'full'})).json()
+        assert res['state'] == 'completed'
+        assert res['assetName'] == full_name
+        assert res['targetFlavor'] == 'full'
+        assert res['manualInstallRequired'] is True
+        assert res['exportedPath'] == f'Downloads/AnimeLab/{full_name}'
+        assert 'exportedUri' not in res
+        # Redundant private staging file was deleted once exported to Downloads/AnimeLab.
+        assert not (Path(settings.CACHE_DIR) / 'app-updates' / full_name).exists()
+        assert len(exported_store) == 1
+
+        # Cleanup while STILL on standard must preserve the exported APK so the user can install it manually.
+        kept = app_updates.cleanup_applied_updates()
+        assert kept['removedExported'] == 0
+        assert len(exported_store) == 1
+
+        # Even after a restart (in-memory state reset), GET /api/app/updates/install still surfaces exportedPath.
+        app_updates._install_state = app_updates._idle_state()
+        surfaced = (await local.get('/api/app/updates/install')).json()
+        assert surfaced['exportedPath'] == f'Downloads/AnimeLab/{full_name}'
+        assert surfaced['manualInstallRequired'] is True
+
+        # Once the user installs `full` and restarts on `full`, startup cleanup purges the exported APK automatically.
+        monkeypatch.setenv('ANIMELAB_ANDROID_FLAVOR', 'full')
+        purged = app_updates.cleanup_applied_updates()
+        assert purged['removedExported'] == 1
+        assert len(exported_store) == 0
+
+        # Case 2: Full edition -> switch to Standard, PackageInstaller fails -> APK stays in Downloads for manual retry,
+        # then manual cleanup endpoint purges both copies cleanly.
+        monkeypatch.setattr(platform_events, 'app_update_install_handler', lambda path: {'id': 'op-fail', 'state': 'failed', 'error': 'package_installer_blocked'})
+        failed_res = (await local.post('/api/app/updates/install', json={'targetFlavor': 'standard'})).json()
+        assert failed_res['state'] == 'failed'
+        assert failed_res['assetName'] == std_name
+        assert failed_res['exportedPath'] == f'Downloads/AnimeLab/{std_name}'
+        assert (Path(settings.CACHE_DIR) / 'app-updates' / std_name).is_file()
+        assert len(exported_store) == 1
+
+        cleaned = (await local.post('/api/app/updates/cleanup')).json()
+        assert cleaned['ok'] is True
+        assert cleaned['removedPrivate'] == 1
+        assert cleaned['removedExported'] == 1
+        assert not (Path(settings.CACHE_DIR) / 'app-updates' / std_name).exists()
+        assert len(exported_store) == 0
+
+        # Case 3: Full edition -> PackageInstaller succeeds live -> immediately purges both private & exported copies.
+        monkeypatch.setattr(platform_events, 'app_update_install_handler', lambda path: {'id': 'op-ok', 'state': 'installed'})
+        ok_res = (await local.post('/api/app/updates/install', json={'targetFlavor': 'standard'})).json()
+        assert ok_res['state'] == 'completed'
+        assert ok_res['exportedPath'] is None
+        assert not (Path(settings.CACHE_DIR) / 'app-updates' / std_name).exists()
+        assert len(exported_store) == 0
+        # Media export deletion hook must never be called by app-update cleanup.
+        assert media_deletes == []
+
+
+@pytest.mark.asyncio
+async def test_update_purge_hardening_guards_confinement_uri_isolation_and_active_lock(installation, monkeypatch, tmp_path):
+    from pathlib import Path
+    from animelab.core import platform_events
+    from animelab.services.app.updates import app_updates
+
+    monkeypatch.setattr(settings, 'CACHE_DIR', str(tmp_path / 'cache'))
+    updates_dir = Path(settings.CACHE_DIR) / 'app-updates'
+    updates_dir.mkdir(parents=True, exist_ok=True)
+
+    outside_video = tmp_path / 'downloads' / 'episode.mp4'
+    outside_video.parent.mkdir(parents=True, exist_ok=True)
+    outside_video.write_bytes(b'precious-video')
+
+    outside_apk = tmp_path / 'outside.apk'
+    outside_apk.write_bytes(b'outside-apk')
+    symlink_apk = updates_dir / 'escape.apk'
+    symlink_apk.symlink_to(outside_apk)
+
+    non_apk_inside = updates_dir / 'notes.txt'
+    non_apk_inside.write_text('keep', encoding='utf-8')
+
+    in_progress_part = updates_dir / 'AnimeLab-v0.4.12-Android-arm64.apk.part'
+    in_progress_part.write_bytes(b'partial')
+
+    media_deletes: list[str] = []
+    apk_deletes: list[str] = []
+    monkeypatch.setattr(platform_events, 'delete_exported_copy_handler', lambda uri: (media_deletes.append(uri), True)[1])
+    monkeypatch.setattr(platform_events, 'delete_update_apk_handler', lambda uri: (apk_deletes.append(uri), True)[1])
+
+    # Guard 1: Tampered pending-apk.json pointing outside app-updates/ or to a symlink must never delete target files.
+    for bad_path in (str(outside_video), str(outside_apk), str(symlink_apk), str(non_apk_inside)):
+        app_updates._write_pending_apk({
+            'version': '0.0.1',
+            'targetFlavor': None,
+            'assetName': 'tampered.apk',
+            'privatePath': bad_path,
+            'exportedUri': 'content://media/external/downloads/123',
+            'exportedPath': 'Downloads/AnimeLab/tampered.apk',
+        })
+        app_updates._install_task = None
+        app_updates.cleanup_applied_updates(force=True)
+        assert outside_video.is_file()
+        assert outside_apk.is_file()
+        assert non_apk_inside.is_file()
+        assert symlink_apk.is_symlink()
+
+    # Guard 2: Only delete_update_apk_handler is used, never delete_exported_copy_handler.
+    assert media_deletes == []
+    assert len(apk_deletes) == 4
+
+    # Guard 3: Active download task prevents cleanup (and API returns 409) without touching .part files.
+    in_progress_part.write_bytes(b'active-download-bytes')
+    blocker = asyncio.Event()
+
+    async def active_download():
+        await blocker.wait()
+
+    app_updates._install_task = asyncio.create_task(active_download())
+    try:
+        skipped = app_updates.cleanup_applied_updates(force=True)
+        assert skipped.get('skippedActive') == 1
+        assert in_progress_part.is_file()
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app()), base_url='http://localhost') as local:
+            resp = await local.post('/api/app/updates/cleanup')
+            assert resp.status_code == 409
+            assert in_progress_part.is_file()
+    finally:
+        blocker.set()
+        await app_updates._install_task
+        app_updates._install_task = None

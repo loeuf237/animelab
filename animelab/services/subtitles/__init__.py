@@ -1,19 +1,26 @@
-"""Subtitle matching, timing, sync, vault, and provider integrations."""
-from animelab.lazy_facade import attach
-
-__getattr__, __dir__, __all__ = attach(
-    __name__,
-    submodules=(
-        "imports",
-        "matching",
-        "provider",
-        "service",
-        "subdl",
-        "sync",
-        "timing",
-        "vault",
-    ),
-    submod_attrs={
-        "service": ("normalize_subtitles", "subtitle_extension", "subtitle_language"),
-    },
+"""Subtitle matching, timing, sync, vault, and provider integrations (PEP 810 lazy)."""
+lazy from . import (
+    imports,
+    matching,
+    provider,
+    service,
+    subdl,
+    sync,
+    timing,
+    vault,
 )
+lazy from .service import normalize_subtitles, subtitle_extension, subtitle_language
+
+__all__ = [
+    "imports",
+    "matching",
+    "provider",
+    "service",
+    "subdl",
+    "sync",
+    "timing",
+    "vault",
+    "normalize_subtitles",
+    "subtitle_extension",
+    "subtitle_language",
+]

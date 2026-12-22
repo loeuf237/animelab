@@ -4,11 +4,11 @@ import unicodedata
 from typing import Any, Dict, Optional
 from urllib.parse import quote_plus
 
-import httpx
+lazy import httpx
 
 from animelab.core.config import settings
 from animelab.models.anime import AnimeDetail, Episode
-from animelab.services.network.http import source_http
+lazy from animelab.services.network.http import source_http
 
 logger = logging.getLogger("animelab.tmdb")
 

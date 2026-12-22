@@ -1,17 +1,17 @@
-# Native cffi and pydantic-core wheels are built by android_native_wheels.py.
+# Native cffi and pydantic-core wheels are built by android_native_wheels.py (CPython 3.15).
 # Android AES uses javax.crypto; desktop cryptography stays in requirements.txt.
-fastapi==0.141.1
-pydantic==2.12.5
-pydantic-core==2.41.5
-cffi==2.0.0
-uvicorn==0.52.4
-SQLAlchemy==2.0.52
+fastapi==0.168.4
+pydantic==2.14.4
+pydantic-core==2.50.5
+cffi==2.1.1
+uvicorn==0.58.0
+SQLAlchemy==2.1.10
 aiofiles==25.1.0
-httpx[socks]==0.28.1
-curl_cffi==0.16.3
-websockets==15.0.1
+httpx[socks]==0.29.0
+curl_cffi==0.17.1
+websockets==17.4
 socksio==1.0.0
 beautifulsoup4==4.15.0
 # Source adapters use BeautifulSoup's stdlib html.parser; no native XML stack.
-yt-dlp==2026.3.17
+yt-dlp==2026.12.12
 structlog==26.1.0

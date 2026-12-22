@@ -6,15 +6,15 @@ import time
 import unicodedata
 from urllib.parse import urljoin, urlparse, urlencode, parse_qs, parse_qsl, quote_plus
 
-from bs4 import BeautifulSoup
+lazy from bs4 import BeautifulSoup
 
 from animelab.models.anime import AnimeResult
-from animelab.services.network.http import source_http
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.extensions.service import extension_service
-from animelab.services.extensions.aniyomi.container import _safe_select, _safe_select_one, _item_title
+lazy from animelab.services.network.http import source_http
+lazy from animelab.services.sources.french_manga import scraping_service
+lazy from animelab.services.sources.voiranime import voiranime_service
+lazy from animelab.services.sources.animepahe import animepahe_service
+lazy from animelab.services.extensions.service import extension_service
+lazy from animelab.services.extensions.aniyomi.container import _safe_select, _safe_select_one, _item_title
 
 
 from animelab.errors import CatalogueError

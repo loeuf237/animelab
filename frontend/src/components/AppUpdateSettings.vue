@@ -79,6 +79,56 @@
       </button>
     </div>
 
+    <div v-if="flow.snapshot?.runtime === 'android'" class="android-edition-box">
+      <div class="android-edition-row">
+        <div>
+          <span class="update-row-label">{{ $t('ui.android_edition') }}</span>
+          <p class="update-version-text" style="margin: 2px 0 0">
+            {{
+              isStandardAndroid ? $t('ui.android_edition_standard') : $t('ui.android_edition_full')
+            }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="flow.installing || switchingEdition"
+          @click="switchEdition"
+        >
+          {{
+            isStandardAndroid
+              ? $t('ui.switch_to_full_edition')
+              : $t('ui.switch_to_standard_edition')
+          }}
+        </button>
+      </div>
+      <p class="edition-hint">{{ $t('ui.android_edition_switch_hint') }}</p>
+    </div>
+
+    <div v-if="flow.installStatus?.exportedPath" class="exported-apk-box" role="status">
+      <p class="exported-apk-path">
+        {{ $t('ui.downloaded_apk_saved_at', { p0: flow.installStatus.exportedPath }) }}
+      </p>
+      <div class="update-actions">
+        <button
+          v-if="flow.snapshot?.runtime === 'android'"
+          type="button"
+          class="btn btn-primary"
+          @click="openDownloadsFolder"
+        >
+          {{ $t('ui.open_folder') }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="flow.installing"
+          @click="flow.cleanupUpdateArtifacts()"
+        >
+          {{ $t('ui.delete_downloaded_apk') }}
+        </button>
+      </div>
+    </div>
+
     <details
       v-if="flow.snapshot?.runtime === 'android' && flow.update?.status === 'available'"
       class="play-protect-guide"
@@ -113,6 +163,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { ChevronRight } from 'lucide-vue-next'
+import { api } from '@/api/client'
 import MobileOptionSheet from '@/components/MobileOptionSheet.vue'
 import { getUpdateApplyActionLabel, useStartupStore } from '@/stores/startup'
 import { tx } from '@/utils/locale'
@@ -124,6 +175,13 @@ const applyActionLabel = computed(() => getUpdateApplyActionLabel(flow.installSt
 const status = ref('')
 const error = ref('')
 const channelSheetOpen = ref(false)
+const switchingEdition = ref(false)
+
+const isStandardAndroid = computed(
+  () =>
+    flow.snapshot?.androidFlavor === 'standard' ||
+    flow.snapshot?.native?.apkInstallSupported === false,
+)
 
 const currentChannelLabel = computed(() =>
   (flow.snapshot?.preferences.updateChannel || 'beta') === 'stable' ? t('ui.stable') : t('ui.beta'),
@@ -135,14 +193,29 @@ const channelOptions = computed(() => [
 ])
 
 onMounted(() => {
-  if (
-    ['downloading', 'verifying', 'installing', 'waiting_user', 'permission_required'].includes(
-      flow.installStatus?.state || '',
-    )
-  ) {
-    void flow.refreshInstallStatus()
-  }
+  void flow.refreshInstallStatus()
 })
+
+async function switchEdition() {
+  if (switchingEdition.value || flow.installing) return
+  switchingEdition.value = true
+  error.value = ''
+  try {
+    const target: 'full' | 'standard' = isStandardAndroid.value ? 'full' : 'standard'
+    await flow.installUpdate(undefined, target)
+  } finally {
+    switchingEdition.value = false
+  }
+}
+
+async function openDownloadsFolder() {
+  error.value = ''
+  try {
+    await api.androidStorageAction('open_downloads')
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : String(failure)
+  }
+}
 
 async function check() {
   await flow.checkUpdates(true)
@@ -230,6 +303,37 @@ async function changeChannel(nextChannel: string) {
 }
 .update-actions .btn {
   white-space: normal;
+}
+.android-edition-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.android-edition-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.edition-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.exported-apk-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+}
+.exported-apk-path {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 .play-protect-guide {
   margin-top: 14px;

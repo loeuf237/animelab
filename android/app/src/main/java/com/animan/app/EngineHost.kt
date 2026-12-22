@@ -187,10 +187,12 @@ object EngineHost {
         started = true
         startElapsedMs = SystemClock.elapsedRealtime()
         context = applicationContext.applicationContext
-        ExtensionPackages.activityProvider = { foregroundActivity() }
-        ExtensionPackages.apkUriProvider = { ctx, file ->
-            FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
-        }
+        ExtensionBridge.configureHost(
+            activityProvider = { foregroundActivity() },
+            apkUriProvider = { ctx, file ->
+                FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            },
+        )
         CrashReporter.install(context)
         port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         thread(name = "AnimanPythonEngine", isDaemon = true) {

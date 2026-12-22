@@ -1,16 +1,16 @@
 from animelab.api.contracts import ContractRoute
 from animelab.errors import APIProblem, MESSAGES, problem_for
-from animelab.services.network.http import RateLimited, SourceNetworkError, VerificationRequired
+lazy from animelab.services.network.http import RateLimited, SourceNetworkError, VerificationRequired
 import json
 import logging
 from typing import Dict, Any
-import httpx
+lazy import httpx
 from fastapi import APIRouter, Request, HTTPException, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from animelab.services.extensions.seanime.runtime import SeanimeRuntimeError
-from animelab.services.sources.settings import source_settings_service
-from animelab.services.sources.catalogue import source_catalogue, CatalogueError
+lazy from animelab.services.extensions.seanime.runtime import SeanimeRuntimeError
+lazy from animelab.services.sources.settings import source_settings_service
+lazy from animelab.services.sources.catalogue import source_catalogue, CatalogueError
 
 logger = logging.getLogger("animelab.router.sources")
 router = APIRouter(route_class=ContractRoute, prefix="/api/sources", tags=["sources"])

@@ -1,5 +1,10 @@
+# Keep R8 dead-code shrinking & resource shrinking, but disable symbol
+# obfuscation: AnimeLab is open-source, readable class names aid crash triage
+# and avoid Play Protect / AV obfuscation heuristics on sideloaded APKs.
+-dontobfuscate
+
 # Python resolves these names and methods with java.jclass, outside R8's call graph.
--keep class com.animan.app.BuildConfig { public static boolean EXTENSION_RUNTIME_ENABLED; public static java.lang.String RELEASE_VERSION; }
+-keep class com.animan.app.BuildConfig { public static boolean EXTENSION_RUNTIME_ENABLED; public static java.lang.String DISTRIBUTION_FLAVOR; public static java.lang.String RELEASE_VERSION; }
 -keep class com.animan.app.MediaBridge { *; }
 -keep class com.animan.app.CryptoBridge { *; }
 -keep class com.animan.app.NativeHooks { *; }
@@ -82,5 +87,7 @@
     public static *** contains*(...);
     public static *** startsWith*(...);
     public static *** endsWith*(...);
+    public static *** isBlank*(...);
+    public static *** trimIndent(...);
     public static *** lineSequence(...);
 }

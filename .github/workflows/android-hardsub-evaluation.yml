@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - uses: android-actions/setup-android@v3
         with:
           packages: platforms;android-35 platforms;android-36 build-tools;35.0.0
@@ -54,7 +54,7 @@ jobs:
           java-version: '17'
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - uses: actions/download-artifact@v4
         with:
           name: Android-hardsub-JNI-probes-x86_64

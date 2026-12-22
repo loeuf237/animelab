@@ -1,16 +1,19 @@
 from collections import Counter
 from datetime import datetime, timezone
+import json
 import re
 import sys
 from typing import Literal
+lazy from compression import zstd
 from fastapi import APIRouter, Request, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from animelab import __version__
 from animelab.api.contracts import ContractRoute
 from animelab.core.config import IS_ANDROID
 from animelab.core.diagnostics import read_android_crash, telemetry
 from animelab.core.environment import getenv
+lazy from animelab.services.downloads.manager import download_manager
 
 router = APIRouter(route_class=ContractRoute, prefix='/api/diagnostics')
 _TOKEN = re.compile(r'[^A-Za-z0-9_.:-]+')
@@ -46,9 +49,8 @@ async def report_client_error(request: Request, body: ClientErrorReport):
 
 
 @router.get('/export')
-async def export_diagnostics(request: Request):
+async def export_diagnostics(request: Request, format: Literal['json', 'zst'] = 'json'):
     _require_local_client(request)
-    from animelab.services.downloads.manager import download_manager
     events = telemetry.snapshot()
     recent_errors = sum(1 for row in events if row.get('event') in _ERROR_EVENTS)
     data_dir = getenv('ANIMAN_DATA_DIR')
@@ -67,6 +69,16 @@ async def export_diagnostics(request: Request):
         'lastCrash': last_crash,
         'events': events,
     }
+    if format == 'zst':
+        compressed = zstd.compress(json.dumps(report, ensure_ascii=False).encode('utf-8'), level=3)
+        return Response(
+            content=compressed,
+            media_type='application/zstd',
+            headers={
+                'Content-Disposition': 'attachment; filename="animelab-diagnostics.json.zst"',
+                'Cache-Control': 'no-store',
+            },
+        )
     return JSONResponse(
         report,
         headers={

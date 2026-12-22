@@ -10,6 +10,8 @@ exported_copy_exists_handler = None
 exported_copy_size_handler = None
 read_exported_copy_handler = None
 delete_exported_copy_handler = None
+export_update_apk_handler = None
+delete_update_apk_handler = None
 
 
 def progress(task):
@@ -63,6 +65,19 @@ def delete_exported_copy(uri: str) -> bool:
     if not delete_exported_copy_handler or not uri:
         return False
     return bool(delete_exported_copy_handler(uri))
+
+
+def export_update_apk(path: str) -> str | None:
+    if not export_update_apk_handler or not path:
+        return None
+    uri = export_update_apk_handler(path)
+    return str(uri) if uri else None
+
+
+def delete_update_apk(uri: str) -> bool:
+    if not delete_update_apk_handler or not uri:
+        return False
+    return bool(delete_update_apk_handler(uri))
 
 
 def completed_paths(task):

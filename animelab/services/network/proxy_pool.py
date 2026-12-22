@@ -7,10 +7,10 @@ import threading
 import time
 from urllib.parse import urlsplit, urlunsplit
 
-import httpx
-from curl_cffi.requests import Session
+lazy import httpx
+lazy from curl_cffi.requests import Session
 
-from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.network.proxy import proxy_service
 
 PROVIDERS = (
     {"id": "proxyscrape", "name": "ProxyScrape", "website": "https://github.com/proxyscrape/free-proxy-list",

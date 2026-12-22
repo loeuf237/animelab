@@ -1,21 +1,29 @@
-"""Build the missing CPython 3.13 Android wheels with Chaquopy's toolchain.
+"""Build the missing CPython 3.15 Android wheels with Chaquopy's toolchain.
 
 The upstream curl_cffi ARM64 wheel is used unchanged. Never rename desktop wheels
 or relax their dependency metadata to make a dependency probe appear successful.
 """
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 from urllib.request import urlopen
 
-CHAQUOPY_COMMIT = "884ec5f14591d69844e20c9dc6a6a9c5d1ba0a41"
-TARGET_VERSION = "3.13.16-0"
+CHAQUOPY_COMMIT = "1f63c93d8beaf7062fbe51888ab9235475df3bb8"
+TARGET_VERSION = "3.15.0-0"
 
 
 def run(*args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True)
+    env = os.environ.copy()
+    bin_dir = str(Path(sys.executable).resolve().parent)
+    if bin_dir not in env.get("PATH", "").split(os.pathsep):
+        env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+    # wheel 0.33.6 rejects sdist files with pre-1980 mtimes (e.g. epoch 0 LICENSE)
+    # unless SOURCE_DATE_EPOCH is set.
+    env.setdefault("SOURCE_DATE_EPOCH", "1767225600")
+    subprocess.run(args, cwd=cwd, env=env, check=True)
 
 
 def build(root: Path):
@@ -36,7 +44,7 @@ def build(root: Path):
     with urlopen("https://chaquo.com/pypi-13.1/chaquopy-libffi/" + filename, timeout=60) as response:
         (ffi_dir / filename).write_bytes(response.read())
     recipe = pypi / "packages/cffi/meta.yaml"
-    recipe.write_text(recipe.read_text().replace('version: "1.17.1"', 'version: "2.0.0"'))
+    recipe.write_text(recipe.read_text().replace('version: "1.17.1"', 'version: "2.1.1"'))
     # pydantic-core requires the full CPython API, including datetime. The generic
     # legacy Rust recipe assumes abi3 and would incorrectly remove these APIs.
     tool = pypi / "build-wheel.py"
@@ -53,7 +61,7 @@ def build(root: Path):
             f"lib_name=python{self.python}\\nlib_dir={self.host_env}/chaquopy/lib\\n"
             "pointer_width=64\\nbuild_flags=\\nsuppress_build_script_link_lines=false\\n")
 ''')
-    # New target packages provide both libpython3 and libpython3.13. The legacy
+    # New target packages provide both libpython3 and libpython3.15. The legacy
     # helper attempts to create the same convenience symlink for both libraries.
     contents = contents.replace('if link_filename != filename:',
         'if link_filename != filename and not exists(f"{reqs_lib_dir}/{link_filename}"):')
@@ -62,7 +70,7 @@ def build(root: Path):
     core.mkdir(exist_ok=True)
     (core / "meta.yaml").write_text('''package:
   name: pydantic-core
-  version: "2.41.5"
+  version: "2.50.5"
 build:
   number: 0
 requirements:
@@ -70,13 +78,13 @@ requirements:
     - rust
 ''')
     for package in ("cffi", "pydantic-core"):
-        run(sys.executable, "build-wheel.py", "--python", "3.13", "--abi", "arm64-v8a", package, cwd=pypi)
+        run(sys.executable, "build-wheel.py", "--python", "3.15", "--abi", "arm64-v8a", package, cwd=pypi)
     output = root / "android/wheels"
     output.mkdir(parents=True, exist_ok=True)
     for package in ("cffi", "pydantic-core"):
-        wheels = list((pypi / "dist" / package).glob("*arm64_v8a.whl"))
+        wheels = list((pypi / "dist" / package).glob("*cp315*arm64_v8a.whl"))
         if len(wheels) != 1:
-            raise RuntimeError(f"Expected one ARM64 CPython 3.13 wheel for {package}: {wheels}")
+            raise RuntimeError(f"Expected one ARM64 CPython 3.15 wheel for {package}: {wheels}")
         shutil.copy2(wheels[0], output / wheels[0].name)
 
 

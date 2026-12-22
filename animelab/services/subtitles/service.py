@@ -38,36 +38,46 @@ def normalize_subtitles(value: object, base_url: str = "") -> list[dict[str, Any
     return tracks
 
 
+_ISO_639_2_LANGS: frozendict[str, str] = frozendict({
+    "fr": "fra", "en": "eng", "ja": "jpn", "de": "deu",
+    "es": "spa", "it": "ita", "pt": "por", "ar": "ara",
+    "ru": "rus", "zh": "zho", "ko": "kor",
+})
+_SRT_TIMING_RE = re.compile(r"\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}")
+_SRT_TO_VTT_RE = re.compile(
+    r"(?m)^(\d{1,3}:\d{2}:\d{2}),(\d{3})(\s*-->\s*)(\d{1,3}:\d{2}:\d{2}),(\d{3})"
+)
+
+
 def subtitle_language(lang: str | None) -> str:
     primary = (lang or "und").lower().replace("_", "-").split("-")[0]
-    return {"fr": "fra", "en": "eng", "ja": "jpn", "de": "deu",
-            "es": "spa", "it": "ita", "pt": "por", "ar": "ara",
-            "ru": "rus", "zh": "zho", "ko": "kor"}.get(primary, primary if len(primary) == 3 else "und")
+    return _ISO_639_2_LANGS.get(primary, primary if len(primary) == 3 else "und")
 
 
-def subtitle_extension(content: bytes) -> str:
-    text = content.decode("utf-8-sig", errors="replace").strip()
-    if text.startswith("WEBVTT"):
+def _subtitle_extension_text(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("WEBVTT"):
         return ".vtt"
-    import re
-    if re.search(r"\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}", text):
+    if _SRT_TIMING_RE.search(stripped):
         return ".srt"
-    if "[Events]" in text and "Dialogue:" in text:
+    if "[Events]" in stripped and "Dialogue:" in stripped:
         return ".ass"
     raise ValueError("Contenu de sous-titres invalide (VTT, SRT ou ASS attendu)")
 
 
+def subtitle_extension(content: bytes) -> str:
+    return _subtitle_extension_text(content.decode("utf-8-sig", errors="replace"))
+
+
 def to_webvtt(text: str, *, format_hint: str = '') -> str:
     """VTT/SRT for the browser track element; ASS needs a renderer, not stripping."""
-    import re
     text = text.lstrip('\ufeff').replace('\r\n', '\n')
-    extension = subtitle_extension(text.encode())
+    extension = _subtitle_extension_text(text)
     if extension == '.vtt':
         return text
     if extension != '.srt':
         raise ValueError('Les sous-titres ASS nécessitent un lecteur avec rendu ASS.')
-    text = re.sub(r'(?m)^(\d{1,3}:\d{2}:\d{2}),(\d{3})(\s*-->\s*)(\d{1,3}:\d{2}:\d{2}),(\d{3})',
-                  r'\1.\2\3\4.\5', text)
+    text = _SRT_TO_VTT_RE.sub(r'\1.\2\3\4.\5', text)
     return 'WEBVTT\n\n' + text
 
 

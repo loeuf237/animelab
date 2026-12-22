@@ -4,7 +4,7 @@ from animelab.services.downloads.stages.transfer import TransferWorker
 from animelab.services.downloads.stages.media import MediaPipeline
 from animelab.services.downloads.stages.export import ExportCoordinator
 from animelab.services.downloads.stages.scheduler import DownloadScheduler
-from animelab.services.network.http import source_http, VerificationRequired, RateLimited, PROFILE
+lazy from animelab.services.network.http import source_http, VerificationRequired, RateLimited, PROFILE
 import asyncio
 import errno
 from animelab.services.app.background import spawn
@@ -13,39 +13,39 @@ import logging
 import math
 import os
 import re
-import shutil
-import socket
-import subprocess
-from animelab.media import tools as media_tools
-from animelab.core import platform_events
-import tempfile
+lazy import shutil
+lazy import socket
+lazy import subprocess
+lazy from animelab.media import tools as media_tools
+lazy from animelab.core import platform_events
+lazy import tempfile
 import time
-import xml.sax.saxutils as saxutils
+lazy import xml.sax.saxutils as saxutils
 from datetime import datetime, timezone
 from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Tuple
 from urllib.parse import urljoin, urlparse
 
-import httpx
+lazy import httpx
 
 from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, ExportStatus, format_bytes, ensure_utc
-from animelab.services.library.service import library_service
-from animelab.services.downloads import preferences as download_preferences
-from animelab.services.network.proxy import proxy_service
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.services.media.integrity import verification_service, VerificationResult
-from animelab.services.extractors import extractor_registry
-from animelab.services.subtitles.service import normalize_subtitles, subtitle_extension, subtitle_language
-from animelab.services.media.contracts import merge_stream_metadata
-from animelab.services.media.output_profiles import snapshot, require_available
+lazy from animelab.services.library.service import library_service
+lazy from animelab.services.downloads import preferences as download_preferences
+lazy from animelab.services.network.proxy import proxy_service
+lazy from animelab.services.sources.french_manga import scraping_service
+lazy from animelab.services.sources.voiranime import voiranime_service
+lazy from animelab.services.media.integrity import verification_service, VerificationResult
+lazy from animelab.services.extractors import extractor_registry
+lazy from animelab.services.subtitles.service import normalize_subtitles, subtitle_extension, subtitle_language
+lazy from animelab.services.media.contracts import merge_stream_metadata
+lazy from animelab.services.media.output_profiles import snapshot, require_available
 from animelab.services.downloads.resume import (RESUME_OVERLAP, ResumeMismatch, read_metadata,
     valid_cached_segment, commit_segment, publish_file, media_resource,
                                             write_metadata, representation, response_range, prepare_hls_cache)
-from animelab.security.policy import is_safe_path, is_safe_url
-from animelab.services.downloads import resolver as _resolver, storage as _storage
+lazy from animelab.security.policy import is_safe_path, is_safe_url
+lazy from animelab.services.downloads import resolver as _resolver, storage as _storage
 from animelab.services.downloads.events import DownloadEventBus
 from animelab.services.downloads.resolver import ResolvedVideoInfo
 

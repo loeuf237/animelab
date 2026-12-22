@@ -4,22 +4,22 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from animelab.security.request_origin import is_local, local_only
-from animelab.services.network.verification.browser import browser_verification
-from animelab.services.downloads.manager import download_manager
+lazy from animelab.services.network.verification.browser import browser_verification
+lazy from animelab.services.downloads.manager import download_manager
+lazy from animelab.services.network.proxy_pool import proxy_pool
+lazy from animelab.services.network import http as source_http_module
 
 router = APIRouter(route_class=ContractRoute, prefix="/api/network")
 
 
 @router.get("/proxy-pool")
 async def public_proxies(request: Request):
-    from animelab.services.network.proxy_pool import proxy_pool
     return proxy_pool.snapshot()
 
 
 @router.post("/proxy-pool/settings")
 async def proxy_pool_settings(request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
     try:
         saved = proxy_pool.set_options(await request.json())
         if saved["automatic"] and not saved["healthy"] and saved["total"]:
@@ -32,7 +32,6 @@ async def proxy_pool_settings(request: Request):
 @router.post("/proxy-pool/refresh")
 async def refresh_proxies(request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
     await proxy_pool.refresh()
     return proxy_pool.snapshot()
 
@@ -40,7 +39,6 @@ async def refresh_proxies(request: Request):
 @router.post("/proxy-pool/check")
 async def check_proxies(request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
     await proxy_pool.check()
     return proxy_pool.snapshot()
 
@@ -48,7 +46,6 @@ async def check_proxies(request: Request):
 @router.post("/proxy-pool/import")
 async def import_proxies(request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
     # Read incrementally rather than loading an unbounded upload into memory.
     raw = bytearray()
     async for chunk in request.stream():
@@ -65,7 +62,6 @@ async def import_proxies(request: Request):
 @router.delete("/proxy-pool/import")
 async def clear_imported_proxies(request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
     return proxy_pool.clear_imported()
 
 
@@ -84,8 +80,7 @@ class OpenWebView(BaseModel):
 @router.post("/proxy-pool/rotate")
 async def rotate_proxy(body: StartVerification, request: Request):
     local_only(request)
-    from animelab.services.network.proxy_pool import proxy_pool
-    from animelab.services.network.http import source_http
+    source_http = source_http_module.source_http
     domain = body.domain.lower()
     # A domain must have been contacted by the application, not supplied as a new URL.
     with source_http._lock:
@@ -193,8 +188,8 @@ async def cancel(job_id: str, request: Request):
 @router.post("/recheck")
 async def recheck(body: StartVerification, request: Request):
     """Probe only a known blocked URL; a manual visit does not imply clearance."""
-    from animelab.services.network.http import source_http
     verification_only(request)
+    source_http = source_http_module.source_http
     state = source_http.state("https://" + body.domain)
     with state.condition:
         url = state.blocked_url

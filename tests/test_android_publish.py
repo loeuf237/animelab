@@ -107,3 +107,20 @@ def test_unified_release_accepts_matching_common_tag(candidate):
 def test_beta_filename_retains_the_public_channel_marker(candidate,tag):
     result=prepare(candidate,tag=tag,signing_method='github_actions')
     assert result['apk']=='AnimeLab-'+tag.removeprefix('android-')+'-Android-arm64.apk'
+
+
+def test_standard_apk_is_published_with_ascii_safe_filename_sorting_after_full(candidate):
+    source, output = candidate
+    (source / 'AnimeLab-Android-standard-under-test.apk').write_bytes(b'signed standard fixture')
+    checksums(source)
+    result = prepare(candidate, tag='v0.1.0', signing_method='github_actions')
+    full_name = result['apk']
+    info = json.loads((output / 'Android-build-info.json').read_text())
+    standard_name = info['standard_apk']
+    assert full_name == 'AnimeLab-v0.1.0-Android-arm64.apk'
+    assert standard_name == 'AnimeLab-v0.1.0-Android-standard-arm64.apk'
+    # Legacy clients (<= 0.4.11) pick assets[0]; `full` must always sort before `standard` in ASCII.
+    assert sorted([standard_name, full_name]) == [full_name, standard_name]
+    assert (output / standard_name).read_bytes() == b'signed standard fixture'
+    sums_entries = {line.split('  ', 1)[1] for line in (output / 'SHA256SUMS.txt').read_text().splitlines()}
+    assert {full_name, standard_name, 'Android-build-info.json'} <= sums_entries

@@ -276,11 +276,11 @@ export const useStartupStore = defineStore('startup', () => {
       installing.value = false
     }
   }
-  async function installUpdate(url?: string) {
+  async function installUpdate(url?: string, targetFlavor?: 'full' | 'standard') {
     installing.value = true
     error.value = ''
     try {
-      const status = await api.installApplicationUpdate(url)
+      const status = await api.installApplicationUpdate(url, targetFlavor)
       installStatus.value = status
       schedulePollIfActive(status)
     } catch (failure) {
@@ -289,6 +289,16 @@ export const useStartupStore = defineStore('startup', () => {
         failure instanceof Error
           ? failure.message
           : 'Impossible de télécharger ou d’installer la mise à jour.'
+    }
+  }
+  async function cleanupUpdateArtifacts() {
+    error.value = ''
+    try {
+      await api.cleanupApplicationUpdate()
+      installStatus.value = await api.getUpdateInstallStatus()
+    } catch (failure) {
+      error.value =
+        failure instanceof Error ? failure.message : 'Impossible de supprimer l’APK téléchargé.'
     }
   }
   async function applyInstalledUpdate() {
@@ -323,6 +333,7 @@ export const useStartupStore = defineStore('startup', () => {
     acknowledgeUpdate,
     installUpdate,
     applyInstalledUpdate,
+    cleanupUpdateArtifacts,
     refreshInstallStatus: pollInstallStatus,
   }
 })

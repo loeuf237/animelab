@@ -625,7 +625,7 @@ class ContractRoute(APIRoute):
                     payload.setdefault('problem', problem_for(500, payload, category=category).model_dump())
                     response.body = json.dumps(payload, ensure_ascii=False).encode()
                     response.headers['content-length'] = str(len(response.body))
-            if response.status_code < 400 and response_model is not None and hasattr(response, 'body'):
+            if response.status_code < 400 and response_model is not None and hasattr(response, 'body') and response.media_type == 'application/json':
                 if self._response_adapter is None:
                     self._response_adapter = TypeAdapter(response_model)
                 self._response_adapter.validate_json(response.body)
