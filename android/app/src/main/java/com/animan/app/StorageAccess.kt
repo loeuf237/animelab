@@ -66,17 +66,23 @@ object StorageAccess {
         val uri = treeUri()
         val allowed = if (uri == null) Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED else authorized(uri)
         val context = EngineHost.context
-        // Hosts which reuse storage/media code need not declare APK installation.
-        // PackageManager throws instead of returning false in that case.
-        val installAppsGranted = try {
-            context.packageManager.canRequestPackageInstalls()
-        } catch (_: SecurityException) { false }
+        // The `standard` distribution flavor intentionally omits
+        // REQUEST_INSTALL_PACKAGES and the Anikku/Animiru APK runtime.
+        val apkInstallSupported = BuildConfig.EXTENSION_RUNTIME_ENABLED
+        val installAppsGranted = if (apkInstallSupported) {
+            try {
+                context.packageManager.canRequestPackageInstalls()
+            } catch (_: SecurityException) { false }
+        } else {
+            false
+        }
         return JSONObject().put("android", true).put("apiLevel", Build.VERSION.SDK_INT)
             .put("mode", if (uri == null) "downloads" else "directory")
             .put("destination", if (uri == null) DEFAULT_DESTINATION else preferences.getString("tree_name", ""))
             .put("subtitleDestination", if (uri == null) preferences.getString("subtitle_destination", null) ?: JSONObject.NULL else JSONObject.NULL)
             .put("authorized", allowed).put("selectionPending", selectionPending)
             .put("storageChosen", uri != null || preferences.getBoolean("storage_chosen", false))
+            .put("apkInstallSupported", apkInstallSupported)
             .put("installAppsGranted", installAppsGranted)
             .put("batteryUnrestricted", (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .isIgnoringBatteryOptimizations(context.packageName))
@@ -89,6 +95,7 @@ object StorageAccess {
     @JvmStatic @Synchronized fun request(action: String): String {
         require(action in listOf("choose_directory", "use_downloads", "notifications", "app_settings", "open_downloads", "install_apps", "battery")) { "Unknown permission action" }
         if (action == "use_downloads") useDownloads()
+        else if (action == "install_apps" && !BuildConfig.EXTENSION_RUNTIME_ENABLED) return status()
         else {
             val handler = actionHandler ?: throw IllegalStateException("Open AnimeLab before changing permissions")
             if (action == "choose_directory") {

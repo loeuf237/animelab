@@ -69,7 +69,7 @@
         {{ $t('ui.allow_notifications') }}
       </button>
     </div>
-    <div class="storage-access-row">
+    <div v-if="state.apkInstallSupported !== false" class="storage-access-row">
       <div>
         <strong>{{ $t('ui.apk_extension_installation') }}</strong>
         <p>

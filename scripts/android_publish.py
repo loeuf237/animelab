@@ -27,7 +27,11 @@ def prepare(source, output, tools, tag, source_commit, candidate_run_id, signed_
             signing_method='local_apksigner'):
     if signing_method not in ('local_apksigner', 'github_actions'):
         raise ValueError('Unknown signing method')
+    standard_name = 'AnimeLab-Android-standard-under-test.apk'
+    has_standard = (source / standard_name).is_file()
     expected = {'AnimeLab-Android-under-test.apk', 'AnimeLab-instrumentation.apk', 'Android-build-info.json'}
+    if has_standard:
+        expected.add(standard_name)
     verified = set()
     for line in (source / 'SHA256SUMS.txt').read_text().splitlines():
         checksum, name = line.split('  ', 1)
@@ -47,21 +51,33 @@ def prepare(source, output, tools, tag, source_commit, candidate_run_id, signed_
         raise ValueError('Release tag does not match APK version')
     app = source / 'AnimeLab-Android-under-test.apk'
     inspect_apk(app, require_optimized=True)
-    for name in ('AnimeLab-Android-under-test.apk', 'AnimeLab-instrumentation.apk'):
+    apk_names = ['AnimeLab-Android-under-test.apk', 'AnimeLab-instrumentation.apk']
+    if has_standard:
+        inspect_apk(source / standard_name, require_optimized=True, flavor='standard')
+        apk_names.append(standard_name)
+    for name in apk_names:
         certificate = subprocess.check_output([str(tools / 'apksigner'), 'verify', '--print-certs', str(source / name)], text=True)
         fingerprints = re.findall(r'certificate SHA-256 digest: ([a-f0-9]+)', certificate)
         if fingerprints != [SIGNING_CERTIFICATE]:
             raise ValueError('APK signing certificate differs from the existing installation')
         subprocess.run([str(tools / 'zipalign'), '-c', '-P', '16', '4', str(source / name)], check=True)
-    badging = subprocess.check_output([str(tools / 'aapt2'), 'dump', 'badging', str(app)], text=True)
-    package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging)
-    if ('application-debuggable' in badging or not package or package.group(1) != 'com.animan.app'
-            or int(package.group(2)) != info.get('version_code') or int(package.group(2)) < 214
-            or package.group(3) != version or "application-label:'AnimeLab'" not in badging):
-        raise ValueError('APK package, version or label is unsuitable for this release')
+    for checked_apk in ([app, source / standard_name] if has_standard else [app]):
+        badging = subprocess.check_output([str(tools / 'aapt2'), 'dump', 'badging', str(checked_apk)], text=True)
+        package = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging)
+        if ('application-debuggable' in badging or not package or package.group(1) != 'com.animan.app'
+                or int(package.group(2)) != info.get('version_code') or int(package.group(2)) < 214
+                or package.group(3) != version or "application-label:'AnimeLab'" not in badging):
+            raise ValueError('APK package, version or label is unsuitable for this release')
     output.mkdir(parents=True, exist_ok=False)
     filename = f'AnimeLab-{tag.removeprefix("android-")}-Android-arm64.apk'
     shutil.copyfile(app, output / filename)
+    standard_filename = None
+    if has_standard:
+        # Sort after `AnimeLab-<tag>-Android-arm64.apk` in ASCII (`'s'` > `'a'`)
+        # so clients <= 0.4.11 that default to assets[0] keep updating to `full`.
+        standard_filename = f'AnimeLab-{tag.removeprefix("android-")}-Android-standard-arm64.apk'
+        shutil.copyfile(source / standard_name, output / standard_filename)
+        info['standard_apk'] = standard_filename
     info.update(emulator_api_levels_tested=[29, 30, 35],
                 runtime_api_levels_tested=[30, 35], runtime_test_abi='arm64-v8a via Android native translation',
                 media_test_abi='x86_64, same Kotlin JNI bridge',

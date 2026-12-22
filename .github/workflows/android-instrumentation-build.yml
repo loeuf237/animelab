@@ -29,11 +29,11 @@ jobs:
           github-token: ${{ github.token }}
       - name: Compile test driver without rebuilding Python dependencies
         working-directory: android
-        run: ./gradlew :app:assembleValidationAndroidTest --no-daemon --max-workers=2 --stacktrace
+        run: ./gradlew :app:assembleFullValidationAndroidTest --no-daemon --max-workers=2 --stacktrace
       - name: Record test provenance
         run: |
           mkdir -p instrumentation-only
-          cp android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk instrumentation-only/AnimeLab-instrumentation.apk
+          cp android/app/build/outputs/apk/androidTest/full/validation/app-full-validation-androidTest.apk instrumentation-only/AnimeLab-instrumentation.apk
           python - <<'PY'
           import json, os
           from pathlib import Path

@@ -11,7 +11,20 @@ import subprocess
 import zipfile
 
 
-def inspect_apk(path, require_optimized=False):
+STANDARD_FORBIDDEN_PERMISSIONS = (
+    "REQUEST_INSTALL_PACKAGES",
+    "REQUEST_DELETE_PACKAGES",
+    "QUERY_ALL_PACKAGES",
+)
+STANDARD_FORBIDDEN_DEX_MARKERS = (
+    b"Lcom/animan/extensions/",
+    b"Lcom/animan/app/ExtensionPackages;",
+    b"Lcom/animan/app/ExtensionInstallReceiver;",
+    b"MANAGE_UNKNOWN_APP_SOURCES",
+)
+
+
+def inspect_apk(path, require_optimized=False, flavor=None):
     names, native = [], []
     def inspect_zip(data, prefix="", depth=0):
         if depth > 3:
@@ -90,26 +103,42 @@ def inspect_apk(path, require_optimized=False):
                     raise ValueError("Missing Python/JNI bridge after R8: " + bridge)
             if any("/lxml/" in name or "libxml2" in name or "libxslt" in name for name in names):
                 raise ValueError("Unused native XML dependency is still packaged")
+        if flavor == "standard":
+            if any("libquickjs" in name for name in names):
+                raise ValueError("Standard APK must not package libquickjs.so")
+            dex = b"".join(apk.read(n) for n in apk.namelist() if n.endswith(".dex"))
+            for marker in STANDARD_FORBIDDEN_DEX_MARKERS:
+                if marker in dex:
+                    raise ValueError("Standard APK must not contain extension/installer code: " + marker.decode("ascii"))
+            if "AndroidManifest.xml" in apk.namelist():
+                raw_manifest = apk.read("AndroidManifest.xml")
+                for perm in STANDARD_FORBIDDEN_PERMISSIONS:
+                    if perm.encode("utf-8") in raw_manifest or perm.encode("utf-16le") in raw_manifest:
+                        raise ValueError("Standard APK must not request permission: " + perm)
     return {"embedded_spa": True, "embedded_python_engine": True, "abi": "arm64-v8a",
             "native_16kb_alignment": True, "native_libraries": native,
-            "a11_optimized_packaging_checked": require_optimized}
+            "a11_optimized_packaging_checked": require_optimized,
+            "distribution_flavor": flavor or "full"}
 
 
-def manifest(apk, output, validation=False, optimized=False):
-    report = inspect_apk(apk, require_optimized=optimized)
+def manifest(apk, output, validation=False, optimized=False, flavor=None):
+    report = inspect_apk(apk, require_optimized=optimized, flavor=flavor)
     root = Path(__file__).resolve().parents[1]
     output.mkdir(parents=True, exist_ok=True)
     configuration = (root / "android/app/build.gradle.kts").read_text()
     version = re.search(r'versionName\s*=\s*"([^"]+)"', configuration).group(1)
     version_code = int(re.search(r'versionCode\s*=\s*(\d+)', configuration).group(1))
+    runtime_enabled = False if flavor == "standard" else os.getenv('ANIMELAB_EXPERIMENTAL_APK_RUNTIME') == 'true'
     report.update({"version": version, "version_code": version_code, "min_android_api": 29,
-                   "experimental_apk_runtime_enabled": os.getenv('ANIMELAB_EXPERIMENTAL_APK_RUNTIME')=='true',
+                   "experimental_apk_runtime_enabled": runtime_enabled,
                    "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                    "physical_device_tested": False, "validation_key_only": validation,
                    "ffmpeg": "dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:6.0.4",
                    "python": "3.15", "curl_cffi": "0.17.1"})
-    (output / "Android-build-info.json").write_text(json.dumps(report, indent=2))
-    (output / "SHA256SUMS.txt").write_text(hashlib.file_digest(apk.open("rb"), "sha256").hexdigest() + "  " + apk.name + "\n")
+    info_name = "Android-standard-build-info.json" if flavor == "standard" else "Android-build-info.json"
+    (output / info_name).write_text(json.dumps(report, indent=2))
+    if flavor != "standard":
+        (output / "SHA256SUMS.txt").write_text(hashlib.file_digest(apk.open("rb"), "sha256").hexdigest() + "  " + apk.name + "\n")
     if not validation and not os.getenv("ANIMAN_ANDROID_KEYSTORE"):
         raise RuntimeError("Publication requires the dedicated Android release signing identity")
     print(json.dumps({key: value for key, value in report.items() if key != "native_libraries"}, indent=2))
@@ -121,5 +150,6 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--validation", action="store_true")
     parser.add_argument("--optimized", action="store_true")
+    parser.add_argument("--flavor", choices=["full", "standard"], default=None)
     args = parser.parse_args()
-    manifest(args.apk, args.output, args.validation, args.optimized)
+    manifest(args.apk, args.output, args.validation, args.optimized, args.flavor)

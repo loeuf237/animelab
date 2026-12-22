@@ -114,3 +114,51 @@ def test_rejects_unstripped_top_level_native_library_when_optimized(tmp_path):
 
     build(_arm64_elf_with_sections([".shstrtab", ".text"]))
     assert inspect_apk(apk, require_optimized=True)["a11_optimized_packaging_checked"] is True
+
+
+def test_standard_flavor_rejects_extension_runtime_and_install_permissions(tmp_path):
+    apk = tmp_path / "standard-check.apk"
+    base_dex = b"".join(
+        f"Lcom/animan/app/{bridge};".encode()
+        for bridge in ("MediaBridge", "CryptoBridge", "NativeHooks", "VerificationBridge", "StorageAccess")
+    )
+    req_data = b"ok"
+    req_sha1 = hashlib.sha1(req_data).hexdigest()
+
+    def build(*, extra_dex=b"", manifest_bytes=b"android.permission.INTERNET", include_quickjs=False):
+        with zipfile.ZipFile(apk, "w") as archive:
+            for marker in [
+                "frontend/dist/index.html",
+                "android_runtime.py",
+                "animelab/services/downloads/manager.py",
+                "curl_cffi/_wrapper.py",
+                "pydantic_core/_pydantic_core.py",
+            ]:
+                archive.writestr(marker, "")
+            archive.writestr("AndroidManifest.xml", manifest_bytes)
+            archive.writestr("classes.dex", base_dex + extra_dex)
+            archive.writestr("assets/chaquopy/requirements-common.imy", req_data)
+            archive.writestr("assets/chaquopy/build.json", json.dumps({"assets": {"requirements-common.imy": req_sha1}}))
+            archive.writestr("lib/arm64-v8a/libffmpegkit.so", _arm64_elf_with_sections([".shstrtab", ".text"]))
+            if include_quickjs:
+                archive.writestr("lib/arm64-v8a/libquickjs.so", _arm64_elf_with_sections([".shstrtab", ".text"]))
+
+    build()
+    report = inspect_apk(apk, require_optimized=True, flavor="standard")
+    assert report["distribution_flavor"] == "standard"
+
+    build(include_quickjs=True)
+    with pytest.raises(ValueError, match="libquickjs.so"):
+        inspect_apk(apk, require_optimized=True, flavor="standard")
+
+    build(extra_dex=b"Lcom/animan/app/ExtensionPackages;")
+    with pytest.raises(ValueError, match="ExtensionPackages"):
+        inspect_apk(apk, require_optimized=True, flavor="standard")
+
+    build(manifest_bytes="android.permission.REQUEST_INSTALL_PACKAGES".encode("utf-16le"))
+    with pytest.raises(ValueError, match="REQUEST_INSTALL_PACKAGES"):
+        inspect_apk(apk, require_optimized=True, flavor="standard")
+
+    build(manifest_bytes=b"android.permission.QUERY_ALL_PACKAGES")
+    with pytest.raises(ValueError, match="QUERY_ALL_PACKAGES"):
+        inspect_apk(apk, require_optimized=True, flavor="standard")

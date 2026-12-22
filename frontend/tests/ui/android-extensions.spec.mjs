@@ -528,7 +528,7 @@ test('first Anikku/Animiru APK install prompts for install_apps permission befor
   })
 
   await page.goto('/app/extensions')
-  await expect(page.getByTestId('ecosystem-tab-aniyomi')).toHaveText('Anikku / Animiru')
+  await expect(page.getByTestId('ecosystem-tab-aniyomi')).toHaveText('Anikku')
   // Opening the extensions page must not prompt for install_apps eagerly.
   expect(storageActions).toHaveLength(0)
 
@@ -540,4 +540,116 @@ test('first Anikku/Animiru APK install prompts for install_apps permission befor
   await dialog.getByRole('button', { name: 'Autoriser dans Android', exact: true }).click()
   await expect.poll(() => storageActions).toEqual([{ action: 'install_apps' }])
   await expect.poll(() => toggles).toEqual([{ enabled: true }])
+})
+
+test('standard android hides Anikku tab and extension tabs stay on a single line at 360px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await mockApp(page, { lang: 'fr' })
+  await page.route('**/api/app/startup', (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          onboardingCompleted: true,
+          theme: 'dark',
+          palette: 'teal',
+          checkUpdates: false,
+          updateChannel: 'beta',
+        },
+        currentVersion: '0.4.11',
+        runtime: 'android',
+        androidFlavor: 'standard',
+        os: 'android',
+        architecture: 'arm64',
+        storageEditable: false,
+        downloadDirectory: '/downloads/AnimeLab',
+        native: {
+          android: true,
+          apiLevel: 29,
+          mode: 'downloads',
+          authorized: true,
+          destination: 'Downloads/AnimeLab',
+          selectionPending: false,
+          storageChosen: true,
+          apkInstallSupported: false,
+          notificationsGranted: true,
+          installAppsGranted: false,
+          batteryUnrestricted: true,
+          error: null,
+        },
+      },
+    }),
+  )
+  await page.route('**/api/seanime/extensions', (route) =>
+    route.fulfill({ json: { available: true, extensions: [], repositories: [] } }),
+  )
+
+  await page.goto('/app/extensions')
+  await expect(page.getByTestId('ecosystem-tab-aniyomi')).toHaveCount(0)
+  const seanimeTab = page.getByTestId('ecosystem-tab-seanime')
+  const nativeTab = page.getByTestId('ecosystem-tab-native')
+  await expect(seanimeTab).toBeVisible()
+  await expect(nativeTab).toBeVisible()
+  await expect(seanimeTab).toHaveAttribute('aria-selected', 'true')
+  const sBox = await seanimeTab.boundingBox()
+  const nBox = await nativeTab.boundingBox()
+  expect(Math.abs(sBox.y - nBox.y)).toBeLessThan(4)
+  expect(sBox.height).toBeLessThan(48)
+  expect(nBox.height).toBeLessThan(48)
+
+  // Verify full Android edition fits all 3 tabs ("Anikku", "Seanime", "Sources natives") on one line at 360px.
+  await page.unroute('**/api/app/startup')
+  await page.route('**/api/app/startup', (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          onboardingCompleted: true,
+          theme: 'dark',
+          palette: 'teal',
+          checkUpdates: false,
+          updateChannel: 'beta',
+        },
+        currentVersion: '0.4.11',
+        runtime: 'android',
+        androidFlavor: 'full',
+        os: 'android',
+        architecture: 'arm64',
+        storageEditable: false,
+        downloadDirectory: '/downloads/AnimeLab',
+        native: {
+          android: true,
+          apiLevel: 29,
+          mode: 'downloads',
+          authorized: true,
+          destination: 'Downloads/AnimeLab',
+          selectionPending: false,
+          storageChosen: true,
+          apkInstallSupported: true,
+          notificationsGranted: true,
+          installAppsGranted: false,
+          batteryUnrestricted: true,
+          error: null,
+        },
+      },
+    }),
+  )
+  await page.route('**/api/extensions/android', (route) =>
+    route.fulfill({ json: { available: true, packages: [], operations: [] } }),
+  )
+  await page.route('**/api/extensions/repositories', (route) =>
+    route.fulfill({ json: { repositories: [] } }),
+  )
+  await page.route('**/api/extensions', (route) => route.fulfill({ json: [] }))
+
+  await page.goto('/app/extensions')
+  const anikkuTab = page.getByTestId('ecosystem-tab-aniyomi')
+  await expect(anikkuTab).toHaveText('Anikku')
+  const aBox = await anikkuTab.boundingBox()
+  const sBoxFull = await seanimeTab.boundingBox()
+  const nBoxFull = await nativeTab.boundingBox()
+  expect(Math.abs(aBox.y - sBoxFull.y)).toBeLessThan(4)
+  expect(Math.abs(sBoxFull.y - nBoxFull.y)).toBeLessThan(4)
+  expect(aBox.height).toBeLessThan(48)
+  expect(nBoxFull.height).toBeLessThan(48)
 })

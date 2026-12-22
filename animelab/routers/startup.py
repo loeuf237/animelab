@@ -43,12 +43,14 @@ class Directory(BaseModel):
 class UpdateInstallRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     url: str | None = Field(default=None, max_length=4096)
+    targetFlavor: Literal['full', 'standard'] | None = None
 
 
 def _public_install_status(status: dict, local: bool) -> dict:
     result = dict(status)
+    result.pop('exportedUri', None)
     if not local:
-        for key in ('filePath', 'installDir', 'executablePath'):
+        for key in ('filePath', 'exportedPath', 'installDir', 'executablePath'):
             if result.get(key):
                 result[key] = anonymize_path(str(result[key]))
     return result
@@ -63,9 +65,12 @@ async def startup_status(request: Request):
     native = await asyncio.to_thread(platform_events.storage_status)
     local = is_local(request)
     desktop = bool(getenv('ANIMAN_DESKTOP_PREFERENCES'))
+    raw_flavor = (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '').strip().lower()
+    android_flavor = ('standard' if raw_flavor == 'standard' else 'full') if IS_ANDROID else None
     return {'preferences': visible_preferences(await asyncio.to_thread(app_preferences.load)),
             'currentVersion': current_version(),
             'runtime': 'android' if IS_ANDROID else 'desktop' if desktop else 'web',
+            'androidFlavor': android_flavor,
             'os': 'android' if IS_ANDROID else platform.system().lower(), 'architecture': platform.machine().lower(),
             'cpuCores': max(1, os.cpu_count() or 1),
             'storageEditable': local and not IS_ANDROID, 'native': native,
@@ -107,10 +112,21 @@ async def start_update_install(request: Request, body: UpdateInstallRequest | No
         status = await app_updates.start_install(
             url=body.url if body else None,
             channel=prefs['updateChannel'],
+            target_flavor=body.targetFlavor if body else None,
         )
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     return _public_install_status(status, True)
+
+
+@router.post('/updates/cleanup')
+async def cleanup_update_artifacts(request: Request):
+    if not is_local(request):
+        raise HTTPException(403, 'Application update files cannot be cleaned from a remote client')
+    cleaned = await asyncio.to_thread(app_updates.cleanup_applied_updates, True)
+    if cleaned.get('skippedActive'):
+        raise HTTPException(409, 'An update download is currently in progress')
+    return {'ok': True, **cleaned}
 
 
 @router.post('/updates/apply')

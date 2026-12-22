@@ -37,7 +37,10 @@
         </p>
       </div>
 
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap">
+      <div
+        v-if="!isStandardAndroid"
+        style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap"
+      >
         <span
           v-if="updatesCount > 0"
           class="badge"
@@ -72,6 +75,7 @@
     <ExplorerNavigation active="extensions" />
     <div class="ecosystem-tabs" role="tablist" :aria-label="$t('ui.extension_ecosystem')">
       <button
+        v-if="!isStandardAndroid"
         type="button"
         role="tab"
         class="tab-btn"
@@ -106,7 +110,7 @@
       </button>
     </div>
 
-    <template v-if="ecosystem === 'aniyomi'">
+    <template v-if="ecosystem === 'aniyomi' && !isStandardAndroid">
       <label class="explorer-search">
         <span>{{ $t('ui.search_extensions') }}</span>
         <input
@@ -229,7 +233,7 @@
                 )
               "
             >
-              📦 Anikku / Animiru Repo
+              📦 Anikku Repo
             </button>
           </div>
 
@@ -721,29 +725,34 @@ import { useNotifications } from '@/stores/notifications'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
+import { useStartupStore } from '@/stores/startup'
 import AndroidExtensionsPanel from '@/components/AndroidExtensionsPanel.vue'
 import ExtensionRepositoriesPanel from '@/components/ExtensionRepositoriesPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
-const ecosystem = ref<'aniyomi' | 'seanime' | 'native'>(
-  route.query.ecosystem === 'seanime'
-    ? 'seanime'
-    : route.query.ecosystem === 'native'
-      ? 'native'
-      : 'aniyomi',
+const startupStore = useStartupStore()
+const isStandardAndroid = computed(
+  () =>
+    startupStore.snapshot?.runtime === 'android' &&
+    (startupStore.snapshot.androidFlavor === 'standard' ||
+      startupStore.snapshot.native?.apkInstallSupported === false),
 )
-watch(
-  () => route.query.ecosystem,
-  (val) => {
-    ecosystem.value = val === 'seanime' ? 'seanime' : val === 'native' ? 'native' : 'aniyomi'
-  },
-)
+function resolveEcosystem(raw: unknown): 'aniyomi' | 'seanime' | 'native' {
+  if (raw === 'native') return 'native'
+  if (raw === 'seanime') return 'seanime'
+  return isStandardAndroid.value ? 'seanime' : 'aniyomi'
+}
+const ecosystem = ref<'aniyomi' | 'seanime' | 'native'>(resolveEcosystem(route.query.ecosystem))
+watch([() => route.query.ecosystem, isStandardAndroid], ([val]) => {
+  ecosystem.value = resolveEcosystem(val)
+})
 function setEcosystem(next: 'aniyomi' | 'seanime' | 'native') {
-  ecosystem.value = next
+  const effective = isStandardAndroid.value && next === 'aniyomi' ? 'seanime' : next
+  ecosystem.value = effective
   const nextQuery = { ...route.query }
-  if (next === 'seanime' || next === 'native') {
-    nextQuery.ecosystem = next
+  if (effective === 'seanime' || effective === 'native') {
+    nextQuery.ecosystem = effective
   } else {
     delete nextQuery.ecosystem
   }
@@ -1056,7 +1065,7 @@ async function handleImportRepo() {
     const res = await api.importExtensionRepo(url)
     animeStore.homeFeed = null
     showToast(
-      `Dépôt "${res.repo_name || 'Anikku / Animiru'}" importé avec succès (${res.count || 0} extensions) !`,
+      `Dépôt "${res.repo_name || 'Anikku'}" importé avec succès (${res.count || 0} extensions) !`,
       'success',
     )
     await fetchExtensions({ silent: true })
@@ -1357,26 +1366,50 @@ onMounted(() => {
 .ecosystem-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin: 4px 0 20px;
-  padding: 6px;
+  padding: 5px;
   border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--line);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ecosystem-tabs::-webkit-scrollbar {
+  display: none;
 }
 .ecosystem-tabs .tab-btn {
-  min-height: 38px;
-  padding: 8px 18px;
+  min-height: 36px;
+  padding: 7px 14px;
   border-radius: 10px;
   border-bottom: 2px solid transparent;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 .ecosystem-tabs .tab-btn.active {
   background: rgba(20, 184, 166, 0.14);
   color: var(--accent);
   border-bottom-color: var(--accent);
+}
+@media (max-width: 480px) {
+  .ecosystem-tabs {
+    display: flex;
+    width: 100%;
+    gap: 4px;
+    padding: 4px;
+  }
+  .ecosystem-tabs .tab-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 8px;
+    font-size: 0.82rem;
+    text-align: center;
+    justify-content: center;
+  }
 }
 </style>

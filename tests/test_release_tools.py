@@ -160,6 +160,13 @@ def test_unified_release_requires_signed_android_and_matching_manifests(tmp_path
     manifest.write_text(json.dumps(info))
     desktop_release.checksums()
     assert len((tmp_path / 'SHA256SUMS.txt').read_text().splitlines()) == 10
+    standard_apk = tmp_path / ('AnimeLab-' + tag + '-Android-standard-arm64.apk')
+    standard_apk.write_bytes(b'signed standard apk')
+    desktop_release.checksums()
+    checksum_names = [line.split('  ', 1)[1] for line in (tmp_path / 'SHA256SUMS.txt').read_text().splitlines()]
+    assert len(checksum_names) == 11
+    assert checksum_names.index(apk.name) < checksum_names.index(standard_apk.name)
+    standard_apk.unlink()
     if '-beta.' in tag:
         info['experimental_apk_runtime_enabled']=False
         manifest.write_text(json.dumps(info))
@@ -191,8 +198,8 @@ def test_unified_workflow_keeps_android_tests_before_publication():
     assert publisher['android']['with']['publish'] is False
     assert any('--include-android' in step.get('run', '') for step in publisher['publish']['steps'])
     build=next(step['run'] for step in jobs['build']['steps'] if step.get('name')=='Build installed test target and APK')
-    assert ':app:assembleRelease :app:assembleReleaseAndroidTest' in build
-    assert ':app:assembleValidation :app:assembleValidationAndroidTest' in build
+    assert ':app:assembleFullRelease :app:assembleFullReleaseAndroidTest :app:assembleStandardRelease' in build
+    assert ':app:assembleFullValidation :app:assembleFullValidationAndroidTest :app:assembleStandardValidation' in build
 
 
 def test_desktop_release_supports_non_publishing_test_runs_and_macos_45m_timeout():

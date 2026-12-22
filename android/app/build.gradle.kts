@@ -19,7 +19,7 @@ val nativeTestFixture = tasks.register<Copy>("stageNativeTestFixture") {
     into(layout.buildDirectory.dir("generated/native-test-fixture"))
 }
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("AndroidTestAssets")) dependsOn(nativeTestFixture)
+    if (name.startsWith("mergeFull") && name.endsWith("AndroidTestAssets")) dependsOn(nativeTestFixture)
 }
 
 android {
@@ -30,7 +30,7 @@ android {
     defaultConfig {
         applicationId = "com.animan.app"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 234
         versionName = "0.4.11"
         buildConfigField("String", "RELEASE_VERSION", "\"${System.getenv("RELEASE_TAG")?.removePrefix("android-v")?.removePrefix("v") ?: versionName}\"")
@@ -55,21 +55,33 @@ android {
             }
         }
     }
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("full") {
+            dimension = "distribution"
+            isDefault = true
+            buildConfigField("String", "DISTRIBUTION_FLAVOR", "\"full\"")
+            buildConfigField("boolean", "EXTENSION_RUNTIME_ENABLED", experimentalApkRuntime.toString())
+        }
+        create("standard") {
+            dimension = "distribution"
+            buildConfigField("String", "DISTRIBUTION_FLAVOR", "\"standard\"")
+            buildConfigField("boolean", "EXTENSION_RUNTIME_ENABLED", "false")
+        }
+    }
+
     buildTypes {
         release {
-            buildConfigField("boolean", "EXTENSION_RUNTIME_ENABLED", experimentalApkRuntime.toString())
             isMinifyEnabled = optimizeApk
             isShrinkResources = optimizeApk
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
         debug {
-            buildConfigField("boolean", "EXTENSION_RUNTIME_ENABLED", "true")
             isMinifyEnabled = false
         }
         create("validation") {
             initWith(getByName("release"))
-            buildConfigField("boolean", "EXTENSION_RUNTIME_ENABLED", "true")
             // AGP's initWith does not copy every resource-shrinker property.
             isMinifyEnabled = optimizeApk
             isShrinkResources = optimizeApk
@@ -83,7 +95,7 @@ android {
     }
     // The temporary validation key is never used by the publication job.
     testBuildType = if (System.getenv("ANIMAN_ANDROID_KEYSTORE").isNullOrBlank()) "validation" else "release"
-    sourceSets["androidTest"].assets.srcDir(layout.buildDirectory.dir("generated/native-test-fixture"))
+    sourceSets["androidTestFull"].assets.srcDir(layout.buildDirectory.dir("generated/native-test-fixture"))
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/spa-assets"))
 
     compileOptions {
@@ -112,7 +124,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":extension-runtime"))
+    "fullImplementation"(project(":extension-runtime"))
     implementation("androidx.core:core-ktx:1.13.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.12.0")
@@ -173,7 +185,7 @@ val syncPythonSource by tasks.registering(Sync::class) {
 // Chaquopy 17.2 packages .so files inside requirements-*.imy; AGP's native
 // stripping cannot see them. Modify only generated archives, before build.json
 // computes their hashes. pip's unpacked inputs and downloaded wheels stay intact.
-tasks.matching { it.name.matches(Regex("generate(Release|Validation)PythonRequirementsAssets")) }
+tasks.matching { it.name.matches(Regex("generate(Full|Standard)(Release|Validation)PythonRequirementsAssets")) }
     .configureEach {
         inputs.property("optimizeApk", optimizeApk)
         inputs.property("llvmStrip", System.getenv("ANIMAN_LLVM_STRIP") ?: "llvm-strip")

@@ -34,11 +34,36 @@ object NativeHooks {
 
     @JvmStatic fun exportFile(path: String, taskId: String): String = synchronized(exportLock) {
         try {
-            exportCompletedFile(path, taskId).also { StorageAccess.exportResult(it, null) }
+            val root = File(EngineHost.context.filesDir, "downloads").canonicalFile
+            exportCompletedFile(path, root, taskId, null).also { StorageAccess.exportResult(it, null) }
         } catch (failure: Exception) {
             StorageAccess.exportResult(null, failure.message ?: "Storage export failed")
             throw failure
         }
+    }
+
+    @JvmStatic fun exportUpdateApk(path: String): String = synchronized(exportLock) {
+        val source = File(path).canonicalFile
+        require(source.extension.lowercase() == "apk") { "Only verified APK files can be exported as app updates" }
+        val root = File(EngineHost.context.filesDir, "engine-state/app-updates").canonicalFile
+        val uri = exportCompletedFile(source.path, root, null, "application/vnd.android.package-archive")
+        EngineHost.context.getSharedPreferences("animan_update_apk_exports", ContextMode)
+            .edit()
+            .putString(uri, source.name)
+            .commit()
+        uri
+    }
+
+    @JvmStatic fun deleteUpdateApk(uriString: String): Boolean = synchronized(exportLock) {
+        if (uriString.isBlank()) return false
+        val prefs = EngineHost.context.getSharedPreferences("animan_update_apk_exports", ContextMode)
+        val trackedName = prefs.getString(uriString, null) ?: return false
+        if (!trackedName.lowercase().endsWith(".apk")) return false
+        val deleted = deleteExportedCopy(uriString)
+        if (deleted || !exportedCopyExists(uriString)) {
+            prefs.edit().remove(uriString).commit()
+        }
+        deleted
     }
 
     @JvmStatic fun exportedCopyExists(uriString: String): Boolean = try {
@@ -136,9 +161,8 @@ object NativeHooks {
         ""
     }
 
-    private fun exportCompletedFile(path: String, taskId: String): String {
+    private fun exportCompletedFile(path: String, root: File, taskId: String?, mimeOverride: String?): String {
         val context = EngineHost.context
-        val root = File(context.filesDir, "downloads").canonicalFile
         val source = File(path).canonicalFile
         require(source.isFile && source.path.startsWith(root.path + File.separator)) { "Invalid completed media path" }
         val tree = StorageAccess.treeUri()
@@ -184,7 +208,7 @@ object NativeHooks {
             }
             check(preferences.edit().remove(pendingKey).commit())
         }
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase()) ?: "application/octet-stream"
+        val mime = mimeOverride ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase()) ?: "application/octet-stream"
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, source.name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
@@ -210,7 +234,7 @@ object NativeHooks {
             requireNotNull(resolver.openOutputStream(uri)).use { output -> source.inputStream().use { input ->
                 val buffer = ByteArray(256 * 1024)
                 while (true) {
-                    check(taskStates[taskId] !in listOf("PAUSED", "CANCELLED")) { "Export was paused or cancelled" }
+                    check(taskId == null || taskStates[taskId] !in listOf("PAUSED", "CANCELLED")) { "Export was paused or cancelled" }
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)

@@ -53,21 +53,28 @@ waydroid status
 
 ## 3. Build Validation & Test APKs
 
-### Full App (`:app` isolated validation `.a11test`)
-Matches `.github/workflows/android-extensions.yml` `full-app` job:
+### Full & Standard App (`:app` isolated validation `.a11test`)
+Matches `.github/workflows/android-extensions.yml` `full-app` job (`full` includes Anikku/Animiru APK runtime; `standard` omits it). Build one flavor per Gradle invocation with `--max-workers=1` on developer laptops to avoid simultaneous R8/Chaquopy memory spikes:
 
 ```bash
 cd android && \
 ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
 ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
-./gradlew :app:assembleValidation :app:assembleValidationAndroidTest \
-  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=2
+./gradlew :app:assembleStandardValidation :app:assembleStandardValidationAndroidTest \
+  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=1 && \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
+ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+./gradlew :app:assembleFullValidation :app:assembleFullValidationAndroidTest \
+  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=1
 ```
 
 Outputs:
-- `android/app/build/outputs/apk/validation/app-validation.apk`
-- `android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk`
+- `android/app/build/outputs/apk/full/validation/app-full-validation.apk`
+- `android/app/build/outputs/apk/androidTest/full/validation/app-full-validation-androidTest.apk`
+- `android/app/build/outputs/apk/standard/validation/app-standard-validation.apk`
+- `android/app/build/outputs/apk/androidTest/standard/validation/app-standard-validation-androidTest.apk`
 
 ### Extension Runtime Probe (`:extension-probe`)
 
@@ -147,10 +154,11 @@ Whenever capturing Android UI screenshots from Waydroid (`sudo waydroid shell --
 
 ## 6. Cleanup After Verification
 
-Remove temporary test APKs and uninstall disposable test packages when finished (keep the session running only if more runs follow):
+Remove temporary test APKs, uninstall disposable test packages, and stop Waydroid when finished so it does not hold ~2 Go of idle RAM alongside IDEs and Gradle builds:
 
 ```bash
 sudo rm -f /home/paulin/.local/share/waydroid/data/local/tmp/*.apk
 sudo waydroid shell -- pm uninstall com.animan.app.a11test.test || true
 sudo waydroid shell -- pm uninstall com.animan.extensions.probe.test || true
+waydroid session stop || true
 ```
