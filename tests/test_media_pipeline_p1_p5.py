@@ -267,3 +267,73 @@ def test_supervision_bounds_output_and_reports_nonzero_without_argv_secret():
         run_process([sys.executable, '-c', 'raise SystemExit(3)', 'private-argument'],
                     timeout=5, cancel=lambda: False, emit=lambda event: None, check=True)
     assert 'private-argument' not in str(error.value)
+
+
+def test_original_mode_accepts_and_muxes_separate_audio_with_stream_copy(private_library, tmp_path):
+    if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
+        pytest.skip('FFmpeg/FFprobe required')
+    manager = DownloadManagerService()
+    manager.download_dir = str(tmp_path)
+
+    video_only = tmp_path / 'YouTube - Episode 1 [VO].mp4'
+    audio_only = tmp_path / 'audio.m4a'
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:d=2',
+         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(video_only)],
+        check=True, timeout=20,
+    )
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2',
+         '-c:a', 'aac', str(audio_only)],
+        check=True, timeout=20,
+    )
+
+    resolved_info = {
+        'videoUrl': 'https://cdn.example/video.mp4',
+        'requirements': ['separate_audio'],
+        'audioTracks': [{'url': 'https://cdn.example/audio.m4a', 'lang': 'und', 'label': 'Audio', 'format': 'm4a', 'required': True}],
+    }
+    media = ResolvedMedia.from_info(resolved_info)
+    # Planner accepts separate_audio in ORIGINAL mode when FFmpeg is available.
+    backend = manager.transfer_worker.planner.select(media, {'mode': 'ORIGINAL', 'strict': False})
+    assert backend.name == 'http-range'
+
+    task = DownloadTask(
+        id='yt-original-mux',
+        animeName='YouTube',
+        episodeNumber=1,
+        fileName=video_only.name,
+        savePath=str(video_only),
+        fileUrl='https://www.youtube.com/watch?v=test1234567',
+        downloadPageUrl='https://www.youtube.com/watch?v=test1234567',
+        mediaJson=json.dumps({
+            'requirements': ['separate_audio'],
+            'audioTracks': resolved_info['audioTracks'],
+        }),
+    )
+    library_service.save_task(task)
+    proc = manager.media_pipeline.output_processor
+    proc.ensure_master(task)
+    tracks_inv, _ = proc.inventory(task)
+    audio_track = next(t for t in tracks_inv if t.kind == 'audio')
+    # Pre-seed the downloaded external audio track in workspace state.
+    state = proc.state(task)
+    cached_audio = proc.workspace(task) / 'cached_audio.m4a'
+    shutil.copyfile(audio_only, cached_audio)
+    from animelab.services.media.output_processor import digest
+    state['resources'][audio_track.id] = {'path': str(cached_audio), 'sha256': digest(cached_audio, task)}
+    proc.save_state(task, state)
+
+    proc.process(task)
+
+    out_path = Path(task.savePath)
+    assert out_path == video_only
+    assert out_path.is_file()
+    probe = json.loads(
+        subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(out_path)],
+            check=True, capture_output=True, text=True, timeout=15,
+        ).stdout
+    )
+    codec_types = [s['codec_type'] for s in probe['streams']]
+    assert codec_types == ['video', 'audio']
