@@ -95,6 +95,20 @@ def parse_lulu_sources(html: str) -> List[str]:
     return urls
 
 
+_LANG_URLSET_RE = re.compile(r",lang/[a-z]{2,3}/[^/,]+,")
+
+
+def lulu_master_fallback_url(master_url: str) -> str:
+    """Return the master URL without the ``,lang/xx/..,`` urlset component.
+
+    Some freshly uploaded files advertise a separate-language urlset that 404s on
+    the CDN while the plain ``,<id>_h,.urlset`` master (which still lists the
+    audio renditions) is served normally. Returns ``""`` when not applicable.
+    """
+    stripped = _LANG_URLSET_RE.sub(",", master_url or "", count=1)
+    return stripped if stripped != master_url else ""
+
+
 def parse_lulu_master_variants(
     text: str,
     master_url: str,
@@ -163,6 +177,11 @@ class LulustreamExtractor(BaseVideoExtractor):
                 video_url, chosen_quality, qualities_map, subtitles = urls[0], preferred_quality or "HD", {}, []
                 if ".m3u8" in video_url.lower():
                     master = await client.get(video_url, headers=cdn_headers)
+                    fallback = lulu_master_fallback_url(video_url) if master.status_code == 404 else ""
+                    if fallback:
+                        retry = await client.get(fallback, headers=cdn_headers)
+                        if retry.status_code == 200:
+                            master, video_url = retry, fallback
                     if master.status_code != 200:
                         logger.warning("Lulustream master HTTP %s for %s", master.status_code, url)
                         return None

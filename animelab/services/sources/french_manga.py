@@ -20,6 +20,7 @@ from animelab.security.policy import is_safe_url
 from animelab.services.extractors.lulustream import (
     effective_embed_headers,
     is_lulu_url,
+    lulu_master_fallback_url,
     parse_lulu_master_variants,
     parse_lulu_sources,
 )
@@ -802,6 +803,11 @@ class ScrapingService:
         if ".m3u8" in video_url.lower():
             with self._get_client(follow_redirects=True, timeout=15.0) as client:
                 master = client.get(video_url, headers=cdn_headers)
+                fallback = lulu_master_fallback_url(video_url) if master.status_code == 404 else ""
+                if fallback:
+                    retry = client.get(fallback, headers=cdn_headers)
+                    if retry.status_code == 200:
+                        master, video_url = retry, fallback
             if master.status_code != 200:
                 raise ValueError(f"HTTP {master.status_code} on Lulustream master for {embed_url}")
             video_url, chosen_quality, qualities_map, subtitles = parse_lulu_master_variants(
