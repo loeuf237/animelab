@@ -8,6 +8,7 @@ import android.os.Looper
 // Media, permissions and export implementations are copied from the real app.
 object EngineHost {
     lateinit var context: Context
+    val extensionRuntimeEnabled: Boolean = false
     var ready = false
     var activeCount = 0
     var progress = 0

@@ -68,7 +68,7 @@ object StorageAccess {
         val context = EngineHost.context
         // The `standard` distribution flavor intentionally omits
         // REQUEST_INSTALL_PACKAGES and the Anikku/Animiru APK runtime.
-        val apkInstallSupported = BuildConfig.EXTENSION_RUNTIME_ENABLED
+        val apkInstallSupported = EngineHost.extensionRuntimeEnabled
         val installAppsGranted = if (apkInstallSupported) {
             try {
                 context.packageManager.canRequestPackageInstalls()
@@ -95,7 +95,7 @@ object StorageAccess {
     @JvmStatic @Synchronized fun request(action: String): String {
         require(action in listOf("choose_directory", "use_downloads", "notifications", "app_settings", "open_downloads", "install_apps", "battery")) { "Unknown permission action" }
         if (action == "use_downloads") useDownloads()
-        else if (action == "install_apps" && !BuildConfig.EXTENSION_RUNTIME_ENABLED) return status()
+        else if (action == "install_apps" && !EngineHost.extensionRuntimeEnabled) return status()
         else {
             val handler = actionHandler ?: throw IllegalStateException("Open AnimeLab before changing permissions")
             if (action == "choose_directory") {
