@@ -961,6 +961,9 @@ class NativePluginManager:
             if detail_res is not None:
                 detail_step["title"] = detail_res.title
                 detail_step["episodesCount"] = len(detail_res.episodes)
+            else:
+                detail_step["ok"] = False
+                detail_step.setdefault("error", "Empty detail returned")
             steps.append(detail_step)
 
         overall_ok = any(s.get("ok") and s.get("count", 1) > 0 for s in steps if s["step"] in ("search", "latest"))

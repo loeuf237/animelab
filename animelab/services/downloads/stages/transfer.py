@@ -5,7 +5,7 @@ if TYPE_CHECKING:
     from animelab.services.downloads.manager import DownloadManagerService
 
 from animelab.services.downloads.stages.state import transition
-from animelab.services.network.http import VerificationRequired, RateLimited, _looks_like_html_bytes
+from animelab.services.network.http import VerificationRequired, RateLimited, _looks_like_html_bytes, source_http
 import asyncio
 import hashlib
 import json
@@ -137,6 +137,13 @@ class TransferWorker:
                     break
 
                 except VerificationRequired as exc:
+                    if exc.url:
+                        try:
+                            state = source_http.state(exc.url)
+                            if not state.blocked_url:
+                                state.blocked_url = exc.url
+                        except Exception:
+                            pass
                     transition(task, DownloadStatus.VERIFICATION_REQUIRED)
                     task.verificationUrl = exc.url
                     task.error = str(exc)

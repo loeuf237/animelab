@@ -75,6 +75,17 @@
     <ExplorerNavigation active="extensions" />
     <div class="ecosystem-tabs" role="tablist" :aria-label="$t('ui.extension_ecosystem')">
       <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        :class="{ active: ecosystem === 'native' }"
+        :aria-selected="ecosystem === 'native'"
+        data-testid="ecosystem-tab-native"
+        @click="setEcosystem('native')"
+      >
+        {{ $t('ui.native_sources_tab') }}
+      </button>
+      <button
         v-if="!isStandardAndroid"
         type="button"
         role="tab"
@@ -96,17 +107,6 @@
         @click="setEcosystem('seanime')"
       >
         {{ $t('ui.seanime') }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn"
-        :class="{ active: ecosystem === 'native' }"
-        :aria-selected="ecosystem === 'native'"
-        data-testid="ecosystem-tab-native"
-        @click="setEcosystem('native')"
-      >
-        {{ $t('ui.native_sources_tab') }}
       </button>
     </div>
 

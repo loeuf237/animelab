@@ -118,7 +118,14 @@ for (const [width, lang] of [
     await page.setViewportSize({ width, height: 900 })
     await mockApp(page, { lang })
     const saved = []
-    let values = { chromiumPath: '', headless: false, managed: false }
+    let values = {
+      chromiumPath: '',
+      headless: false,
+      persistSessions: true,
+      importBrowserCookies: true,
+      cookieSourceBrowser: '',
+      managed: false,
+    }
     await page.route('**/api/network/browser-settings', async (route) => {
       if (route.request().method() === 'POST') {
         saved.push(route.request().postDataJSON())
@@ -126,15 +133,26 @@ for (const [width, lang] of [
       }
       return route.fulfill({ json: values })
     })
+    await page.route('**/api/network/cookie-import/browsers', async (route) =>
+      route.fulfill({ json: { available: true, enabled: true, browsers: [] } }),
+    )
     await page.goto(`/app/settings?tab=proxy&lang=${lang}`)
     const path = page.locator('#verification-chromium-path')
     await expect(path).toBeVisible()
     await path.fill('/opt/My Browser/chromium')
     const section = path.locator('xpath=ancestor::section')
-    await section.getByRole('checkbox').check()
-    await section.getByRole('button').click()
+    const headlessCheckbox = section.getByRole('checkbox').first()
+    const saveButton = section.getByRole('button').first()
+    await headlessCheckbox.check()
+    await saveButton.click()
     await expect.poll(() => saved.length).toBe(1)
-    expect(saved[0]).toEqual({ chromiumPath: '/opt/My Browser/chromium', headless: true })
+    expect(saved[0]).toEqual({
+      chromiumPath: '/opt/My Browser/chromium',
+      headless: true,
+      persistSessions: true,
+      importBrowserCookies: true,
+      cookieSourceBrowser: '',
+    })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
@@ -145,6 +163,6 @@ for (const [width, lang] of [
     values.managed = true
     await page.reload()
     await expect(path).toBeDisabled()
-    await expect(section.getByRole('button')).toBeDisabled()
+    await expect(saveButton).toBeDisabled()
   })
 }

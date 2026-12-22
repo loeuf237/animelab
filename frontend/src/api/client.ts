@@ -329,18 +329,75 @@ export const api = {
     )
   },
   getVerificationBrowserSettings() {
-    return request<{ chromiumPath: string; headless: boolean; managed: boolean }>(
-      '/api/network/browser-settings',
+    return request<{
+      chromiumPath: string
+      headless: boolean
+      persistSessions: boolean
+      importBrowserCookies: boolean
+      cookieSourceBrowser: string
+      managed: boolean
+    }>('/api/network/browser-settings')
+  },
+  saveVerificationBrowserSettings(values: {
+    chromiumPath: string
+    headless: boolean
+    persistSessions?: boolean
+    importBrowserCookies?: boolean
+    cookieSourceBrowser?: string
+  }) {
+    return request<{
+      chromiumPath: string
+      headless: boolean
+      persistSessions: boolean
+      importBrowserCookies: boolean
+      cookieSourceBrowser: string
+      managed: boolean
+    }>('/api/network/browser-settings', {
+      method: 'POST',
+      body: JSON.stringify(values),
+    })
+  },
+  clearVerificationSessions() {
+    return request<{ success: boolean; profileRemoved: boolean; cookiesCleared: number }>(
+      '/api/network/verification/sessions/clear',
+      { method: 'POST' },
     )
   },
-  saveVerificationBrowserSettings(values: { chromiumPath: string; headless: boolean }) {
-    return request<{ chromiumPath: string; headless: boolean; managed: boolean }>(
-      '/api/network/browser-settings',
-      {
-        method: 'POST',
-        body: JSON.stringify(values),
-      },
-    )
+  getCookieImportBrowsers() {
+    return request<{
+      available: boolean
+      enabled: boolean
+      selectedBrowser?: string
+      browsers: Array<{
+        id: string
+        name: string
+        available: boolean
+        profiles?: Array<{ id: string; name: string }>
+      }>
+    }>('/api/network/cookie-import/browsers')
+  },
+  importCookiesFromBrowser(payload: { browser?: string; profile?: string; domain?: string } = {}) {
+    return request<{
+      success: boolean
+      browser: string
+      imported: number
+      resumed?: number
+      domains: string[]
+    }>('/api/network/cookie-import/browser', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+  importCookiesFromFile(payload: { content: string; domain?: string }) {
+    return request<{
+      success: boolean
+      imported: number
+      resumed?: number
+      domains: string[]
+    }>('/api/network/cookie-import/file', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
   },
   getVerificationStatus(id: string) {
     return request<{
