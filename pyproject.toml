@@ -1,6 +1,6 @@
 [project]
 name = "animelab"
-version = "0.4.11"
+version = "0.5.0"
 description = "AnimeLab Python engine and web application"
 requires-python = ">=3.15,<3.16"
 license = "GPL-3.0-only"
