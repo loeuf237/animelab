@@ -363,7 +363,6 @@ import {
   Folder,
   FolderOpen,
   MessageCircle,
-  PackageOpen,
   RefreshCw,
   Rocket,
 } from 'lucide-vue-next'
@@ -405,13 +404,6 @@ const storageReady = computed(() =>
     : storageConfirmed.value,
 )
 const permissions = computed(() => [
-  {
-    action: 'install_apps',
-    title: 'Installation des extensions',
-    description: 'Pour installer les extensions APK depuis AnimeLab.',
-    icon: PackageOpen,
-    granted: native.value?.installAppsGranted,
-  },
   {
     action: 'notifications',
     title: 'Notifications',

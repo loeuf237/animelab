@@ -179,14 +179,14 @@ test('permission buttons invoke the actual native actions only on explicit click
   await page.getByRole('button', { name: 'Suivant', exact: true }).click()
   await page.getByRole('button', { name: 'Utiliser Downloads/AnimeLab', exact: true }).click()
   await page.getByRole('button', { name: 'Suivant', exact: true }).click()
-  await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
+  await expect(page.getByText('Installation des extensions')).toHaveCount(0)
   await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
   await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
   expect(
     requests
       .filter((r) => ['install_apps', 'notifications', 'battery'].includes(r.body?.action))
       .map((r) => r.body.action),
-  ).toEqual(['install_apps', 'notifications', 'battery'])
+  ).toEqual(['notifications', 'battery'])
 })
 
 test('system theme follows OS changes and preserves an explicit override', async ({ page }) => {

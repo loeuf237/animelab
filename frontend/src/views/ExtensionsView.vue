@@ -229,7 +229,7 @@
                 )
               "
             >
-              📦 Aniyomi Repo
+              📦 Anikku / Animiru Repo
             </button>
           </div>
 
@@ -873,35 +873,49 @@ async function checkUpdates() {
   }
 }
 async function handleUpdateExtension(ext: ExtensionSource) {
-  busyExtensions.value.add(ext.id)
-  try {
-    const res = await api.updateExtension(ext.id)
-    animeStore.homeFeed = null
-    await fetchExtensions({ silent: true })
-    showToast(res.message || `${ext.name} mis à jour.`, 'success')
-  } catch (e: any) {
-    showToast(e.message || 'Erreur lors de la mise à jour.', 'error')
-  } finally {
-    busyExtensions.value.delete(ext.id)
+  const perform = async () => {
+    busyExtensions.value.add(ext.id)
+    try {
+      const res = await api.updateExtension(ext.id)
+      animeStore.homeFeed = null
+      await fetchExtensions({ silent: true })
+      showToast(res.message || `${ext.name} mis à jour.`, 'success')
+    } catch (e: any) {
+      showToast(e.message || 'Erreur lors de la mise à jour.', 'error')
+    } finally {
+      busyExtensions.value.delete(ext.id)
+    }
+  }
+  if (androidAvailable.value && androidPanel.value) {
+    await androidPanel.value.ensureInstallPermission(perform)
+  } else {
+    await perform()
   }
 }
 async function handleUpdateAll() {
-  isUpdatingAll.value = true
-  try {
-    const res = await api.updateAllExtensions()
-    animeStore.homeFeed = null
-    await fetchExtensions({ silent: true })
-    const failed = res.failed?.length || 0
-    const pending = res.pending_ids?.length || 0
-    showToast(
-      res.message ||
-        `${res.count || 0} mise(s) à jour terminée(s), ${pending} en attente Android, ${failed} échec(s).`,
-      failed ? 'error' : 'success',
-    )
-  } catch (e: any) {
-    showToast(e.message || 'Erreur lors de la mise à jour globale.', 'error')
-  } finally {
-    isUpdatingAll.value = false
+  const perform = async () => {
+    isUpdatingAll.value = true
+    try {
+      const res = await api.updateAllExtensions()
+      animeStore.homeFeed = null
+      await fetchExtensions({ silent: true })
+      const failed = res.failed?.length || 0
+      const pending = res.pending_ids?.length || 0
+      showToast(
+        res.message ||
+          `${res.count || 0} mise(s) à jour terminée(s), ${pending} en attente Android, ${failed} échec(s).`,
+        failed ? 'error' : 'success',
+      )
+    } catch (e: any) {
+      showToast(e.message || 'Erreur lors de la mise à jour globale.', 'error')
+    } finally {
+      isUpdatingAll.value = false
+    }
+  }
+  if (androidAvailable.value && androidPanel.value) {
+    await androidPanel.value.ensureInstallPermission(perform)
+  } else {
+    await perform()
   }
 }
 async function handleRecompileExtension(ext: ExtensionSource) {
@@ -1042,7 +1056,7 @@ async function handleImportRepo() {
     const res = await api.importExtensionRepo(url)
     animeStore.homeFeed = null
     showToast(
-      `Dépôt "${res.repo_name || 'Aniyomi'}" importé avec succès (${res.count || 0} extensions) !`,
+      `Dépôt "${res.repo_name || 'Anikku / Animiru'}" importé avec succès (${res.count || 0} extensions) !`,
       'success',
     )
     await fetchExtensions({ silent: true })
@@ -1054,23 +1068,30 @@ async function handleImportRepo() {
 }
 
 async function handleToggleExtension(ext: ExtensionSource, enabled: boolean) {
-  busyExtensions.value.add(ext.id)
-  try {
-    const result = await api.toggleExtension(ext.id, enabled)
-    animeStore.homeFeed = null
-    await fetchExtensions({ silent: true })
-    showToast(
-      result.pending
-        ? result.message ||
-            'Confirmez l’installation dans Android, puis approuvez le paquet installé.'
-        : `${ext.name} ${enabled ? 'activée' : 'désactivée'}.`,
-      'success',
-    )
-  } catch (e: any) {
-    showToast(e.message || "Erreur lors de l'activation/désactivation de l'extension.", 'error')
-    await fetchExtensions({ silent: true })
-  } finally {
-    busyExtensions.value.delete(ext.id)
+  const perform = async () => {
+    busyExtensions.value.add(ext.id)
+    try {
+      const result = await api.toggleExtension(ext.id, enabled)
+      animeStore.homeFeed = null
+      await fetchExtensions({ silent: true })
+      showToast(
+        result.pending
+          ? result.message ||
+              'Confirmez l’installation dans Android, puis approuvez le paquet installé.'
+          : `${ext.name} ${enabled ? 'activée' : 'désactivée'}.`,
+        'success',
+      )
+    } catch (e: any) {
+      showToast(e.message || "Erreur lors de l'activation/désactivation de l'extension.", 'error')
+      await fetchExtensions({ silent: true })
+    } finally {
+      busyExtensions.value.delete(ext.id)
+    }
+  }
+  if (enabled && androidAvailable.value && androidPanel.value) {
+    await androidPanel.value.ensureInstallPermission(perform)
+  } else {
+    await perform()
   }
 }
 

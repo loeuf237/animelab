@@ -466,3 +466,78 @@ test('Android storage settings expose all permissions and clean up reclaimable p
     true,
   )
 })
+
+test('first Anikku/Animiru APK install prompts for install_apps permission before installing', async ({
+  page,
+}) => {
+  await mockApp(page)
+  let installAppsGranted = false
+  const storageActions = []
+  const toggles = []
+
+  await page.route('**/api/extensions/android', (route) =>
+    route.fulfill({
+      json: {
+        available: true,
+        packages: [],
+        operations: [],
+        securityBoundary: 'same-uid-worker',
+      },
+    }),
+  )
+  await page.route('**/api/extensions/repositories', (route) =>
+    route.fulfill({ json: { repositories: [] } }),
+  )
+  await page.route('**/api/extensions/list', (route) =>
+    route.fulfill({
+      json: {
+        extensions: [
+          {
+            id: 42,
+            pkg: 'eu.kanade.tachiyomi.animeextension.fr.demo',
+            name: 'Demo Anikku Source',
+            lang: 'fr',
+            version: '1.0',
+            is_enabled: false,
+            runtime: 'android-apk',
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/api/extensions/42/toggle', (route) => {
+    toggles.push(route.request().postDataJSON())
+    return route.fulfill({ json: { pending: true, message: 'Installation lancée.' } })
+  })
+  await page.route('**/api/system/android/storage', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON()
+      storageActions.push(body)
+      if (body?.action === 'install_apps') installAppsGranted = true
+    }
+    return route.fulfill({
+      json: {
+        android: true,
+        apiLevel: 29,
+        authorized: true,
+        destination: 'Downloads/AnimeLab',
+        notificationsGranted: true,
+        installAppsGranted,
+      },
+    })
+  })
+
+  await page.goto('/app/extensions')
+  await expect(page.getByTestId('ecosystem-tab-aniyomi')).toHaveText('Anikku / Animiru')
+  // Opening the extensions page must not prompt for install_apps eagerly.
+  expect(storageActions).toHaveLength(0)
+
+  await page.getByRole('button', { name: 'Installer', exact: true }).click()
+  const dialog = page.locator('.confirmation-dialog')
+  await expect(dialog).toBeVisible()
+  expect(toggles).toHaveLength(0)
+
+  await dialog.getByRole('button', { name: 'Autoriser dans Android', exact: true }).click()
+  await expect.poll(() => storageActions).toEqual([{ action: 'install_apps' }])
+  await expect.poll(() => toggles).toEqual([{ enabled: true }])
+})
