@@ -334,6 +334,10 @@ class OutputProcessor:
             if not profile.selections:
                 first = next((track for track in candidates if track.default), candidates[0] if candidates else None)
                 selected = [replace(t, default=t is first) if t.kind == kind else t for t in selected]
+        if profile.mode == 'ORIGINAL':
+            audio = [track for track in selected if track.kind == 'audio']
+            chosen_audio = next((t for t in audio if t.default), audio[0] if audio else None)
+            selected = videos + ([chosen_audio] if chosen_audio else [])
         if profile.mode == 'MP4_HARD':
             subs = [track for track in selected if track.kind == 'subtitle']
             chosen = next((t for t in subs if t.id == profile.burnTrackId), None) if profile.burnTrackId else next((t for t in subs if t.default), subs[0] if subs else None)
@@ -587,15 +591,25 @@ class OutputProcessor:
                     sha256=digest(path, task)) for track, path in subs]}, ensure_ascii=False, indent=2), encoding='utf-8')
                 outputs.append((provenance, source.with_name(source.stem + '.subtitles.json')))
             else:
-                suffix = '.mp4' if profile.mode == 'MP4_HARD' else '.mkv'
+                video = next(track for track in selected if track.kind == 'video')
+                audio = [track for track in selected if track.kind == 'audio']
+                if profile.mode == 'MP4_HARD':
+                    suffix = '.mp4'
+                elif profile.mode == 'ORIGINAL':
+                    mp4_video = (video.codec or '').lower() in ('h264', 'hevc', 'av1', 'mpeg4', '')
+                    mp4_audio = all(
+                        (a.codec or '').lower() in ('aac', 'mp4a', 'm4a', 'mp3', 'opus', 'ac3', '')
+                        for a in audio
+                    )
+                    suffix = '.mp4' if (mp4_video and mp4_audio) else '.mkv'
+                else:
+                    suffix = '.mkv'
                 staging = work / ('output' + suffix)
                 target = source.with_suffix(suffix)
-                if target == source:
+                if target == source and profile.mode != 'ORIGINAL':
                     target = source.with_name(source.stem + ('.hardsub' if suffix == '.mp4' else '.subtitled') + suffix)
-                video = next(track for track in selected if track.kind == 'video')
                 args = ['-i', str(master)]
                 audio_maps = []
-                audio = [track for track in selected if track.kind == 'audio']
                 for track in audio:
                     input_index = 1 + len(audio_maps)
                     args += ['-itsoffset', str(track.offset), '-i', str(track.path)]
@@ -617,7 +631,13 @@ class OutputProcessor:
                              f'-metadata:s:a:{index}', 'title=' + track.label,
                              f'-disposition:a:{index}', '+'.join(flag for flag, active in [('default', track.default), ('forced', track.forced)] if active) or '0']
                 verified = False
-                if profile.mode == 'MKV_SOFT':
+                if profile.mode == 'ORIGINAL':
+                    args += ['-c:v', 'copy', '-c:a', 'copy', '-sn', '-dn']
+                    if suffix == '.mp4':
+                        args += ['-movflags', '+faststart']
+                    args += [str(staging)]
+                    self.run(task, args)
+                elif profile.mode == 'MKV_SOFT':
                     # FFmpeg 4.4 defaults to inferring FlagDefault for the first
                     # track of each kind, even after an explicit disposition=0.
                     args += ['-default_mode', 'passthrough', '-c:v', 'copy', '-c:a', 'copy', '-c:s', 'copy']
@@ -735,7 +755,8 @@ class OutputProcessor:
                     if task.paused or task.cancelled:
                         raise MediaInterrupted('Publication interrompue')
                     fingerprint = digest(staged, task)
-                    destination = self.manager._publish_mux_file(staged, master, target, task.id)
+                    replace_ref = target if (profile.mode == 'ORIGINAL' and target == source) else master
+                    destination = self.manager._publish_mux_file(staged, replace_ref, target, task.id)
                     published.append(dict(path=str(destination), sha256=fingerprint,
                                           size=destination.stat().st_size, mtimeNs=destination.stat().st_mtime_ns))
                 sidecar_tracks = [dict(id=track.id, path=published[index + 1]['path'], lang=track.lang,

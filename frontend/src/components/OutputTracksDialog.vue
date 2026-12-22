@@ -4,12 +4,13 @@
     :title="$t('ui.tracks_and_format')"
     :confirm-label="$t('ui.create_file')"
     :busy="loading || saving || sourcesBusy || refreshing"
+    :confirm-disabled="!rows.length"
     @cancel="$emit('close')"
     @confirm="submit"
   >
     <p>{{ $t('ui.processing_uses_the_local_master_without_downloa') }}</p>
     <p v-if="error" role="alert" class="output-error">{{ error }}</p>
-    <template v-if="!loading">
+    <template v-if="!loading && profiles.length">
       <label class="output-field"
         >{{ $t('ui.output_format') }}
         <select v-model="mode" class="input-premium" @change="resetChoices">

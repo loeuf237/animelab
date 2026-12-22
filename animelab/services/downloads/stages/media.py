@@ -83,7 +83,18 @@ class MediaPipeline:
         task.speed = 0
 
         profile = json.loads(task.outputProfileJson)
-        modern_output = profile.get('strict') and profile['mode'] != 'ORIGINAL'
+        media_info = json.loads(task.mediaJson or '{}')
+        needs_separate_audio = (
+            profile.get('mode') == 'ORIGINAL'
+            and (
+                'separate_audio' in (media_info.get('requirements') or ())
+                or any(
+                    isinstance(track, dict) and track.get('required')
+                    for track in (media_info.get('audioTracks') or ())
+                )
+            )
+        )
+        modern_output = (profile.get('strict') and profile['mode'] != 'ORIGINAL') or needs_separate_audio
         skip_decode = False
         if modern_output:
             verification = None
@@ -99,7 +110,7 @@ class MediaPipeline:
                     ctx.broadcast_update(task)
                     library_service.save_task(task)
                     await self.budget.run(task, self.jobs, self.output_processor.process, task)
-                    if profile['mode'] in ('MKV_SOFT', 'SIDECAR'):
+                    if profile['mode'] in ('MKV_SOFT', 'SIDECAR', 'ORIGINAL'):
                         skip_decode = True
             except (VerificationRequired, RateLimited):
                 raise

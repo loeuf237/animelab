@@ -40,9 +40,12 @@ class TransferPlanner:
     def select(self, media: ResolvedMedia, profile=None):
         # Audio listed separately may be optional alternate audio. Only the
         # resolver's explicit requirement (video-only format) mandates assembly.
-        if (media.protocol == 'http' and media.requirements == frozenset({'separate_audio'})
-                and profile and profile.get('mode') in ('MKV_SOFT', 'MP4_HARD') and profile.get('strict')):
-            return self.backends[0]
+        if media.protocol == 'http' and media.requirements == frozenset({'separate_audio'}) and profile:
+            mode = profile.get('mode')
+            if mode in ('MKV_SOFT', 'MP4_HARD') and profile.get('strict'):
+                return self.backends[0]
+            if mode == 'ORIGINAL' and getattr(self.manager, 'is_ffmpeg_available', lambda: False)():
+                return self.backends[0]
         for backend in self.backends:
             if backend.capabilities.accepts(media):
                 return backend

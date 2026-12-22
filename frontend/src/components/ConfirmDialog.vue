@@ -19,7 +19,7 @@
             type="button"
             class="btn"
             :class="danger ? 'btn-danger' : 'btn-primary'"
-            :disabled="busy"
+            :disabled="busy || confirmDisabled"
             @click="$emit('confirm')"
           >
             {{ busy ? $t('ui.working_2') : tx(confirmLabel) }}
@@ -38,6 +38,7 @@ const props = withDefaults(
     title: string
     confirmLabel?: string
     busy?: boolean
+    confirmDisabled?: boolean
     danger?: boolean
   }>(),
   { confirmLabel: 'Confirmer' },
