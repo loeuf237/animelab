@@ -4,7 +4,8 @@ import io
 from pathlib import PurePosixPath
 import re
 import stat
-from zipfile import BadZipFile, ZipFile, ZIP_STORED, ZIP_DEFLATED
+from zipfile import BadZipFile, ZipFile, ZIP_STORED, ZIP_DEFLATED, ZIP_ZSTANDARD
+lazy from compression import zstd
 
 from animelab.services.subtitles.provider import MAX_FILE, ProviderError
 from animelab.services.subtitles.service import subtitle_extension
@@ -70,7 +71,7 @@ def unpack(content, name, encoding='auto'):
                 for entry in members:
                     member = filename(entry.filename)
                     mode = entry.external_attr >> 16
-                    if (entry.flag_bits & 1 or stat.S_ISLNK(mode) or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED)
+                    if (entry.flag_bits & 1 or stat.S_ISLNK(mode) or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED, ZIP_ZSTANDARD)
                             or member in seen or (stat.S_IFMT(mode) and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)))):
                         raise ProviderError('Archive chiffrée, lien ou entrée spéciale non autorisée', 'subtitle_archive')
                     seen.add(member)
@@ -95,6 +96,15 @@ def unpack(content, name, encoding='auto'):
             result = [parse_text(data, name[:-3], encoding)]
         except (OSError, EOFError) as exc:
             raise ProviderError('Archive GZIP endommagée', 'subtitle_archive') from exc
+    elif name.lower().endswith('.zst'):
+        try:
+            with zstd.ZstdFile(io.BytesIO(content)) as stream:
+                data = stream.read(MAX_FILE + 1)
+            if len(data) > max(4096, len(content) * 200):
+                raise ProviderError('Archive décompressée trop volumineuse', 'subtitle_archive')
+            result = [parse_text(data, name[:-4], encoding)]
+        except (OSError, EOFError, zstd.ZstdError) as exc:
+            raise ProviderError('Archive Zstandard endommagée', 'subtitle_archive') from exc
     else:
         result = [parse_text(content, name, encoding)]
     if not result:

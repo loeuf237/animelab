@@ -80,6 +80,7 @@ CONVERSATION_HISTORY.md
 android/.gradle/
 android/build/
 android/app/build/
+android/*/.cxx/
 android/app/src/main/python/
 android/local.properties
 *.apk
@@ -127,6 +128,10 @@ artifacts/shared-server/
 /docs/studies/nm3u8dl-re/render.py
 /docs/tauri-rust-feasibility.md
 /scripts/render_architecture.py
+
+# Local marketing showcase captures and ad-hoc scratch skills
+/docs/showcase/x/
+/skills/
 
 # VitePress documentation & marketing website
 website/node_modules/

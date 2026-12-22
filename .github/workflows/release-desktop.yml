@@ -73,7 +73,7 @@ jobs:
           npm run build
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.15'
           cache: pip
           cache-dependency-path: requirements-desktop.txt
       - name: Linux system libraries and media tools
@@ -207,7 +207,7 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.15'
       - name: Require successful source CI on the exact release commit
         env:
           GH_TOKEN: ${{ github.token }}

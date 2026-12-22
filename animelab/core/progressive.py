@@ -1,5 +1,4 @@
 """Progressive two-stage engine initialization and on-demand ASGI router mounting."""
-from __future__ import annotations
 
 import asyncio
 from contextlib import suppress
@@ -58,7 +57,7 @@ OPENAPI_PATHS = frozenset({
     "/redoc",
 })
 
-ROUTE_GROUP_SPECS: dict[str, tuple[str, str]] = {
+ROUTE_GROUP_SPECS: frozendict[str, tuple[str, str]] = frozendict({
     "library": ("animelab.routers.library", "router"),
     "anime": ("animelab.routers.anime", "router"),
     "downloads": ("animelab.routers.download", "router"),
@@ -68,7 +67,7 @@ ROUTE_GROUP_SPECS: dict[str, tuple[str, str]] = {
     "sources": ("animelab.routers.sources", "router"),
     "extensions": ("animelab.routers.extensions", "router"),
     "subtitles": ("animelab.routers.subtitles", "router"),
-}
+})
 
 STAGE1_GROUPS: tuple[str, ...] = (
     "library",

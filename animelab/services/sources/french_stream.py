@@ -9,16 +9,16 @@ import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin, urlparse, urlunparse
 
-from bs4 import BeautifulSoup
-import httpx
+lazy from bs4 import BeautifulSoup
+lazy import httpx
 
 from animelab.core.config import settings
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.security.policy import is_safe_url
 from animelab.services.app.background import spawn
-from animelab.services.extractors import extractor_registry
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.network.http import VerificationRequired, source_http
+lazy from animelab.services.extractors import extractor_registry
+lazy from animelab.services.sources.french_manga import scraping_service
+lazy from animelab.services.network.http import VerificationRequired, source_http
 
 logger = logging.getLogger("animelab.french_stream")
 

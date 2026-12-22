@@ -240,9 +240,12 @@ def checksums():
         raise RuntimeError('Release is incomplete or contains unexpected platform archives')
     if '--include-android' in sys.argv[3:]:
         apk = f'AnimeLab-{tag}-Android-arm64.apk'
+        standard_apk = f'AnimeLab-{tag}-Android-standard-arm64.apk'
         manifests = {f'AnimeLab-{tag}-{label}-build-info.json' for label in
                      ('Windows-x64', 'Linux-x64', 'macOS-arm64', 'macOS-x64')}
         expected_files = {p.name for p in archives} | manifests | {apk, 'Android-build-info.json'}
+        if (root / standard_apk).is_file():
+            expected_files.add(standard_apk)
         actual_files = {p.name for p in root.iterdir() if p.name != 'SHA256SUMS.txt'}
         if actual_files != expected_files:
             raise RuntimeError('Unified release is incomplete or contains unexpected files')

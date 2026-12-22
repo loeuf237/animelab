@@ -51,7 +51,7 @@ def parse_allowed_hosts(value: str | None) -> list[str]:
 def _default_chrome_user_agent() -> str:
     return (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+        "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
     )
 
 

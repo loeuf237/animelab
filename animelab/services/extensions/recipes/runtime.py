@@ -13,7 +13,7 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, quote, quote_plus, urlencode, urljoin, urlparse
 
-from bs4 import BeautifulSoup
+lazy from bs4 import BeautifulSoup
 
 from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 from animelab.services.network.http import VerificationRequired, source_http

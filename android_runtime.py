@@ -286,7 +286,11 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     hooks = jclass("com.animan.app.NativeHooks")
     storage = jclass("com.animan.app.StorageAccess")
     engine_host = jclass("com.animan.app.EngineHost")
-    update_environment(ANIMELAB_RELEASE_VERSION=str(jclass('com.animan.app.BuildConfig').RELEASE_VERSION))
+    build_config = jclass("com.animan.app.BuildConfig")
+    update_environment(
+        ANIMELAB_RELEASE_VERSION=str(build_config.RELEASE_VERSION),
+        ANIMELAB_ANDROID_FLAVOR=str(getattr(build_config, "DISTRIBUTION_FLAVOR", "full")),
+    )
     platform_events.storage_status_handler = lambda: json.loads(str(storage.status()))
     platform_events.storage_action_handler = lambda action: json.loads(str(storage.request(action)))
     platform_events.exported_copy_exists_handler = lambda uri: bool(hooks.exportedCopyExists(uri))
@@ -296,10 +300,13 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
         str(hooks.readExportedCopyBase64(uri, int(offset), int(length)))
     )
     platform_events.delete_exported_copy_handler = lambda uri: bool(hooks.deleteExportedCopy(uri))
-    extension_bridge = jclass("com.animan.app.ExtensionBridge")
-    platform_events.app_update_install_handler = lambda path: json.loads(str(extension_bridge.installAppUpdate(path)))
-    platform_events.app_update_status_handler = lambda op_id: json.loads(str(extension_bridge.appUpdateStatus(op_id or "")))
-    platform_events.app_update_confirm_handler = lambda op_id, path: json.loads(str(extension_bridge.confirmAppUpdate(op_id or "", path or "")))
+    platform_events.export_update_apk_handler = lambda path: str(hooks.exportUpdateApk(path))
+    platform_events.delete_update_apk_handler = lambda uri: bool(hooks.deleteUpdateApk(uri))
+    if bool(build_config.EXTENSION_RUNTIME_ENABLED):
+        extension_bridge = jclass("com.animan.app.ExtensionBridge")
+        platform_events.app_update_install_handler = lambda path: json.loads(str(extension_bridge.installAppUpdate(path)))
+        platform_events.app_update_status_handler = lambda op_id: json.loads(str(extension_bridge.appUpdateStatus(op_id or "")))
+        platform_events.app_update_confirm_handler = lambda op_id, path: json.loads(str(extension_bridge.confirmAppUpdate(op_id or "", path or "")))
 
     import run
     from animelab.security.android import AndroidSessionMiddleware
@@ -360,6 +367,14 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
         except Exception as failure:
             import logging
             logging.getLogger('animelab.download_manager').warning('Nettoyage stockage ignoré (%s)', type(failure).__name__)
+        try:
+            from animelab.services.app.updates import app_updates
+            await asyncio.to_thread(app_updates.cleanup_applied_updates)
+        except asyncio.CancelledError:
+            raise
+        except Exception as failure:
+            import logging
+            logging.getLogger('animelab.app_updates').warning('Nettoyage APK mise à jour ignoré (%s)', type(failure).__name__)
 
     @asynccontextmanager
     async def lifespan(app):

@@ -31,10 +31,23 @@ if getenv("ANIMAN_LOG_FILE"):
     logging.getLogger().addHandler(logging.FileHandler(getenv("ANIMAN_LOG_FILE"), encoding="utf-8"))
 
 
+_DLL_DIR_HANDLES = []
+
+
 def configure_bundled_tools():
     if getattr(sys, "frozen", False):
-        directory = Path(sys._MEIPASS) / "bin"
-        os.environ["PATH"] = str(directory) + os.pathsep + os.environ.get("PATH", "")
+        meipass = Path(sys._MEIPASS)
+        extra_paths = [str(meipass / "bin")]
+        if sys.platform == "win32":
+            dll_dirs = [meipass, *sorted(p for p in meipass.glob("*.libs") if p.is_dir())]
+            for candidate in dll_dirs:
+                extra_paths.append(str(candidate))
+                if hasattr(os, "add_dll_directory"):
+                    try:
+                        _DLL_DIR_HANDLES.append(os.add_dll_directory(str(candidate)))
+                    except OSError:
+                        pass
+        os.environ["PATH"] = os.pathsep.join(extra_paths) + os.pathsep + os.environ.get("PATH", "")
 
 
 def find_available_port(default_port=8080):

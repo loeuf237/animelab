@@ -67,7 +67,7 @@ jobs:
         run: npm ci && npm run build
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -88,15 +88,19 @@ jobs:
         run: python scripts/android_native_wheels.py
       - name: Build optimized application with the real Python and native bridges
         working-directory: android
-        run: ./gradlew :app:assembleValidation :app:assembleValidationAndroidTest -Panimelab.isolatedValidation=true --no-daemon --max-workers=2
+        run: ./gradlew :app:assembleFullValidation :app:assembleFullValidationAndroidTest :app:assembleStandardValidation -Panimelab.isolatedValidation=true --no-daemon --max-workers=2
       - name: Check every packaged native library for 16 KiB alignment
         run: |
           mkdir -p android-validation
-          cp android/app/build/outputs/apk/validation/app-validation.apk android-validation/AnimeLab-Android-under-test.apk
-          cp android/app/build/outputs/apk/androidTest/validation/app-validation-androidTest.apk android-validation/AnimeLab-instrumentation.apk
-          python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --validation --optimized
+          cp android/app/build/outputs/apk/full/validation/app-full-validation.apk android-validation/AnimeLab-Android-under-test.apk
+          cp android/app/build/outputs/apk/androidTest/full/validation/app-full-validation-androidTest.apk android-validation/AnimeLab-instrumentation.apk
+          cp android/app/build/outputs/apk/standard/validation/app-standard-validation.apk android-validation/AnimeLab-Android-standard-under-test.apk
+          python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --validation --optimized --flavor full
+          python scripts/android_release.py android-validation/AnimeLab-Android-standard-under-test.apk android-validation --validation --optimized --flavor standard
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-under-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-standard-under-test.apk
           python scripts/android_apk_size.py android-validation/AnimeLab-Android-under-test.apk --output android-validation/size
+          python scripts/android_apk_size.py android-validation/AnimeLab-Android-standard-under-test.apk --output android-validation/size-standard
       - uses: actions/upload-artifact@v4
         with:
           name: extension-animelab-integration-arm64

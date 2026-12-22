@@ -1,5 +1,4 @@
 """Structured error taxonomy, i18n key mapping, and RFC 9457-aligned Problem schema."""
-from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -33,16 +32,16 @@ Action = Literal[
 
 ErrorParam = str | int | float | bool
 
-ACTIONS: dict[Category, Action] = {
+ACTIONS: frozendict[Category, Action] = frozendict({
     "protection": "verify",
     "network": "retry",
     "rate_limit": "wait",
     "media": "retry",
     "permission": "storage_settings",
     "export": "retry_export",
-}
+})
 
-CATEGORY_I18N_KEYS: dict[Category, str] = {
+CATEGORY_I18N_KEYS: frozendict[Category, str] = frozendict({
     "protection": "errors.category.protection",
     "network": "errors.category.network",
     "rate_limit": "errors.category.rate_limit",
@@ -53,9 +52,9 @@ CATEGORY_I18N_KEYS: dict[Category, str] = {
     "conflict": "errors.category.conflict",
     "not_found": "errors.category.not_found",
     "internal": "errors.category.internal",
-}
+})
 
-CODE_I18N_KEYS: dict[str, str] = {
+CODE_I18N_KEYS: frozendict[str, str] = frozendict({
     "extension_reference_budget": "errors.code.extension_reference_budget",
     "extension_reference_invalid": "errors.code.extension_reference_invalid",
     "extension_reference_too_large": "errors.code.extension_reference_too_large",
@@ -75,7 +74,7 @@ CODE_I18N_KEYS: dict[str, str] = {
     "geo_blocked": "errors.code.geo_blocked",
     "storage_permission_required": "errors.code.storage_permission_required",
     "upstream_error": "errors.code.upstream_error",
-}
+})
 
 MESSAGES: dict[str, str] = {
     str(key): str(val)

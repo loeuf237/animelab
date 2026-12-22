@@ -179,14 +179,14 @@ test('permission buttons invoke the actual native actions only on explicit click
   await page.getByRole('button', { name: 'Suivant', exact: true }).click()
   await page.getByRole('button', { name: 'Utiliser Downloads/AnimeLab', exact: true }).click()
   await page.getByRole('button', { name: 'Suivant', exact: true }).click()
-  await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
+  await expect(page.getByText('Installation des extensions')).toHaveCount(0)
   await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
   await page.getByRole('button', { name: 'Autoriser', exact: true }).first().click()
   expect(
     requests
       .filter((r) => ['install_apps', 'notifications', 'battery'].includes(r.body?.action))
       .map((r) => r.body.action),
-  ).toEqual(['install_apps', 'notifications', 'battery'])
+  ).toEqual(['notifications', 'battery'])
 })
 
 test('system theme follows OS changes and preserves an explicit override', async ({ page }) => {
@@ -606,4 +606,227 @@ test('returning users land on library by default, home prefetches lazily and pro
   await expect(page.locator('.proxy-experimental-notice')).toContainText(
     'n’est plus chargée automatiquement au démarrage',
   )
+})
+
+test('android update modal pre-selects the installed flavor while keeping both APKs selectable', async ({
+  page,
+}) => {
+  const fullUrl =
+    'https://github.com/loeuf237/animelab/releases/download/v0.4.12/AnimeLab-v0.4.12-Android-arm64.apk'
+  const standardUrl =
+    'https://github.com/loeuf237/animelab/releases/download/v0.4.12/AnimeLab-v0.4.12-Android-standard-arm64.apk'
+
+  for (const [flavor, expectedUrl] of [
+    ['standard', standardUrl],
+    ['full', fullUrl],
+  ]) {
+    await mockApp(page, { lang: 'en' })
+    await page.route('**/api/app/startup', (route) =>
+      route.fulfill({
+        json: {
+          preferences: {
+            onboardingCompleted: false,
+            theme: 'dark',
+            palette: 'teal',
+            checkUpdates: true,
+            updateChannel: 'beta',
+          },
+          currentVersion: '0.4.11',
+          runtime: 'android',
+          androidFlavor: flavor,
+          os: 'android',
+          architecture: 'arm64',
+          storageEditable: false,
+          downloadDirectory: '/downloads/AnimeLab',
+          native: {
+            android: true,
+            apiLevel: 29,
+            mode: 'downloads',
+            authorized: true,
+            destination: 'Downloads/AnimeLab',
+            selectionPending: false,
+            storageChosen: true,
+            apkInstallSupported: flavor === 'full',
+            notificationsGranted: false,
+            installAppsGranted: false,
+            batteryUnrestricted: false,
+            error: null,
+          },
+        },
+      }),
+    )
+    await page.route('**/api/app/updates', (route) =>
+      route.fulfill({
+        json: {
+          status: 'available',
+          currentVersion: '0.4.11',
+          channel: 'beta',
+          release: {
+            version: 'v0.4.12',
+            notes: '- Dual Android variants',
+            url: 'https://github.com/loeuf237/animelab/releases/tag/v0.4.12',
+            assets: [
+              {
+                name: 'AnimeLab-v0.4.12-Android-arm64.apk',
+                label: 'AnimeLab-v0.4.12-Android-arm64.apk',
+                url: fullUrl,
+                size: 58_000_000,
+              },
+              {
+                name: 'AnimeLab-v0.4.12-Android-standard-arm64.apk',
+                label: 'AnimeLab-v0.4.12-Android-standard-arm64.apk',
+                url: standardUrl,
+                size: 55_000_000,
+              },
+            ],
+          },
+        },
+      }),
+    )
+    await page.goto('/app/')
+    await expect(page.getByRole('heading', { name: 'New version available!' })).toBeVisible()
+    const select = page.locator('.setup-field select')
+    await expect(select).toHaveValue(expectedUrl)
+    await expect(select.locator('option')).toHaveCount(2)
+  }
+})
+
+test('android settings allow switching between standard and full editions and show recoverable APK controls', async ({
+  page,
+}) => {
+  const requests = []
+  await mockApp(page, { lang: 'fr' })
+  let currentInstallStatus = {
+    state: 'idle',
+    version: null,
+    assetName: null,
+    targetFlavor: null,
+    downloadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+    filePath: null,
+    exportedPath: null,
+    manualInstallRequired: false,
+    installDir: null,
+    executablePath: null,
+    operationId: null,
+    restartRequired: false,
+    message: null,
+    error: null,
+  }
+  await page.route('**/api/app/startup', (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          onboardingCompleted: true,
+          theme: 'dark',
+          palette: 'teal',
+          checkUpdates: false,
+          updateChannel: 'beta',
+        },
+        currentVersion: '0.4.12',
+        runtime: 'android',
+        androidFlavor: 'standard',
+        os: 'android',
+        architecture: 'arm64',
+        storageEditable: false,
+        downloadDirectory: '/downloads/AnimeLab',
+        native: {
+          android: true,
+          apiLevel: 29,
+          mode: 'downloads',
+          authorized: true,
+          destination: 'Downloads/AnimeLab',
+          selectionPending: false,
+          storageChosen: true,
+          apkInstallSupported: false,
+          notificationsGranted: true,
+          installAppsGranted: false,
+          batteryUnrestricted: true,
+          error: null,
+        },
+      },
+    }),
+  )
+  await page.route('**/api/app/updates/install', (route) => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON()
+      requests.push({ path: '/api/app/updates/install', body })
+      currentInstallStatus = {
+        ...currentInstallStatus,
+        state: 'completed',
+        version: 'v0.4.12',
+        assetName: 'AnimeLab-v0.4.12-Android-arm64.apk',
+        targetFlavor: body.targetFlavor,
+        percent: 100,
+        exportedPath: 'Downloads/AnimeLab/AnimeLab-v0.4.12-Android-arm64.apk',
+        manualInstallRequired: true,
+        message:
+          'APK vérifié enregistré dans Downloads/AnimeLab/AnimeLab-v0.4.12-Android-arm64.apk.',
+      }
+      return route.fulfill({ json: currentInstallStatus })
+    }
+    return route.fulfill({ json: currentInstallStatus })
+  })
+  await page.route('**/api/app/updates/cleanup', (route) => {
+    requests.push({ path: '/api/app/updates/cleanup' })
+    currentInstallStatus = {
+      ...currentInstallStatus,
+      state: 'idle',
+      exportedPath: null,
+      manualInstallRequired: false,
+      message: null,
+    }
+    return route.fulfill({
+      json: { ok: true, removedPrivate: 0, removedExported: 1, removedOrphans: 0 },
+    })
+  })
+  await page.route('**/api/system/android/storage', (route) => {
+    const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null
+    if (body?.action) requests.push({ path: '/api/system/android/storage', body })
+    return route.fulfill({
+      json: {
+        android: true,
+        apiLevel: 29,
+        mode: 'downloads',
+        authorized: true,
+        destination: 'Downloads/AnimeLab',
+        selectionPending: false,
+        storageChosen: true,
+        apkInstallSupported: false,
+        notificationsGranted: true,
+        installAppsGranted: false,
+        batteryUnrestricted: true,
+        error: null,
+      },
+    })
+  })
+
+  await page.goto('/app/settings?tab=system')
+  await expect(page.getByText('Standard (sans Anikku)')).toBeVisible()
+  const switchBtn = page.getByRole('button', {
+    name: /Passer à l’édition complète \(Anikku\)/,
+  })
+  await expect(switchBtn).toBeVisible()
+  await switchBtn.click()
+
+  expect(
+    requests.some((r) => r.path === '/api/app/updates/install' && r.body?.targetFlavor === 'full'),
+  ).toBe(true)
+  await expect(
+    page.getByText(
+      'APK vérifié disponible dans : Downloads/AnimeLab/AnimeLab-v0.4.12-Android-arm64.apk',
+    ),
+  ).toBeVisible()
+
+  await page.locator('.exported-apk-box').getByRole('button', { name: 'Ouvrir le dossier' }).click()
+  expect(
+    requests.some(
+      (r) => r.path === '/api/system/android/storage' && r.body?.action === 'open_downloads',
+    ),
+  ).toBe(true)
+
+  await page.getByRole('button', { name: /Supprimer l’APK téléchargé/ }).click()
+  expect(requests.some((r) => r.path === '/api/app/updates/cleanup')).toBe(true)
+  await expect(page.locator('.exported-apk-box')).toHaveCount(0)
 })

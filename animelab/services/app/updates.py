@@ -111,16 +111,27 @@ def normalize_feed(payload, channel):
     return max(releases, key=lambda item: item[0])[1] if releases else None
 
 
-def select_platform_asset(assets, runtime=None, os_name=None, arch=None):
+def _is_standard_android_apk(name: str) -> bool:
+    lower = name.lower()
+    return lower.endswith('.apk') and ('-standard-' in lower or '-standard.apk' in lower)
+
+
+def select_platform_asset(assets, runtime=None, os_name=None, arch=None, android_flavor=None):
     if not assets:
         return None
     rt = runtime or ('android' if IS_ANDROID else 'desktop')
     system = (os_name or ('android' if IS_ANDROID else platform.system())).lower()
     machine = (arch or platform.machine()).lower()
     if rt == 'android' or system == 'android':
-        for asset in assets:
-            if asset['name'].lower().endswith('.apk'):
-                return asset
+        apks = [asset for asset in assets if asset['name'].lower().endswith('.apk')]
+        if apks:
+            raw_flavor = android_flavor if android_flavor is not None else (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '')
+            flavor = raw_flavor.strip().lower()
+            want_standard = flavor == 'standard'
+            for asset in apks:
+                if _is_standard_android_apk(asset['name']) == want_standard:
+                    return asset
+            return apks[0]
     for asset in assets:
         lower = asset['name'].lower()
         if system == 'windows' and 'windows' in lower:
@@ -353,19 +364,41 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+PENDING_APK_MANIFEST = 'pending-apk.json'
+
+
+def current_android_flavor() -> str:
+    raw = (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '').strip().lower()
+    return 'standard' if raw == 'standard' else 'full'
+
+
+def _infer_apk_flavor(asset_name: str | None) -> str | None:
+    if not asset_name or not asset_name.lower().endswith('.apk'):
+        return None
+    return 'standard' if _is_standard_android_apk(asset_name) else 'full'
+
+
 class AppUpdates:
     def __init__(self):
         self.cache = {}
         self.lock = asyncio.Lock()
         self._install_task: asyncio.Task | None = None
-        self._install_state: dict[str, Any] = {
+        self._install_state: dict[str, Any] = self._idle_state()
+
+    @staticmethod
+    def _idle_state() -> dict[str, Any]:
+        return {
             'state': 'idle',
             'version': None,
             'assetName': None,
+            'targetFlavor': None,
             'downloadedBytes': 0,
             'totalBytes': 0,
             'percent': 0,
             'filePath': None,
+            'exportedUri': None,
+            'exportedPath': None,
+            'manualInstallRequired': False,
             'installDir': None,
             'executablePath': None,
             'operationId': None,
@@ -373,6 +406,185 @@ class AppUpdates:
             'message': None,
             'error': None,
         }
+
+    def _updates_dir(self) -> Path:
+        return Path(settings.CACHE_DIR) / 'app-updates'
+
+    def _pending_manifest_path(self) -> Path:
+        return self._updates_dir() / PENDING_APK_MANIFEST
+
+    def _read_pending_apk(self) -> dict[str, Any] | None:
+        manifest = self._pending_manifest_path()
+        if not manifest.is_file():
+            return None
+        try:
+            data = json.loads(manifest.read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    def _write_pending_apk(self, record: dict[str, Any]) -> None:
+        manifest = self._pending_manifest_path()
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = manifest.with_name(manifest.name + '.tmp')
+        tmp.write_text(json.dumps(record, indent=2), encoding='utf-8')
+        tmp.replace(manifest)
+
+    def _clear_pending_apk(self) -> None:
+        try:
+            self._pending_manifest_path().unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def _export_apk_for_user(self, dest_path: Path) -> tuple[str | None, str | None]:
+        if not dest_path.is_file() or not dest_path.name.lower().endswith('.apk'):
+            return None, None
+        try:
+            uri = platform_events.export_update_apk(str(dest_path))
+        except Exception:
+            logger.warning('Failed to export verified update APK to user storage', exc_info=True)
+            return None, None
+        if not uri:
+            return None, None
+        destination = 'Downloads/AnimeLab'
+        try:
+            storage = platform_events.storage_status()
+            if isinstance(storage, dict) and storage.get('destination'):
+                destination = str(storage['destination'])
+        except Exception:
+            pass
+        friendly = f'{destination.rstrip("/")}/{dest_path.name}'
+        return uri, friendly
+
+    def _safe_update_apk_path(self, raw_path: str | Path | None) -> Path | None:
+        """Confine private APK deletion strictly to direct non-symlink .apk children of app-updates/."""
+        if not raw_path:
+            return None
+        try:
+            candidate = Path(raw_path)
+            if candidate.is_symlink():
+                return None
+            updates_root = self._updates_dir().resolve()
+            resolved = candidate.resolve(strict=False)
+            if resolved.parent != updates_root:
+                return None
+            if not resolved.name.lower().endswith('.apk'):
+                return None
+            if not resolved.is_file():
+                return None
+            return resolved
+        except OSError:
+            return None
+
+    def _purge_update_artifacts(
+        self,
+        *,
+        private_path: str | Path | None = None,
+        exported_uri: str | None = None,
+        clear_manifest: bool = True,
+    ) -> dict[str, int]:
+        removed_private = 0
+        removed_exported = 0
+        candidates: set[Path] = set()
+        safe_direct = self._safe_update_apk_path(private_path)
+        if safe_direct is not None:
+            candidates.add(safe_direct)
+        pending = self._read_pending_apk()
+        if pending:
+            safe_pending = self._safe_update_apk_path(pending.get('privatePath'))
+            if safe_pending is not None:
+                candidates.add(safe_pending)
+            if not exported_uri and pending.get('exportedUri'):
+                exported_uri = str(pending['exportedUri'])
+        for path in candidates:
+            try:
+                if not path.is_symlink() and path.is_file():
+                    path.unlink()
+                    removed_private += 1
+            except OSError:
+                pass
+        if exported_uri:
+            try:
+                if platform_events.delete_update_apk(str(exported_uri)):
+                    removed_exported += 1
+            except Exception:
+                logger.warning('Failed to delete exported update APK copy', exc_info=True)
+        if clear_manifest:
+            self._clear_pending_apk()
+        return {'removedPrivate': removed_private, 'removedExported': removed_exported}
+
+    def cleanup_applied_updates(self, force: bool = False) -> dict[str, int]:
+        """Purge staged & exported update APKs once installed (or when forced).
+
+        If a previous update or edition switch has NOT yet been applied (e.g.
+        the Android installer failed or the user has not tapped the APK yet),
+        preserve the user-visible exported APK so they can retry manually.
+        Never purges while an update download task is actively running.
+        """
+        if self._install_task is not None and not self._install_task.done():
+            return {'removedPrivate': 0, 'removedExported': 0, 'removedOrphans': 0, 'skippedActive': 1}
+        stats = {'removedPrivate': 0, 'removedExported': 0, 'removedOrphans': 0}
+        pending = self._read_pending_apk()
+        keep_private: Path | None = None
+        if pending:
+            applied = force
+            if not applied:
+                target_version = str(pending.get('version') or '')
+                target_flavor = pending.get('targetFlavor')
+                try:
+                    version_ok = bool(target_version) and version_key(current_version()) >= version_key(target_version)
+                except ValueError:
+                    version_ok = False
+                flavor_ok = (not target_flavor) or (not IS_ANDROID) or (current_android_flavor() == target_flavor)
+                applied = version_ok and flavor_ok
+            if applied:
+                purged = self._purge_update_artifacts(
+                    private_path=pending.get('privatePath'),
+                    exported_uri=pending.get('exportedUri'),
+                    clear_manifest=True,
+                )
+                stats['removedPrivate'] += purged['removedPrivate']
+                stats['removedExported'] += purged['removedExported']
+                if self._install_state.get('exportedUri') == pending.get('exportedUri'):
+                    self._install_state['exportedUri'] = None
+                    self._install_state['exportedPath'] = None
+                    self._install_state['filePath'] = None
+                    self._install_state['manualInstallRequired'] = False
+            else:
+                keep_private = self._safe_update_apk_path(pending.get('privatePath'))
+        elif force:
+            purged = self._purge_update_artifacts(
+                private_path=self._install_state.get('filePath'),
+                exported_uri=self._install_state.get('exportedUri'),
+                clear_manifest=True,
+            )
+            stats['removedPrivate'] += purged['removedPrivate']
+            stats['removedExported'] += purged['removedExported']
+            self._install_state = self._idle_state()
+
+        updates_dir = self._updates_dir()
+        if updates_dir.is_dir():
+            updates_root = updates_dir.resolve()
+            for entry in updates_dir.iterdir():
+                if entry.is_symlink() or not entry.is_file():
+                    continue
+                if entry.name == PENDING_APK_MANIFEST:
+                    continue
+                if not entry.name.lower().endswith(('.apk', '.part')):
+                    continue
+                try:
+                    resolved = entry.resolve(strict=False)
+                    if resolved.parent != updates_root:
+                        continue
+                    if keep_private is not None and resolved == keep_private:
+                        continue
+                    entry.unlink()
+                    stats['removedOrphans'] += 1
+                except OSError:
+                    pass
+        if force:
+            self._install_state = self._idle_state()
+        return stats
 
     def _apply_android_operation(self, op: dict) -> None:
         if op.get('id'):
@@ -391,19 +603,42 @@ class AppUpdates:
                 'Confirmez l’installation de la mise à jour dans la boîte de dialogue Android.'
             )
         elif op_state == 'installed':
+            self._purge_update_artifacts(
+                private_path=self._install_state.get('filePath'),
+                exported_uri=self._install_state.get('exportedUri'),
+                clear_manifest=True,
+            )
+            self._install_state['filePath'] = None
+            self._install_state['exportedUri'] = None
+            self._install_state['exportedPath'] = None
+            self._install_state['manualInstallRequired'] = False
             self._install_state['state'] = 'completed'
             self._install_state['error'] = None
             self._install_state['message'] = 'Mise à jour installée avec succès.'
         elif op_state == 'cancelled':
             self._install_state['state'] = 'cancelled'
             self._install_state['error'] = str(op.get('error')) if op.get('error') else None
-            self._install_state['message'] = (
-                'Installation annulée. Vous pouvez rouvrir l’installeur Android.'
-            )
+            exported_path = self._install_state.get('exportedPath')
+            if exported_path:
+                self._install_state['manualInstallRequired'] = True
+                self._install_state['message'] = (
+                    f'Installation annulée. Vous pouvez réessayer ou ouvrir l’APK dans {exported_path}.'
+                )
+            else:
+                self._install_state['message'] = (
+                    'Installation annulée. Vous pouvez rouvrir l’installeur Android.'
+                )
         else:
             self._install_state['state'] = 'failed'
             self._install_state['error'] = str(op.get('error') or 'package_installer_failed')
-            self._install_state['message'] = 'L’installation Android a échoué.'
+            exported_path = self._install_state.get('exportedPath')
+            if exported_path:
+                self._install_state['manualInstallRequired'] = True
+                self._install_state['message'] = (
+                    f'L’installation Android a échoué. L’APK vérifié reste disponible dans {exported_path} pour relancer manuellement.'
+                )
+            else:
+                self._install_state['message'] = 'L’installation Android a échoué.'
 
     def install_status(self):
         op_id = self._install_state.get('operationId')
@@ -418,6 +653,27 @@ class AppUpdates:
                     self._apply_android_operation(op)
             except Exception:
                 logger.exception('Failed to refresh native app update status')
+        if self._install_state.get('state') == 'idle':
+            pending = self._read_pending_apk()
+            if pending and pending.get('exportedPath'):
+                uri = pending.get('exportedUri')
+                exists = platform_events.exported_copy_exists(str(uri)) if uri else None
+                if exists is False:
+                    self._purge_update_artifacts(
+                        private_path=pending.get('privatePath'),
+                        exported_uri=None,
+                        clear_manifest=True,
+                    )
+                else:
+                    return {
+                        **self._install_state,
+                        'version': pending.get('version'),
+                        'assetName': pending.get('assetName'),
+                        'targetFlavor': pending.get('targetFlavor'),
+                        'exportedUri': uri,
+                        'exportedPath': pending.get('exportedPath'),
+                        'manualInstallRequired': True,
+                    }
         return dict(self._install_state)
 
     async def _download_redirect_checked(self, url: str, max_bytes: int, on_chunk=None) -> bytes:
@@ -473,7 +729,12 @@ class AppUpdates:
                 return parts[0].lower()
         raise ValueError(f'Asset {asset_name!r} missing from SHA256SUMS.txt')
 
-    async def start_install(self, url: str | None = None, channel: str = 'beta') -> dict:
+    async def start_install(
+        self,
+        url: str | None = None,
+        channel: str = 'beta',
+        target_flavor: str | None = None,
+    ) -> dict:
         if self._install_task is not None and not self._install_task.done():
             return self.install_status()
         check_result = await self.check(channel=channel)
@@ -485,30 +746,46 @@ class AppUpdates:
             asset = next((item for item in assets if item['url'] == url), None)
             if asset is None:
                 raise ValueError('Requested asset URL is not part of the verified release')
+        elif target_flavor in ('full', 'standard'):
+            want_standard = target_flavor == 'standard'
+            asset = next(
+                (
+                    item
+                    for item in assets
+                    if item['name'].lower().endswith('.apk')
+                    and _is_standard_android_apk(item['name']) == want_standard
+                ),
+                None,
+            )
+            if asset is None:
+                raise ValueError('Requested Android edition is not available in this release')
         else:
             asset = select_platform_asset(assets)
             if asset is None:
                 raise ValueError('No compatible asset found for this platform')
 
-        updates_dir = Path(settings.CACHE_DIR) / 'app-updates'
+        updates_dir = self._updates_dir()
         updates_dir.mkdir(parents=True, exist_ok=True)
         safe_name = re.sub(r'[^A-Za-z0-9._-]', '_', asset['name'])
         dest_path = updates_dir / safe_name
         total_hint = int(asset.get('size') or 0)
+        resolved_flavor = target_flavor if target_flavor in ('full', 'standard') else _infer_apk_flavor(asset['name'])
+        # If switching to a different APK than a previously abandoned one, purge the old copy first.
+        previous = self._read_pending_apk()
+        if previous and previous.get('assetName') != asset['name']:
+            self._purge_update_artifacts(
+                private_path=previous.get('privatePath'),
+                exported_uri=previous.get('exportedUri'),
+                clear_manifest=True,
+            )
         self._install_state = {
+            **self._idle_state(),
             'state': 'downloading',
             'version': release['version'],
             'assetName': asset['name'],
-            'downloadedBytes': 0,
+            'targetFlavor': resolved_flavor,
             'totalBytes': total_hint,
-            'percent': 0,
-            'filePath': None,
-            'installDir': None,
-            'executablePath': None,
-            'operationId': None,
-            'restartRequired': False,
             'message': 'Téléchargement de la mise à jour…',
-            'error': None,
         }
         self._install_task = asyncio.create_task(self._run_install(asset, release, dest_path, updates_dir))
         try:
@@ -589,11 +866,57 @@ class AppUpdates:
             self._install_state['message'] = 'Installation de la mise à jour…'
 
             lower_name = dest_path.name.lower()
-            if IS_ANDROID or (lower_name.endswith('.apk') and platform_events.app_update_install_handler is not None):
+            if lower_name.endswith('.apk'):
+                # Always export a user-visible copy to Downloads/AnimeLab before
+                # handing off to Android so the user can relaunch installation
+                # manually if the task fails or is interrupted; it is auto-purged
+                # once the new version/edition succeeds.
+                exported_uri, exported_path = await asyncio.to_thread(self._export_apk_for_user, dest_path)
+                if exported_uri:
+                    self._install_state['exportedUri'] = exported_uri
+                    self._install_state['exportedPath'] = exported_path
+                pending_record = {
+                    'version': release['version'],
+                    'targetFlavor': self._install_state.get('targetFlavor') or _infer_apk_flavor(asset['name']),
+                    'assetName': asset['name'],
+                    'privatePath': str(dest_path),
+                    'exportedUri': exported_uri,
+                    'exportedPath': exported_path,
+                    'createdAt': time.time(),
+                }
+                self._write_pending_apk(pending_record)
+            if lower_name.endswith('.apk') and platform_events.app_update_install_handler is not None:
                 op = await asyncio.to_thread(platform_events.install_app_update, str(dest_path))
                 if not isinstance(op, dict):
                     raise RuntimeError('Android installer handler returned no status')
                 self._apply_android_operation(op)
+            elif IS_ANDROID and lower_name.endswith('.apk'):
+                exported_path = self._install_state.get('exportedPath')
+                if exported_path:
+                    # Standard flavor cannot invoke PackageInstaller in-app; keep only
+                    # the user-visible copy in Downloads/AnimeLab and purge the private copy.
+                    try:
+                        dest_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    self._install_state['filePath'] = None
+                    pending = self._read_pending_apk()
+                    if pending is not None:
+                        pending['privatePath'] = None
+                        self._write_pending_apk(pending)
+                    self._install_state['manualInstallRequired'] = True
+                    self._install_state['state'] = 'completed'
+                    self._install_state['message'] = (
+                        f'APK vérifié enregistré dans {exported_path}. '
+                        'Ouvrez le dossier Téléchargements et appuyez dessus pour installer ; il sera purgé automatiquement au démarrage suivant.'
+                    )
+                else:
+                    self._install_state['manualInstallRequired'] = True
+                    self._install_state['state'] = 'completed'
+                    self._install_state['message'] = (
+                        'Mise à jour vérifiée. L’édition Standard n’inclut pas la permission d’installation interne : '
+                        'ouvrez la page GitHub pour installer la nouvelle version.'
+                    )
             elif lower_name.endswith(('.zip', '.tar.gz')):
                 version_slug = re.sub(r'[^A-Za-z0-9._-]', '_', str(release['version']))
                 target_root = updates_dir / f'installed-{version_slug}'

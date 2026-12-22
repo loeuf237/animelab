@@ -12,7 +12,7 @@ val fixtures = tasks.register<Copy>("stageExtensionFixtures") {
     into(layout.buildDirectory.dir("generated/fixture-assets"))
 }
 val installerSource = tasks.register<Copy>("stagePackageInstaller") {
-    from(rootProject.file("app/src/main/java/com/animan/app")) { include("ExtensionPackages.kt") }
+    from(rootProject.file("app/src/full/java/com/animan/app")) { include("ExtensionPackages.kt") }
     into(layout.buildDirectory.dir("generated/package-installer/com/animan/app"))
 }
 android {

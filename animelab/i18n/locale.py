@@ -1,5 +1,4 @@
 """Manifest-backed locale metadata, request-scoped detection, and ContextVar management."""
-from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -83,14 +82,14 @@ def _load_manifest(locales_dir: Path | None = None) -> dict[str, object]:
 
 
 def _build_registry() -> tuple[
-    dict[str, LocaleMetadata],
+    frozendict[str, LocaleMetadata],
     tuple[str, ...],
     tuple[str, ...],
     str,
     str,
     str,
-    dict[str, str],
-    dict[str, str],
+    frozendict[str, str],
+    frozendict[str, str],
 ]:
     raw = _load_manifest()
     source_language = str(raw.get("sourceLanguage") or "en")
@@ -136,14 +135,14 @@ def _build_registry() -> tuple[
     if source_language not in metadata and supported:
         source_language = supported[0]
     return (
-        metadata,
+        frozendict(metadata),
         supported,
         official,
         source_language,
         default_language,
         contribute_url,
-        exact_lookup,
-        primary_lookup,
+        frozendict(exact_lookup),
+        frozendict(primary_lookup),
     )
 
 

@@ -406,6 +406,18 @@
         </p>
       </template>
     </ConfirmDialog>
+    <ConfirmDialog
+      :open="installPermissionOpen"
+      :title="$t('ui.installation_permission_required')"
+      :confirm-label="$t('ui.allow_in_android')"
+      :busy="installPermissionBusy"
+      @cancel="cancelInstallPermission"
+      @confirm="authorizeInstallApps"
+    >
+      <p>
+        {{ $t('ui.allow_animelab_to_install_unknown_apps_in_androi') }}
+      </p>
+    </ConfirmDialog>
   </section>
 </template>
 
@@ -460,6 +472,10 @@ const editing = ref<NativeSource | null>(null)
 const preferences = ref<NativePreference[]>([])
 const values = ref<Record<string, string | boolean | string[] | null>>({})
 const changed = new Set<string>()
+const installPermissionOpen = ref(false)
+const installPermissionBusy = ref(false)
+const awaitingInstallPermission = ref(false)
+let pendingInstallWork: (() => Promise<unknown>) | null = null
 let timer: ReturnType<typeof setInterval> | undefined
 let polling = false
 
@@ -678,36 +694,83 @@ async function cancelOperation(id: string) {
   await run(() => api.cancelAndroidInstallation(id))
 }
 
-async function installOrUpdatePackage(entry: ExtensionSource) {
-  busyPackages.value = new Set([...busyPackages.value, entry.pkg])
+function cancelInstallPermission() {
+  installPermissionOpen.value = false
+  awaitingInstallPermission.value = false
+  pendingInstallWork = null
+}
+
+async function ensureInstallPermission(work: () => Promise<unknown>): Promise<boolean> {
+  if (!available.value) {
+    await work()
+    return true
+  }
+  const storage = await api.getAndroidStorage().catch(() => null)
+  if (storage?.android && storage.installAppsGranted === false) {
+    pendingInstallWork = work
+    installPermissionOpen.value = true
+    return false
+  }
+  await work()
+  return true
+}
+
+async function authorizeInstallApps() {
+  if (installPermissionBusy.value) return
+  installPermissionBusy.value = true
+  error.value = ''
   try {
-    await run(() => api.updateExtension(entry.id))
+    const next = await api.androidStorageAction('install_apps')
+    if (next?.installAppsGranted) {
+      const work = pendingInstallWork
+      cancelInstallPermission()
+      if (work) await work()
+    } else {
+      awaitingInstallPermission.value = true
+    }
+  } catch (failure) {
+    error.value = failure instanceof Error ? failure.message : t('ui.operation_failed')
   } finally {
-    const next = new Set(busyPackages.value)
-    next.delete(entry.pkg)
-    busyPackages.value = next
+    installPermissionBusy.value = false
   }
 }
 
+async function installOrUpdatePackage(entry: ExtensionSource) {
+  await ensureInstallPermission(async () => {
+    busyPackages.value = new Set([...busyPackages.value, entry.pkg])
+    try {
+      await run(() => api.updateExtension(entry.id))
+    } finally {
+      const next = new Set(busyPackages.value)
+      next.delete(entry.pkg)
+      busyPackages.value = next
+    }
+  })
+}
+
 async function retryCatalogueInstall(entry: ExtensionSource) {
-  busyPackages.value = new Set([...busyPackages.value, entry.pkg])
-  try {
-    await run(() => api.toggleExtension(entry.id, true))
-  } finally {
-    const next = new Set(busyPackages.value)
-    next.delete(entry.pkg)
-    busyPackages.value = next
-  }
+  await ensureInstallPermission(async () => {
+    busyPackages.value = new Set([...busyPackages.value, entry.pkg])
+    try {
+      await run(() => api.toggleExtension(entry.id, true))
+    } finally {
+      const next = new Set(busyPackages.value)
+      next.delete(entry.pkg)
+      busyPackages.value = next
+    }
+  })
 }
 
 async function triggerUpdateAll() {
   if (updatingAll.value || busy.value) return
-  updatingAll.value = true
-  try {
-    await run(() => api.updateAllExtensions())
-  } finally {
-    updatingAll.value = false
-  }
+  await ensureInstallPermission(async () => {
+    updatingAll.value = true
+    try {
+      await run(() => api.updateAllExtensions())
+    } finally {
+      updatingAll.value = false
+    }
+  })
 }
 
 const confirmAction = ref<{ kind: 'trust' | 'uninstall'; extension: NativeExtension } | null>(null)
@@ -742,8 +805,10 @@ async function executeConfirmedAction() {
 async function importFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (file) await run(() => api.importAndroidAPK(file))
   input.value = ''
+  if (file) {
+    await ensureInstallPermission(() => run(() => api.importAndroidAPK(file)))
+  }
 }
 
 async function editPreferences(source: NativeSource) {
@@ -773,10 +838,20 @@ async function savePreferences() {
   })
 }
 
-function handleVisibilityOrFocus() {
-  if (!document.hidden && state.value?.available) {
-    void silentSync()
+async function handleVisibilityOrFocus() {
+  if (document.hidden || !state.value?.available) return
+  if (awaitingInstallPermission.value) {
+    const storage = await api.getAndroidStorage().catch(() => null)
+    if (storage?.installAppsGranted) {
+      const work = pendingInstallWork
+      cancelInstallPermission()
+      if (work) {
+        await work()
+        return
+      }
+    }
   }
+  void silentSync()
 }
 
 onMounted(async () => {
@@ -809,6 +884,7 @@ defineExpose({
   triggerUpdateAll,
   confirmOperation,
   cancelOperation,
+  ensureInstallPermission,
 })
 </script>
 

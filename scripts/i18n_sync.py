@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     p_check.add_argument(
         "--strict-all",
         action="store_true",
-        help="Require 100% key coverage for community languages as well as official ones",
+        help="Require 100%% key coverage for community languages as well as official ones",
     )
 
     p_init = sub.add_parser("init", help="Scaffold a new locale directory from the English source")

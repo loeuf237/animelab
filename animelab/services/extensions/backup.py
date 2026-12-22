@@ -29,10 +29,16 @@ def snapshot(service):
             'notice':'APK et recettes à revérifier avant activation ; aucune session ni préférence secrète sauvegardée.'}
 
 
-def export_backup(service, include_artifacts=False):
+def export_backup(service, include_artifacts=False, *, compression: str = 'deflate'):
     document=snapshot(service)
+    if compression == 'zstd':
+        zip_compression = zipfile.ZIP_ZSTANDARD
+    elif compression == 'deflate':
+        zip_compression = zipfile.ZIP_DEFLATED
+    else:
+        raise ValueError(f'Méthode de compression non prise en charge : {compression}')
     archive=io.BytesIO()
-    with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED) as output:
+    with zipfile.ZipFile(archive,'w',compression=zip_compression) as output:
         output.writestr('extensions.json',json.dumps(document,ensure_ascii=False))
         if include_artifacts:
             with service._get_conn() as conn:

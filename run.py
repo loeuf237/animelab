@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
-import uvicorn
+lazy import uvicorn
 
 from animelab.core.config import IS_ANDROID, settings
 from animelab import __version__
@@ -249,36 +249,23 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.ALLOWED_HOSTS, 
 if not PROGRESSIVE_BOOT:
     progressive_loader.mount_all_eager()
 
-_LAZY_RUN_ATTRS = {
-    "source_http": ("animelab.services.network.http", "source_http"),
-    "VerificationRequired": ("animelab.services.network.http", "VerificationRequired"),
-    "browser_verification": ("animelab.services.network.verification.browser", "browser_verification"),
-    "download_manager": ("animelab.services.downloads.manager", "download_manager"),
-    "scraping_service": ("animelab.services.sources.french_manga", "scraping_service"),
-    "voiranime_service": ("animelab.services.sources.voiranime", "voiranime_service"),
-    "animepahe_service": ("animelab.services.sources.animepahe", "animepahe_service"),
-    "watchdog_service": ("animelab.services.library.watchdog", "watchdog_service"),
-    "network_router": ("animelab.routers.network", "router"),
-    "anime_router": ("animelab.routers.anime", "router"),
-    "download_router": ("animelab.routers.download", "router"),
-    "library_router": ("animelab.routers.library", "router"),
-    "media_router": ("animelab.routers.media", "router"),
-    "extensions_router": ("animelab.routers.extensions", "router"),
-    "sources_router": ("animelab.routers.sources", "router"),
-    "subtitles_router": ("animelab.routers.subtitles", "router"),
-    "playback_router": ("animelab.routers.playback", "router"),
-    "i18n_router": ("animelab.routers.i18n", "router"),
-    "init_db": ("animelab.db.database", "init_db"),
-}
-
-
-def __getattr__(name: str):
-    if name not in _LAZY_RUN_ATTRS:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    module_name, attr_name = _LAZY_RUN_ATTRS[name]
-    value = getattr(importlib.import_module(module_name), attr_name)
-    globals()[name] = value
-    return value
+lazy from animelab.services.network.http import source_http, VerificationRequired
+lazy from animelab.services.network.verification.browser import browser_verification
+lazy from animelab.services.downloads.manager import download_manager
+lazy from animelab.services.sources.french_manga import scraping_service
+lazy from animelab.services.sources.voiranime import voiranime_service
+lazy from animelab.services.sources.animepahe import animepahe_service
+lazy from animelab.services.library.watchdog import watchdog_service
+lazy from animelab.routers.network import router as network_router
+lazy from animelab.routers.anime import router as anime_router
+lazy from animelab.routers.download import router as download_router
+lazy from animelab.routers.library import router as library_router
+lazy from animelab.routers.media import router as media_router
+lazy from animelab.routers.extensions import router as extensions_router
+lazy from animelab.routers.sources import router as sources_router
+lazy from animelab.routers.subtitles import router as subtitles_router
+lazy from animelab.routers.playback import router as playback_router
+lazy from animelab.db.database import init_db
 
 # Support SPA Vue 3 découplée (Mode hybride / production unifiée)
 frontend_dist = Path(__file__).parent / "frontend" / "dist"
@@ -315,7 +302,6 @@ def start_embedded_server(host: str = "0.0.0.0", port: int = 8080, data_dir: str
             Path(data_dir, "cache").mkdir(parents=True, exist_ok=True)
         except Exception:
             pass
-    import uvicorn
     logger.info("Démarrage du serveur embarqué AnimeLab sur %s:%d...", host, port)
     config = uvicorn.Config(
         app,
