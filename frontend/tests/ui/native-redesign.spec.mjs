@@ -449,6 +449,7 @@ test('AppUpdateSettings exposes Android confirmation and launch actions without 
   await page.setViewportSize({ width: 1280, height: 800 })
   await mockApp(page)
   const calls = []
+  let installStarted = false
   let applyCount = 0
 
   const releasePayload = {
@@ -483,6 +484,7 @@ test('AppUpdateSettings exposes Android confirmation and launch actions without 
       })
     }
     if (pathname === '/api/app/updates/install' && route.request().method() === 'POST') {
+      installStarted = true
       return route.fulfill({
         json: {
           state: 'waiting_user',
@@ -502,6 +504,26 @@ test('AppUpdateSettings exposes Android confirmation and launch actions without 
       })
     }
     if (pathname === '/api/app/updates/install' && route.request().method() === 'GET') {
+      if (!installStarted) {
+        return route.fulfill({
+          json: {
+            state: 'idle',
+            version: null,
+            assetName: null,
+            downloadedBytes: 0,
+            totalBytes: 0,
+            percent: 0,
+            filePath: null,
+            exportedPath: null,
+            installDir: null,
+            executablePath: null,
+            operationId: null,
+            restartRequired: false,
+            message: null,
+            error: null,
+          },
+        })
+      }
       const currentState =
         applyCount >= 3
           ? 'completed'
