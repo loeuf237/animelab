@@ -200,12 +200,13 @@ export interface NativePluginInfo {
   domains: string[]
   description: string
   author: string
-  origin: 'bundled' | 'installed' | 'local'
-  layer: 'bundled' | 'installed' | 'local'
+  origin: 'bundled' | 'installed' | 'local' | 'remote'
+  layer: 'bundled' | 'installed' | 'local' | 'remote'
   isBundled: boolean
   hasOverride: boolean
   enabled?: boolean
-  status: 'active' | 'disabled' | 'pending_approval' | 'rolled_back' | 'blocked' | 'error'
+  status:
+    'active' | 'disabled' | 'pending_approval' | 'rolled_back' | 'blocked' | 'error' | 'available'
   trusted: boolean
   pendingApproval: boolean
   sha256: string

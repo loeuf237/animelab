@@ -115,67 +115,80 @@
 
           <div class="native-plugin-actions">
             <button
-              v-if="plugin.pendingApproval"
+              v-if="plugin.origin === 'remote'"
               type="button"
               class="btn btn-primary btn-sm"
               :disabled="busy"
-              @click="trustPlugin(plugin)"
-            >
-              <ShieldCheck :size="14" />
-              {{ $t('ui.native_trust_button') }}
-            </button>
-            <button
-              v-if="plugin.updateAvailable"
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="busy"
+              :data-testid="`native-install-${plugin.id}`"
               @click="installPlugin(plugin.id)"
             >
               <Download :size="14" />
-              {{ $t('ui.update') }} ({{ plugin.availableVersion }})
+              {{ $t('ui.install') }}
             </button>
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busy || plugin.pendingApproval"
-              @click="diagnosePlugin(plugin.id)"
-            >
-              <Play :size="14" />
-              {{ $t('ui.native_test_button') }}
-            </button>
-            <button
-              v-if="plugin.hasOverride && plugin.isBundled"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busy"
-              @click="rollbackPlugin(plugin.id)"
-            >
-              <RotateCcw :size="14" />
-              {{ $t('ui.native_rollback_button') }}
-            </button>
-            <button
-              v-if="plugin.hasOverride && !plugin.isBundled"
-              type="button"
-              class="btn btn-secondary btn-sm danger-btn"
-              :disabled="busy"
-              :title="$t('ui.delete')"
-              @click="deletePlugin(plugin.id)"
-            >
-              <Trash2 :size="14" />
-              {{ $t('ui.delete') }}
-            </button>
-            <label class="native-toggle-switch" :title="plugin.name">
-              <input
-                type="checkbox"
-                role="switch"
-                :checked="plugin.enabled !== false"
+            <template v-else>
+              <button
+                v-if="plugin.pendingApproval"
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="busy"
+                @click="trustPlugin(plugin)"
+              >
+                <ShieldCheck :size="14" />
+                {{ $t('ui.native_trust_button') }}
+              </button>
+              <button
+                v-if="plugin.updateAvailable"
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="busy"
+                @click="installPlugin(plugin.id)"
+              >
+                <Download :size="14" />
+                {{ $t('ui.update') }} ({{ plugin.availableVersion }})
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
                 :disabled="busy || plugin.pendingApproval"
-                :aria-label="plugin.name"
-                :data-testid="`native-toggle-${plugin.id}`"
-                @change="togglePlugin(plugin, ($event.target as HTMLInputElement).checked)"
-              />
-              <span class="native-toggle-slider"></span>
-            </label>
+                @click="diagnosePlugin(plugin.id)"
+              >
+                <Play :size="14" />
+                {{ $t('ui.native_test_button') }}
+              </button>
+              <button
+                v-if="plugin.hasOverride && plugin.isBundled"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="busy"
+                @click="rollbackPlugin(plugin.id)"
+              >
+                <RotateCcw :size="14" />
+                {{ $t('ui.native_rollback_button') }}
+              </button>
+              <button
+                v-if="plugin.hasOverride && !plugin.isBundled"
+                type="button"
+                class="btn btn-secondary btn-sm danger-btn"
+                :disabled="busy"
+                :title="$t('ui.delete')"
+                @click="deletePlugin(plugin.id)"
+              >
+                <Trash2 :size="14" />
+                {{ $t('ui.delete') }}
+              </button>
+              <label class="native-toggle-switch" :title="plugin.name">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  :checked="plugin.enabled !== false"
+                  :disabled="busy || plugin.pendingApproval"
+                  :aria-label="plugin.name"
+                  :data-testid="`native-toggle-${plugin.id}`"
+                  @change="togglePlugin(plugin, ($event.target as HTMLInputElement).checked)"
+                />
+                <span class="native-toggle-slider"></span>
+              </label>
+            </template>
           </div>
         </article>
       </div>
@@ -351,12 +364,25 @@
 
             <div
               v-if="
+                plugin.origin === 'remote' ||
                 plugin.pendingApproval ||
                 plugin.updateAvailable ||
-                (plugin.hasOverride && plugin.isBundled)
+                (plugin.hasOverride && plugin.isBundled) ||
+                (plugin.hasOverride && !plugin.isBundled)
               "
               class="native-plugin-actions"
             >
+              <button
+                v-if="plugin.origin === 'remote'"
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="busy"
+                :data-testid="`native-install-${plugin.id}`"
+                @click="installPlugin(plugin.id)"
+              >
+                <Download :size="14" />
+                {{ $t('ui.install') }}
+              </button>
               <button
                 v-if="plugin.pendingApproval"
                 type="button"
@@ -386,6 +412,17 @@
               >
                 <RotateCcw :size="14" />
                 {{ $t('ui.native_rollback_button') }}
+              </button>
+              <button
+                v-if="plugin.hasOverride && !plugin.isBundled"
+                type="button"
+                class="btn btn-secondary btn-sm danger-btn"
+                :disabled="busy"
+                :title="$t('ui.delete')"
+                @click="deletePlugin(plugin.id)"
+              >
+                <Trash2 :size="14" />
+                {{ $t('ui.delete') }}
               </button>
             </div>
           </article>
@@ -473,12 +510,14 @@ function repoDisplayName(repo: NativePluginRepository): string {
 
 function originPillClass(origin: NativePluginInfo['origin']): string {
   if (origin === 'local' || origin === 'installed') return 'accent'
+  if (origin === 'remote') return 'muted'
   return 'ok'
 }
 
 function originLabel(origin: NativePluginInfo['origin']): string {
   if (origin === 'local') return t('ui.native_origin_local')
   if (origin === 'installed') return t('ui.native_origin_installed')
+  if (origin === 'remote') return t('ui.install')
   return t('ui.native_origin_bundled')
 }
 
@@ -597,6 +636,23 @@ async function refreshRepositories() {
     const data = await api.refreshNativePlugins()
     plugins.value = data.plugins || []
     repositories.value = data.repositories || []
+    const errors = data.errors || []
+    if (errors.length > 0) {
+      for (const err of errors) {
+        notifications.notify(`${err.url}: ${err.error}`, 'error')
+      }
+      return
+    }
+    const updatesCount = plugins.value.filter((p) => p.updateAvailable).length
+    const availableCount = plugins.value.filter((p) => p.origin === 'remote').length
+    if (updatesCount > 0 || availableCount > 0) {
+      notifications.notify(
+        `${updatesCount + availableCount} ${t('ui.update_s_available')}`,
+        'success',
+      )
+    } else {
+      notifications.notify(t('ui.list_refreshed'), 'info')
+    }
   })
 }
 

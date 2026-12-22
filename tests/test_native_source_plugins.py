@@ -408,3 +408,52 @@ def test_native_source_toggle_rest_endpoint(tmp_path: Path) -> None:
 
             missing = client.post("/api/extensions/native/does-not-exist/toggle", json={"enabled": False})
             assert missing.status_code == 404
+
+
+def test_remote_only_plugins_appear_as_available(tmp_path: Path) -> None:
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    mgr._remote_index = {
+        "youtube": {
+            "id": "youtube",
+            "name": "YouTube",
+            "version": "1.0.0",
+            "apiVersion": SDK_API_VERSION,
+            "kind": "source",
+            "format": "python",
+            "lang": "all",
+            "baseUrl": "https://www.youtube.com",
+            "domains": ["youtube.com", "youtu.be"],
+            "description": "YouTube source",
+            "author": "AnimeLab",
+            "sha256": "a" * 64,
+            "signature": "sig",
+            "downloadUrl": "https://repo.example/youtube-1.0.0.zip",
+        },
+        "youtube-extractor": {
+            "id": "youtube-extractor",
+            "name": "YouTube Extractor",
+            "version": "1.0.0",
+            "apiVersion": SDK_API_VERSION,
+            "kind": "extractor",
+            "format": "python",
+            "lang": "all",
+            "domains": ["youtube.com", "youtu.be"],
+            "sha256": "b" * 64,
+            "signature": "sig",
+            "downloadUrl": "https://repo.example/youtube-extractor-1.0.0.zip",
+        },
+    }
+    mgr._save_index_cache()
+    mgr.reload()
+
+    plugins_by_id = {p["id"]: p for p in mgr.list_plugins()["plugins"]}
+    assert "youtube" in plugins_by_id
+    assert plugins_by_id["youtube"]["origin"] == "remote"
+    assert plugins_by_id["youtube"]["status"] == "available"
+    assert plugins_by_id["youtube"]["kind"] == "source"
+    assert plugins_by_id["youtube"]["availableVersion"] == "1.0.0"
+
+    assert "youtube-extractor" in plugins_by_id
+    assert plugins_by_id["youtube-extractor"]["origin"] == "remote"
+    assert plugins_by_id["youtube-extractor"]["status"] == "available"
+    assert plugins_by_id["youtube-extractor"]["kind"] == "extractor"
