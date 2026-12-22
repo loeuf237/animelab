@@ -79,7 +79,7 @@ def _cleanup_stale_profiles(root: Path, max_age_seconds: float = 3600.0) -> None
     now = time.time()
     try:
         for entry in root.iterdir():
-            if not entry.is_dir():
+            if not entry.is_dir() or entry.name == "shared":
                 continue
             try:
                 if now - entry.stat().st_mtime > max_age_seconds:
@@ -88,6 +88,18 @@ def _cleanup_stale_profiles(root: Path, max_age_seconds: float = 3600.0) -> None
                 continue
     except OSError:
         pass
+
+
+def persistent_profile_dir() -> Path:
+    return settings.CACHE_DIR / "verification_profiles" / "shared"
+
+
+def clear_persistent_profile() -> bool:
+    target = persistent_profile_dir()
+    if not target.exists():
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return True
 
 
 class VerificationMechanism(Protocol):
@@ -103,15 +115,26 @@ class ChromiumVerification:
         selected = next((b for b in installed if b["name"] == browser), None) if browser else next(iter(installed), None)
         if not selected:
             raise ValueError("Aucun Chrome, Chromium, Edge ou Brave installé n’a été trouvé")
-        headless = service.configuration.snapshot()['headless']
+        cfg = service.configuration.snapshot()
+        headless = cfg['headless']
+        persist_sessions = bool(cfg.get('persistSessions', True))
         if not headless and os.name != "nt" and not os.getenv("DISPLAY") and not os.getenv("WAYLAND_DISPLAY") and sys.platform != 'darwin':
             raise ValueError("Cette machine ne dispose pas d’une session graphique")
         profiles_root = settings.CACHE_DIR / "verification_profiles"
         profiles_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         _cleanup_stale_profiles(profiles_root)
-        domain_hash = hashlib.sha256((domain + str(state.proxy)).encode()).hexdigest()[:24]
-        job_tag = (job.get('id') or uuid.uuid4().hex)[:12]
-        profile = profiles_root / f"{domain_hash}_{job_tag}"
+        shared_dir = profiles_root / "shared"
+        shared_busy = any(
+            existing.get('persistent_profile') and existing.get('profile_dir') == shared_dir
+            for existing in getattr(service, 'jobs', {}).values()
+        )
+        use_persistent = persist_sessions and not shared_busy
+        if use_persistent:
+            profile = shared_dir
+        else:
+            domain_hash = hashlib.sha256((domain + str(state.proxy)).encode()).hexdigest()[:24]
+            job_tag = (job.get('id') or uuid.uuid4().hex)[:12]
+            profile = profiles_root / f"{domain_hash}_{job_tag}"
         profile.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
             os.chmod(profile, 0o700)
@@ -154,11 +177,13 @@ class ChromiumVerification:
         job["headless"] = bool(headless)
         job["port_file"] = port_file
         job["profile_dir"] = profile
+        job["persistent_profile"] = use_persistent
         job['cdpStartTimeout'] = 30
         identity = await service._cdp(job, 'Browser.getVersion')
         service.transport.adopt_browser_identity(url, identity['userAgent'],
             (job['routeProxy'], job['routeGeneration']))
-        await service._cdp(job, 'Storage.clearCookies')
+        if not use_persistent:
+            await service._cdp(job, 'Storage.clearCookies')
         initial = snapshot(service.transport, url)
         job['initialCookieKeys'] = set(initial.keys())
         await self.push(service, job, list(initial.values()))
@@ -269,7 +294,7 @@ class ChromiumVerification:
                 except Exception:
                     pass
         profile_dir = job.get('profile_dir')
-        if profile_dir:
+        if profile_dir and not job.get('persistent_profile'):
             if os.name == 'nt':
                 await asyncio.sleep(0.25)
             await asyncio.to_thread(shutil.rmtree, profile_dir, True)

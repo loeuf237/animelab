@@ -178,6 +178,121 @@ async def save_browser_settings(request: Request):
         raise HTTPException(400, str(exc)) from exc
 
 
+class CookieImportBrowserRequest(BaseModel):
+    browser: str | None = None
+    profile: str | None = None
+    domain: str | None = None
+
+
+class CookieImportFileRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2 * 1024 * 1024)
+    domain: str | None = None
+
+
+@router.post('/verification/sessions/clear')
+async def clear_verification_sessions(request: Request):
+    local_only(request)
+    if browser_verification.jobs:
+        raise HTTPException(409, 'Close verification windows before clearing saved sessions')
+    from animelab.services.network.verification.platform import clear_persistent_profile
+    from animelab.services.network.verification.browser_import import clear_engine_cookies
+    profile_removed = False
+    if browser_verification.platform != 'android':
+        profile_removed = clear_persistent_profile()
+    cookies_cleared = clear_engine_cookies(source_http_module.source_http)
+    return {'success': True, 'profileRemoved': profile_removed, 'cookiesCleared': cookies_cleared}
+
+
+@router.get('/cookie-import/browsers')
+async def list_cookie_import_browsers(request: Request):
+    local_only(request)
+    if browser_verification.platform == 'android':
+        return {'available': False, 'enabled': False, 'browsers': []}
+    cfg = browser_verification.configuration.snapshot()
+    from animelab.services.network.verification.browser_import import detect_cookie_browsers
+    return {
+        'available': True,
+        'enabled': bool(cfg.get('importBrowserCookies', True)),
+        'selectedBrowser': cfg.get('cookieSourceBrowser', ''),
+        'browsers': detect_cookie_browsers(),
+    }
+
+
+def _cookie_import_domains(requested_domain: str | None) -> set[str]:
+    if requested_domain and requested_domain.strip():
+        clean = requested_domain.strip().lower()
+        domains = {clean}
+        if 'youtube.com' in clean or clean == 'youtu.be':
+            domains |= {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'}
+        return domains
+    return browser_verification._known_source_domains() | {
+        'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be',
+    }
+
+
+def _resume_imported_domains(result: dict, requested_domain: str | None) -> int:
+    if not result.get('imported'):
+        return 0
+    to_resume = set(result.get('touchedDomains') or ()) | set(result.get('domains') or ())
+    if requested_domain and requested_domain.strip():
+        to_resume.add(requested_domain.strip().lower())
+    resumed = 0
+    for dom in sorted(to_resume):
+        try:
+            resumed += int(download_manager.resume_verified_domain(dom) or 0)
+        except Exception:
+            pass
+    return resumed
+
+
+@router.post('/cookie-import/browser')
+async def import_cookies_from_browser_api(body: CookieImportBrowserRequest, request: Request):
+    local_only(request)
+    if browser_verification.platform == 'android':
+        raise HTTPException(409, 'Browser cookie import is only available on desktop')
+    cfg = browser_verification.configuration.snapshot()
+    if not cfg.get('importBrowserCookies', True):
+        raise HTTPException(409, 'Enable browser session import in Settings first')
+    browser = (body.browser or cfg.get('cookieSourceBrowser') or '').strip()
+    if not browser:
+        raise HTTPException(400, 'Select a compatible browser to import from')
+    import asyncio
+    from animelab.services.network.verification.browser_import import import_from_browser
+    try:
+        result = await asyncio.to_thread(
+            import_from_browser,
+            browser,
+            source_http_module.source_http,
+            _cookie_import_domains(body.domain),
+            profile=body.profile,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    resumed = _resume_imported_domains(result, body.domain)
+    return {'success': True, 'resumed': resumed, **result}
+
+
+@router.post('/cookie-import/file')
+async def import_cookies_from_file_api(body: CookieImportFileRequest, request: Request):
+    local_only(request)
+    if browser_verification.platform == 'android':
+        raise HTTPException(409, 'Browser cookie import is only available on desktop')
+    cfg = browser_verification.configuration.snapshot()
+    if not cfg.get('importBrowserCookies', True):
+        raise HTTPException(409, 'Enable browser session import in Settings first')
+    from animelab.services.network.verification.browser_import import import_from_netscape_file
+    try:
+        result = import_from_netscape_file(
+            body.content,
+            source_http_module.source_http,
+            _cookie_import_domains(body.domain),
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    resumed = _resume_imported_domains(result, body.domain)
+    return {'success': True, 'resumed': resumed, **result}
+
+
 @router.delete("/verification/{job_id}")
 async def cancel(job_id: str, request: Request):
     verification_only(request)

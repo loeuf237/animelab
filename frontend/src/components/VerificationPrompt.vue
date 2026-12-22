@@ -108,6 +108,48 @@
                 </template>
               </div>
             </template>
+            <div
+              v-if="verification.cookieImportEnabled"
+              class="verification-mode"
+              data-testid="verification-browser-cookie-import"
+            >
+              <strong>{{ $t('ui.import_from_installed_browser') }}</strong>
+              <div class="verification-cookie-import-row">
+                <select
+                  v-if="verification.cookieImportChoices.length"
+                  v-model="verification.cookieImportBrowser"
+                  :aria-label="$t('ui.cookie_source_browser')"
+                  data-testid="verification-cookie-browser-select"
+                >
+                  <option
+                    v-for="item in verification.cookieImportChoices"
+                    :key="item.value"
+                    :value="item.value"
+                  >
+                    {{ item.label }}
+                  </option>
+                </select>
+                <button
+                  v-if="verification.cookieImportChoices.length"
+                  type="button"
+                  class="btn btn-secondary"
+                  data-testid="verification-cookie-import-btn"
+                  :disabled="verification.busy || !verification.cookieImportBrowser"
+                  @click="verification.importCookiesForDomain(challenge.domain)"
+                >
+                  {{ $t('ui.import_and_retry') }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  data-testid="verification-cookie-file-btn"
+                  :disabled="verification.busy"
+                  @click="openCookieFileFor(challenge.domain)"
+                >
+                  {{ $t('ui.import_cookies_file') }}
+                </button>
+              </div>
+            </div>
             <a
               v-if="verification.preferredMode(challenge.domain)"
               class="verification-site-link"
@@ -123,6 +165,13 @@
       </template>
     </div>
 
+    <input
+      ref="cookieFileInput"
+      type="file"
+      accept=".txt,text/plain"
+      class="visually-hidden"
+      @change="onCookieFileSelected"
+    />
     <p v-if="verification.error" role="alert">{{ tx(verification.error) }}</p>
     <p v-if="verification.job && !unique.some((c) => c.domain === verification.job?.domain)">
       {{ $t('ui.a_verification_window_is_already_open_for') }} {{ tx(verification.job.domain) }}.
@@ -134,7 +183,7 @@
 </template>
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useVerificationStore } from '@/stores/verification'
 import type { VerificationCapability } from '@/types/api'
 import type { SourceChallenge } from '@/types'
@@ -142,6 +191,21 @@ import { detectBrowser } from '@/utils/browser'
 const currentBrowser = detectBrowser(navigator.userAgent)
 const props = defineProps<{ challenges: SourceChallenge[] }>()
 const verification = useVerificationStore()
+const cookieFileInput = ref<HTMLInputElement | null>(null)
+const pendingCookieDomain = ref('')
+function openCookieFileFor(domain: string) {
+  pendingCookieDomain.value = domain
+  cookieFileInput.value?.click()
+}
+async function onCookieFileSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const domain = pendingCookieDomain.value
+  input.value = ''
+  if (!file || !domain) return
+  const content = await file.text()
+  await verification.importCookieFileForDomain(domain, content)
+}
 function primaryLabel(domain: string) {
   const mode = verification.preferredMode(domain)
   if (mode === 'webview') return 'Vérifier dans la WebView'
@@ -224,5 +288,19 @@ onMounted(() => {
 }
 .managed-verification summary {
   cursor: pointer;
+}
+.verification-cookie-import-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 </style>

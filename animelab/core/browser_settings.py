@@ -5,6 +5,26 @@ from pathlib import Path
 import shutil
 import tempfile
 
+ALLOWED_COOKIE_BROWSERS = frozenset({
+    '', 'firefox', 'chrome', 'chromium', 'brave', 'edge', 'vivaldi', 'opera',
+})
+
+
+def _normalize_cookie_browser(raw: object) -> str:
+    if not isinstance(raw, str):
+        raise ValueError('cookieSourceBrowser must be a string')
+    clean = raw.strip()
+    if not clean:
+        return ''
+    if any(c in clean for c in '\x00\r\n/\\') or len(clean) > 160:
+        raise ValueError('Unsupported cookie source browser')
+    browser, _, profile = clean.partition(':')
+    browser_id = browser.strip().lower()
+    if browser_id not in ALLOWED_COOKIE_BROWSERS or not browser_id:
+        raise ValueError('Unsupported cookie source browser')
+    prof = profile.strip()
+    return f'{browser_id}:{prof}' if prof else browser_id
+
 
 def executable(value):
     if not isinstance(value, str) or len(value) > 4096 or any(c in value for c in '\x00\r\n'):
@@ -23,6 +43,9 @@ def executable(value):
 
 
 class VerificationSettings:
+    _REQUIRED_KEYS = {'chromiumPath', 'headless'}
+    _OPTIONAL_KEYS = {'persistSessions', 'importBrowserCookies', 'cookieSourceBrowser'}
+
     def __init__(self, path=None):
         self._path = Path(path) if path is not None else None
 
@@ -43,15 +66,50 @@ class VerificationSettings:
         path = os.getenv('ANIMELAB_CHROMIUM_PATH', data.get('chromiumPath', ''))
         headless = (os.environ['ANIMELAB_CHROMIUM_HEADLESS'].lower() in ('1', 'true', 'yes')
                     if 'ANIMELAB_CHROMIUM_HEADLESS' in os.environ else data.get('headless', False))
-        return {'chromiumPath': path, 'headless': bool(headless),
-                'managed': any(key in os.environ for key in ('ANIMELAB_CHROMIUM_PATH', 'ANIMELAB_CHROMIUM_HEADLESS'))}
+        persist = data.get('persistSessions', True)
+        import_cookies = data.get('importBrowserCookies', True)
+        try:
+            cookie_browser = _normalize_cookie_browser(str(data.get('cookieSourceBrowser', '') or ''))
+        except ValueError:
+            cookie_browser = ''
+        return {
+            'chromiumPath': path,
+            'headless': bool(headless),
+            'persistSessions': bool(persist),
+            'importBrowserCookies': bool(import_cookies),
+            'cookieSourceBrowser': cookie_browser,
+            'managed': any(key in os.environ for key in ('ANIMELAB_CHROMIUM_PATH', 'ANIMELAB_CHROMIUM_HEADLESS')),
+        }
 
     def save(self, data):
-        if not isinstance(data, dict) or set(data) != {'chromiumPath', 'headless'} or type(data['headless']) is not bool:
+        if not isinstance(data, dict):
             raise ValueError('Expected chromiumPath and a boolean headless setting')
+        keys = set(data)
+        if not self._REQUIRED_KEYS.issubset(keys) or not keys.issubset(self._REQUIRED_KEYS | self._OPTIONAL_KEYS):
+            raise ValueError('Expected chromiumPath and a boolean headless setting')
+        if type(data['headless']) is not bool:
+            raise ValueError('Expected chromiumPath and a boolean headless setting')
+        if 'persistSessions' in data and type(data['persistSessions']) is not bool:
+            raise ValueError('persistSessions must be a boolean')
+        if 'importBrowserCookies' in data and type(data['importBrowserCookies']) is not bool:
+            raise ValueError('importBrowserCookies must be a boolean')
+        cookie_browser = ''
+        if 'cookieSourceBrowser' in data:
+            cookie_browser = _normalize_cookie_browser(data['cookieSourceBrowser'])
         if self.snapshot()['managed']:
             raise ValueError('Browser settings are controlled by launcher or startup environment; change them there and restart')
-        values = {'chromiumPath': executable(data['chromiumPath']), 'headless': data['headless']}
+        current = self.snapshot()
+        values = {
+            'chromiumPath': executable(data['chromiumPath']),
+            'headless': data['headless'],
+            'persistSessions': data['persistSessions'] if 'persistSessions' in data else current['persistSessions'],
+            'importBrowserCookies': (
+                data['importBrowserCookies']
+                if 'importBrowserCookies' in data
+                else current['importBrowserCookies']
+            ),
+            'cookieSourceBrowser': cookie_browser if 'cookieSourceBrowser' in data else current['cookieSourceBrowser'],
+        }
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd, temporary = tempfile.mkstemp(dir=self.path.parent, prefix='.browser-')
         try:

@@ -26,6 +26,9 @@ export const useVerificationStore = defineStore('verification', () => {
   const browsers = ref<{ name: string }[]>([])
   const webviewAvailable = ref(false)
   const browser = ref('')
+  const cookieImportEnabled = ref(false)
+  const cookieImportChoices = ref<Array<{ value: string; label: string }>>([])
+  const cookieImportBrowser = ref('')
   const options = ref<NetworkOptions | null>(null)
   const isLoaded = computed(() => options.value !== null)
   const isRefreshing = ref(false)
@@ -107,6 +110,34 @@ export const useVerificationStore = defineStore('verification', () => {
             (hint ? browsers.value.find((b) => b.name.toLowerCase().includes(hint)) : null)?.name ||
             browsers.value[0]?.name ||
             ''
+        }
+        if (result.clientLocal && result.platform !== 'android' && !isAndroidNative()) {
+          try {
+            const cookieRes = await api.getCookieImportBrowsers()
+            cookieImportEnabled.value = Boolean(cookieRes.available && cookieRes.enabled)
+            const flat: Array<{ value: string; label: string }> = []
+            for (const b of cookieRes.browsers || []) {
+              if (!b.available) continue
+              const profs = b.profiles && b.profiles.length ? b.profiles : [{ id: '', name: '' }]
+              for (const p of profs) {
+                const value = p.id ? `${b.id}:${p.id}` : b.id
+                const label = p.name && profs.length > 1 ? `${b.name} — ${p.name}` : b.name
+                flat.push({ value, label })
+              }
+            }
+            cookieImportChoices.value = flat
+            if (!flat.some((c) => c.value === cookieImportBrowser.value)) {
+              const saved = cookieRes.selectedBrowser || ''
+              cookieImportBrowser.value =
+                (saved && flat.find((c) => c.value === saved)?.value) || flat[0]?.value || ''
+            }
+          } catch {
+            cookieImportEnabled.value = false
+            cookieImportChoices.value = []
+          }
+        } else {
+          cookieImportEnabled.value = false
+          cookieImportChoices.value = []
         }
       } catch {
         /* Retry on the next poll if the server is restarting. */
@@ -242,6 +273,44 @@ export const useVerificationStore = defineStore('verification', () => {
       busy.value = false
     }
   }
+  async function importCookiesForDomain(domain: string, browserSpec?: string) {
+    if (busy.value) return
+    const selected = (browserSpec || cookieImportBrowser.value || '').trim()
+    if (!selected) return
+    busy.value = true
+    error.value = ''
+    notice.value = ''
+    try {
+      const res = await api.importCookiesFromBrowser({ browser: selected, domain })
+      if (!res.imported) {
+        error.value = 'Aucun cookie correspondant trouvé pour cette source dans ce profil.'
+        return
+      }
+      await verified({ domain, resumed: res.resumed, accessVerified: true })
+    } catch (exc) {
+      error.value = exc instanceof Error ? exc.message : 'Impossible d’importer les cookies.'
+    } finally {
+      busy.value = false
+    }
+  }
+  async function importCookieFileForDomain(domain: string, content: string) {
+    if (busy.value || !content.trim()) return
+    busy.value = true
+    error.value = ''
+    notice.value = ''
+    try {
+      const res = await api.importCookiesFromFile({ content, domain })
+      if (!res.imported) {
+        error.value = 'Aucun cookie correspondant trouvé dans ce fichier.'
+        return
+      }
+      await verified({ domain, resumed: res.resumed, accessVerified: true })
+    } catch (exc) {
+      error.value = exc instanceof Error ? exc.message : 'Impossible d’importer le fichier.'
+    } finally {
+      busy.value = false
+    }
+  }
   async function cancel() {
     if (!job.value || busy.value) return
     busy.value = true
@@ -265,6 +334,9 @@ export const useVerificationStore = defineStore('verification', () => {
     sessions,
     browsers,
     browser,
+    cookieImportEnabled,
+    cookieImportChoices,
+    cookieImportBrowser,
     job,
     busy,
     error,
@@ -278,5 +350,7 @@ export const useVerificationStore = defineStore('verification', () => {
     complete,
     cancel,
     retry,
+    importCookiesForDomain,
+    importCookieFileForDomain,
   }
 })

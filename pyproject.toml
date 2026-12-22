@@ -25,6 +25,7 @@ dependencies = [
 desktop = [
     "pyside6-essentials>=6.12.1,<7",
     "pywebview==6.2.1",
+    "secretstorage>=3.3.3 ; sys_platform == 'linux'",
 ]
 dev = [
     "pytest>=8.0.0",
