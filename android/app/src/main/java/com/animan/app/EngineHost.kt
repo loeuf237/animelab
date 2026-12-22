@@ -29,6 +29,7 @@ object EngineHost {
     lateinit var context: Context
         private set
     val token = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    val extensionRuntimeEnabled: Boolean get() = BuildConfig.EXTENSION_RUNTIME_ENABLED
     @Volatile var port = 0
         private set
     val baseUrl: String get() = "http://127.0.0.1:$port"
