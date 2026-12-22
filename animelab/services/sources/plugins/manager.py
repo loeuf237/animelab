@@ -507,6 +507,46 @@ class NativePluginManager:
                     "error": error,
                 }
 
+            # Expose remote-only plugins discovered in configured repositories so users
+            # can browse and install brand-new sources/extractors directly in the UI.
+            for pid, remote in sorted(self._remote_index.items()):
+                if pid in new_records or not isinstance(remote, dict):
+                    continue
+                r_kind = str(remote.get("kind") or "source")
+                if r_kind not in ("source", "extractor"):
+                    r_kind = "source"
+                r_fmt = str(remote.get("format") or "python")
+                if r_fmt not in ("json", "python"):
+                    r_fmt = "python"
+                r_ver = str(remote.get("version") or "1.0.0")
+                r_api = int(remote.get("apiVersion", SDK_API_VERSION))
+                new_records[pid] = {
+                    "id": pid,
+                    "name": str(remote.get("name") or pid),
+                    "kind": r_kind,
+                    "format": r_fmt,
+                    "version": r_ver,
+                    "bundledVersion": None,
+                    "availableVersion": r_ver,
+                    "updateAvailable": False,
+                    "apiVersion": r_api,
+                    "lang": str(remote.get("lang") or "all"),
+                    "baseUrl": str(remote.get("baseUrl") or ""),
+                    "domains": list(remote.get("domains") or []),
+                    "description": str(remote.get("description") or ""),
+                    "author": str(remote.get("author") or ""),
+                    "origin": "remote",
+                    "layer": "remote",
+                    "isBundled": False,
+                    "hasOverride": False,
+                    "enabled": False,
+                    "status": "available",
+                    "trusted": bool(remote.get("signature")),
+                    "pendingApproval": False,
+                    "sha256": str(remote.get("sha256") or ""),
+                    "error": "",
+                }
+
             self._active_sources = new_sources
             self._all_sources = new_all_sources
             self._active_extractors = new_extractors
@@ -634,6 +674,7 @@ class NativePluginManager:
                             ),
                         }
                 except Exception as exc:
+                    logger.warning("Failed to refresh plugin repository %s: %s", repo.get("url"), exc)
                     errors.append({"url": repo["url"], "error": str(exc)})
         with self._lock:
             self._remote_index = discovered
