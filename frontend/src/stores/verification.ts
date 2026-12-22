@@ -111,7 +111,7 @@ export const useVerificationStore = defineStore('verification', () => {
             browsers.value[0]?.name ||
             ''
         }
-        if (result.clientLocal && !isAndroidNative()) {
+        if (result.clientLocal && result.platform !== 'android' && !isAndroidNative()) {
           try {
             const cookieRes = await api.getCookieImportBrowsers()
             cookieImportEnabled.value = Boolean(cookieRes.available && cookieRes.enabled)
