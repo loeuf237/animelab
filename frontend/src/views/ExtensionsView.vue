@@ -1,7 +1,7 @@
 <template>
   <div class="extensions-view settings-page-layout fade-in">
     <!-- En-tête style Anikku -->
-    <header class="page-header anikku-ext-topbar">
+    <header class="anikku-ext-topbar">
       <div class="anikku-ext-heading">
         <h1 class="page-title">{{ $t('ui.explore') }}</h1>
         <p class="page-sub">
@@ -57,7 +57,7 @@
               type="button"
               role="menuitem"
               class="anikku-overflow-item"
-              :disabled="isImporting || isCheckingUpdates"
+              :disabled="isImporting"
               @click="handleTopRefresh"
             >
               {{ $t('ui.refresh') }}
@@ -143,175 +143,20 @@
         @open-settings="openAndroidExtensionSettings"
       />
 
-      <!-- Modale Répertoire d'extensions (déplacée derrière le bouton ⋮) -->
+      <!-- Écran plein-cadre Répertoire d'extensions (style Anikku) -->
       <Teleport to="body">
         <div
           v-if="isDirectoryModalOpen"
-          class="dialog-overlay ext-directory-overlay"
+          class="ext-directory-fullscreen"
           role="dialog"
           aria-modal="true"
           :aria-label="$t('ui.extension_directory')"
-          @click.self="isDirectoryModalOpen = false"
         >
-          <div class="ext-directory-sheet" data-testid="extension-directory-modal">
-            <header class="ext-directory-header">
-              <h2>{{ $t('ui.extension_directory') }}</h2>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                @click="isDirectoryModalOpen = false"
-              >
-                {{ $t('ui.close') }}
-              </button>
-            </header>
-            <div class="ext-directory-body">
-              <ExtensionRepositoriesPanel
-                ref="repositoryPanel"
-                @changed="fetchExtensions({ silent: true })"
-              />
-
-              <!-- Carte d'importation d'un magasin -->
-              <section class="settings-card-pro extension-repo-card">
-                <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px">
-                  <div
-                    style="
-                      width: 40px;
-                      height: 40px;
-                      border-radius: 10px;
-                      background: var(--accent-container);
-                      display: flex;
-                      align-items: center;
-                      justify-content: center;
-                      color: var(--accent);
-                    "
-                  >
-                    <svg
-                      width="22"
-                      height="22"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                    >
-                      <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
-                      <path d="M12 12v9" />
-                      <path d="m8 17 4 4 4-4" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h3 style="font-size: 1.05rem; font-weight: 600; color: var(--text); margin: 0">
-                      {{ $t('ui.aniyomi_extension_store') }}
-                    </h3>
-                    <p style="font-size: 0.85rem; color: var(--muted); margin: 2px 0 0 0">
-                      {{ $t('ui.add_a_repository_to_automatically_sync_streaming') }}
-                    </p>
-                  </div>
-                </div>
-
-                <!-- Barre d'import -->
-                <form @submit.prevent="handleImportRepo" style="margin-top: 14px">
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap">
-                    <input
-                      v-model="repoUrl"
-                      type="url"
-                      class="input-premium extension-repo-input"
-                      placeholder="https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json"
-                      required
-                    />
-                    <button
-                      type="submit"
-                      class="btn btn-primary"
-                      :disabled="isImporting"
-                      style="
-                        padding: 10px 20px;
-                        font-weight: 600;
-                        display: flex;
-                        align-items: center;
-                        gap: 8px;
-                      "
-                    >
-                      <div v-if="isImporting" class="spinner-sm"></div>
-                      <span>{{
-                        isImporting ? $t('ui.importing_2') : $t('ui.import_repository_2')
-                      }}</span>
-                    </button>
-                  </div>
-                </form>
-
-                <!-- Raccourcis Dépôts Populaires -->
-                <div
-                  style="
-                    margin-top: 12px;
-                    display: flex;
-                    align-items: center;
-                    gap: 8px;
-                    flex-wrap: wrap;
-                    font-size: 0.85rem;
-                    color: var(--muted);
-                  "
-                >
-                  <span>{{ $t('ui.recommended_repositories') }}</span>
-                  <button
-                    type="button"
-                    class="speed-preset-chip"
-                    @click="
-                      setRepoPreset(
-                        'https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json',
-                      )
-                    "
-                  >
-                    <Zap :size="13" aria-hidden="true" /> Yuzono Anime Repo
-                  </button>
-                  <button
-                    type="button"
-                    class="speed-preset-chip"
-                    @click="
-                      setRepoPreset(
-                        'https://raw.githubusercontent.com/aniyomiorg/aniyomi-extensions/repo/index.min.json',
-                      )
-                    "
-                  >
-                    📦 Anikku Repo
-                  </button>
-                </div>
-              </section>
-
-              <!-- Informations sur le magasin actuellement actif -->
-              <div v-if="activeRepo" class="ext-active-repo-bar">
-                <div style="display: flex; align-items: center; gap: 10px">
-                  <span class="ext-repo-dot"></span>
-                  <div>
-                    <span class="ext-repo-overline">{{ $t('ui.last_visited_repository') }}</span>
-                    <strong style="color: var(--text); margin-left: 6px; font-size: 0.92rem">{{
-                      tx(activeRepo.name)
-                    }}</strong>
-                  </div>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-                  <button
-                    class="btn btn-sm"
-                    :disabled="isCheckingUpdates || isImporting"
-                    @click="checkUpdates"
-                  >
-                    {{ isCheckingUpdates ? $t('ui.checking_2') : $t('ui.check_for_updates') }}
-                  </button>
-                  <button
-                    v-if="updatesCount > 0"
-                    class="btn btn-sm btn-primary"
-                    :disabled="isUpdatingAll"
-                    @click="handleUpdateAll"
-                  >
-                    {{ isUpdatingAll ? $t('ui.updating') : $t('ui.update_all') }} ({{
-                      tx(updatesCount)
-                    }})
-                  </button>
-                  <button class="btn btn-sm" :disabled="isImporting" @click="refreshRepo">
-                    {{ $t('ui.refresh_repository_2') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ExtensionRepositoriesPanel
+            ref="repositoryPanel"
+            @changed="fetchExtensions({ silent: true })"
+            @close="isDirectoryModalOpen = false"
+          />
         </div>
       </Teleport>
 
@@ -552,7 +397,7 @@
 </template>
 
 <script setup lang="ts">
-import { Download, Globe, MoreVertical, Search, Settings, Zap } from 'lucide-vue-next'
+import { Download, Globe, MoreVertical, Search, Settings } from 'lucide-vue-next'
 import RecipeHistory from '@/components/RecipeHistory.vue'
 import ExplorerNavigation from '@/components/ExplorerNavigation.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
@@ -620,7 +465,6 @@ const extensions = ref<ExtensionSource[]>([])
 const busyExtensions = ref(new Set<number | string>())
 const editingExtension = ref<ExtensionSource | null>(null)
 const recipeText = ref('')
-const isCheckingUpdates = ref(false)
 const isUpdatingAll = ref(false)
 
 function editRecipe(ext: ExtensionSource) {
@@ -708,27 +552,6 @@ async function refreshRepo() {
     showToast(e.message, 'error')
   } finally {
     isImporting.value = false
-  }
-}
-async function checkUpdates() {
-  isCheckingUpdates.value = true
-  try {
-    const res = await api.checkExtensionUpdates()
-    await fetchExtensions({ silent: true })
-    showToast(
-      res.message ||
-        (res.count
-          ? `${res.count} mise(s) à jour disponible(s).`
-          : 'Toutes vos extensions installées sont à jour.'),
-      res.count ? 'info' : 'success',
-    )
-    if (res.count && res.count > 0) {
-      filterLang.value = 'updates'
-    }
-  } catch (e: any) {
-    showToast(e.message || 'Erreur lors de la vérification des mises à jour.', 'error')
-  } finally {
-    isCheckingUpdates.value = false
   }
 }
 async function handleUpdateExtension(ext: ExtensionSource) {
@@ -824,6 +647,12 @@ function isExtensionInstalled(ext: ExtensionSource) {
   )
 }
 function openExtensionSettings(ext: ExtensionSource) {
+  const androidTarget = androidPanel.value?.getPackageTarget?.(ext.pkg)
+  if (androidTarget) {
+    settingsExtensionRef.value = ext
+    settingsTarget.value = androidTarget
+    return
+  }
   settingsExtensionRef.value = ext
   settingsTarget.value = {
     sourceId: ext.pkg,
@@ -874,8 +703,6 @@ function isExtensionActive(ext: ExtensionSource) {
 function hasExtensionUpdate(ext: ExtensionSource) {
   return Boolean(ext.has_update)
 }
-
-const updatesCount = computed(() => extensions.value.filter(hasExtensionUpdate).length)
 
 const filteredExtensions = computed(() => {
   return extensions.value.filter((ext) => {
@@ -1345,19 +1172,29 @@ onUnmounted(() => {
 /* Anikku compact extensions layout */
 .anikku-ext-topbar {
   display: flex;
+  flex-direction: row;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .anikku-ext-heading {
+  flex: 1 1 auto;
   min-width: 0;
+  text-align: left;
+}
+.anikku-ext-heading .page-title {
+  margin: 0;
+}
+.anikku-ext-heading .page-sub {
+  margin: 4px 0 0;
 }
 .anikku-ext-topbar-actions {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+  padding-top: 2px;
 }
 .anikku-topbar-icon-btn {
   width: 38px;
@@ -1536,15 +1373,11 @@ onUnmounted(() => {
 .anikku-icon-accent {
   color: var(--accent);
 }
-.ext-directory-overlay {
+.ext-directory-fullscreen {
   position: fixed;
   inset: 0;
   z-index: 1200;
-  background: rgba(0, 0, 0, 0.68);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
+  background: var(--bg);
 }
 .ext-directory-sheet {
   width: 100%;

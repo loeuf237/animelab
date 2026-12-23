@@ -249,6 +249,8 @@ export interface HistoryItem {
   animeName?: string
   animeTitle?: string
   animeImageUrl?: string
+  thumbnailUrl?: string
+  episodeTitle?: string
   source?: string
   episodeNumber?: string | number
   lastPosition?: number
@@ -256,6 +258,7 @@ export interface HistoryItem {
   updatedAt?: string
   createdAt?: string
   status?: string
+  entryKind?: 'download' | 'watched'
 }
 
 export interface ExtensionCapabilitiesSummary {

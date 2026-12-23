@@ -26,8 +26,13 @@ async function openLibrary(page, list) {
   await page.goto('/app/library')
 }
 
-const search = (page) =>
-  page.getByRole('searchbox', { name: 'Filtrer les titres de la bibliothèque' })
+async function openSearchBox(page) {
+  const box = page.getByRole('searchbox', { name: 'Filtrer les titres de la bibliothèque' })
+  if (!(await box.isVisible())) {
+    await page.getByTestId('library-search-toggle').click()
+  }
+  return box
+}
 
 for (const width of [390, 1440]) {
   test(`a plain keyboard search finds accented titles at ${width}px`, async ({ page }) => {
@@ -35,12 +40,13 @@ for (const width of [390, 1440]) {
     await openLibrary(page, favorites)
     await expect(page.getByText('Shokugeki no Sōma')).toBeVisible()
 
-    await search(page).fill('soma')
+    const box = await openSearchBox(page)
+    await box.fill('soma')
     await expect(page.getByText('Shokugeki no Sōma')).toBeVisible()
     await expect(page.getByText('Pokémon')).toHaveCount(0)
 
     // Case and accents fold both ways, so the accented side is reachable too.
-    await search(page).fill('POKÉMON')
+    await box.fill('POKÉMON')
     await expect(page.getByText('Pokémon')).toBeVisible()
     await expect(page.getByText('Shokugeki no Sōma')).toHaveCount(0)
 
@@ -55,7 +61,8 @@ test('a filter with no match is not confused with an empty library', async ({ pa
   await page.setViewportSize({ width: 1440, height: 850 })
   await openLibrary(page, favorites)
 
-  await search(page).fill('zzzz')
+  const box = await openSearchBox(page)
+  await box.fill('zzzz')
   await expect(page.getByText('Aucune série ne correspond à votre filtre')).toBeVisible()
   await expect(page.getByText('Aucun animé dans votre bibliothèque')).toHaveCount(0)
 
@@ -82,6 +89,7 @@ test('distinct sources stay separate entries when their titles match', async ({ 
     { ...favorites[0], url: 'https://example.test/soma-vostfr', source: 'voir-anime' },
   ])
 
-  await search(page).fill('soma')
+  const box = await openSearchBox(page)
+  await box.fill('soma')
   await expect(page.locator('.anime-card')).toHaveCount(2)
 })

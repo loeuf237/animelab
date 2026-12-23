@@ -203,9 +203,14 @@ function choose(mode: ThemeMode, variant: Palette) {
 }
 .theme-variants {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 24px;
+}
+@media (max-width: 360px) {
+  .theme-variants {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .theme-variant {
   background: transparent;

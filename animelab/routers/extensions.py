@@ -215,6 +215,14 @@ async def set_repository_api(repo_id: int, payload: dict = Body(...)):
         raise HTTPException(400, str(exc)) from exc
 
 
+@router.delete('/api/extensions/repositories/{repo_id}')
+async def delete_repository_api(repo_id: int):
+    try:
+        return extension_service.delete_repository(repo_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.post('/api/extensions/repositories/{repo_id}/approve-key')
 async def approve_repository_key(repo_id: int, payload: dict = Body(...)):
     if payload.get('approved') is not True:

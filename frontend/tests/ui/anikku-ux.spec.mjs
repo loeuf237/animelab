@@ -139,7 +139,7 @@ test('Anikku theme, compact single-line extensions, 18+/lang filters, directory 
   if (SHOT_DIR) {
     await page.screenshot({ path: `${SHOT_DIR}/02_extension_directory_modal.png`, fullPage: false })
   }
-  await page.getByRole('button', { name: 'Fermer' }).click()
+  await page.getByRole('button', { name: 'Retour' }).click()
 
   // Open extension settings gear on installed extension
   await page.getByTestId('ext-settings-fr.animesama').click()

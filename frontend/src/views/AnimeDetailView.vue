@@ -25,24 +25,12 @@
       </div>
 
       <div class="tachiyomi-topbar-actions" v-if="detail">
-        <!-- Bouton Actualiser (style Mihon) -->
-        <button
-          type="button"
-          class="tachiyomi-bar-btn"
-          :class="{ 'is-spinning': Boolean(animeStore.isDetailRefreshing) }"
-          :disabled="Boolean(animeStore.isDetailRefreshing)"
-          :aria-label="$t('ui.refresh_details')"
-          :title="$t('ui.refresh_details')"
-          @click="refreshDetail"
-        >
-          <RefreshCw :size="18" aria-hidden="true" />
-        </button>
-
         <!-- Bouton Téléchargement Massif -->
         <button
           type="button"
           class="tachiyomi-bar-btn"
           :title="$t('ui.bulk_download')"
+          :aria-label="$t('ui.bulk_download')"
           @click="isBatchMenuOpen = !isBatchMenuOpen"
         >
           <svg viewBox="0 0 24 24">
@@ -55,6 +43,19 @@
               stroke-linejoin="round"
             />
           </svg>
+        </button>
+
+        <!-- Bouton Filtre / Trier / Affichage (style Anikku) -->
+        <button
+          type="button"
+          class="tachiyomi-bar-btn"
+          :class="{ active: hasActiveEpisodeFilters }"
+          :title="$t('ui.filter')"
+          :aria-label="$t('ui.filter')"
+          data-testid="detail-filter-sheet-btn"
+          @click="isFilterSheetOpen = true"
+        >
+          <ListFilter :size="19" aria-hidden="true" />
         </button>
 
         <!-- Menu Déroulant Téléchargement Massif -->
@@ -160,68 +161,68 @@
     </div>
 
     <!-- Detail Content -->
-    <div v-else-if="detail">
-      <!-- Immersive Hero Card with Backdrop -->
-      <section class="tachiyomi-hero fade-in" :style="{ '--hero-bg-img': heroBgImg }">
-        <div class="tachiyomi-cover-wrap">
-          <img
-            v-if="coverSrc && !coverBroken"
-            class="tachiyomi-cover"
-            :src="coverSrc"
-            :alt="tx(detail.anime.title)"
-            @error="onCoverError"
-          />
-          <div v-else class="tachiyomi-cover-placeholder" aria-hidden="true">
-            <span>{{ (detail.anime.title || 'A').slice(0, 2).toUpperCase() }}</span>
+    <div v-else-if="detail" class="anikku-detail-root">
+      <!-- Immersive Anikku Full-Bleed Hero + Actions -->
+      <section class="anikku-hero-bleed fade-in" :style="{ '--hero-bg-img': heroBgImg }">
+        <div class="anikku-hero-row">
+          <div class="anikku-cover-wrap">
+            <img
+              v-if="coverSrc && !coverBroken"
+              class="anikku-cover"
+              :src="coverSrc"
+              :alt="tx(detail.anime.title)"
+              @error="onCoverError"
+            />
+            <div v-else class="anikku-cover-placeholder" aria-hidden="true">
+              <span>{{ (detail.anime.title || 'A').slice(0, 2).toUpperCase() }}</span>
+            </div>
           </div>
-        </div>
 
-        <div class="tachiyomi-meta">
-          <h1 class="tachiyomi-main-title">{{ tx(detail.anime.title) }}</h1>
-          <div class="tachiyomi-meta-line">
-            <Building2 :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span>{{
-              detail.anime.studio || detail.anime.type
-                ? tx(detail.anime.studio || detail.anime.type)
-                : $t('ui.unknown_author')
-            }}</span>
-          </div>
-          <div class="tachiyomi-meta-line">
-            <Languages :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span>{{ detail.anime.version ? tx(detail.anime.version) : 'VOSTFR / VF' }}</span>
-          </div>
-          <div class="tachiyomi-meta-line">
-            <Clock :size="15" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span
-              >{{ tx(detail.anime.status || nativeStatus) }} •
-              {{ tx(detail.sourceName || detail.source) }}</span
+          <div class="anikku-meta">
+            <h1 class="anikku-main-title">{{ tx(detail.anime.title) }}</h1>
+            <div class="anikku-meta-line">
+              <Building2 :size="14" class="anikku-meta-icon" aria-hidden="true" />
+              <span>{{
+                detail.anime.studio || detail.anime.type
+                  ? tx(detail.anime.studio || detail.anime.type)
+                  : $t('ui.unknown_author')
+              }}</span>
+            </div>
+            <div class="anikku-meta-line">
+              <Clock :size="14" class="anikku-meta-icon" aria-hidden="true" />
+              <span
+                >{{ tx(detail.anime.status || nativeStatus) }} •
+                {{ tx(detail.sourceName || detail.source) }}</span
+              >
+            </div>
+            <div v-if="detail.anime.version" class="anikku-meta-line">
+              <Languages :size="14" class="anikku-meta-icon" aria-hidden="true" />
+              <span>{{ tx(detail.anime.version) }}</span>
+            </div>
+            <div
+              v-if="detail.fromCache || animeStore.isOfflineSnapshot"
+              class="anikku-meta-line tachiyomi-cache-line"
             >
-          </div>
-          <div
-            v-if="detail.fromCache || animeStore.isOfflineSnapshot"
-            class="tachiyomi-meta-line tachiyomi-cache-line"
-          >
-            <HardDrive :size="14" class="tachiyomi-meta-icon" aria-hidden="true" />
-            <span>
-              {{
-                animeStore.isOfflineSnapshot
-                  ? $t('ui.offline_saved_locally')
-                  : $t('ui.saved_locally')
-              }}<template v-if="formattedCachedAt"> · {{ formattedCachedAt }}</template>
-            </span>
+              <HardDrive :size="13" class="anikku-meta-icon" aria-hidden="true" />
+              <span>
+                {{
+                  animeStore.isOfflineSnapshot
+                    ? $t('ui.offline_saved_locally')
+                    : $t('ui.saved_locally')
+                }}<template v-if="formattedCachedAt"> · {{ formattedCachedAt }}</template>
+              </span>
+            </div>
           </div>
         </div>
-      </section>
 
-      <!-- 4 Action Cards -->
-      <section class="tachiyomi-actions-grid">
-        <button
-          type="button"
-          class="tachiyomi-action-card"
-          :class="{ active: detail.isFavorite }"
-          @click="toggleFav"
-        >
-          <div class="tachiyomi-action-icon">
+        <!-- 4 Borderless Anikku Quick Actions -->
+        <div class="anikku-actions-strip">
+          <button
+            type="button"
+            class="anikku-action-btn"
+            :class="{ active: detail.isFavorite }"
+            @click="toggleFav"
+          >
             <svg
               viewBox="0 0 24 24"
               :fill="detail.isFavorite ? 'currentColor' : 'none'"
@@ -232,12 +233,10 @@
                 d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"
               />
             </svg>
-          </div>
-          <span>{{ detail.isFavorite ? $t('ui.in_library') : $t('ui.add') }}</span>
-        </button>
+            <span>{{ detail.isFavorite ? $t('ui.in_library') : $t('ui.add') }}</span>
+          </button>
 
-        <div class="tachiyomi-action-card">
-          <div class="tachiyomi-action-icon">
+          <div class="anikku-action-btn anikku-action-static">
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -250,81 +249,85 @@
                 d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"
               />
             </svg>
+            <span>{{ tx(detail.anime.episodes.length) }} {{ $t('ui.ep') }}</span>
           </div>
-          <span>{{ tx(detail.anime.episodes.length) }} {{ $t('ui.ep') }}</span>
-        </div>
 
-        <button
-          v-if="detail.isFavorite"
-          type="button"
-          class="tachiyomi-action-card"
-          :class="{ active: detail.autoDownload }"
-          @click="toggleAutoDl"
-        >
-          <div class="tachiyomi-action-icon">
+          <button
+            v-if="detail.isFavorite"
+            type="button"
+            class="anikku-action-btn"
+            :class="{ active: detail.autoDownload }"
+            @click="toggleAutoDl"
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-          </div>
-          <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
-        </button>
+            <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
+          </button>
 
-        <a
-          :href="detail.anime.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="tachiyomi-action-card"
-          style="text-decoration: none"
-        >
-          <div class="tachiyomi-action-icon">
+          <a
+            v-else
+            :href="detail.anime.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="anikku-action-btn"
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
               <polyline points="15 3 21 3 21 9" />
               <line x1="10" y1="14" x2="21" y2="3" />
             </svg>
-          </div>
-          <span>{{ $t('ui.web_source') }}</span>
-        </a>
+            <span>{{ $t('ui.web_source') }}</span>
+          </a>
 
-        <button
-          v-if="detail.anime.url && verification.canOpenWebView"
-          type="button"
-          class="tachiyomi-action-card"
-          :disabled="verification.busy || !!verification.job"
-          @click="verification.openWebView(detail.anime.url)"
-        >
-          <div class="tachiyomi-action-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <line x1="3" y1="9" x2="21" y2="9" />
-            </svg>
-          </div>
-          <span>{{ $t('ui.open_in_webview') }}</span>
-        </button>
+          <button
+            v-if="detail.anime.url && verification.canOpenWebView"
+            type="button"
+            class="anikku-action-btn"
+            :disabled="verification.busy || !!verification.job"
+            @click="verification.openWebView(detail.anime.url)"
+          >
+            <Globe :size="20" aria-hidden="true" />
+            <span>WebView</span>
+          </button>
+          <a
+            v-else
+            :href="detail.anime.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="anikku-action-btn"
+          >
+            <Globe :size="20" aria-hidden="true" />
+            <span>{{ $t('ui.web_source') }}</span>
+          </a>
+        </div>
       </section>
 
-      <!-- Synopsis -->
-      <section v-if="detail.anime.synopsis" class="section">
-        <p class="tachiyomi-synopsis" :class="{ expanded: isSynopsisExpanded }">
-          {{ tx(detail.anime.synopsis) }}
-        </p>
-        <button
-          type="button"
-          class="btn-text"
-          style="color: var(--accent); font-weight: 600; font-size: 13px; margin-top: 6px"
+      <!-- Synopsis with Anikku fade + centered chevron -->
+      <section v-if="detail.anime.synopsis" class="anikku-synopsis-section">
+        <div
+          class="anikku-synopsis-wrap"
+          :class="{ expanded: isSynopsisExpanded }"
           @click="isSynopsisExpanded = !isSynopsisExpanded"
         >
-          {{ isSynopsisExpanded ? $t('ui.less') : $t('ui.more') }}
-        </button>
+          <p class="anikku-synopsis-text">{{ tx(detail.anime.synopsis) }}</p>
+          <button
+            type="button"
+            class="anikku-synopsis-toggle"
+            :aria-expanded="isSynopsisExpanded"
+            :aria-label="isSynopsisExpanded ? $t('ui.less') : $t('ui.more')"
+          >
+            <ChevronDown :size="18" :class="{ rotated: isSynopsisExpanded }" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       <!-- Genres -->
       <section
         v-if="detail.anime.genres && detail.anime.genres.length"
-        class="section"
-        style="margin-top: 14px"
+        class="anikku-genres-section"
       >
         <div class="tachiyomi-tags">
           <span v-for="g in detail.anime.genres" :key="g" class="tachiyomi-tag">
@@ -471,72 +474,61 @@
         </div>
       </Teleport>
 
-      <!-- Section Épisodes avec Barre d'actions par lot -->
-      <section class="section">
-        <div
-          style="
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
-          <h2 class="section-title" style="margin: 0">
-            <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></svg>
-            {{ tx(detail.anime.episodes.length) }} {{ $t('ui.episodes_2') }}
-            <small style="color: var(--muted); font-size: 14px; font-weight: 500; margin-left: 8px">
-              ({{ tx(watchedCount) }} {{ $t('ui.watched') }}
+      <!-- Section Épisodes (Anikku Style + Compact Batch Bar) -->
+      <section class="section anikku-episodes-section">
+        <div class="anikku-ep-section-head">
+          <h2 class="anikku-ep-count">
+            {{ tx(filteredEpisodes.length) }}
+            <template v-if="filteredEpisodes.length !== detail.anime.episodes.length">
+              / {{ tx(detail.anime.episodes.length) }}
+            </template>
+            {{ $t('ui.episodes_2') }}
+            <small class="anikku-ep-watched-meta">
+              ({{ tx(watchedCount) }} {{ $t('ui.watched') }})
             </small>
           </h2>
 
+          <div class="anikku-ep-head-actions">
+            <button
+              type="button"
+              class="anikku-mini-icon-btn"
+              :class="{ active: epSearchOpen || Boolean(epFilter) }"
+              :title="$t('ui.filter_episodes_by_number_or_title')"
+              :aria-label="$t('ui.filter_episodes_by_number_or_title')"
+              @click="epSearchOpen = !epSearchOpen"
+            >
+              <Search :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="anikku-mini-icon-btn"
+              :class="{ active: hasActiveEpisodeFilters }"
+              :title="$t('ui.filter')"
+              :aria-label="$t('ui.filter')"
+              @click="isFilterSheetOpen = true"
+            >
+              <ListFilter :size="16" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div v-if="epSearchOpen || epFilter" class="anikku-ep-search-row">
           <input
             v-model="epFilter"
-            type="text"
+            type="search"
             :placeholder="$t('ui.filter_by_number_or_title')"
             :aria-label="$t('ui.filter_episodes_by_number_or_title')"
-            class="input-premium"
-            style="width: 220px; height: 36px; font-size: 13px"
+            class="input-premium anikku-ep-search-input"
           />
         </div>
 
-        <!-- Batch Toolbar (Barre d'action groupée Tachiyomi) -->
-        <div
-          class="batch-toolbar"
-          style="
-            margin-bottom: 16px;
-            padding: 12px 16px;
-            background: var(--panel-subtle);
-            border: 1px solid var(--line);
-            border-radius: var(--radius);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px;
-          "
-        >
-          <div
-            class="batch-options"
-            style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap"
-          >
-            <button type="button" class="btn btn-sm" @click="selectAllEpisodes">
-              {{ $t('ui.all') }}
-            </button>
-            <button type="button" class="btn btn-sm" @click="selectUnwatchedEpisodes">
-              {{ $t('ui.unwatched') }}
-            </button>
-            <button type="button" class="btn btn-sm" @click="selectNotDownloadedEpisodes">
-              {{ $t('ui.not_downloaded') }}
-            </button>
-            <button type="button" class="btn btn-sm" @click="invertSelection">
-              {{ $t('ui.invert') }}
-            </button>
-
+        <!-- Compact Batch / Format / Subtitles Bar -->
+        <div class="batch-toolbar compact-batch-toolbar">
+          <div class="compact-batch-controls">
             <select
+              v-if="episodeVersions.length"
               v-model="versionFilter"
-              class="input-premium"
+              class="input-premium compact-select"
               :aria-label="$t('ui.episode_version')"
             >
               <option value="">{{ $t('ui.all_versions') }}</option>
@@ -544,13 +536,15 @@
                 {{ tx(version) }}
               </option>
             </select>
-            <OutputProfilePicker v-model="outputProfile" />
-            <!-- Qualité par lot -->
+
+            <div class="compact-profile-slot">
+              <OutputProfilePicker v-model="outputProfile" />
+            </div>
+
             <select
               v-model="batchQuality"
               :aria-label="$t('ui.requested_quality')"
-              class="input-premium"
-              style="padding: 4px 8px; font-size: 0.8rem; height: 30px"
+              class="input-premium compact-select compact-quality-select"
             >
               <option value="auto">{{ $t('ui.quality_auto') }}</option>
               <option value="1080p">1080p</option>
@@ -558,45 +552,62 @@
               <option value="480p">480p</option>
             </select>
 
-            <!-- Toggle Sous-titres par lot -->
             <label
-              class="subtitle-cb-label"
-              style="
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                font-size: 0.85rem;
-                cursor: pointer;
-                color: var(--text);
-              "
+              class="subtitle-cb-label compact-sub-toggle"
+              :class="{ active: batchSubtitles }"
+              :title="$t('ui.subtitles_2')"
             >
               <input type="checkbox" v-model="batchSubtitles" @change="toggleBatchSubtitles" />
-              <span>{{ $t('ui.subtitles_2') }}</span>
+              <span class="compact-cc-tag">CC</span>
+              <span class="compact-sub-text">{{ $t('ui.subtitles_2') }}</span>
             </label>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 12px">
-            <span style="font-size: 0.85rem; color: var(--muted)"
-              >{{ tx(selectedCount) }} {{ $t('ui.selected') }}</span
-            >
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="selectedCount === 0 || isBatchDownloading"
-              @click="downloadSelectedEpisodes"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                style="width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2"
+          <div class="compact-batch-select-row">
+            <div class="compact-select-pills">
+              <button type="button" class="compact-pill-btn" @click="selectAllEpisodes">
+                {{ $t('ui.all') }}
+              </button>
+              <button type="button" class="compact-pill-btn" @click="selectUnwatchedEpisodes">
+                {{ $t('ui.unwatched') }}
+              </button>
+              <button type="button" class="compact-pill-btn" @click="selectNotDownloadedEpisodes">
+                {{ $t('ui.not_downloaded') }}
+              </button>
+              <button type="button" class="compact-pill-btn" @click="invertSelection">
+                {{ $t('ui.invert') }}
+              </button>
+            </div>
+
+            <div class="compact-batch-download">
+              <span v-if="selectedCount > 0" class="compact-selected-count">
+                {{ tx(selectedCount) }} {{ $t('ui.selected') }}
+              </span>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm compact-dl-btn"
+                :disabled="selectedCount === 0 || isBatchDownloading"
+                @click="downloadSelectedEpisodes"
               >
-                <path d="M12 3v11" />
-                <path d="m7 10 5 5 5-5" />
-                <path d="M5 20h14" />
-              </svg>
-              <span>{{
-                isBatchDownloading ? $t('ui.starting') : $t('ui.download_selection')
-              }}</span>
-            </button>
+                <svg
+                  viewBox="0 0 24 24"
+                  style="
+                    width: 14px;
+                    height: 14px;
+                    fill: none;
+                    stroke: currentColor;
+                    stroke-width: 2;
+                  "
+                >
+                  <path d="M12 3v11" />
+                  <path d="m7 10 5 5 5-5" />
+                  <path d="M5 20h14" />
+                </svg>
+                <span>{{
+                  isBatchDownloading ? $t('ui.starting') : $t('ui.download_selection')
+                }}</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -605,14 +616,6 @@
           {{ $t('ui.selected_episodes_are_hidden_by_the_filter_they') }}
         </p>
 
-        <label class="episode-order"
-          >{{ $t('ui.episode_order') }}
-          <select v-model="episodeOrder">
-            <option value="source">{{ $t('ui.source_order') }}</option>
-            <option value="asc">{{ $t('ui.oldest_first') }}</option>
-            <option value="desc">{{ $t('ui.newest_first') }}</option>
-          </select>
-        </label>
         <p v-if="!filteredEpisodes.length" class="episode-empty" role="status">
           {{
             detail.anime.episodes.length
@@ -626,22 +629,61 @@
           >
             {{ $t('ui.retry') }}
           </button>
+          <button
+            v-else-if="hasActiveEpisodeFilters || epFilter"
+            class="btn btn-secondary btn-sm"
+            @click="resetEpisodeFilters"
+          >
+            {{ $t('ui.reset') }}
+          </button>
         </p>
-        <!-- Episodes List (Tachiyomi Style) -->
-        <div class="episode-list">
-          <div
+
+        <!-- Episodes List (Anikku Style) -->
+        <div class="episode-list anikku-episode-list">
+          <article
             v-for="ep in filteredEpisodes"
             :key="rowKey(ep)"
-            class="episode-item tachiyomi-episode-item"
+            class="anikku-ep-item"
             :class="{
               'ep-downloaded': isEpisodeDownloaded(ep),
               'ep-watched': isWatched(ep),
+              'is-selected': !isEpisodeDownloaded(ep) && selectedEpisodes.has(rowKey(ep)),
             }"
+            @click="playEpisode(ep)"
           >
-            <!-- Gauche: Checkbox, Unread dot, Thumbnail, Informations -->
-            <div class="tachiyomi-ep-left">
+            <div class="anikku-ep-top">
+              <div v-if="showEpisodeThumbnails" class="anikku-ep-thumb-col">
+                <div class="anikku-ep-thumb-wrap">
+                  <img
+                    v-if="ep.thumbnailUrl || (coverSrc && !coverBroken)"
+                    :src="ep.thumbnailUrl ? resolveImageUrl(ep.thumbnailUrl) : coverSrc"
+                    class="anikku-ep-thumb"
+                    alt=""
+                    loading="lazy"
+                  />
+                  <div v-else class="anikku-ep-thumb-fallback" aria-hidden="true">
+                    <span>{{ tx(ep.number) }}</span>
+                  </div>
+                  <label
+                    class="anikku-ep-check-overlay"
+                    :class="{ 'is-disabled': isEpisodeDownloaded(ep) }"
+                    @click.stop
+                  >
+                    <input
+                      type="checkbox"
+                      class="episode-check"
+                      :aria-label="$t('ui.select_episode', { p0: ep.number, p1: ep.version || '' })"
+                      :disabled="isEpisodeDownloaded(ep)"
+                      :checked="!isEpisodeDownloaded(ep) && selectedEpisodes.has(rowKey(ep))"
+                      @click.stop
+                      @change="toggleEpisodeSelection(rowKey(ep))"
+                    />
+                  </label>
+                </div>
+              </div>
               <label
-                class="episode-selection-target"
+                v-else
+                class="anikku-ep-check-inline"
                 :class="{ 'is-disabled': isEpisodeDownloaded(ep) }"
                 @click.stop
               >
@@ -656,188 +698,127 @@
                 />
               </label>
 
-              <span
-                class="tachiyomi-unread-dot"
-                :style="{ visibility: isWatched(ep) ? 'hidden' : 'visible' }"
-              ></span>
-
-              <div v-if="ep.thumbnailUrl" class="tachiyomi-ep-thumb-wrap">
-                <img
-                  :src="resolveImageUrl(ep.thumbnailUrl)"
-                  class="tachiyomi-ep-thumb"
-                  alt=""
-                  loading="lazy"
-                />
-              </div>
-
-              <div class="tachiyomi-ep-content">
-                <h3 class="tachiyomi-ep-title" :title="tx(ep.title)">
-                  {{ $t('ui.episode') }} {{ tx(ep.number)
-                  }}<span v-if="ep.title && ep.title !== `Épisode ${ep.number}`">
-                    - {{ tx(ep.title) }}</span
-                  >
+              <div class="anikku-ep-info">
+                <h3 class="anikku-ep-title" :title="ep.title ? tx(ep.title) : ''">
+                  {{ formatEpisodeTitle(ep) }}
                 </h3>
-                <p v-if="ep.synopsis" class="tachiyomi-ep-synopsis">{{ tx(ep.synopsis) }}</p>
-
-                <div class="tachiyomi-ep-sub">
-                  <span
-                    v-if="ep.version"
-                    class="episode-version-badge"
-                    :class="ep.version.toLowerCase().includes('vostfr') ? 'ver-vostfr' : 'ver-vf'"
-                  >
-                    {{ tx(ep.version) }}
-                  </span>
-
-                  <span
-                    v-if="isEpisodeDownloaded(ep)"
-                    class="ep-done-badge"
-                    :title="$t('ui.file_available_on_disk')"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      style="
-                        width: 12px;
-                        height: 12px;
-                        display: inline-block;
-                        vertical-align: -1px;
-                        margin-right: 2px;
-                        fill: currentColor;
-                      "
-                    >
-                      <path
-                        d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
-                      />
-                    </svg>
-                    {{ $t('ui.downloaded') }}
-                  </span>
-
-                  <!-- Pilule interactive Sous-titres -->
-                  <div v-if="!isEpisodeDownloaded(ep)" class="ep-sub-control" @click.stop>
-                    <button
-                      type="button"
-                      class="ep-sub-chip"
-                      :class="{ active: isSubEnabled(ep) }"
-                      :title="$t('ui.enable_disable_subtitles_download_for_this_episo')"
-                      @click.stop="toggleEpSub(ep)"
-                    >
-                      <span class="ep-sub-icon">CC</span>
-                      <span class="ep-sub-label">{{
-                        isSubEnabled(ep) ? $t('ui.subtitles_3') : $t('ui.subtitles_2')
-                      }}</span>
-                    </button>
-                  </div>
-                </div>
+                <p v-if="showEpisodeSummaries && ep.synopsis" class="anikku-ep-synopsis">
+                  {{ tx(ep.synopsis) }}
+                </p>
               </div>
             </div>
 
-            <!-- Droite: Bouton Lecture & Bouton Téléchargement Circulaire -->
-            <div class="tachiyomi-ep-right" @click.stop>
-              <!-- Bouton Play Cinéma -->
-              <button
-                type="button"
-                class="btn btn-icon btn-play-ep"
-                :class="isEpisodeDownloaded(ep) ? 'btn-play-local' : 'btn-play-stream'"
-                :aria-label="$t('ui.play_episode', { p0: ep.number, p1: ep.version || '' })"
-                :title="
-                  isEpisodeDownloaded(ep)
-                    ? $t('ui.local_playback_hard_drive')
-                    : $t('ui.direct_stream_online')
-                "
-                @click.stop="playEpisode(ep)"
-              >
-                <svg viewBox="0 0 24 24"><path d="M7 4v16l13-8Z" /></svg>
-              </button>
+            <div class="anikku-ep-footer">
+              <div class="anikku-ep-meta">
+                <span v-if="!isWatched(ep)" class="anikku-unread-dot" aria-hidden="true"></span>
+                <span v-if="ep.releaseDate" class="anikku-ep-date">{{ tx(ep.releaseDate) }}</span>
+                <span v-if="ep.releaseDate && ep.version" class="anikku-meta-sep">•</span>
+                <span
+                  v-if="ep.version"
+                  class="anikku-ep-ver"
+                  :class="ep.version.toLowerCase().includes('vostfr') ? 'ver-vostfr' : 'ver-vf'"
+                >
+                  {{ tx(ep.version) }}
+                </span>
+                <span
+                  v-if="isEpisodeDownloaded(ep)"
+                  class="anikku-ep-downloaded-tag"
+                  :title="$t('ui.file_available_on_disk')"
+                >
+                  • {{ $t('ui.downloaded') }}
+                </span>
+              </div>
 
-              <button
-                v-if="playerStore.canLaunchExternal"
-                type="button"
-                class="btn btn-icon btn-secondary"
-                :disabled="playerStore.externalLaunching"
-                :aria-label="$t('ui.open_episode_in_external_player', { p0: ep.number })"
-                :title="$t('ui.open_in_external_player')"
-                @click.stop="playEpisodeExternal(ep)"
-              >
-                <ExternalLink :size="15" aria-hidden="true" />
-              </button>
+              <div class="anikku-ep-actions" @click.stop>
+                <button
+                  v-if="!isEpisodeDownloaded(ep)"
+                  type="button"
+                  class="anikku-cc-btn"
+                  :class="{ active: isSubEnabled(ep) }"
+                  :title="$t('ui.enable_disable_subtitles_download_for_this_episo')"
+                  :aria-pressed="isSubEnabled(ep)"
+                  @click.stop="toggleEpSub(ep)"
+                >
+                  CC
+                </button>
 
-              <!-- Bouton Suppression téléchargement / Bouton Téléchargement Circulaire -->
-              <button
-                v-if="isEpisodeDownloaded(ep)"
-                type="button"
-                class="btn btn-icon btn-danger-outline btn-delete-ep"
-                :disabled="deletingEpisodeKey === rowKey(ep)"
-                :aria-label="
-                  $t('ui.delete_download_for_episode', { p0: ep.number, p1: ep.version || '' })
-                "
-                :title="$t('ui.delete_downloaded_episode')"
-                @click.stop="promptDeleteDownloaded(ep)"
-              >
-                <Trash2 :size="15" aria-hidden="true" />
-              </button>
+                <button
+                  v-if="isEpisodeDownloaded(ep)"
+                  type="button"
+                  class="anikku-circle-action anikku-delete-action"
+                  :disabled="deletingEpisodeKey === rowKey(ep)"
+                  :aria-label="
+                    $t('ui.delete_download_for_episode', { p0: ep.number, p1: ep.version || '' })
+                  "
+                  :title="$t('ui.delete_downloaded_episode')"
+                  @click.stop="promptDeleteDownloaded(ep)"
+                >
+                  <Trash2 :size="14" aria-hidden="true" />
+                </button>
 
-              <!-- Indicateur déjà téléchargé / Bouton Téléchargement Circulaire -->
-              <span
-                v-if="isEpisodeDownloaded(ep)"
-                class="tachiyomi-circle-btn is-downloaded"
-                role="img"
-                :title="$t('ui.already_downloaded')"
-                :aria-label="$t('ui.already_downloaded')"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    fill="rgba(255,255,255,0.08)"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                  />
-                  <path
-                    d="m9 12 2 2 4-4"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </span>
+                <span
+                  v-if="isEpisodeDownloaded(ep)"
+                  class="anikku-circle-action is-downloaded"
+                  role="img"
+                  :title="$t('ui.already_downloaded')"
+                  :aria-label="$t('ui.already_downloaded')"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9.5"
+                      fill="rgba(255,255,255,0.08)"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="m8.5 12 2.2 2.2 4.8-4.8"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
 
-              <button
-                v-else
-                type="button"
-                class="tachiyomi-circle-btn btn-download-ep"
-                :class="{ 'is-loading': downloadingEpisodes.has(rowKey(ep)) }"
-                :disabled="downloadingEpisodes.has(rowKey(ep))"
-                :aria-label="$t('ui.download_episode', { p0: ep.number, p1: ep.version || '' })"
-                :title="$t('ui.download_episode_2')"
-                @click.stop="downloadEp(ep)"
-              >
-                <svg v-if="!downloadingEpisodes.has(rowKey(ep))" viewBox="0 0 24 24">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                  />
-                  <path
-                    d="M12 7v7m-3-3 3 3 3-3M8 17h8"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                <span v-else class="spinner-sm"></span>
-              </button>
+                <button
+                  v-else
+                  type="button"
+                  class="anikku-circle-action btn-download-ep"
+                  :class="{ 'is-loading': downloadingEpisodes.has(rowKey(ep)) }"
+                  :disabled="downloadingEpisodes.has(rowKey(ep))"
+                  :aria-label="$t('ui.download_episode', { p0: ep.number, p1: ep.version || '' })"
+                  :title="$t('ui.download_episode_2')"
+                  @click.stop="downloadEp(ep)"
+                >
+                  <svg v-if="!downloadingEpisodes.has(rowKey(ep))" viewBox="0 0 24 24">
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="M12 7.5v7m-3-3 3 3 3-3M8.5 17h7"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.9"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span v-else class="spinner-sm"></span>
+                </button>
+              </div>
             </div>
-          </div>
+          </article>
         </div>
 
-        <!-- Floating Action Button (FAB) Tachiyomi -->
+        <!-- Floating Action Button (FAB) Anikku -->
         <button
           v-if="nextUnwatchedEpisode"
           type="button"
@@ -850,6 +831,171 @@
         </button>
       </section>
     </div>
+
+    <!-- Anikku 3-Tab Filter / Sort / Display Bottom Sheet -->
+    <Teleport to="body">
+      <div
+        v-if="isFilterSheetOpen"
+        class="anikku-sheet-backdrop"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="$t('ui.filter')"
+        @click.self="isFilterSheetOpen = false"
+      >
+        <div
+          class="anikku-sheet"
+          :style="
+            sheetDragOffset > 0 ? { transform: `translateY(${sheetDragOffset}px)` } : undefined
+          "
+          @touchstart.passive="onSheetTouchStart"
+          @touchmove.passive="onSheetTouchMove"
+          @touchend="onSheetTouchEnd"
+        >
+          <div class="anikku-sheet-handle" aria-hidden="true"></div>
+          <div class="anikku-sheet-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="anikku-sheet-tab"
+              :class="{ active: filterSheetTab === 'filter' }"
+              :aria-selected="filterSheetTab === 'filter'"
+              @click="filterSheetTab = 'filter'"
+            >
+              {{ $t('ui.filter') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="anikku-sheet-tab"
+              :class="{ active: filterSheetTab === 'sort' }"
+              :aria-selected="filterSheetTab === 'sort'"
+              @click="filterSheetTab = 'sort'"
+            >
+              {{ $t('ui.sort') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="anikku-sheet-tab"
+              :class="{ active: filterSheetTab === 'display' }"
+              :aria-selected="filterSheetTab === 'display'"
+              @click="filterSheetTab = 'display'"
+            >
+              {{ $t('ui.display') }}
+            </button>
+            <button
+              v-if="hasActiveEpisodeFilters"
+              type="button"
+              class="anikku-sheet-reset-btn"
+              :title="$t('ui.reset')"
+              :aria-label="$t('ui.reset')"
+              @click="resetEpisodeFilters"
+            >
+              <RotateCcw :size="16" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div class="anikku-sheet-body">
+            <!-- Tab 1: Filtre -->
+            <div v-if="filterSheetTab === 'filter'" class="anikku-sheet-list">
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="filterDownloaded" />
+                <span>{{ $t('ui.downloaded') }}</span>
+              </label>
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="filterUnwatched" />
+                <span>{{ $t('ui.unwatched') }}</span>
+              </label>
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="filterSelected" />
+                <span>{{ $t('ui.selected_only') }}</span>
+              </label>
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="filterSubtitles" />
+                <span>{{ $t('ui.with_subtitles') }}</span>
+              </label>
+            </div>
+
+            <!-- Tab 2: Trier -->
+            <div v-else-if="filterSheetTab === 'sort'" class="anikku-sheet-list">
+              <button
+                type="button"
+                class="anikku-sheet-sort-row"
+                :class="{ active: sortBy === 'source' }"
+                @click="selectSort('source')"
+              >
+                <span class="anikku-sort-arrow">
+                  <template v-if="sortBy === 'source'">
+                    <ArrowDown v-if="sortDir === 'desc'" :size="18" aria-hidden="true" />
+                    <ArrowUp v-else :size="18" aria-hidden="true" />
+                  </template>
+                </span>
+                <span>{{ $t('ui.sort_by_source') }}</span>
+              </button>
+              <button
+                type="button"
+                class="anikku-sheet-sort-row"
+                :class="{ active: sortBy === 'number' }"
+                @click="selectSort('number')"
+              >
+                <span class="anikku-sort-arrow">
+                  <template v-if="sortBy === 'number'">
+                    <ArrowDown v-if="sortDir === 'desc'" :size="18" aria-hidden="true" />
+                    <ArrowUp v-else :size="18" aria-hidden="true" />
+                  </template>
+                </span>
+                <span>{{ $t('ui.sort_by_episode_number') }}</span>
+              </button>
+              <button
+                type="button"
+                class="anikku-sheet-sort-row"
+                :class="{ active: sortBy === 'alpha' }"
+                @click="selectSort('alpha')"
+              >
+                <span class="anikku-sort-arrow">
+                  <template v-if="sortBy === 'alpha'">
+                    <ArrowDown v-if="sortDir === 'desc'" :size="18" aria-hidden="true" />
+                    <ArrowUp v-else :size="18" aria-hidden="true" />
+                  </template>
+                </span>
+                <span>{{ $t('ui.sort_alphabetically') }}</span>
+              </button>
+            </div>
+
+            <!-- Tab 3: Affichage -->
+            <div v-else class="anikku-sheet-list">
+              <label class="anikku-sheet-radio-row">
+                <input
+                  type="radio"
+                  name="anikku-ep-title-mode"
+                  value="source"
+                  v-model="displayTitleMode"
+                />
+                <span>{{ $t('ui.source_title') }}</span>
+              </label>
+              <label class="anikku-sheet-radio-row">
+                <input
+                  type="radio"
+                  name="anikku-ep-title-mode"
+                  value="number"
+                  v-model="displayTitleMode"
+                />
+                <span>{{ $t('ui.episode_number_label') }}</span>
+              </label>
+              <div class="anikku-sheet-divider"></div>
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="showEpisodeThumbnails" />
+                <span>{{ $t('ui.episode_thumbnails') }}</span>
+              </label>
+              <label class="anikku-sheet-check-row">
+                <input type="checkbox" v-model="showEpisodeSummaries" />
+                <span>{{ $t('ui.episode_summaries') }}</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <ConfirmDialog
       :open="!!pendingBatch"
@@ -934,12 +1080,17 @@ import { tx } from '@/utils/locale'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
+  ArrowDown,
+  ArrowUp,
   Building2,
+  ChevronDown,
   Clock,
-  ExternalLink,
+  Globe,
   HardDrive,
   Languages,
-  RefreshCw,
+  ListFilter,
+  RotateCcw,
+  Search,
   Trash2,
 } from 'lucide-vue-next'
 import { api } from '@/api/client'
@@ -975,10 +1126,108 @@ const isBatchMenuOpen = ref(false)
 const isOverflowMenuOpen = ref(false)
 const isSynopsisExpanded = ref(false)
 const isRecsModalOpen = ref(false)
+const isFilterSheetOpen = ref(false)
+const filterSheetTab = ref<'filter' | 'sort' | 'display'>('filter')
+const epSearchOpen = ref(false)
 usePullToRefresh(() => refreshDetail())
 const epFilter = ref('')
 const episodeOrder = ref('source')
 const versionFilter = ref('')
+
+function readDetailPref(key: string, fallback: string): string {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+function writeDetailPref(key: string, value: string): void {
+  try {
+    globalThis.localStorage?.setItem(key, value)
+  } catch {
+    /* ignore storage failures */
+  }
+}
+
+const filterDownloaded = ref(false)
+const filterUnwatched = ref(false)
+const filterSelected = ref(false)
+const filterSubtitles = ref(false)
+const sortBy = ref<'source' | 'number' | 'alpha'>('source')
+const sortDir = ref<'asc' | 'desc'>('desc')
+const displayTitleMode = ref<'source' | 'number'>(
+  readDetailPref('animelab_detail_title_mode', 'source') === 'number' ? 'number' : 'source',
+)
+const showEpisodeThumbnails = ref(readDetailPref('animelab_detail_show_thumbs', '1') !== '0')
+const showEpisodeSummaries = ref(readDetailPref('animelab_detail_show_summaries', '1') !== '0')
+
+watch(displayTitleMode, (v) => writeDetailPref('animelab_detail_title_mode', v))
+watch(showEpisodeThumbnails, (v) => writeDetailPref('animelab_detail_show_thumbs', v ? '1' : '0'))
+watch(showEpisodeSummaries, (v) => writeDetailPref('animelab_detail_show_summaries', v ? '1' : '0'))
+
+const hasActiveEpisodeFilters = computed(
+  () =>
+    filterDownloaded.value ||
+    filterUnwatched.value ||
+    filterSelected.value ||
+    filterSubtitles.value ||
+    sortBy.value !== 'source' ||
+    Boolean(versionFilter.value),
+)
+
+function selectSort(mode: 'source' | 'number' | 'alpha') {
+  if (sortBy.value === mode) {
+    sortDir.value = sortDir.value === 'desc' ? 'asc' : 'desc'
+  } else {
+    sortBy.value = mode
+    sortDir.value = mode === 'alpha' ? 'asc' : 'desc'
+  }
+  episodeOrder.value =
+    sortBy.value === 'source' ? 'source' : sortDir.value === 'desc' ? 'desc' : 'asc'
+}
+
+function resetEpisodeFilters() {
+  filterDownloaded.value = false
+  filterUnwatched.value = false
+  filterSelected.value = false
+  filterSubtitles.value = false
+  versionFilter.value = ''
+  epFilter.value = ''
+  sortBy.value = 'source'
+  sortDir.value = 'desc'
+  episodeOrder.value = 'source'
+}
+
+function formatEpisodeTitle(ep: Episode): string {
+  const numLabel = `${tUi('ui.episode')} ${ep.number}`
+  if (displayTitleMode.value === 'number') return numLabel
+  const rawTitle = (ep.title || '').trim()
+  if (!rawTitle || rawTitle.toLowerCase() === numLabel.toLowerCase()) return numLabel
+  if (
+    rawTitle.toLowerCase().startsWith(`episode ${ep.number}`) ||
+    rawTitle.toLowerCase().startsWith(`épisode ${ep.number}`)
+  ) {
+    return tx(rawTitle)
+  }
+  return `${numLabel} - ${tx(rawTitle)}`
+}
+
+const sheetDragOffset = ref(0)
+let sheetTouchStartY = 0
+function onSheetTouchStart(e: TouchEvent) {
+  sheetTouchStartY = e.touches[0]?.clientY ?? 0
+  sheetDragOffset.value = 0
+}
+function onSheetTouchMove(e: TouchEvent) {
+  const dy = (e.touches[0]?.clientY ?? 0) - sheetTouchStartY
+  if (dy > 0) sheetDragOffset.value = dy
+}
+function onSheetTouchEnd() {
+  if (sheetDragOffset.value > 70) {
+    isFilterSheetOpen.value = false
+  }
+  sheetDragOffset.value = 0
+}
 const episodeVersions = computed(() =>
   [...new Set(detail.value?.anime.episodes.map((ep) => ep.version || '') || [])].filter(Boolean),
 )
@@ -1085,19 +1334,38 @@ const watchedCount = computed(() => {
 
 const filteredEpisodes = computed(() => {
   if (!detail.value) return []
-  const list = detail.value.anime.episodes.filter(
-    (ep) => !versionFilter.value || ep.version === versionFilter.value,
-  )
-  if (episodeOrder.value !== 'source')
-    list.sort(
+  let list = detail.value.anime.episodes.filter((ep) => {
+    if (versionFilter.value && ep.version !== versionFilter.value) return false
+    if (filterDownloaded.value && !isEpisodeDownloaded(ep)) return false
+    if (filterUnwatched.value && isWatched(ep)) return false
+    if (filterSelected.value && !selectedEpisodes.value.has(rowKey(ep))) return false
+    if (filterSubtitles.value && !ep.subtitleUrl && !isSubEnabled(ep)) return false
+    return true
+  })
+  if (sortBy.value === 'number' || episodeOrder.value !== 'source') {
+    const dir = sortBy.value === 'number' ? sortDir.value : episodeOrder.value
+    list = [...list].sort(
       (a, b) =>
         ((episodeSeason(a) - episodeSeason(b)) * 100000 + (Number(a.number) - Number(b.number))) *
-        (episodeOrder.value === 'desc' ? -1 : 1),
+        (dir === 'desc' ? -1 : 1),
     )
+  } else if (sortBy.value === 'alpha') {
+    const mul = sortDir.value === 'desc' ? -1 : 1
+    list = [...list].sort((a, b) => {
+      const ta = String(a.title || a.number)
+      const tb = String(b.title || b.number)
+      return ta.localeCompare(tb, undefined, { numeric: true, sensitivity: 'base' }) * mul
+    })
+  } else if (sortBy.value === 'source' && sortDir.value === 'asc') {
+    list = [...list].reverse()
+  }
   if (!epFilter.value.trim()) return list
   const q = epFilter.value.trim().toLowerCase()
   return list.filter(
-    (e) => String(e.number).includes(q) || (e.title && e.title.toLowerCase().includes(q)),
+    (e) =>
+      String(e.number).includes(q) ||
+      (e.title && e.title.toLowerCase().includes(q)) ||
+      (e.synopsis && e.synopsis.toLowerCase().includes(q)),
   )
 })
 
@@ -1366,10 +1634,6 @@ async function launchEpisodeExternal(ep: Episode): Promise<boolean> {
   }
 }
 
-async function playEpisodeExternal(ep: Episode) {
-  await launchEpisodeExternal(ep)
-}
-
 async function playEpisode(ep: Episode) {
   if (!detail.value) return
   if (playerStore.prefersExternal) {
@@ -1613,19 +1877,33 @@ async function markAll(watched: boolean) {
   flex-direction: column;
   position: relative;
   padding-bottom: 60px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.tachiyomi-container > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .tachiyomi-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20px;
+  gap: 10px;
+  margin-bottom: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .tachiyomi-topbar-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .tachiyomi-back-btn {
@@ -1644,6 +1922,10 @@ async function markAll(watched: boolean) {
   font-size: 20px;
   font-weight: 800;
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tachiyomi-topbar-actions {
@@ -1704,150 +1986,239 @@ async function markAll(watched: boolean) {
   margin: 4px 0;
 }
 
-.tachiyomi-hero {
-  position: relative;
-  border-radius: var(--radius-lg);
-  padding: 28px;
-  background-color: var(--panel);
-  background-image: none;
+.anikku-detail-root {
   display: flex;
-  gap: 26px;
-  align-items: center;
-  box-shadow: var(--shadow);
-  border: 1px solid var(--line-strong, var(--line));
-  overflow: hidden;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
 }
 
-.tachiyomi-hero::before {
+/* Deeply blended Anikku full-bleed hero */
+.anikku-hero-bleed {
+  position: relative;
+  margin: -12px -12px 0;
+  padding: 18px 16px 10px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.anikku-hero-bleed::before {
   content: '';
   position: absolute;
-  inset: -24px;
+  inset: -24px -16px -40px;
   background-image: var(--hero-bg-img, none);
   background-size: cover;
-  background-position: center 25%;
+  background-position: center 22%;
   background-repeat: no-repeat;
-  filter: blur(28px) saturate(1.18);
-  transform: scale(1.08);
-  opacity: var(--hero-backdrop-opacity, 0.5);
+  filter: blur(18px) saturate(1.12);
+  transform: scale(1.06);
+  opacity: var(--hero-backdrop-opacity, 0.34);
   pointer-events: none;
   z-index: 0;
 }
 
-.tachiyomi-hero::after {
+.anikku-hero-bleed::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--hero-radial-overlay), var(--hero-overlay-gradient);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg) 35%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 68%, transparent) 52%,
+    var(--bg) 100%
+  );
   pointer-events: none;
   z-index: 1;
 }
 
-.tachiyomi-cover-wrap,
-.tachiyomi-meta {
+.anikku-hero-row {
   position: relative;
   z-index: 2;
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
 }
 
-.tachiyomi-cover {
-  width: 150px;
+.anikku-cover-wrap {
+  flex-shrink: 0;
+  width: 112px;
+}
+
+.anikku-cover {
+  width: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: var(--radius);
-  box-shadow: var(--hero-cover-shadow, 0 12px 28px rgba(0, 0, 0, 0.42));
-  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
   object-fit: cover;
   background: var(--surface);
+  display: block;
 }
 
-.tachiyomi-cover-placeholder {
-  width: 150px;
+.anikku-cover-placeholder {
+  width: 100%;
   aspect-ratio: 2 / 3;
-  border-radius: var(--radius);
+  border-radius: 10px;
   background: var(--surface);
-  border: 1px solid var(--line-strong, var(--line));
+  border: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800;
   color: var(--accent);
 }
 
-.tachiyomi-main-title {
-  font-size: 26px;
-  font-weight: 900;
-  margin: 0 0 10px;
-  color: var(--hero-title-color, var(--text));
-  text-shadow: var(--hero-title-shadow, none);
+.anikku-meta {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-bottom: 2px;
 }
 
-.tachiyomi-meta-line {
+.anikku-main-title {
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+  margin: 0 0 8px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.anikku-meta-line {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 500;
-  color: var(--hero-meta-color, var(--muted));
-  margin-top: 4px;
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  margin-top: 3px;
+  line-height: 1.3;
 }
 
-.tachiyomi-meta-icon {
-  color: var(--accent);
+.anikku-meta-icon {
+  color: var(--muted);
   flex-shrink: 0;
 }
 
-.tachiyomi-actions-grid {
+.anikku-actions-strip {
+  position: relative;
+  z-index: 2;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin-top: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 14px;
 }
 
-.tachiyomi-action-card {
-  padding: 14px 10px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+.anikku-action-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  color: var(--text);
+  justify-content: flex-start;
+  gap: 5px;
+  padding: 6px 4px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  color: color-mix(in srgb, var(--text) 72%, var(--muted));
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
-  transition: all var(--transition);
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
 }
 
-.tachiyomi-action-card:hover {
-  background: var(--panel-strong);
-  border-color: var(--accent);
+.anikku-action-btn:hover:not(.anikku-action-static) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
 }
 
-.tachiyomi-action-card.active {
+.anikku-action-btn.active {
   color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-container);
 }
 
-.tachiyomi-action-icon svg {
-  width: 22px;
-  height: 22px;
+.anikku-action-btn svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
-.tachiyomi-synopsis {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.6;
-  max-height: 72px;
+.anikku-action-static {
+  cursor: default;
+}
+
+/* Anikku Synopsis with gradient fade + centered chevron */
+.anikku-synopsis-section {
+  padding: 4px 2px 6px;
+}
+
+.anikku-synopsis-wrap {
+  position: relative;
+  cursor: pointer;
+}
+
+.anikku-synopsis-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--text) 82%, var(--muted));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  transition: max-height 0.3s ease;
+  padding-bottom: 18px;
 }
 
-.tachiyomi-synopsis.expanded {
-  max-height: 500px;
+.anikku-synopsis-wrap:not(.expanded)::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  height: 26px;
+  background: linear-gradient(180deg, transparent 0%, var(--bg) 100%);
+  pointer-events: none;
+}
+
+.anikku-synopsis-wrap.expanded .anikku-synopsis-text {
+  display: block;
+  -webkit-line-clamp: unset;
+  padding-bottom: 22px;
+}
+
+.anikku-synopsis-toggle {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.anikku-synopsis-toggle svg {
+  transition: transform 0.2s ease;
+}
+
+.anikku-synopsis-toggle svg.rotated {
+  transform: rotate(180deg);
+}
+
+.anikku-genres-section {
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--line);
 }
 
 .tachiyomi-tags {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -1856,8 +2227,666 @@ async function markAll(watched: boolean) {
   background: var(--panel-subtle);
   border: 1px solid var(--line);
   padding: 4px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   color: var(--text);
+}
+
+/* Episodes section */
+.anikku-episodes-section {
+  margin-top: 12px;
+}
+
+.anikku-ep-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.anikku-ep-count {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.anikku-ep-watched-meta {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.anikku-ep-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.anikku-mini-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.anikku-mini-icon-btn:hover,
+.anikku-mini-icon-btn.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.anikku-ep-search-row {
+  margin-bottom: 10px;
+}
+
+.anikku-ep-search-input {
+  width: 100%;
+  height: 36px;
+  font-size: 13px;
+}
+
+/* Ultra-compact batch/format/subtitles bar */
+.compact-batch-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.compact-batch-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.compact-select {
+  height: 30px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.compact-quality-select {
+  width: auto;
+}
+
+.compact-profile-slot {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.compact-profile-slot :deep(.output-profile),
+.compact-profile-slot :deep(.output-profile-choice) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.compact-profile-slot :deep(.output-profile-choice > span) {
+  display: none;
+}
+
+.compact-profile-slot :deep(.output-profile select),
+.compact-profile-slot :deep(select),
+.compact-profile-slot :deep(button) {
+  width: auto;
+  max-width: 168px;
+  height: 30px;
+  min-height: 30px;
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.compact-sub-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.compact-sub-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.compact-sub-toggle.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.compact-cc-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  line-height: 1.1;
+}
+
+.compact-batch-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.compact-select-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.compact-pill-btn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-subtle);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.compact-pill-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.compact-batch-download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.compact-selected-count {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.compact-dl-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 5px;
+}
+
+/* Anikku Episode List */
+.episode-list.anikku-episode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: transparent;
+  border: none;
+}
+
+.anikku-ep-item {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 6px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  min-width: 0;
+}
+
+.anikku-ep-item:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.anikku-ep-item.is-selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.anikku-ep-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.anikku-ep-thumb-col {
+  flex-shrink: 0;
+  width: 132px;
+}
+
+.anikku-ep-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--panel-strong);
+}
+
+.anikku-ep-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.anikku-ep-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--muted);
+  background: var(--panel-subtle);
+}
+
+.anikku-ep-check-overlay {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.56);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.anikku-ep-check-overlay.is-disabled,
+.anikku-ep-check-inline.is-disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.anikku-ep-check-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 2px;
+  cursor: pointer;
+}
+
+.anikku-ep-item .episode-check {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.anikku-ep-info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.anikku-ep-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.anikku-ep-item.ep-watched .anikku-ep-title,
+.anikku-ep-item.ep-watched .anikku-ep-synopsis {
+  opacity: 0.58;
+}
+
+.anikku-ep-synopsis {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.38;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.anikku-ep-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.anikku-ep-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.anikku-unread-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+.anikku-ep-ver {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.anikku-ep-downloaded-tag {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.anikku-ep-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.anikku-cc-btn {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.anikku-cc-btn.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.anikku-circle-action {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.anikku-circle-action svg {
+  width: 24px;
+  height: 24px;
+}
+
+.anikku-circle-action.is-downloaded {
+  color: #34d399;
+  cursor: default;
+}
+
+.anikku-delete-action {
+  color: var(--danger, #f87171);
+  width: 26px;
+  height: 26px;
+}
+
+.anikku-delete-action:hover {
+  background: color-mix(in srgb, var(--danger, #f87171) 14%, transparent);
+}
+
+/* Anikku 3-Tab Filter / Sort / Display Bottom Sheet */
+.anikku-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  background: rgba(0, 0, 0, 0.52);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.anikku-sheet {
+  width: 100%;
+  max-width: 520px;
+  background: var(--panel-strong, var(--panel));
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  padding: 8px 0 calc(16px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease;
+}
+
+.anikku-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong, var(--line));
+  margin: 0 auto 8px;
+}
+
+.anikku-sheet-tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 0 8px;
+}
+
+.anikku-sheet-tab {
+  flex: 1;
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 8px;
+  cursor: pointer;
+}
+
+.anikku-sheet-tab.active {
+  color: var(--accent);
+}
+
+.anikku-sheet-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.anikku-sheet-reset-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.anikku-sheet-body {
+  padding: 10px 18px 6px;
+  max-height: 62dvh;
+  overflow-y: auto;
+}
+
+.anikku-sheet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.anikku-sheet-check-row,
+.anikku-sheet-radio-row,
+.anikku-sheet-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 46px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+}
+
+.anikku-sheet-check-row input,
+.anikku-sheet-radio-row input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.anikku-sort-arrow {
+  width: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.anikku-sheet-sort-row.active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.anikku-sheet-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 6px 0;
+}
+
+@media (max-width: 640px) {
+  .tachiyomi-topbar {
+    margin-bottom: 4px;
+  }
+
+  .tachiyomi-topbar-title {
+    font-size: 17px;
+  }
+
+  .anikku-hero-bleed {
+    margin: -10px -12px 0;
+    padding: 12px 14px 8px;
+  }
+
+  .anikku-hero-row {
+    gap: 12px;
+  }
+
+  .anikku-cover-wrap {
+    width: 96px;
+  }
+
+  .anikku-main-title {
+    font-size: 18.5px;
+    margin-bottom: 5px;
+  }
+
+  .anikku-meta-line {
+    font-size: 12px;
+  }
+
+  .anikku-actions-strip {
+    margin-top: 10px;
+  }
+
+  .compact-batch-toolbar {
+    padding: 7px 8px;
+    gap: 6px;
+  }
+
+  .compact-sub-text {
+    display: none;
+  }
+
+  .anikku-ep-thumb-col {
+    width: 118px;
+  }
+
+  .anikku-ep-title {
+    font-size: 13.5px;
+  }
+
+  .anikku-ep-synopsis {
+    font-size: 11.5px;
+    -webkit-line-clamp: 3;
+  }
 }
 
 .loading-state,

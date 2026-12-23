@@ -75,6 +75,86 @@ class SourceSettingsService:
 
         return current
 
+    def get_source_capabilities(self, source_id: str) -> Dict[str, Any]:
+        """Retourne les options (langues/voix, lecteurs, qualités) réellement supportées par la source."""
+        sid = (source_id or "").strip().lower()
+        native_caps: Dict[str, Dict[str, Any]] = {
+            "voir-anime": {
+                "supportedVoices": ["VOSTFR", "VF"],
+                "supportedServers": ["myTV", "VOE", "Streamtape", "FHD1", "MOON"],
+                "supportedQualities": ["1080p", "720p", "480p", "360p"],
+                "supportsCustomBaseUrl": True,
+            },
+            "french-manga": {
+                "supportedVoices": ["VOSTFR", "VF"],
+                "supportedServers": ["Vidzy", "VOE", "Lulustream", "VidMoly"],
+                "supportedQualities": ["1080p", "720p", "480p"],
+                "supportsCustomBaseUrl": True,
+            },
+            "french-stream": {
+                "supportedVoices": ["VOSTFR", "VF"],
+                "supportedServers": ["VidMoly", "VOE", "Lulustream", "Sibnet"],
+                "supportedQualities": ["1080p", "720p", "480p"],
+                "supportsCustomBaseUrl": True,
+            },
+            "animepahe": {
+                "supportedVoices": ["SUB", "ENG"],
+                "supportedServers": ["Kwik"],
+                "supportedQualities": ["1080p", "720p", "360p"],
+                "supportsCustomBaseUrl": True,
+            },
+        }
+        if sid in native_caps:
+            return native_caps[sid]
+
+        # Extensions APK Android / Anikku fournissent leurs propres préférences natives
+        if sid.startswith("aniyomi:") or sid.startswith("eu.kanade.tachiyomi."):
+            return {
+                "supportedVoices": [],
+                "supportedServers": [],
+                "supportedQualities": [],
+                "supportsCustomBaseUrl": False,
+            }
+
+        # Sources plugins dynamiques : lire directement les métadonnées déclarées par le provider
+        try:
+            from animelab.services.sources.registry import source_registry
+
+            provider = source_registry.get(source_id)
+            service = getattr(provider, "service", None) if provider else None
+            voices = list(
+                getattr(provider, "supported_voices", None)
+                or getattr(service, "supported_voices", None)
+                or getattr(provider, "supported_languages", None)
+                or getattr(service, "supported_languages", None)
+                or []
+            )
+            servers = list(
+                getattr(provider, "supported_servers", None)
+                or getattr(service, "supported_servers", None)
+                or []
+            )
+            qualities = list(
+                getattr(provider, "supported_qualities", None)
+                or getattr(service, "supported_qualities", None)
+                or []
+            )
+            return {
+                "supportedVoices": [str(v) for v in voices if v],
+                "supportedServers": [str(s) for s in servers if s],
+                "supportedQualities": [str(q) for q in qualities if q],
+                "supportsCustomBaseUrl": bool(
+                    getattr(provider, "base_url", None) or getattr(service, "base_url", None)
+                ),
+            }
+        except Exception:
+            return {
+                "supportedVoices": [],
+                "supportedServers": [],
+                "supportedQualities": [],
+                "supportsCustomBaseUrl": False,
+            }
+
     def get_all_sources_with_settings(self) -> List[Dict[str, Any]]:
         """Retourne l'ensemble des sources disponibles (natives et extensions importées)
         avec leurs métadonnées et paramètres actuels.

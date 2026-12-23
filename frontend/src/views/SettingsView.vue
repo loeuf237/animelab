@@ -1404,8 +1404,8 @@ const mobileHubSections = computed(() => {
       ? 'ui.stable'
       : 'ui.beta'
   const speedSummary =
-    globalSpeedKb.value > 0 ? `${globalSpeedKb.value} Ko/s` : t('ui.unlimited_speed')
-  const freeDisk = storageInfo.value?.freeBytes ? `${storageFreeGb.value} Go` : ''
+    globalSpeedKb.value > 0 ? t('ui.kb_s_2', { p0: globalSpeedKb.value }) : t('ui.unlimited_speed')
+  const freeDisk = storageInfo.value?.freeBytes ? `${storageFreeGb.value} ${t('ui.gb_free')}` : ''
   const proxySummary = proxySettings.value.enabled
     ? effectiveProxyUrl.value
     : t('ui.direct_connection')

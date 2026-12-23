@@ -20,7 +20,7 @@
           </button>
           <h2>{{ $t('ui.extension_filters') }}</h2>
           <button
-            v-if="filters.enabledLangs.length > 0"
+            v-if="filters.hasCustomLangs"
             type="button"
             class="btn btn-secondary btn-sm"
             @click="filters.resetLanguages()"
@@ -80,6 +80,7 @@ import { computed } from 'vue'
 import { ArrowLeft } from 'lucide-vue-next'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { getLanguageInfo, normalizeLangCode } from '@/utils/languages'
+import { language } from '@/utils/locale'
 
 const props = defineProps<{
   open: boolean
@@ -90,8 +91,11 @@ defineEmits<{ close: [] }>()
 
 const filters = useExtensionFiltersStore()
 
+const COMMON_CODES = ['all', 'en', 'fr', 'es', 'de', 'it', 'pt', 'ja', 'ru', 'zh', 'ar', 'id', 'tr']
+
 const allCodes = computed(() => {
-  const set = new Set<string>(['all', 'fr', 'en'])
+  const userPrimary = normalizeLangCode(language.value || 'fr')
+  const set = new Set<string>(['all', userPrimary, 'en', ...COMMON_CODES])
   for (const code of props.languages) {
     if (code) set.add(normalizeLangCode(code))
   }
@@ -99,7 +103,8 @@ const allCodes = computed(() => {
 })
 
 const sortedLanguages = computed(() => {
-  const priority: Record<string, number> = { all: 0, fr: 1, en: 2 }
+  const userPrimary = normalizeLangCode(language.value || 'fr')
+  const priority: Record<string, number> = { all: 0, [userPrimary]: 1, en: 2 }
   return allCodes.value
     .map((code) => getLanguageInfo(code))
     .sort((a, b) => {

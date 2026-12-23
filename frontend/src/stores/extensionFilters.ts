@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import { readPreference, writePreference } from '@/utils/locale'
+import { computed, ref } from 'vue'
+import { language, readPreference, writePreference } from '@/utils/locale'
 import { normalizeLangCode } from '@/utils/languages'
 
 function readBoolean(key: string, fallback: boolean): boolean {
@@ -14,59 +14,62 @@ function readBoolean(key: string, fallback: boolean): boolean {
   return fallback
 }
 
-function readLangList(): string[] {
+function readCustomLangList(): string[] | null {
   try {
     const raw = readPreference('extension_enabled_langs')
-    if (!raw) return []
+    if (!raw) return null
     const parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) {
-      return parsed.filter((x): x is string => typeof x === 'string').map(normalizeLangCode)
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return Array.from(
+        new Set(parsed.filter((x): x is string => typeof x === 'string').map(normalizeLangCode)),
+      )
     }
   } catch {
     /* ignore */
   }
-  return []
+  return null
+}
+
+function defaultEnabledLangs(): string[] {
+  const userPrimary = normalizeLangCode(language.value || 'fr')
+  return Array.from(new Set([userPrimary, 'all', 'en']))
 }
 
 export const useExtensionFiltersStore = defineStore('extension-filters', () => {
-  // Empty list means "all languages enabled" (default so nothing is unexpectedly hidden)
-  const enabledLangs = ref<string[]>(readLangList())
+  const customLangs = ref<string[] | null>(readCustomLangList())
+  const hasCustomLangs = computed<boolean>(() => customLangs.value !== null)
+  const enabledLangs = computed<string[]>(() => customLangs.value ?? defaultEnabledLangs())
   const showNsfw = ref<boolean>(readBoolean('extension_show_nsfw', true))
 
   function persistLangs() {
     try {
-      writePreference('extension_enabled_langs', JSON.stringify(enabledLangs.value))
+      writePreference(
+        'extension_enabled_langs',
+        customLangs.value ? JSON.stringify(customLangs.value) : '',
+      )
     } catch {
       /* ignore */
     }
   }
 
   function isLangEnabled(code?: string | null): boolean {
-    if (enabledLangs.value.length === 0) return true
-    return enabledLangs.value.includes(normalizeLangCode(code))
+    const norm = normalizeLangCode(code)
+    return enabledLangs.value.includes(norm)
   }
 
-  function toggleLang(code: string, allAvailableCodes: string[]) {
+  function toggleLang(code: string, _allAvailableCodes?: string[]) {
     const norm = normalizeLangCode(code)
-    if (enabledLangs.value.length === 0) {
-      // Switching from "all" to explicit set with `norm` turned off
-      const next = allAvailableCodes.map(normalizeLangCode).filter((c) => c !== norm)
-      enabledLangs.value = Array.from(new Set(next))
-    } else if (enabledLangs.value.includes(norm)) {
-      enabledLangs.value = enabledLangs.value.filter((c) => c !== norm)
+    const current = [...enabledLangs.value]
+    if (current.includes(norm)) {
+      customLangs.value = current.filter((c) => c !== norm)
     } else {
-      enabledLangs.value = [...enabledLangs.value, norm]
-    }
-    // If every available language is enabled again, collapse back to empty ("all")
-    const uniqueAvail = Array.from(new Set(allAvailableCodes.map(normalizeLangCode)))
-    if (uniqueAvail.length > 0 && uniqueAvail.every((c) => enabledLangs.value.includes(c))) {
-      enabledLangs.value = []
+      customLangs.value = [...current, norm]
     }
     persistLangs()
   }
 
   function resetLanguages() {
-    enabledLangs.value = []
+    customLangs.value = null
     persistLangs()
   }
 
@@ -85,6 +88,7 @@ export const useExtensionFiltersStore = defineStore('extension-filters', () => {
 
   return {
     enabledLangs,
+    hasCustomLangs,
     showNsfw,
     isLangEnabled,
     toggleLang,

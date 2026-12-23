@@ -198,8 +198,8 @@ def test_translator_protocol_strict_plurals_and_parity(tmp_path: Path) -> None:
 
     # Dot notation & legacy underscore lookup & locale_context
     with locale_context("en"):
-        assert t("nav.home") == "Home"
-        assert t("nav_home") == "Home"
+        assert t("nav.home") == "Feed"
+        assert t("nav_home") == "Feed"
         assert t("errors.category.network") == "Connection to the site failed. Please try again."
 
     with pytest.raises(MissingTranslationKeyError):
