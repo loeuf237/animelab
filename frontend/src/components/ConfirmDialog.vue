@@ -8,6 +8,11 @@
         aria-modal="true"
         :aria-labelledby="titleId"
         tabindex="-1"
+        :style="sheetDragStyle"
+        @touchstart.passive="onTouchStart"
+        @touchmove="onTouchMove"
+        @touchend="onTouchEnd"
+        @touchcancel="onTouchEnd"
       >
         <h2 :id="titleId">{{ tx(title) }}</h2>
         <div class="confirmation-body"><slot /></div>
@@ -31,7 +36,7 @@
 </template>
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { ref, watch, nextTick, onUnmounted, useId } from 'vue'
+import { computed, ref, watch, nextTick, onUnmounted, useId } from 'vue'
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -47,6 +52,62 @@ const emit = defineEmits<{ (event: 'cancel'): void; (event: 'confirm'): void }>(
 const dialog = ref<HTMLElement | null>(null),
   cancelButton = ref<HTMLButtonElement | null>(null)
 const titleId = useId()
+const dragY = ref(0)
+const isDragging = ref(false)
+let dragStartY: number | null = null
+let dragStartX: number | null = null
+
+const sheetDragStyle = computed(() => {
+  if (dragY.value <= 0 && !isDragging.value) return undefined
+  return {
+    transform: `translateY(${Math.max(0, dragY.value)}px)`,
+    transition: isDragging.value ? 'none' : 'transform 0.2s ease',
+  }
+})
+
+function onTouchStart(event: TouchEvent) {
+  if (props.busy || event.touches.length !== 1) return
+  if (dialog.value && dialog.value.scrollTop > 0) {
+    dragStartY = null
+    return
+  }
+  const touch = event.touches[0]!
+  dragStartY = touch.clientY
+  dragStartX = touch.clientX
+  isDragging.value = false
+}
+
+function onTouchMove(event: TouchEvent) {
+  if (dragStartY === null || event.touches.length !== 1) return
+  const touch = event.touches[0]!
+  const dy = touch.clientY - dragStartY
+  const dx = Math.abs(touch.clientX - (dragStartX ?? touch.clientX))
+  if (dy <= 0) {
+    dragY.value = 0
+    return
+  }
+  if (!isDragging.value && dx > dy) {
+    dragStartY = null
+    return
+  }
+  isDragging.value = true
+  dragY.value = dy
+  if (event.cancelable) event.preventDefault()
+}
+
+function onTouchEnd() {
+  if (dragStartY === null) return
+  const finalY = dragY.value
+  dragStartY = null
+  dragStartX = null
+  isDragging.value = false
+  if (finalY >= 72 && !props.busy) {
+    dragY.value = 0
+    cancel()
+  } else {
+    dragY.value = 0
+  }
+}
 let returnFocus: HTMLElement | null = null
 let previousOverflow = ''
 let appRoot: HTMLElement | null = null

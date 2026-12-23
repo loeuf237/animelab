@@ -10,7 +10,6 @@
 
     <!-- Main Content Area -->
     <main :inert="isPaletteOpen" id="main-content" class="main-content" tabindex="-1">
-      <NetworkVerificationPanel />
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <KeepAlive include="HomeView,SourcesView,LibraryView,DownloadsView" :max="4">
@@ -46,7 +45,6 @@ import { syncNativeTitle } from '@/utils/platform'
 import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useSearchContext } from '@/stores/searchContext'
 import AppNotifications from '@/components/AppNotifications.vue'
-import NetworkVerificationPanel from '@/components/NetworkVerificationPanel.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
 import AppBottomNav from '@/components/AppBottomNav.vue'

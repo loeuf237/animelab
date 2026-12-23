@@ -117,8 +117,12 @@ test('descending native episodes start and queue from episode one and preserve t
   )
   await expect(page.getByText('Toei Animation', { exact: true })).toBeVisible()
   await expect(page.getByText('En cours • Voiranime (FR)')).toBeVisible()
-  await page.getByLabel('Ordre des épisodes').selectOption('asc')
-  await expect(page.locator('.tachiyomi-ep-title').first()).toContainText('1')
+  await page.getByTestId('detail-filter-sheet-btn').click()
+  await page.getByRole('tab', { name: 'Tri' }).click()
+  await page.getByRole('button', { name: 'Par numéro d’épisode' }).click()
+  await page.getByRole('button', { name: 'Par numéro d’épisode' }).click()
+  await page.locator('.anikku-sheet-backdrop').click({ position: { x: 10, y: 10 } })
+  await expect(page.locator('.anikku-ep-title').first()).toContainText('1')
   await page.getByTitle('Téléchargement massif').click()
   await page.getByRole('button', { name: 'Épisode suivant' }).click()
   await page.getByRole('button', { name: 'Ajouter à la file', exact: true }).click()
@@ -190,7 +194,7 @@ test('a player challenge exposes verification and retries the selected APK episo
   await page.goto(
     `/app/anime?url=${encodeURIComponent(anime.url)}&source=${encodeURIComponent(sid)}`,
   )
-  await page.getByRole('button', { name: 'Lire l’épisode 1 VF', exact: true }).click()
+  await page.locator('.anikku-ep-item').filter({ hasText: 'Épisode 1' }).click()
   const verification = page.getByRole('region', { name: 'Accès au site bloqué' })
   await expect(verification).toBeVisible()
   await expect(verification.getByRole('link')).toHaveAttribute(

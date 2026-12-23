@@ -21,7 +21,7 @@
       @click="onSelect"
     >
       <div class="bottom-nav-pill" aria-hidden="true">
-        <Home :size="20" />
+        <Rss :size="20" />
       </div>
       <span>{{ $t('ui.home') }}</span>
     </router-link>
@@ -72,7 +72,7 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
-import { Compass, Download, Home, Library, Menu } from 'lucide-vue-next'
+import { Compass, Download, Library, Menu, Rss } from 'lucide-vue-next'
 import { tx } from '@/utils/locale'
 import { triggerHaptic } from '@/utils/platform'
 import { useDownloadStore } from '@/stores/downloads'

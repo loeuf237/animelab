@@ -23,7 +23,7 @@ const routes = [
     path: '/home',
     name: 'home',
     component: preloadHomeView,
-    meta: { titleKey: 'Accueil', rootTab: 'home', isSubPage: false },
+    meta: { titleKey: 'Flux', rootTab: 'home', isSubPage: false },
   },
   {
     path: '/sources/:sourceId?',
@@ -63,7 +63,7 @@ const routes = [
     path: '/extensions',
     name: 'extensions',
     component: () => import('@/views/ExtensionsView.vue'),
-    meta: { titleKey: 'Extensions', rootTab: 'explore', isSubPage: true },
+    meta: { titleKey: 'Explorer', rootTab: 'explore', isSubPage: false },
   },
   {
     path: '/settings',

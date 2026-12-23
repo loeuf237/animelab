@@ -146,6 +146,41 @@ class DownloadTaskResponse(WireModel):
     exportAttempts: int = 0
 
 
+class HistoryEntryResponse(WireModel):
+    id: str
+    animeName: str
+    episodeNumber: int
+    fileName: str = ''
+    status: Literal[
+        'PENDING',
+        'DOWNLOADING',
+        'PAUSED',
+        'COMPLETED',
+        'FAILED',
+        'CANCELLED',
+        'SCHEDULED',
+        'RETRYING',
+        'MUXING',
+        'VERIFICATION_REQUIRED',
+        'WATCHED',
+        'watched',
+    ] = 'COMPLETED'
+    progress: float = 0.0
+    downloadedBytes: int = 0
+    totalBytes: int = 0
+    animeUrl: str | None = None
+    animeTitle: str | None = None
+    animeImageUrl: str | None = None
+    thumbnailUrl: str | None = None
+    episodeTitle: str | None = None
+    source: str | None = None
+    lastPosition: float | None = None
+    duration: float | None = None
+    entryKind: Literal['download', 'watched'] | None = None
+    createdAt: str | None = None
+    updatedAt: str | None = None
+
+
 class Result(WireModel):
     success: bool
     message: str | None = None
@@ -312,7 +347,7 @@ class HomeFeed(WireModel):
     success: bool
     latestReleases: dict[str, list[AnimeResult]]
     favorites: list[FavoriteResponse]
-    recentHistory: list[DownloadTaskResponse]
+    recentHistory: list[HistoryEntryResponse]
     enabledExtensions: list['ExtensionResponse']
     challenges: list[dict[str, JsonValue]] = []
     errors: list[dict[str, JsonValue]] = []
@@ -321,7 +356,7 @@ class HomeFeed(WireModel):
 class HomeSummary(WireModel):
     success: bool
     favorites: list[FavoriteResponse]
-    recentHistory: list[DownloadTaskResponse]
+    recentHistory: list[HistoryEntryResponse]
     enabledNativeSources: list[dict[str, JsonValue]] = []
     enabledExtensions: list['ExtensionResponse']
     cachedReleases: dict[str, list[AnimeResult]] = {}
@@ -515,7 +550,7 @@ RESPONSES = {
     'export_diagnostics': dict[str, JsonValue],
     'report_client_error': dict[str, JsonValue],
 
-    'get_all_status': list[DownloadTaskResponse], 'get_history': list[DownloadTaskResponse],
+    'get_all_status': list[DownloadTaskResponse], 'get_history': list[HistoryEntryResponse],
     'search_api': SearchResponse | list[AnimeResult], 'api_source_feed': SourceFeed,
     'api_latest_releases': SourceFeed | dict[str, list[AnimeResult]],
     'api_home_feed': HomeFeed, 'api_home_summary': HomeSummary, 'api_anime_detail': AnimeDetailResponse,

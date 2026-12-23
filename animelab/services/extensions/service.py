@@ -478,6 +478,18 @@ class ExtensionService:
         # Installed sources remain loaded when a repository stops publishing.
         return {'success': True, 'id': repo_id, 'is_active': enabled}
 
+    def delete_repository(self, repo_id):
+        with self._get_conn() as conn:
+            row = conn.execute('SELECT id, url FROM extension_repos WHERE id=?', (repo_id,)).fetchone()
+            if not row:
+                raise ValueError('Dépôt introuvable.')
+            if str(row['url'] or '').startswith('android:'):
+                raise ValueError('Impossible de supprimer un dépôt système.')
+            conn.execute('DELETE FROM extension_offers WHERE repo_id=?', (repo_id,))
+            conn.execute('DELETE FROM imported_extensions WHERE repo_id=?', (repo_id,))
+            conn.execute('DELETE FROM extension_repos WHERE id=?', (repo_id,))
+        return {'success': True, 'id': repo_id}
+
     def approve_repository_key(self, repo_id, fingerprint):
         if not isinstance(fingerprint,str) or not re.fullmatch(r'[0-9a-f]{64}',fingerprint):
             raise ValueError('Empreinte invalide.')

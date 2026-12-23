@@ -88,13 +88,14 @@
           </div>
 
           <button
-            v-if="
-              playerStore.canLaunchExternal && (playerStore.videoUrl || playerStore.isDownloaded)
-            "
+            v-if="playerStore.canLaunchExternal && playerStore.currentEpisode"
             type="button"
             class="btn btn-secondary btn-sm player-external-btn"
-            :disabled="playerStore.externalLaunching"
+            :disabled="
+              playerStore.externalLaunching || (!playerStore.videoUrl && !playerStore.isDownloaded)
+            "
             :title="$t('ui.open_in_external_player')"
+            :aria-label="$t('ui.open_in_external_player')"
             @click="openInExternalPlayer"
           >
             <ExternalLink :size="15" aria-hidden="true" />

@@ -3,7 +3,7 @@
   --bg: #0e121d;
   --bg-soft: #141a29;
   --sidebar-bg: #111624;
-  --topbar-bg: rgba(17, 22, 36, 0.88);
+  --topbar-bg: #111624;
   --panel: #161c2d;
   --panel-strong: #1c2438;
   --panel-subtle: rgba(255, 255, 255, 0.04);
@@ -66,7 +66,7 @@ html[data-theme='light'] {
   --bg: #f5f6fa;
   --bg-soft: #ffffff;
   --sidebar-bg: #eceef5;
-  --topbar-bg: rgba(245, 246, 250, 0.92);
+  --topbar-bg: #f5f6fa;
   --panel: #ffffff;
   --panel-strong: #ffffff;
   --panel-subtle: rgba(0, 0, 0, 0.035);
@@ -3839,6 +3839,10 @@ html[data-theme='light'] .palette-preview-backdrop {
   cursor: pointer;
   position: relative;
   gap: 14px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .tachiyomi-episode-item:hover {
@@ -4397,8 +4401,15 @@ html[data-theme='light'] .palette-preview-backdrop {
 }
 
 @media (max-width: 768px) {
+  .tachiyomi-topbar {
+    position: static;
+    padding: 4px 0 12px;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
   .tachiyomi-topbar-title {
-    max-width: calc(100vw - 180px);
+    max-width: 100%;
     font-size: 1.05rem;
   }
   .tachiyomi-select-bar {
@@ -4421,7 +4432,36 @@ html[data-theme='light'] .palette-preview-backdrop {
     line-height: 1.2;
   }
   .tachiyomi-episode-item {
-    padding: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .tachiyomi-ep-left {
+    width: 100%;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .tachiyomi-ep-content {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 0;
+  }
+  .tachiyomi-ep-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .tachiyomi-ep-right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+    gap: 10px;
   }
   .tachiyomi-ep-sub {
     font-size: 0.75rem;
@@ -5577,6 +5617,9 @@ textarea {
     scroll-padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px) + 12px);
   }
   .main-content {
+    min-width: 0;
+    max-width: 100vw;
+    overflow-x: clip;
     padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom, 0px) + 20px);
   }
   .bottom-nav {

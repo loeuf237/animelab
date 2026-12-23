@@ -18,7 +18,7 @@
           >
             <ArrowLeft :size="20" aria-hidden="true" />
           </button>
-          <h2>{{ $t('ui.extension_settings') }}</h2>
+          <h2>{{ extension.name }}</h2>
           <button
             v-if="extension.baseUrl && verification.canOpenWebView"
             type="button"
@@ -72,10 +72,8 @@
             </div>
           </section>
 
-          <!-- AnimeLab Behavior Settings -->
+          <!-- Incognito switch (always available) -->
           <section class="ext-settings-section">
-            <h4>{{ $t('ui.source_behavior_settings') }}</h4>
-
             <div class="ext-settings-card">
               <div class="ext-setting-row">
                 <div class="ext-setting-copy">
@@ -92,57 +90,11 @@
                   <span class="m3-switch-track"></span>
                 </label>
               </div>
-
-              <label class="ext-setting-field">
-                <span>{{ $t('ui.custom_base_url_label') }}</span>
-                <input
-                  v-model="behavior.custom_base_url"
-                  type="url"
-                  class="input-premium"
-                  :placeholder="extension.baseUrl || 'https://...'"
-                />
-              </label>
-
-              <label class="ext-setting-field">
-                <span>{{ $t('ui.preferred_quality_label') }}</span>
-                <select v-model="behavior.preferred_quality" class="input-premium">
-                  <option value="auto">{{ $t('ui.best_available') }}</option>
-                  <option value="1080p">1080p</option>
-                  <option value="720p">720p</option>
-                  <option value="480p">480p</option>
-                  <option value="360p">360p</option>
-                </select>
-              </label>
-
-              <label class="ext-setting-field">
-                <span>{{ $t('ui.preferred_voice_label') }}</span>
-                <select v-model="behavior.preferred_voice" class="input-premium">
-                  <option value="auto">{{ $t('ui.auto_default') }}</option>
-                  <option value="vf">{{ $t('ui.prefer_vf') }}</option>
-                  <option value="vostfr">{{ $t('ui.prefer_vostfr') }}</option>
-                </select>
-              </label>
-
-              <label class="ext-setting-field">
-                <span>{{ $t('ui.default_player_label') }}</span>
-                <select v-model="behavior.default_server" class="input-premium">
-                  <option value="auto">{{ $t('ui.auto_default') }}</option>
-                  <option value="vidmoly">VidMoly</option>
-                  <option value="voe">VOE</option>
-                  <option value="lulustream">Lulustream</option>
-                  <option value="kwik">Kwik</option>
-                  <option value="sibnet">Sibnet</option>
-                  <option value="mytv">myTV</option>
-                  <option value="streamtape">Streamtape</option>
-                  <option value="direct">Direct</option>
-                </select>
-              </label>
             </div>
           </section>
 
-          <!-- Native Android APK Extension Preferences (Anikku ConfigurableAnimeSource) -->
+          <!-- Native Android APK Extension Preferences (provided directly by the source) -->
           <section v-if="nativePrefs.length > 0 || loadingNative" class="ext-settings-section">
-            <h4>{{ $t('ui.native_extension_settings') }}</h4>
             <p v-if="loadingNative" class="ext-settings-muted">{{ $t('ui.loading') }}</p>
             <div v-else class="ext-settings-card">
               <div
@@ -153,6 +105,7 @@
                 <strong v-if="pref.type === 'group'" class="ext-native-group">
                   {{ pref.title }}
                 </strong>
+
                 <div v-else-if="pref.type === 'boolean' && pref.key" class="ext-setting-row">
                   <div class="ext-setting-copy">
                     <strong>{{ pref.title }}</strong>
@@ -169,25 +122,33 @@
                     <span class="m3-switch-track"></span>
                   </label>
                 </div>
-                <label v-else-if="pref.type === 'select' && pref.key" class="ext-setting-field">
-                  <span>{{ pref.title }}</span>
-                  <select
-                    :value="String(nativeValues[pref.key] ?? '')"
-                    class="input-premium"
-                    :disabled="!pref.enabled"
-                    @change="setNativePref(pref.key, ($event.target as HTMLSelectElement).value)"
-                  >
-                    <option
-                      v-for="(entry, idx) in pref.entries"
-                      :key="pref.entryValues[idx] ?? idx"
-                      :value="pref.entryValues[idx] ?? entry"
-                    >
-                      {{ entry }}
-                    </option>
-                  </select>
-                </label>
+
+                <!-- Anikku-style clickable row opening Material 3 radio picker -->
+                <button
+                  v-else-if="pref.type === 'select' && pref.key"
+                  type="button"
+                  class="ext-pref-tap-row"
+                  :disabled="!pref.enabled"
+                  @click="openNativeSelectPicker(pref)"
+                >
+                  <strong>{{ pref.title }}</strong>
+                  <span>{{ nativeSelectSummary(pref) }}</span>
+                </button>
+
+                <button
+                  v-else-if="pref.type === 'multiSelect' && pref.key"
+                  type="button"
+                  class="ext-pref-tap-row"
+                  :disabled="!pref.enabled"
+                  @click="openNativeMultiPicker(pref)"
+                >
+                  <strong>{{ pref.title }}</strong>
+                  <span>{{ nativeMultiSummary(pref) }}</span>
+                </button>
+
                 <label v-else-if="pref.type === 'text' && pref.key" class="ext-setting-field">
                   <span>{{ pref.title }}</span>
+                  <small v-if="pref.summary" class="ext-field-hint">{{ pref.summary }}</small>
                   <input
                     :type="pref.secret ? 'password' : 'text'"
                     :value="String(nativeValues[pref.key] ?? '')"
@@ -197,6 +158,98 @@
                   />
                 </label>
               </div>
+            </div>
+          </section>
+
+          <!-- Source-declared AnimeLab settings (only options actually provided by this source) -->
+          <section v-if="hasSourceProvidedOptions" class="ext-settings-section">
+            <h4>{{ $t('ui.source_behavior_settings') }}</h4>
+            <div class="ext-settings-card">
+              <label v-if="capabilities.supportsCustomBaseUrl" class="ext-setting-field">
+                <span>{{ $t('ui.custom_base_url_label') }}</span>
+                <input
+                  v-model="behavior.custom_base_url"
+                  type="url"
+                  class="input-premium"
+                  :placeholder="extension.baseUrl || 'https://...'"
+                />
+              </label>
+
+              <button
+                v-if="capabilities.supportedQualities.length > 0"
+                type="button"
+                class="ext-pref-tap-row"
+                @click="
+                  openRadioPicker(
+                    $t('ui.preferred_quality_label'),
+                    [
+                      { label: $t('ui.best_available'), value: 'auto' },
+                      ...capabilities.supportedQualities.map((q) => ({ label: q, value: q })),
+                    ],
+                    behavior.preferred_quality,
+                    (val) => {
+                      behavior.preferred_quality = val
+                    },
+                  )
+                "
+              >
+                <strong>{{ $t('ui.preferred_quality_label') }}</strong>
+                <span>{{
+                  behavior.preferred_quality === 'auto'
+                    ? $t('ui.best_available')
+                    : behavior.preferred_quality
+                }}</span>
+              </button>
+
+              <button
+                v-if="capabilities.supportedVoices.length > 0"
+                type="button"
+                class="ext-pref-tap-row"
+                @click="
+                  openRadioPicker(
+                    $t('ui.preferred_voice_label'),
+                    [
+                      { label: $t('ui.auto_default'), value: 'auto' },
+                      ...capabilities.supportedVoices.map((v) => ({
+                        label: v,
+                        value: v.toLowerCase(),
+                      })),
+                    ],
+                    behavior.preferred_voice,
+                    (val) => {
+                      behavior.preferred_voice = val
+                    },
+                  )
+                "
+              >
+                <strong>{{ $t('ui.preferred_voice_label') }}</strong>
+                <span>{{ currentVoiceLabel }}</span>
+              </button>
+
+              <button
+                v-if="capabilities.supportedServers.length > 0"
+                type="button"
+                class="ext-pref-tap-row"
+                @click="
+                  openRadioPicker(
+                    $t('ui.default_player_label'),
+                    [
+                      { label: $t('ui.auto_default'), value: 'auto' },
+                      ...capabilities.supportedServers.map((s) => ({
+                        label: s,
+                        value: s.toLowerCase(),
+                      })),
+                    ],
+                    behavior.default_server,
+                    (val) => {
+                      behavior.default_server = val
+                    },
+                  )
+                "
+              >
+                <strong>{{ $t('ui.default_player_label') }}</strong>
+                <span>{{ currentServerLabel }}</span>
+              </button>
             </div>
           </section>
 
@@ -213,12 +266,80 @@
         </footer>
       </div>
     </div>
+
+    <!-- Anikku-style Radio Picker Dialog -->
+    <div
+      v-if="radioPicker"
+      class="dialog-overlay ext-radio-overlay"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="radioPicker.title"
+      @click.self="radioPicker = null"
+    >
+      <div class="ext-radio-dialog">
+        <h3>{{ radioPicker.title }}</h3>
+        <div class="ext-radio-list" role="radiogroup">
+          <button
+            v-for="opt in radioPicker.options"
+            :key="opt.value"
+            type="button"
+            role="radio"
+            class="ext-radio-option"
+            :aria-checked="radioPicker.selected === opt.value"
+            @click="selectRadioOption(opt.value)"
+          >
+            <span class="ext-radio-dot" :class="{ active: radioPicker.selected === opt.value }">
+              <i></i>
+            </span>
+            <span class="ext-radio-label">{{ opt.label }}</span>
+          </button>
+        </div>
+        <div class="ext-radio-footer">
+          <button type="button" class="ext-radio-cancel" @click="radioPicker = null">
+            {{ $t('ui.cancel') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Anikku-style Multi-select Picker Dialog -->
+    <div
+      v-if="multiPicker"
+      class="dialog-overlay ext-radio-overlay"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="multiPicker.title"
+      @click.self="multiPicker = null"
+    >
+      <div class="ext-radio-dialog">
+        <h3>{{ multiPicker.title }}</h3>
+        <div class="ext-radio-list">
+          <label v-for="opt in multiPicker.options" :key="opt.value" class="ext-radio-option">
+            <input
+              type="checkbox"
+              :checked="multiPicker.selected.includes(opt.value)"
+              @change="toggleMultiOption(opt.value)"
+            />
+            <span class="ext-radio-label">{{ opt.label }}</span>
+          </label>
+        </div>
+        <div class="ext-radio-footer">
+          <button type="button" class="ext-radio-cancel" @click="multiPicker = null">
+            {{ $t('ui.cancel') }}
+          </button>
+          <button type="button" class="ext-radio-cancel" @click="confirmMultiPicker">
+            {{ $t('ui.save') }}
+          </button>
+        </div>
+      </div>
+    </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ArrowLeft, Globe } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import { useVerificationStore } from '@/stores/verification'
@@ -240,6 +361,11 @@ export interface ExtensionSettingsTarget {
   canTest?: boolean
 }
 
+interface PickerOption {
+  label: string
+  value: string
+}
+
 const props = defineProps<{
   open: boolean
   extension: ExtensionSettingsTarget | null
@@ -252,6 +378,7 @@ const emit = defineEmits<{
   test: []
 }>()
 
+const { t } = useI18n()
 const verification = useVerificationStore()
 const notifications = useNotifications()
 
@@ -262,6 +389,13 @@ const nativePrefs = ref<NativePreference[]>([])
 const nativeValues = reactive<Record<string, unknown>>({})
 const nativeChanged = new Set<string>()
 
+const capabilities = reactive({
+  supportedVoices: [] as string[],
+  supportedServers: [] as string[],
+  supportedQualities: [] as string[],
+  supportsCustomBaseUrl: false,
+})
+
 const behavior = reactive({
   incognito_mode: false,
   custom_base_url: '',
@@ -270,11 +404,136 @@ const behavior = reactive({
   default_server: 'auto',
 })
 
+const radioPicker = ref<{
+  title: string
+  options: PickerOption[]
+  selected: string
+  onSelect: (value: string) => void
+} | null>(null)
+
+const multiPicker = ref<{
+  title: string
+  options: PickerOption[]
+  selected: string[]
+  onConfirm: (values: string[]) => void
+} | null>(null)
+
 const langInfo = computed(() => getLanguageInfo(props.extension?.lang))
+
+const hasSourceProvidedOptions = computed(() => {
+  if (nativePrefs.value.length > 0 || props.extension?.androidSourceId) return false
+  return (
+    capabilities.supportsCustomBaseUrl ||
+    capabilities.supportedQualities.length > 0 ||
+    capabilities.supportedVoices.length > 0 ||
+    capabilities.supportedServers.length > 0
+  )
+})
+
+const currentVoiceLabel = computed(() => {
+  if (!behavior.preferred_voice || behavior.preferred_voice === 'auto') {
+    return t('ui.auto_default')
+  }
+  const match = capabilities.supportedVoices.find(
+    (v) => v.toLowerCase() === behavior.preferred_voice.toLowerCase(),
+  )
+  return match || behavior.preferred_voice
+})
+
+const currentServerLabel = computed(() => {
+  if (!behavior.default_server || behavior.default_server === 'auto') {
+    return t('ui.auto_default')
+  }
+  const match = capabilities.supportedServers.find(
+    (s) => s.toLowerCase() === behavior.default_server.toLowerCase(),
+  )
+  return match || behavior.default_server
+})
 
 function setNativePref(key: string, value: unknown) {
   nativeValues[key] = value
   nativeChanged.add(key)
+}
+
+function nativeSelectSummary(pref: NativePreference): string {
+  if (!pref.key) return pref.summary || ''
+  const raw = String(nativeValues[pref.key] ?? '')
+  const idx = (pref.entryValues || []).findIndex((v) => v === raw)
+  if (idx >= 0 && pref.entries?.[idx]) return pref.entries[idx]!
+  return raw || pref.summary || ''
+}
+
+function nativeMultiSummary(pref: NativePreference): string {
+  if (!pref.key) return pref.summary || ''
+  const current = Array.isArray(nativeValues[pref.key]) ? (nativeValues[pref.key] as string[]) : []
+  if (!current.length) return pref.summary || t('ui.auto_default')
+  const labels = current.map((val) => {
+    const idx = (pref.entryValues || []).findIndex((v) => v === val)
+    return idx >= 0 && pref.entries?.[idx] ? pref.entries[idx]! : val
+  })
+  return labels.join(', ')
+}
+
+function openRadioPicker(
+  title: string,
+  options: PickerOption[],
+  selected: string,
+  onSelect: (value: string) => void,
+) {
+  radioPicker.value = { title, options, selected, onSelect }
+}
+
+function selectRadioOption(value: string) {
+  const picker = radioPicker.value
+  if (!picker) return
+  picker.onSelect(value)
+  radioPicker.value = null
+}
+
+function openNativeSelectPicker(pref: NativePreference) {
+  if (!pref.key) return
+  const key = pref.key
+  const entries = pref.entries || []
+  const values = pref.entryValues || []
+  const options: PickerOption[] = entries.map((entry, idx) => ({
+    label: entry,
+    value: values[idx] ?? entry,
+  }))
+  openRadioPicker(pref.title, options, String(nativeValues[key] ?? ''), (val) => {
+    setNativePref(key, val)
+  })
+}
+
+function openNativeMultiPicker(pref: NativePreference) {
+  if (!pref.key) return
+  const key = pref.key
+  const entries = pref.entries || []
+  const values = pref.entryValues || []
+  const options: PickerOption[] = entries.map((entry, idx) => ({
+    label: entry,
+    value: values[idx] ?? entry,
+  }))
+  const current = Array.isArray(nativeValues[key]) ? [...(nativeValues[key] as string[])] : []
+  multiPicker.value = {
+    title: pref.title,
+    options,
+    selected: current,
+    onConfirm: (next) => setNativePref(key, next),
+  }
+}
+
+function toggleMultiOption(value: string) {
+  if (!multiPicker.value) return
+  const list = multiPicker.value.selected
+  const idx = list.indexOf(value)
+  if (idx >= 0) list.splice(idx, 1)
+  else list.push(value)
+}
+
+function confirmMultiPicker() {
+  if (!multiPicker.value) return
+  multiPicker.value.onConfirm([...multiPicker.value.selected])
+  multiPicker.value = null
 }
 
 async function loadSettings() {
@@ -283,6 +542,11 @@ async function loadSettings() {
   nativePrefs.value = []
   nativeChanged.clear()
   for (const k of Object.keys(nativeValues)) delete nativeValues[k]
+
+  capabilities.supportedVoices = []
+  capabilities.supportedServers = []
+  capabilities.supportedQualities = []
+  capabilities.supportsCustomBaseUrl = false
 
   behavior.incognito_mode = false
   behavior.custom_base_url = ''
@@ -301,11 +565,23 @@ async function loadSettings() {
       typeof s.preferred_voice === 'string' && s.preferred_voice ? s.preferred_voice : 'auto'
     behavior.default_server =
       typeof s.default_server === 'string' && s.default_server ? s.default_server : 'auto'
+
+    const caps = res?.capabilities
+    if (caps) {
+      capabilities.supportedVoices = Array.isArray(caps.supportedVoices) ? caps.supportedVoices : []
+      capabilities.supportedServers = Array.isArray(caps.supportedServers)
+        ? caps.supportedServers
+        : []
+      capabilities.supportedQualities = Array.isArray(caps.supportedQualities)
+        ? caps.supportedQualities
+        : []
+      capabilities.supportsCustomBaseUrl = Boolean(caps.supportsCustomBaseUrl)
+    }
   } catch {
     /* keep defaults */
   }
 
-  if (props.extension.androidSourceId && props.extension.configurable) {
+  if (props.extension.androidSourceId) {
     loadingNative.value = true
     try {
       const res = await api.androidSource<NativePreference[]>(
@@ -314,7 +590,7 @@ async function loadSettings() {
       )
       nativePrefs.value = res.result || []
       for (const pref of nativePrefs.value) {
-        if (pref.key) nativeValues[pref.key] = pref.value ?? ''
+        if (pref.key) nativeValues[pref.key] = pref.value ?? (pref.type === 'multiSelect' ? [] : '')
       }
     } catch {
       nativePrefs.value = []
@@ -329,22 +605,33 @@ async function saveAll() {
   saving.value = true
   error.value = ''
   try {
-    await api.saveSourcesSettings(props.extension.sourceId, {
+    const payload: Record<string, unknown> = {
       incognito_mode: behavior.incognito_mode,
-      custom_base_url: behavior.custom_base_url.trim(),
-      preferred_quality: behavior.preferred_quality,
-      preferred_voice: behavior.preferred_voice,
-      default_server: behavior.default_server,
-    })
+    }
+    if (hasSourceProvidedOptions.value) {
+      if (capabilities.supportsCustomBaseUrl) {
+        payload.custom_base_url = behavior.custom_base_url.trim()
+      }
+      if (capabilities.supportedQualities.length > 0) {
+        payload.preferred_quality = behavior.preferred_quality
+      }
+      if (capabilities.supportedVoices.length > 0) {
+        payload.preferred_voice = behavior.preferred_voice
+      }
+      if (capabilities.supportedServers.length > 0) {
+        payload.default_server = behavior.default_server
+      }
+    }
+    await api.saveSourcesSettings(props.extension.sourceId, payload)
     if (props.extension.androidSourceId && nativeChanged.size > 0) {
       const patch = Object.fromEntries([...nativeChanged].map((k) => [k, nativeValues[k]]))
       await api.androidSource(props.extension.androidSourceId, 'set_preferences', patch)
     }
-    notifications.notify('Paramètres enregistrés.', 'success')
+    notifications.notify(t('ui.saved'), 'success')
     emit('saved')
     emit('close')
   } catch (err: unknown) {
-    error.value = err instanceof Error ? err.message : 'Erreur lors de la sauvegarde.'
+    error.value = err instanceof Error ? err.message : t('ui.operation_failed')
   } finally {
     saving.value = false
   }
@@ -379,7 +666,7 @@ watch(
   width: 100%;
   max-width: 500px;
   max-height: min(88vh, 760px);
-  background: var(--panel);
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 22px;
   display: flex;
@@ -399,6 +686,9 @@ watch(
   font-size: 1.05rem;
   font-weight: 600;
   flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ext-icon-btn {
   width: 36px;
@@ -419,7 +709,7 @@ watch(
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 .ext-settings-hero {
   display: flex;
@@ -429,20 +719,21 @@ watch(
   gap: 6px;
 }
 .ext-settings-hero h3 {
-  margin: 4px 0 0;
-  font-size: 1.18rem;
+  margin: 6px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
 }
 .ext-settings-pkg {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   color: var(--muted);
+  word-break: break-all;
 }
 .ext-settings-metrics {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 20px;
-  margin-top: 8px;
+  gap: 24px;
+  margin: 10px 0 6px;
 }
 .ext-settings-metrics > div {
   display: flex;
@@ -451,48 +742,52 @@ watch(
   gap: 2px;
 }
 .ext-settings-metrics strong {
-  font-size: 0.92rem;
+  font-size: 0.98rem;
+  color: var(--text);
 }
 .ext-settings-metrics span {
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   color: var(--muted);
 }
 .ext-metric-divider {
   width: 1px;
   height: 28px;
-  background: var(--line-strong);
+  background: var(--line);
 }
 .ext-settings-hero-actions {
   display: flex;
   gap: 10px;
   width: 100%;
-  margin-top: 10px;
+  justify-content: center;
+  margin-top: 8px;
 }
-.ext-settings-hero-actions > button {
+.ext-settings-hero-actions .btn {
   flex: 1;
-  border-radius: 9999px;
+  max-width: 180px;
+  border-radius: 999px;
 }
 .ext-settings-section h4 {
   margin: 0 0 8px 4px;
-  font-size: 0.78rem;
+  font-size: 0.82rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
 }
 .ext-settings-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
+  gap: 10px;
 }
 .ext-setting-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 4px 0;
 }
 .ext-setting-copy {
   display: flex;
@@ -501,34 +796,66 @@ watch(
   min-width: 0;
 }
 .ext-setting-copy strong {
-  font-size: 0.92rem;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: var(--text);
 }
 .ext-setting-copy span {
   font-size: 0.78rem;
   color: var(--muted);
 }
+.ext-pref-tap-row {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  padding: 8px 4px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+.ext-pref-tap-row:hover:not(:disabled) {
+  background: var(--panel-strong);
+}
+.ext-pref-tap-row strong {
+  font-size: 0.98rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.ext-pref-tap-row span {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
 .ext-setting-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 0.85rem;
-  font-weight: 500;
+  gap: 5px;
+  font-size: 0.88rem;
+  color: var(--text);
+  padding: 4px 0;
+}
+.ext-field-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 .ext-native-group {
   display: block;
   font-size: 0.8rem;
+  text-transform: uppercase;
   color: var(--accent);
-  margin-top: 4px;
+  margin-top: 6px;
 }
 .ext-settings-muted {
-  font-size: 0.85rem;
   color: var(--muted);
+  font-size: 0.88rem;
   margin: 0;
 }
 .ext-settings-error {
-  margin: 0;
   color: var(--red);
-  font-size: 0.85rem;
+  font-size: 0.86rem;
+  margin: 0;
 }
 .ext-settings-footer {
   display: flex;
@@ -536,10 +863,6 @@ watch(
   gap: 10px;
   padding: 12px 16px;
   border-top: 1px solid var(--line);
-  background: var(--panel);
-  flex-shrink: 0;
-  position: relative;
-  z-index: 2;
 }
 .m3-switch-wrap {
   position: relative;
@@ -555,31 +878,139 @@ watch(
   height: 0;
 }
 .m3-switch-track {
-  width: 44px;
+  width: 46px;
   height: 26px;
-  border-radius: 9999px;
+  border-radius: 999px;
   background: var(--surface);
-  border: 1.5px solid var(--muted);
+  border: 2px solid var(--line-strong);
   position: relative;
-  transition: all 0.18s ease;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
 }
 .m3-switch-track::after {
   content: '';
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 17px;
-  height: 17px;
-  border-radius: 9999px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
   background: var(--muted);
-  transition: all 0.18s ease;
+  transition:
+    transform 0.2s,
+    background 0.2s;
 }
 .m3-switch-wrap input:checked + .m3-switch-track {
   background: var(--accent);
   border-color: var(--accent);
 }
 .m3-switch-wrap input:checked + .m3-switch-track::after {
-  left: 21px;
+  transform: translateX(20px);
   background: var(--on-accent);
+}
+
+/* Anikku Material 3 Radio Picker Dialog */
+.ext-radio-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(0, 0, 0, 0.64);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.ext-radio-dialog {
+  width: 100%;
+  max-width: 360px;
+  max-height: min(82vh, 620px);
+  background: var(--panel-strong);
+  border-radius: 28px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.ext-radio-dialog h3 {
+  margin: 0;
+  padding: 22px 24px 14px;
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+.ext-radio-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+}
+.ext-radio-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 13px 14px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.98rem;
+  text-align: left;
+  cursor: pointer;
+}
+.ext-radio-option:hover {
+  background: var(--panel-subtle);
+}
+.ext-radio-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color 0.15s;
+}
+.ext-radio-dot.active {
+  border-color: var(--accent);
+}
+.ext-radio-dot i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 0.15s;
+}
+.ext-radio-dot.active i {
+  background: var(--accent);
+}
+.ext-radio-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ext-radio-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+.ext-radio-cancel {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.ext-radio-cancel:hover {
+  background: var(--panel-subtle);
 }
 </style>

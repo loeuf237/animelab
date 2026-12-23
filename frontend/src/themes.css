@@ -9,7 +9,7 @@ html[data-theme='dark'] {
   --bg: #0b1517;
   --bg-soft: #111e21;
   --sidebar-bg: #0f1b1e;
-  --topbar-bg: #0b1517f2;
+  --topbar-bg: #0b1517;
   --panel: #18272a;
   --panel-strong: #26373a;
   --panel-alpha: #18272af2;
@@ -49,7 +49,7 @@ html[data-theme='light'] {
   --bg: #f5fafb;
   --bg-soft: #edf5f6;
   --sidebar-bg: #eaf2f3;
-  --topbar-bg: #f5fafbf2;
+  --topbar-bg: #f5fafb;
   --panel: #edf5f6;
   --panel-strong: #e1edef;
   --panel-alpha: #edf5f6f2;
@@ -86,7 +86,7 @@ html[data-theme='dark'][data-palette='classic'] {
   --bg: #1b1b1f;
   --bg-soft: #1e1c22;
   --sidebar-bg: #211f26;
-  --topbar-bg: #1b1b1ff2;
+  --topbar-bg: #1b1b1f;
   --panel: #211f26;
   --panel-strong: #292730;
   --panel-alpha: #211f26f2;
@@ -124,7 +124,7 @@ html[data-theme='dark'][data-palette='lavender'] {
   --bg: #15121d;
   --bg-soft: #1c1926;
   --sidebar-bg: #191622;
-  --topbar-bg: #15121df2;
+  --topbar-bg: #15121d;
   --panel: #252131;
   --panel-strong: #342e43;
   --panel-alpha: #252131f2;
@@ -160,7 +160,7 @@ html[data-theme='dark'][data-palette='ember'] {
   --bg: #1c1510;
   --bg-soft: #241c16;
   --sidebar-bg: #211913;
-  --topbar-bg: #1c1510f2;
+  --topbar-bg: #1c1510;
   --panel: #2d241d;
   --panel-strong: #403229;
   --panel-alpha: #2d241df2;
@@ -232,7 +232,7 @@ html[data-theme='dark'][data-palette='sarcelle'] {
   --bg: #0c1314;
   --bg-soft: #10191b;
   --sidebar-bg: #10191b;
-  --topbar-bg: #0c1314f2;
+  --topbar-bg: #0c1314;
   --panel: #141f21;
   --panel-strong: #1a282b;
   --panel-alpha: #141f21f2;
@@ -279,7 +279,7 @@ html[data-theme='dark'][data-palette='indigo'] {
   --bg: #0f1117;
   --bg-soft: #151821;
   --sidebar-bg: #151821;
-  --topbar-bg: #0f1117f2;
+  --topbar-bg: #0f1117;
   --panel: #181b24;
   --panel-strong: #202432;
   --panel-alpha: #181b24f2;
@@ -326,7 +326,7 @@ html[data-theme='dark'][data-palette='anikku'] {
   --bg: #121316;
   --bg-soft: #17181c;
   --sidebar-bg: #1b1d22;
-  --topbar-bg: #121316f2;
+  --topbar-bg: #121316;
   --panel: #1b1d22;
   --panel-strong: #24272f;
   --panel-alpha: #1b1d22f5;

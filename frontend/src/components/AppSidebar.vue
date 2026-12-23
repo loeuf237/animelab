@@ -42,7 +42,7 @@
           class="side-link"
           active-class="active"
         >
-          <Home :size="19" aria-hidden="true" />
+          <Rss :size="19" aria-hidden="true" />
           <span>{{ $t('nav_home') }}</span>
         </router-link>
 
@@ -120,11 +120,11 @@ import {
   Compass,
   Download,
   History,
-  Home,
   Library,
   PanelLeftClose,
   PanelLeftOpen,
   Puzzle,
+  Rss,
   Settings,
 } from 'lucide-vue-next'
 import brandIcon from '@/assets/brand-icon.png'

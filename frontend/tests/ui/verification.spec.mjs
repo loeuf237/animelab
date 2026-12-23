@@ -259,7 +259,7 @@ test('VerificationPrompt on Android hides top-level target=_blank outside detail
   await region.locator('button.btn-primary').first().click()
   await expect.poll(() => calls.some((c) => c === '/api/network/verification:webview')).toBe(true)
   await region.getByRole('button', { name: 'J’ai terminé la vérification' }).click()
-  await expect(page.locator('.tachiyomi-main-title')).toHaveText('Frieren')
+  await expect(page.locator('.anikku-main-title')).toHaveText('Frieren')
 })
 
 test('Remote client without WebView or local browser keeps manual external fallback link', async ({

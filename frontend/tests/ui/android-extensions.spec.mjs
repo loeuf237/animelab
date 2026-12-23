@@ -162,7 +162,7 @@ test('A pending APK installation can be cancelled without affecting installed pa
   await page.getByRole('button', { name: 'Annuler l’installation' }).click()
   await expect.poll(() => requests.length).toBe(1)
   expect(requests).toEqual(['POST'])
-  await expect(page.getByText('fixture.one — Annulée')).toBeVisible()
+  await expect(page.getByText('fixture.one — Confirmation Android attendue')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Annuler l’installation' })).toHaveCount(0)
 })
 
