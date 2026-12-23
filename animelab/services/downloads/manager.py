@@ -1126,8 +1126,20 @@ class DownloadManagerService:
     def move_task_to_top(self, task_id: str):
         return self.scheduler.move_task_to_top(task_id)
 
-    def move_series_to_top(self, anime_name: str):
-        return self.scheduler.move_series_to_top(anime_name)
+    def move_task_to_bottom(self, task_id: str):
+        return self.scheduler.move_task_to_bottom(task_id)
+
+    def move_series_to_top(self, anime_name: str, source: Optional[str] = None):
+        return self.scheduler.move_series_to_top(anime_name, source=source)
+
+    def move_series_to_bottom(self, anime_name: str, source: Optional[str] = None):
+        return self.scheduler.move_series_to_bottom(anime_name, source=source)
+
+    def move_source_group(self, source: str, direction: str):
+        return self.scheduler.move_source_group(source, direction)
+
+    def cancel_series(self, anime_name: str, source: Optional[str] = None) -> int:
+        return self.scheduler.cancel_series(anime_name, source=source)
 
     def reorder_tasks(self, ordered_ids: List[str]):
         return self.scheduler.reorder_tasks(ordered_ids)

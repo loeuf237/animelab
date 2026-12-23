@@ -199,6 +199,16 @@
           </p>
         </div>
         <div class="apk-card-actions">
+          <button
+            v-if="extensionBaseUrl(extension) && verification.canOpenWebView"
+            type="button"
+            class="apk-icon-action"
+            :title="$t('ui.open_extension_webview')"
+            :aria-label="$t('ui.open_extension_webview')"
+            @click="verification.openWebView(extensionBaseUrl(extension))"
+          >
+            <Globe :size="18" aria-hidden="true" />
+          </button>
           <span v-if="activeOperationsByPkg[extension.pkg]" class="apk-op-chip">
             <span class="spinner-sm" aria-hidden="true"></span>
             {{ tx(status(activeOperationsByPkg[extension.pkg]!.state)) }}
@@ -221,19 +231,16 @@
           >
             {{ $t('ui.approve_this_apk') }}
           </button>
-          <RouterLink
-            v-else-if="extension.state === 'loaded' && firstEnabledSource(extension)"
-            class="btn btn-secondary btn-sm"
-            :to="{
-              name: 'sources',
-              params: { sourceId: `aniyomi:${firstEnabledSource(extension)!.id}` },
-              query: {
-                mode: firstEnabledSource(extension)!.supportsLatest ? 'latest' : 'popular',
-              },
-            }"
+          <button
+            v-else
+            type="button"
+            class="apk-icon-action"
+            :title="$t('ui.extension_settings')"
+            :aria-label="$t('ui.extension_settings')"
+            @click="emitOpenSettings(extension)"
           >
-            {{ $t('ui.open') }}
-          </RouterLink>
+            <Settings :size="18" aria-hidden="true" />
+          </button>
         </div>
       </header>
       <p v-if="extension.error" role="alert" class="apk-load-error">
@@ -422,7 +429,10 @@
 </template>
 
 <script setup lang="ts">
-import { PackagePlus } from 'lucide-vue-next'
+import { Globe, PackagePlus, Settings } from 'lucide-vue-next'
+import { useVerificationStore } from '@/stores/verification'
+import { useExtensionFiltersStore } from '@/stores/extensionFilters'
+import type { ExtensionSettingsTarget } from '@/components/ExtensionSettingsDialog.vue'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { api } from '@/api/client'
 import { tx } from '@/utils/locale'
@@ -460,7 +470,36 @@ const available = computed(() => Boolean(state.value?.available))
 const activeStates = ['preparing', 'waiting_user', 'permission_required', 'installing']
 const pageLoadedAt = Date.now()
 
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{
+  changed: []
+  'open-settings': [target: ExtensionSettingsTarget]
+}>()
+const verification = useVerificationStore()
+const extensionFilters = useExtensionFiltersStore()
+
+function extensionBaseUrl(extension: NativeExtension): string {
+  const firstSrc = extension.sources.find((s) => s.baseUrl)?.baseUrl
+  const cat = catalogueEntry(extension.pkg)
+  return firstSrc || cat?.base_url || cat?.baseUrl || ''
+}
+
+function emitOpenSettings(extension: NativeExtension) {
+  const firstSrc = firstEnabledSource(extension) || extension.sources[0]
+  const cat = catalogueEntry(extension.pkg)
+  emit('open-settings', {
+    sourceId: firstSrc ? `aniyomi:${firstSrc.id}` : extension.pkg,
+    name: extension.name,
+    pkg: extension.pkg,
+    lang: firstSrc?.lang || cat?.lang || 'all',
+    version: extension.version,
+    baseUrl: extensionBaseUrl(extension),
+    iconUrl: cat?.icon_url || cat?.iconUrl || '',
+    androidSourceId: firstSrc ? `aniyomi:${firstSrc.id}` : null,
+    configurable: Boolean(firstSrc?.configurable),
+    canUninstall: true,
+    canTest: false,
+  })
+}
 const state = ref<AndroidExtensionState | null>(null)
 const busy = ref(false)
 const updatingAll = ref(false)
@@ -559,6 +598,9 @@ const filteredPackages = computed(() =>
   (state.value?.packages || [])
     .filter((item) => {
       const cat = catalogueEntry(item.pkg)
+      if (!extensionFilters.showNsfw && Boolean(cat?.nsfw)) return false
+      const langs = item.sources.length ? item.sources.map((s) => s.lang) : [cat?.lang || 'all']
+      if (!langs.some((l) => extensionFilters.isLangEnabled(l))) return false
       if (props.filterMode === 'updates' && !cat?.has_update) return false
       if (
         props.filterMode === 'active' &&
@@ -580,8 +622,8 @@ const filteredPackages = computed(() =>
     })
     .sort((a, b) => {
       const rank = (item: NativeExtension) => {
-        if (!item.trusted) return 0
-        if (catalogueEntry(item.pkg)?.has_update) return 1
+        if (catalogueEntry(item.pkg)?.has_update) return 0
+        if (!item.trusted) return 1
         return item.state === 'loaded' ? 2 : 3
       }
       return rank(a) - rank(b) || a.name.localeCompare(b.name)
@@ -1186,13 +1228,30 @@ defineExpose({
     transform: rotate(360deg);
   }
 }
+.apk-icon-action {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.apk-icon-action:hover {
+  background: var(--panel-subtle);
+  color: var(--text);
+}
 @media (max-width: 600px) {
   .apk-identity {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
   }
   .apk-card-actions {
-    width: 100%;
-    padding-left: 52px;
+    width: auto;
+    padding-left: 0;
+    flex-shrink: 0;
   }
   .apk-header-actions {
     width: 100%;

@@ -106,6 +106,8 @@
         :subtitle="fav.source || 'french-manga'"
         :favorite="true"
         :auto-download="fav.autoDownload"
+        :anime-url="fav.url"
+        :anime-source="fav.source || 'french-manga'"
       >
         <template #footer>
           <div style="width: 100%">
@@ -162,6 +164,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AutoDownloadPreferences from '@/components/AutoDownloadPreferences.vue'
 import PosterCard from '@/components/PosterCard.vue'
 import { useNotifications } from '@/stores/notifications'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import type { FavoriteItem } from '@/types'
 
 defineOptions({ name: 'LibraryView' })
@@ -178,6 +181,7 @@ onActivated(() => {
 onMounted(() => {
   libraryStore.fetchFavorites()
 })
+usePullToRefresh(() => libraryStore.fetchFavorites())
 
 const favorites = computed<FavoriteItem[]>(() => {
   return libraryStore.favorites

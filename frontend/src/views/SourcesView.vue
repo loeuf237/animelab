@@ -6,9 +6,32 @@
           <h1>{{ $t('ui.explore') }}</h1>
           <p>{{ $t('ui.browse_catalogs_and_installed_extensions') }}</p>
         </div>
-        <router-link to="/extensions" class="btn btn-secondary">{{
-          $t('ui.manage_extensions')
-        }}</router-link>
+        <div class="source-topbar-actions">
+          <button
+            type="button"
+            class="anikku-nsfw-btn"
+            :class="{ active: extensionFilters.showNsfw }"
+            :aria-pressed="extensionFilters.showNsfw"
+            :title="$t('ui.show_nsfw_extensions')"
+            data-testid="sources-nsfw-toggle"
+            @click="extensionFilters.toggleNsfw()"
+          >
+            18
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :title="$t('ui.extension_filters')"
+            data-testid="sources-lang-filter-btn"
+            @click="isFilterDialogOpen = true"
+          >
+            <SlidersHorizontal :size="15" aria-hidden="true" />
+            <span>{{ $t('ui.filter') }}</span>
+          </button>
+          <router-link to="/extensions" class="btn btn-secondary btn-sm">{{
+            $t('ui.manage_extensions')
+          }}</router-link>
+        </div>
       </header>
       <ExplorerNavigation active="sources" />
       <input
@@ -25,24 +48,56 @@
       <p v-if="listLoading" role="status">{{ $t('ui.loading_sources') }}</p>
       <section v-for="group in groups" :key="group.type" class="source-group">
         <h2>{{ tx(group.label) }}</h2>
-        <div v-if="group.sources.length" class="source-list">
-          <article v-for="item in group.sources" :key="item.id" class="source-card">
+        <div v-if="group.sources.length" class="source-list anikku-compact-list">
+          <article
+            v-for="item in group.sources"
+            :key="item.id"
+            class="source-card anikku-source-row"
+          >
             <div class="source-identity">
-              <ExtensionAvatar :name="item.name" />
+              <ExtensionAvatar :name="item.name" :src="item.iconUrl" />
               <button
-                class="source-open"
+                class="source-open anikku-row-copy"
                 :disabled="!item.isEnabled"
                 @click="openSource(item.id, defaultView(item))"
               >
-                <h3>{{ tx(item.name) }}</h3>
-                <p>{{ tx(item.lang.toUpperCase()) }} · {{ tx(host(item.baseUrl)) }}</p>
+                <h3 class="anikku-row-title">{{ tx(item.name) }}</h3>
+                <p class="anikku-row-meta">
+                  <span>{{ getLanguageInfo(item.lang).flag }}</span>
+                  <span>{{ getLanguageInfo(item.lang).label }}</span>
+                  <template v-if="item.baseUrl">
+                    <span>•</span>
+                    <span class="anikku-row-domain">{{ tx(host(item.baseUrl)) }}</span>
+                  </template>
+                  <span v-if="item.nsfw" class="anikku-nsfw-tag">• 18+</span>
+                </p>
+              </button>
+              <button
+                v-if="item.baseUrl && verification.canOpenWebView"
+                type="button"
+                class="anikku-icon-action"
+                :title="$t('ui.open_extension_webview')"
+                :aria-label="$t('ui.open_extension_webview')"
+                @click="verification.openWebView(item.baseUrl)"
+              >
+                <Globe :size="18" aria-hidden="true" />
+              </button>
+              <button
+                v-if="item.isEnabled"
+                type="button"
+                class="anikku-icon-action"
+                :title="$t('ui.extension_settings')"
+                :aria-label="$t('ui.extension_settings')"
+                @click="openSourceSettings(item)"
+              >
+                <Settings :size="18" aria-hidden="true" />
               </button>
               <details v-if="item.isEnabled" class="source-view-menu">
                 <summary
                   :aria-label="$t('ui.catalogs', { p0: item.name })"
                   :title="$t('ui.catalogs', { p0: item.name })"
                 >
-                  <SlidersHorizontal :size="20" />
+                  <SlidersHorizontal :size="18" />
                 </summary>
                 <div class="source-card-actions">
                   <button
@@ -82,6 +137,18 @@
           }}
         </p>
       </section>
+
+      <ExtensionFilterDialog
+        :open="isFilterDialogOpen"
+        :languages="availableSourceLanguages"
+        @close="isFilterDialogOpen = false"
+      />
+      <ExtensionSettingsDialog
+        :open="Boolean(settingsTarget)"
+        :extension="settingsTarget"
+        @close="settingsTarget = null"
+        @saved="loadSources"
+      />
     </template>
 
     <template v-else>
@@ -289,11 +356,18 @@
 </template>
 
 <script setup lang="ts">
-import { SlidersHorizontal, Star } from 'lucide-vue-next'
+import { Globe, Settings, SlidersHorizontal, Star } from 'lucide-vue-next'
 import ExplorerNavigation from '@/components/ExplorerNavigation.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
+import ExtensionFilterDialog from '@/components/ExtensionFilterDialog.vue'
+import ExtensionSettingsDialog, {
+  type ExtensionSettingsTarget,
+} from '@/components/ExtensionSettingsDialog.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import { tx } from '@/utils/locale'
+import { getLanguageInfo } from '@/utils/languages'
+import { useExtensionFiltersStore } from '@/stores/extensionFilters'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import { ref, computed, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
@@ -308,6 +382,23 @@ import type { AnimeResult, CatalogueSource, CatalogueFilters, SourceChallenge } 
 
 defineOptions({ name: 'SourcesView' })
 const preferences = useSourcePreferences()
+const extensionFilters = useExtensionFiltersStore()
+const isFilterDialogOpen = ref(false)
+const settingsTarget = ref<ExtensionSettingsTarget | null>(null)
+const availableSourceLanguages = computed(() => sources.value.map((s) => s.lang || 'all'))
+function openSourceSettings(item: CatalogueSource) {
+  settingsTarget.value = {
+    sourceId: item.id,
+    name: item.name,
+    pkg: item.pkg || item.id,
+    lang: item.lang,
+    version: item.version,
+    baseUrl: item.baseUrl,
+    iconUrl: item.iconUrl,
+    androidSourceId: item.runtime === 'android-apk' ? item.id : null,
+    configurable: Boolean(item.configurable),
+  }
+}
 const route = useRoute(),
   router = useRouter()
 const verification = useVerificationStore()
@@ -356,21 +447,25 @@ let generation = 0,
 let pageAbort: AbortController | null = null
 const loadedFiltersSource = ref('')
 const groups = computed(() => {
-  const visible = sources.value.filter((s) =>
-    `${s.name} ${s.lang}`.toLocaleLowerCase().includes(sourceQuery.value.toLocaleLowerCase()),
-  )
+  const visible = sources.value.filter((s) => {
+    if (!extensionFilters.showNsfw && s.nsfw) return false
+    if (!extensionFilters.isLangEnabled(s.lang)) return false
+    return `${s.name} ${s.lang}`.toLocaleLowerCase().includes(sourceQuery.value.toLocaleLowerCase())
+  })
   const pinned = visible.filter((s) => preferences.pinned.includes(s.id))
   const remaining = visible.filter((s) => !preferences.pinned.includes(s.id))
-  const labels: Record<string, string> = { fr: 'Français', en: 'English', all: 'Multilingue' }
   return [
     ...(pinned.length ? [{ type: 'pinned', label: 'Épinglées', sources: pinned }] : []),
-    ...[...new Set(remaining.map((s) => s.lang))].sort().map((lang) => ({
-      type: lang,
-      label: labels[lang] || lang.toUpperCase(),
-      sources: remaining
-        .filter((s) => s.lang === lang)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    })),
+    ...[...new Set(remaining.map((s) => s.lang))].sort().map((lang) => {
+      const info = getLanguageInfo(lang)
+      return {
+        type: lang,
+        label: `${info.flag} ${info.label}`,
+        sources: remaining
+          .filter((s) => s.lang === lang)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }
+    }),
     ...(!visible.length ? [{ type: 'empty', label: 'Sources', sources: [] }] : []),
   ]
 })
@@ -401,6 +496,8 @@ function invalidatePending() {
   verification.clearPending('source-page')
   pageChallenges.value = []
 }
+usePullToRefresh(() => (sourceId.value ? refreshCatalogue() : loadSources()))
+
 async function loadSources() {
   listLoading.value = true
   listError.value = ''
@@ -1164,5 +1261,94 @@ select:focus {
     width: 100%;
     opacity: 0.55;
   }
+}
+
+.source-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.anikku-nsfw-btn {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+.anikku-nsfw-btn.active {
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(248, 113, 113, 0.1);
+  text-decoration: none;
+  opacity: 1;
+}
+.anikku-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.anikku-source-row {
+  padding: 8px 12px !important;
+  border-radius: 12px;
+}
+.anikku-row-copy {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+}
+.anikku-row-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.anikku-row-meta {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.anikku-row-domain {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.anikku-nsfw-tag {
+  color: var(--red);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.anikku-icon-action {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.anikku-icon-action:hover {
+  background: var(--panel-subtle);
+  color: var(--text);
 }
 </style>

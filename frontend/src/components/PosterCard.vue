@@ -1,6 +1,15 @@
 <template>
-  <article class="anime-card poster-card">
-    <router-link :to="to" class="card-link">
+  <article
+    class="anime-card poster-card"
+    :class="{ 'is-long-pressing': isHolding }"
+    @pointerdown="onPointerDown"
+    @pointermove="onPointerMove"
+    @pointerup="cancelHold"
+    @pointercancel="cancelHold"
+    @pointerleave="cancelHold"
+    @contextmenu="onContextMenu"
+  >
+    <router-link :to="to" class="card-link" @click="onLinkClick">
       <div ref="mediaEl" class="poster-card-media">
         <div
           v-if="displayImageUrl && !imageBroken && !imageLoaded"
@@ -27,12 +36,16 @@
           <Film :size="28" />
         </div>
 
+        <div v-if="isHolding" class="poster-hold-overlay" aria-hidden="true">
+          <div class="poster-hold-ring"></div>
+        </div>
+
         <div
-          v-if="version || episodeInfo || favorite || autoDownload || $slots.badges"
+          v-if="version || episodeInfo || isInLibrary || autoDownload || $slots.badges"
           class="poster-card-scrim"
         >
           <slot name="badges">
-            <span v-if="favorite" class="fav-badge">{{ $t('ui.favorite') }}</span>
+            <span v-if="isInLibrary" class="fav-badge">{{ $t('ui.favorite') }}</span>
             <span v-if="autoDownload" class="chip chip-auto">Auto-DL</span>
             <span v-if="version" class="version-badge">{{ tx(version) }}</span>
             <span v-if="episodeInfo" class="ep-badge">{{ tx(episodeInfo) }}</span>
@@ -59,6 +72,7 @@ import { Film } from 'lucide-vue-next'
 import { tx } from '@/utils/locale'
 import { acquireImageSlot } from '@/utils/imageQueue'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
+import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 
 const props = defineProps<{
   title: string
@@ -69,7 +83,72 @@ const props = defineProps<{
   episodeInfo?: string | null
   favorite?: boolean
   autoDownload?: boolean
+  animeUrl?: string | null
+  animeSource?: string | null
 }>()
+
+const longPressStore = useLongPressLibraryStore()
+const isInLibrary = computed(
+  () =>
+    Boolean(props.favorite) ||
+    (Boolean(props.animeUrl) && longPressStore.isInLibrary(props.animeUrl)),
+)
+
+const LONG_PRESS_MS = 500
+const isHolding = ref(false)
+let holdTimeout: ReturnType<typeof setTimeout> | null = null
+let holdStartX = 0
+let holdStartY = 0
+let suppressNextClick = false
+
+function onPointerDown(e: PointerEvent) {
+  if (!longPressStore.isActiveOnDevice || !props.animeUrl) return
+  if (e.button !== 0 && e.pointerType === 'mouse') return
+  cancelHold()
+  holdStartX = e.clientX
+  holdStartY = e.clientY
+  isHolding.value = true
+  holdTimeout = setTimeout(() => {
+    holdTimeout = null
+    isHolding.value = false
+    suppressNextClick = true
+    void longPressStore.handleLongPress({
+      url: props.animeUrl!,
+      title: props.title,
+      imageUrl: props.imageUrl || '',
+      source: props.animeSource || 'french-manga',
+    })
+  }, LONG_PRESS_MS)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!holdTimeout) return
+  if (Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > 10) {
+    cancelHold()
+  }
+}
+
+function cancelHold() {
+  if (holdTimeout) {
+    clearTimeout(holdTimeout)
+    holdTimeout = null
+  }
+  isHolding.value = false
+}
+
+function onContextMenu(e: Event) {
+  if (longPressStore.isActiveOnDevice && props.animeUrl) {
+    e.preventDefault()
+  }
+}
+
+function onLinkClick(e: MouseEvent) {
+  if (suppressNextClick) {
+    suppressNextClick = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
+}
 
 const imageBroken = ref(false)
 const imageLoaded = ref(false)
@@ -167,6 +246,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  cancelHold()
   loadTicket += 1
   observer?.disconnect()
   observer = null
@@ -188,6 +268,36 @@ watch(
 <style scoped>
 .poster-card {
   animation: posterReveal 0.24s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.poster-card.is-long-pressing {
+  transform: scale(0.96);
+  transition: transform 0.14s ease;
+}
+.poster-hold-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: rgba(0, 0, 0, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.poster-hold-ring {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--accent);
+  animation: posterHoldSpin 0.5s linear forwards;
+}
+@keyframes posterHoldSpin {
+  from {
+    transform: rotate(0deg) scale(0.85);
+  }
+  to {
+    transform: rotate(360deg) scale(1);
+  }
 }
 
 .poster-card-shimmer {

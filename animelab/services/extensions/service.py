@@ -311,8 +311,12 @@ class ExtensionService:
         from animelab.services.extensions import android as android_extensions
         native = android_extensions.available()
         packages = {p['pkg']:p for p in self._native_packages}
-        sql = ("SELECT e.*, r.name AS repo_name, r.url AS repo_url FROM imported_extensions e "
-               "JOIN extension_repos r ON r.id=e.repo_id WHERE (r.is_active=1 OR e.installed_version IS NOT NULL OR e.recipe_json IS NOT NULL OR e.is_enabled=1)")
+        sql = ("SELECT e.*, r.name AS repo_name, r.url AS repo_url, "
+               "o.metadata_json AS offer_metadata_json "
+               "FROM imported_extensions e "
+               "JOIN extension_repos r ON r.id=e.repo_id "
+               "LEFT JOIN extension_offers o ON o.repo_id=e.repo_id AND o.pkg=e.pkg "
+               "WHERE (r.is_active=1 OR e.installed_version IS NOT NULL OR e.recipe_json IS NOT NULL OR e.is_enabled=1)")
         params: List[Any] = []
 
         if query:
@@ -335,6 +339,16 @@ class ExtensionService:
             rows = cursor.fetchall()
             entries = [dict(r) for r in rows]
             for entry in entries:
+                offer_meta_raw = entry.pop("offer_metadata_json", None)
+                nsfw_flag = bool(entry.get("nsfw"))
+                if not nsfw_flag and offer_meta_raw:
+                    try:
+                        offer_meta = json.loads(offer_meta_raw)
+                        if isinstance(offer_meta, dict):
+                            nsfw_flag = bool(offer_meta.get("nsfw"))
+                    except Exception:
+                        pass
+                entry["nsfw"] = nsfw_flag
                 entry["health"] = extension_observability.health(conn, entry["id"])
                 is_installed = bool(entry.get("is_enabled") or entry.get("recipe_json") or entry.get("installed_version"))
                 installed_ver = entry.get("installed_version") or (entry.get("version") if is_installed else None)
