@@ -87,6 +87,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { language, tx } from '@/utils/locale'
 import { ref, onMounted } from 'vue'
 import { api } from '@/api/client'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import type { HistoryItem } from '@/types'
 
 const historyItems = ref<HistoryItem[]>([])
@@ -148,6 +149,7 @@ function formatDate(isoStr?: string): string {
 onMounted(() => {
   fetchHistory()
 })
+usePullToRefresh(() => fetchHistory())
 </script>
 
 <style scoped>

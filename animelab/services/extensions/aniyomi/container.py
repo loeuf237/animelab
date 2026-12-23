@@ -756,6 +756,83 @@ class AniyomiContainerSource:
                     )
                 ]
 
+        related_seasons: List[AnimeResult] = []
+        related_anime: List[AnimeResult] = []
+        try:
+            seen_seasons: set[str] = {anime_url}
+            for s_el in _safe_select(
+                soup,
+                ".seasons-list a[href], .season-list a[href], #seasons-list a[href], "
+                ".anime-seasons a[href], .rel-seasons a[href], .saisons a[href], "
+                ".os-list a[href], .related-seasons a[href], .bixbox .ts-chl-collapsible-content a[href]",
+            ):
+                s_href = _join_base_url(self.base_url, (s_el.get("href") or "").strip())
+                if not s_href or s_href in seen_seasons or s_href.startswith("#"):
+                    continue
+                s_title = (s_el.get("title") or s_el.get_text(" ", strip=True) or "").strip()
+                if not s_title or len(s_title) > 120:
+                    continue
+                seen_seasons.add(s_href)
+                s_img_el = s_el.select_one("img[src], img[data-src]")
+                s_img = _join_base_url(
+                    self.base_url,
+                    (s_img_el.get("data-src") or s_img_el.get("src") or "").strip(),
+                ) if s_img_el else img_url
+                related_seasons.append(
+                    AnimeResult(
+                        id=str(hash(s_href))[-8:],
+                        title=s_title,
+                        imageUrl=s_img,
+                        url=s_href,
+                        type="Season",
+                        source=self.source_id,
+                    )
+                )
+                if len(related_seasons) >= 24:
+                    break
+
+            seen_rel: set[str] = {anime_url, *seen_seasons}
+            for r_container in _safe_select(
+                soup,
+                ".related-anime, .recommendations, .similar-anime, .also-like, "
+                "#related, .related-series, .listupd.related, .film_list-wrap",
+            ):
+                r_items = _safe_select(r_container, "article, .bs, .flw-item, .item, li, a[href]")
+                for r_el in r_items:
+                    r_link = r_el if r_el.name == "a" else r_el.select_one("a[href]")
+                    if not r_link or not r_link.get("href"):
+                        continue
+                    r_href = _join_base_url(self.base_url, r_link.get("href"))
+                    if not r_href or r_href in seen_rel or r_href.startswith("#"):
+                        continue
+                    r_img_el = r_el.select_one("img[src], img[data-src], img[data-lazy-src]")
+                    r_title = _item_title(r_el, r_link, "h2, h3, h4, .tt, .title, .film-name", r_img_el)
+                    if not r_title or len(r_title) > 140:
+                        continue
+                    r_img = _join_base_url(
+                        self.base_url,
+                        (r_img_el.get("data-src") or r_img_el.get("data-lazy-src") or r_img_el.get("src") or "").strip(),
+                    ) if r_img_el else ""
+                    if not r_img:
+                        continue
+                    seen_rel.add(r_href)
+                    related_anime.append(
+                        AnimeResult(
+                            id=str(hash(r_href))[-8:],
+                            title=r_title,
+                            imageUrl=r_img,
+                            url=r_href,
+                            type="Suggestion",
+                            source=self.source_id,
+                        )
+                    )
+                    if len(related_anime) >= 20:
+                        break
+                if len(related_anime) >= 20:
+                    break
+        except Exception:
+            pass
+
         return AnimeDetail(
             id=str(hash(anime_url))[-8:],
             title=title,
@@ -766,6 +843,8 @@ class AniyomiContainerSource:
             source=self.source_id,
             url=anime_url,
             version=version,
+            relatedAnime=related_anime,
+            relatedSeasons=related_seasons,
         )
 
     # -------------------------------------------------------------------------

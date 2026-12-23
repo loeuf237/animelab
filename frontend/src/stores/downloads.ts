@@ -255,8 +255,32 @@ export const useDownloadStore = defineStore('downloads', () => {
     return res
   }
 
-  async function moveSeriesToTop(animeName: string) {
-    const res = await api.moveSeriesToTop(animeName)
+  async function moveTaskToBottom(taskId: number | string) {
+    const res = await api.moveTaskToBottom(taskId)
+    await fetchTasks()
+    return res
+  }
+
+  async function moveSeriesToTop(animeName: string, source?: string | null) {
+    const res = await api.moveSeriesToTop(animeName, source)
+    await fetchTasks()
+    return res
+  }
+
+  async function moveSeriesToBottom(animeName: string, source?: string | null) {
+    const res = await api.moveSeriesToBottom(animeName, source)
+    await fetchTasks()
+    return res
+  }
+
+  async function cancelSeries(animeName: string, source?: string | null) {
+    const res = await api.cancelSeries(animeName, source)
+    await fetchTasks()
+    return res
+  }
+
+  async function moveSourceGroup(source: string, direction: 'up' | 'down') {
+    const res = await api.moveSourceGroup(source, direction)
     await fetchTasks()
     return res
   }
@@ -324,7 +348,11 @@ export const useDownloadStore = defineStore('downloads', () => {
     verifyTask,
     verifyAllTasks,
     moveTaskToTop,
+    moveTaskToBottom,
     moveSeriesToTop,
+    moveSeriesToBottom,
+    cancelSeries,
+    moveSourceGroup,
     reorderTasks,
     setTaskSpeedLimit,
     getQuickSettings,

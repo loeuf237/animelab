@@ -61,6 +61,11 @@ export interface CatalogueSource {
   isEnabled: boolean
   views: { id: string; label: string }[]
   multiTags: boolean
+  nsfw?: boolean
+  iconUrl?: string
+  version?: string
+  pkg?: string
+  configurable?: boolean
 }
 export interface CatalogueFilters {
   nativeFilters?: import('./extensions').NativeFilter[]
@@ -132,6 +137,8 @@ export interface AnimeDetail {
   episodes: Episode[]
   version?: string | null
   availableVersions?: string[]
+  relatedAnime?: AnimeResult[]
+  relatedSeasons?: AnimeResult[]
 }
 
 export interface AnimeDetailResponse {
@@ -282,6 +289,8 @@ export interface ExtensionSource {
   available_base_url?: string | null
   has_update?: boolean | number
   is_installed?: boolean
+  nsfw?: boolean | number
+  repo_name?: string | null
   updated_at?: string | null
   capabilities_summary?: ExtensionCapabilitiesSummary | null
   enabled?: boolean

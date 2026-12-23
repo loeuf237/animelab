@@ -457,6 +457,8 @@ class RecipeRuntime:
         version = config.get('version', '')
         title = row['title']
         episodes = []
+        related_seasons = []
+        related_anime = []
         if config['kind'] == 'series':
             try:
                 season, _, language = self.selection(url)
@@ -464,17 +466,66 @@ class RecipeRuntime:
                 data = row['seasons'][season]['episodes']
             except (KeyError, ValueError, IndexError):
                 return None
+            base_title = title
             title += f' S{season+1}'
             for n, ep in enumerate(data, 1):
                 if ep.get('languages', {}).get(language, {}).get('players'):
                     href = url.split('?', 1)[0] + '?' + urlencode({'lang': language, 's': season+1, 'ep': n})
                     episodes.append(Episode(number=n, title=ep.get('title') or f'Épisode {n}', version=version,
                         downloadPageUrl=href, playerUrl=href))
+            all_seasons = row.get('seasons') or []
+            if len(all_seasons) > 1:
+                for s_num, s_obj in enumerate(all_seasons, 1):
+                    s_eps = s_obj.get('episodes') or []
+                    if not any(ep.get('languages', {}).get(language, {}).get('players') for ep in s_eps):
+                        continue
+                    s_href = self.url(config['entry_url'], slug=self.slug(row), season=s_num, language=language)
+                    related_seasons.append(AnimeResult(
+                        id=f'{self.slug(row)}-s{s_num}-{language}',
+                        title=s_obj.get('title') or f'{base_title} — Saison {s_num}',
+                        imageUrl=row.get('poster') or '',
+                        url=s_href,
+                        version=version,
+                        type='Season',
+                        episodeInfo=f'{len(s_eps)} ép.',
+                        source=self.source.pkg,
+                    ))
+            target_genres = {str(g).casefold() for g in (row.get('genres') or []) if g}
+            if target_genres:
+                try:
+                    rows = await self.catalogue()
+                    scored = []
+                    for cand in rows:
+                        if self.slug(cand) == self.slug(row):
+                            continue
+                        cand_genres = {str(g).casefold() for g in (cand.get('genres') or []) if g}
+                        overlap = len(target_genres & cand_genres)
+                        if overlap > 0:
+                            scored.append((overlap, cand))
+                    scored.sort(key=lambda pair: pair[0], reverse=True)
+                    for _, cand in scored[:12]:
+                        cand_seasons = cand.get('seasons') or []
+                        if not cand_seasons:
+                            continue
+                        cand_href = self.url(config['entry_url'], slug=self.slug(cand), season=1, language=language)
+                        related_anime.append(AnimeResult(
+                            id=f'{self.slug(cand)}-1-{language}',
+                            title=cand.get('title') or self.slug(cand),
+                            imageUrl=cand.get('poster') or '',
+                            url=cand_href,
+                            version=version,
+                            type='Suggestion',
+                            genres=[str(g) for g in cand.get('genres') or []],
+                            source=self.source.pkg,
+                        ))
+                except Exception:
+                    pass
         else:
             episodes = [Episode(number=1, title=title, downloadPageUrl=url, playerUrl=url, version=version)]
         return AnimeDetail(title=title, url=url, imageUrl=row.get('poster') or '', source=self.source.pkg,
             synopsis=BeautifulSoup(row.get('description') or '', 'html.parser').get_text(),
-            genres=row.get('genres') or [], version=version, episodes=episodes)
+            genres=row.get('genres') or [], version=version, episodes=episodes,
+            relatedAnime=related_anime, relatedSeasons=related_seasons)
 
     def stream(self, url, name='Player', quality='HD', metadata=None):
         from animelab.services.media.contracts import merge_stream_metadata

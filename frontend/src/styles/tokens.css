@@ -144,6 +144,22 @@ html[data-theme='light'][data-palette='indigo'] {
   --on-accent: #ffffff;
 }
 
+html[data-theme='light'][data-palette='anikku'] {
+  --bg: #f7f8fc;
+  --bg-soft: #eef0f6;
+  --sidebar-bg: #eef0f6;
+  --topbar-bg: #f7f8fcf2;
+  --panel: #ffffff;
+  --panel-strong: #eef0f6;
+  --panel-alpha: #fffffffa;
+  --surface: #e3e7f2;
+  --input-bg: #ffffff;
+  --text: #121316;
+  --muted: #4a4f5c;
+  --faint: #757b8a;
+  --on-accent: #ffffff;
+}
+
 /* Eliminate hardcoded violet overrides across buttons, badges, and cards */
 .btn-primary {
   background: var(--accent) !important;

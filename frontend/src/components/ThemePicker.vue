@@ -128,6 +128,18 @@ const variants: PaletteVariant[] = [
     },
   },
   {
+    id: 'anikku',
+    label: 'Anikku',
+    dark: { bg: '#121316', card: '#1b1d22', nav: '#1b1d22', heading: '#e3e4e9', accent: '#adc6ff' },
+    light: {
+      bg: '#f7f8fc',
+      card: '#ffffff',
+      nav: '#eef0f6',
+      heading: '#121316',
+      accent: '#1d4ed8',
+    },
+  },
+  {
     id: 'amoled',
     label: 'AMOLED',
     dark: { bg: '#000000', card: '#141414', nav: '#000000', heading: '#ffffff', accent: '#ffffff' },

@@ -388,6 +388,37 @@
       >
     </div>
 
+    <!-- Réordonnancement rapide des groupes de sources en attente -->
+    <div
+      v-if="tab === 'queue' && queuedSourceGroups.length > 1"
+      class="queue-source-groups"
+      data-testid="queue-source-groups"
+    >
+      <div v-for="(grp, idx) in queuedSourceGroups" :key="grp.source" class="queue-source-pill">
+        <span>{{ grp.source }} ({{ grp.count }})</span>
+        <button
+          v-if="idx > 0"
+          type="button"
+          class="queue-source-move-btn"
+          :title="$t('ui.move_source_up')"
+          :aria-label="$t('ui.move_source_up')"
+          @click="moveSourceGroup(grp.source, 'up')"
+        >
+          ↑
+        </button>
+        <button
+          v-if="idx < queuedSourceGroups.length - 1"
+          type="button"
+          class="queue-source-move-btn"
+          :title="$t('ui.move_source_down')"
+          :aria-label="$t('ui.move_source_down')"
+          @click="moveSourceGroup(grp.source, 'down')"
+        >
+          ↓
+        </button>
+      </div>
+    </div>
+
     <!-- Empty State -->
     <div v-if="filteredTasks.length === 0" class="empty-state">
       <div class="empty-icon-circle">
@@ -1012,6 +1043,131 @@
               </svg>
             </button>
           </template>
+
+          <!-- Menu 3 points verticaux (priorisation & gestion de série dans la file) -->
+          <div class="task-overflow-wrap" @click.stop>
+            <button
+              type="button"
+              class="btn btn-sm btn-icon task-overflow-btn"
+              :aria-label="$t('ui.more_options')"
+              :title="$t('ui.more_options')"
+              :aria-expanded="openTaskMenuId === String(task.id)"
+              :data-testid="`task-overflow-${task.id}`"
+              @click="toggleTaskMenu(task.id)"
+            >
+              <MoreVertical :size="16" aria-hidden="true" />
+            </button>
+            <div
+              v-if="openTaskMenuId === String(task.id)"
+              class="task-overflow-menu"
+              role="menu"
+              :data-testid="`task-overflow-menu-${task.id}`"
+            >
+              <template v-if="task.status === 'queued' || task.status === 'paused'">
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item"
+                  @click="runTaskMenuAction(() => downloadStore.moveTaskToTop(task.id))"
+                >
+                  {{ $t('ui.move_to_top') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item task-overflow-accent"
+                  @click="
+                    runTaskMenuAction(() =>
+                      downloadStore.moveSeriesToTop(task.animeName, task.source),
+                    )
+                  "
+                >
+                  {{ $t('ui.move_series_up') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item"
+                  @click="runTaskMenuAction(() => downloadStore.moveTaskToBottom(task.id))"
+                >
+                  {{ $t('ui.move_to_bottom') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item"
+                  @click="
+                    runTaskMenuAction(() =>
+                      downloadStore.moveSeriesToBottom(task.animeName, task.source),
+                    )
+                  "
+                >
+                  {{ $t('ui.move_series_down') }}
+                </button>
+                <div class="task-overflow-divider"></div>
+              </template>
+              <template v-else-if="task.status === 'downloading'">
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item task-overflow-accent"
+                  @click="
+                    runTaskMenuAction(() =>
+                      downloadStore.moveSeriesToTop(task.animeName, task.source),
+                    )
+                  "
+                >
+                  {{ $t('ui.move_series_up') }}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="task-overflow-item"
+                  @click="
+                    runTaskMenuAction(() =>
+                      downloadStore.moveSeriesToBottom(task.animeName, task.source),
+                    )
+                  "
+                >
+                  {{ $t('ui.move_series_down') }}
+                </button>
+                <div class="task-overflow-divider"></div>
+              </template>
+              <button
+                v-if="
+                  ['queued', 'paused', 'downloading', 'verification_required'].includes(task.status)
+                "
+                type="button"
+                role="menuitem"
+                class="task-overflow-item task-overflow-danger"
+                @click="runTaskMenuAction(() => downloadStore.cancelDownload(task.id))"
+              >
+                {{ $t('ui.cancel') }}
+              </button>
+              <button
+                v-if="
+                  ['queued', 'paused', 'downloading', 'verification_required'].includes(task.status)
+                "
+                type="button"
+                role="menuitem"
+                class="task-overflow-item task-overflow-danger"
+                @click="
+                  runTaskMenuAction(() => downloadStore.cancelSeries(task.animeName, task.source))
+                "
+              >
+                {{ $t('ui.cancel_series') }}
+              </button>
+              <button
+                v-if="task.animeUrl"
+                type="button"
+                role="menuitem"
+                class="task-overflow-item"
+                @click="openTaskAnime(task)"
+              >
+                {{ $t('ui.show_anime') }}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1076,7 +1232,8 @@
 </template>
 
 <script setup lang="ts">
-import { ExternalLink, Zap } from 'lucide-vue-next'
+import { ExternalLink, MoreVertical, Zap } from 'lucide-vue-next'
+import { useRouter } from 'vue-router'
 import { language, tx } from '@/utils/locale'
 import { resolveImageUrl } from '@/utils/media'
 import ProxyRotationButton from '@/components/ProxyRotationButton.vue'
@@ -1090,16 +1247,58 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { useNotifications } from '@/stores/notifications'
 import { useVerificationStore } from '@/stores/verification'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import type { DownloadTask, Episode } from '@/types'
 import { api } from '@/api/client'
 import { useI18n } from 'vue-i18n'
 
 const { t: tUi } = useI18n()
+const router = useRouter()
 defineOptions({ name: 'DownloadsView' })
 const notifications = useNotifications()
 const downloadStore = useDownloadStore()
 const verification = useVerificationStore()
 const outputTask = ref<DownloadTask | null>(null)
+const openTaskMenuId = ref<string | null>(null)
+
+function closeTaskMenu() {
+  openTaskMenuId.value = null
+}
+function toggleTaskMenu(taskId: number | string) {
+  const key = String(taskId)
+  openTaskMenuId.value = openTaskMenuId.value === key ? null : key
+}
+async function runTaskMenuAction(action: () => Promise<unknown>) {
+  openTaskMenuId.value = null
+  await performAction(action)
+}
+function openTaskAnime(task: DownloadTask) {
+  openTaskMenuId.value = null
+  if (!task.animeUrl) return
+  void router.push({
+    path: '/anime',
+    query: { url: task.animeUrl, source: task.source || 'french-manga' },
+  })
+}
+const queuedSourceGroups = computed(() => {
+  const groups: { source: string; count: number }[] = []
+  const bySource = new Map<string, { source: string; count: number }>()
+  for (const t of downloadStore.tasks) {
+    if (t.status !== 'queued' && t.status !== 'paused') continue
+    const src = (t.source || 'unknown').trim()
+    const existing = bySource.get(src)
+    if (existing) existing.count += 1
+    else {
+      const entry = { source: src, count: 1 }
+      bySource.set(src, entry)
+      groups.push(entry)
+    }
+  }
+  return groups
+})
+async function moveSourceGroup(source: string, direction: 'up' | 'down') {
+  await performAction(() => downloadStore.moveSourceGroup(source, direction))
+}
 async function outputSaved() {
   outputTask.value = null
   await downloadStore.fetchTasks()
@@ -1147,7 +1346,12 @@ onActivated(() => {
     void verification.refresh()
   }
 })
+onMounted(() => {
+  window.addEventListener('click', closeTaskMenu)
+})
+usePullToRefresh(() => downloadStore.fetchTasks())
 onUnmounted(() => {
+  window.removeEventListener('click', closeTaskMenu)
   verification.clearPending('downloads')
 })
 const libraryStore = useLibraryStore()
@@ -2564,5 +2768,87 @@ async function applyTaskSpeedLimit() {
   .queue-reorder-hint {
     font-size: 12px;
   }
+}
+
+.queue-source-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.queue-source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.queue-source-move-btn {
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--text);
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+}
+.queue-source-move-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.task-overflow-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.task-overflow-btn {
+  min-width: 34px;
+  justify-content: center;
+}
+.task-overflow-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 230px;
+  background: var(--panel-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.task-overflow-item {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+.task-overflow-item:hover {
+  background: var(--panel-subtle);
+}
+.task-overflow-accent {
+  color: var(--accent);
+}
+.task-overflow-danger {
+  color: var(--red);
+}
+.task-overflow-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 6px;
 }
 </style>

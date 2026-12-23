@@ -6,6 +6,8 @@
     :subtitle="anime.latestEpisode || anime.type || 'Animé'"
     :version="anime.source"
     :episode-info="anime.rating ? `★ ${Number(anime.rating).toFixed(1)}` : anime.status"
+    :anime-url="anime.url"
+    :anime-source="anime.source || 'french-manga'"
   />
 </template>
 

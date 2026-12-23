@@ -93,6 +93,8 @@
           :subtitle="fav.source || 'french-manga'"
           :favorite="true"
           :auto-download="fav.autoDownload"
+          :anime-url="fav.url"
+          :anime-source="fav.source || 'french-manga'"
         />
       </div>
     </section>
@@ -268,6 +270,8 @@
             :subtitle="anime.type || 'Anime'"
             :version="anime.version"
             :episode-info="anime.latestEpisode || anime.episodeInfo"
+            :anime-url="anime.url"
+            :anime-source="anime.source || releaseTab"
           />
         </div>
         <div v-if="hasMoreReleases" class="home-show-more-row">
@@ -299,6 +303,7 @@
 import { Bookmark, Clock, RefreshCw, Search, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { language, tx } from '@/utils/locale'
 import { ref, computed, watch, onMounted, onActivated } from 'vue'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
@@ -498,6 +503,8 @@ function selectReleaseSource(id: string) {
 function emitOpenPalette() {
   emit('open-palette', '', selectedSource.value)
 }
+
+usePullToRefresh(() => refreshFeed())
 
 async function refreshFeed() {
   await Promise.all([

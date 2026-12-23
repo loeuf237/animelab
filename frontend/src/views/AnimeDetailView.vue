@@ -333,6 +333,144 @@
         </div>
       </section>
 
+      <!-- Suggestions (Anikku related anime) -->
+      <section
+        v-if="detail.anime.relatedAnime && detail.anime.relatedAnime.length"
+        class="section detail-related-section"
+        data-testid="detail-suggestions-section"
+      >
+        <div class="detail-related-header">
+          <h2 class="section-title" style="margin: 0">{{ $t('ui.suggestions') }}</h2>
+          <button
+            type="button"
+            class="tachiyomi-bar-btn"
+            :aria-label="$t('ui.view_recommendations')"
+            @click="isRecsModalOpen = true"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14m-6-6 6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+        <div class="detail-related-carousel">
+          <router-link
+            v-for="rel in detail.anime.relatedAnime.slice(0, 12)"
+            :key="`${rel.source}:${rel.url}`"
+            :to="{ path: '/anime', query: { url: rel.url, source: rel.source || detail.source } }"
+            class="detail-related-card"
+          >
+            <div class="detail-related-cover">
+              <img
+                v-if="rel.imageUrl"
+                :src="resolveImageUrl(rel.imageUrl)"
+                :alt="tx(rel.title)"
+                loading="lazy"
+              />
+              <div v-else class="detail-related-fallback">
+                {{ (rel.title || 'A').slice(0, 2).toUpperCase() }}
+              </div>
+            </div>
+            <span class="detail-related-title" :title="tx(rel.title)">{{ tx(rel.title) }}</span>
+          </router-link>
+        </div>
+        <button
+          type="button"
+          class="btn btn-secondary detail-recs-btn"
+          @click="isRecsModalOpen = true"
+        >
+          <span>{{ $t('ui.view_recommendations') }}</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      </section>
+
+      <!-- Saisons liées (Anikku seasons) -->
+      <section
+        v-if="detail.anime.relatedSeasons && detail.anime.relatedSeasons.length"
+        class="section detail-related-section"
+        data-testid="detail-seasons-section"
+      >
+        <div class="detail-related-header">
+          <h2 class="section-title" style="margin: 0">
+            {{ $t('ui.seasons_count', { p0: detail.anime.relatedSeasons.length }) }}
+          </h2>
+        </div>
+        <div class="detail-seasons-carousel">
+          <router-link
+            v-for="season in detail.anime.relatedSeasons"
+            :key="`${season.source}:${season.url}`"
+            :to="{
+              path: '/anime',
+              query: { url: season.url, source: season.source || detail.source },
+            }"
+            class="detail-season-card"
+            :class="{ active: season.url === detail.anime.url }"
+          >
+            <img
+              v-if="season.imageUrl"
+              :src="resolveImageUrl(season.imageUrl)"
+              :alt="tx(season.title)"
+              loading="lazy"
+            />
+            <div class="detail-season-scrim">
+              <span v-if="season.episodeInfo" class="detail-season-pill">{{
+                tx(season.episodeInfo)
+              }}</span>
+              <strong class="detail-season-title">{{ tx(season.title) }}</strong>
+            </div>
+          </router-link>
+        </div>
+      </section>
+
+      <!-- Modale toutes les recommandations -->
+      <Teleport to="body">
+        <div
+          v-if="isRecsModalOpen && detail.anime.relatedAnime?.length"
+          class="dialog-overlay detail-recs-overlay"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="$t('ui.suggestions')"
+          @click.self="isRecsModalOpen = false"
+        >
+          <div class="detail-recs-sheet">
+            <header class="detail-recs-sheet-header">
+              <h3>{{ $t('ui.suggestions') }} — {{ tx(detail.anime.title) }}</h3>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                @click="isRecsModalOpen = false"
+              >
+                {{ $t('ui.close') }}
+              </button>
+            </header>
+            <div class="detail-recs-grid">
+              <router-link
+                v-for="rel in detail.anime.relatedAnime"
+                :key="`${rel.source}:${rel.url}`"
+                :to="{
+                  path: '/anime',
+                  query: { url: rel.url, source: rel.source || detail.source },
+                }"
+                class="detail-related-card detail-related-card-grid"
+                @click="isRecsModalOpen = false"
+              >
+                <div class="detail-related-cover">
+                  <img
+                    v-if="rel.imageUrl"
+                    :src="resolveImageUrl(rel.imageUrl)"
+                    :alt="tx(rel.title)"
+                    loading="lazy"
+                  />
+                  <div v-else class="detail-related-fallback">
+                    {{ (rel.title || 'A').slice(0, 2).toUpperCase() }}
+                  </div>
+                </div>
+                <span class="detail-related-title" :title="tx(rel.title)">{{ tx(rel.title) }}</span>
+              </router-link>
+            </div>
+          </div>
+        </div>
+      </Teleport>
+
       <!-- Section Épisodes avec Barre d'actions par lot -->
       <section class="section">
         <div
@@ -818,6 +956,7 @@ import type { Episode, OutputProfile } from '@/types'
 import OutputProfilePicker from '@/components/OutputProfilePicker.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import { useVerificationStore } from '@/stores/verification'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useI18n } from 'vue-i18n'
 
 const { t: tUi } = useI18n()
@@ -835,6 +974,8 @@ const libraryStore = useLibraryStore()
 const isBatchMenuOpen = ref(false)
 const isOverflowMenuOpen = ref(false)
 const isSynopsisExpanded = ref(false)
+const isRecsModalOpen = ref(false)
+usePullToRefresh(() => refreshDetail())
 const epFilter = ref('')
 const episodeOrder = ref('source')
 const versionFilter = ref('')
@@ -1792,5 +1933,170 @@ async function markAll(watched: boolean) {
 .tachiyomi-cache-line {
   font-size: 12px;
   opacity: 0.9;
+}
+
+.detail-related-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.detail-related-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.detail-related-carousel,
+.detail-seasons-carousel {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+}
+.detail-related-card {
+  width: 112px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-decoration: none;
+  color: var(--text);
+}
+.detail-related-card-grid {
+  width: 100%;
+}
+.detail-related-cover {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--panel-strong);
+  border: 1px solid var(--line);
+}
+.detail-related-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.detail-related-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--muted);
+}
+.detail-related-title {
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.detail-recs-btn {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-right: 16px;
+  gap: 8px;
+  border-radius: 12px;
+}
+.detail-season-card {
+  position: relative;
+  width: 152px;
+  aspect-ratio: 3 / 4;
+  flex-shrink: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--panel-strong);
+  text-decoration: none;
+  color: #fff;
+}
+.detail-season-card.active {
+  border-color: var(--accent);
+}
+.detail-season-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.detail-season-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12) 0%, rgba(0, 0, 0, 0.84) 100%);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.detail-season-pill {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.detail-season-title {
+  font-size: 0.84rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.detail-recs-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.detail-recs-sheet {
+  width: 100%;
+  max-width: 680px;
+  max-height: 85vh;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.detail-recs-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.detail-recs-sheet-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-recs-grid {
+  padding: 16px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
 }
 </style>

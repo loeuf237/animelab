@@ -271,16 +271,77 @@ class AndroidAPKSource:
                                         title=row['name'], playerUrl=absolute, downloadPageUrl=absolute,
                                         version=self._version(row['name'], row['url'], row.get('scanlator')) or version,
                                         synopsis=row.get('summary'), thumbnailUrl=row.get('preview_url'), nativeMetadata=public_metadata(row)))
+        related_seasons = []
+        if seasons_list:
+            seen_season_urls = set()
+            for season_item in seasons_list[:24]:
+                raw_s_url = (season_item.get('url') or '').strip()
+                if not raw_s_url:
+                    continue
+                abs_s_url = urljoin(self.base_url + '/', raw_s_url)
+                if abs_s_url in seen_season_urls:
+                    continue
+                seen_season_urls.add(abs_s_url)
+                references.append(('anime', abs_s_url, season_item))
+                self._animes[abs_s_url] = season_item
+                s_num = season_item.get('season_number', -1)
+                ep_info = f"Saison {int(s_num)}" if isinstance(s_num, (int, float)) and s_num > 0 and float(s_num).is_integer() else ""
+                related_seasons.append(AnimeResult(
+                    id=hashlib.sha256((self.source_id + ':' + raw_s_url).encode()).hexdigest()[:24],
+                    title=season_item.get('title') or raw_s_url,
+                    imageUrl=season_item.get('thumbnail_url') or item.get('thumbnail_url') or '',
+                    url=abs_s_url,
+                    source=self.source_id,
+                    type='Season',
+                    episodeInfo=ep_info,
+                    genres=[s.strip() for s in (season_item.get('genre') or '').split(',') if s.strip()],
+                ))
+
+        related_anime = []
+        if self.metadata.get('supportsRelatedAnime'):
+            try:
+                related_groups = await asyncio.wait_for(self.call('related', item), timeout=8.0)
+                seen_rel_urls = {url}
+                for group in (related_groups or []):
+                    group_name = str(group.get('name') or '').strip()
+                    for rel_item in (group.get('animes') or []):
+                        raw_r_url = (rel_item.get('url') or '').strip()
+                        if not raw_r_url:
+                            continue
+                        abs_r_url = urljoin(self.base_url + '/', raw_r_url)
+                        if abs_r_url in seen_rel_urls:
+                            continue
+                        seen_rel_urls.add(abs_r_url)
+                        references.append(('anime', abs_r_url, rel_item))
+                        self._animes[abs_r_url] = rel_item
+                        related_anime.append(AnimeResult(
+                            id=hashlib.sha256((self.source_id + ':' + raw_r_url).encode()).hexdigest()[:24],
+                            title=rel_item.get('title') or raw_r_url,
+                            imageUrl=rel_item.get('thumbnail_url') or '',
+                            url=abs_r_url,
+                            source=self.source_id,
+                            type=group_name or 'Suggestion',
+                            genres=[s.strip() for s in (rel_item.get('genre') or '').split(',') if s.strip()],
+                        ))
+                        if len(related_anime) >= 30:
+                            break
+                    if len(related_anime) >= 30:
+                        break
+            except Exception:
+                pass
+
         if self._references is not None:
             self._references.remember_many([('anime', url, item), *references])
         self._animes[url] = item
-        self._episodes.update({absolute: row for _, absolute, row in references})
+        self._episodes.update({absolute: row for kind, absolute, row in references if kind == 'episode'})
         if len(self._episodes) > 5000:
-            self._episodes = {absolute: row for _, absolute, row in references}
+            self._episodes = {absolute: row for kind, absolute, row in references if kind == 'episode'}
         return AnimeDetail(title=item['title'], synopsis=item.get('description'), imageUrl=item.get('thumbnail_url') or '',
                            bannerUrl=item.get('background_url'), url=url, source=self.source_id, episodes=episodes, version=version,
                            studio=item.get('author') or item.get('artist'),
-                           genres=[s.strip() for s in (item.get('genre') or '').split(',') if s.strip()], nativeMetadata=public_metadata(item))
+                           genres=[s.strip() for s in (item.get('genre') or '').split(',') if s.strip()],
+                           relatedAnime=related_anime, relatedSeasons=related_seasons,
+                           nativeMetadata=public_metadata(item))
 
     async def get_episode_sources(self, play_url):
         hosts = await self.call('hosters', self._input('episode',play_url,{'url': play_url, 'name': play_url}))

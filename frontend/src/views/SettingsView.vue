@@ -250,6 +250,33 @@
               </div>
             </div>
 
+            <!-- Appui long 0,5 s sur les cartes d'animé (Android uniquement) -->
+            <div
+              v-if="isAndroidRuntime"
+              class="setting-row-pro"
+              data-testid="setting-long-press-library"
+            >
+              <div class="setting-meta-pro">
+                <label class="setting-title-pro" style="display: block; cursor: pointer">{{
+                  $t('ui.long_press_library_title')
+                }}</label>
+                <div class="setting-desc-pro">
+                  {{ $t('ui.long_press_library_desc') }}
+                </div>
+              </div>
+              <div class="setting-ctrl-pro">
+                <label class="toggle-switch">
+                  <input
+                    type="checkbox"
+                    :checked="longPressStore.enabled"
+                    data-testid="toggle-long-press-library"
+                    @change="longPressStore.setEnabled(($event.target as HTMLInputElement).checked)"
+                  />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+            </div>
+
             <div class="setting-row-pro">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro">{{ $t('ui.source_network_profile') }}</label>
@@ -1163,6 +1190,8 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { api } from '@/api/client'
 import { useI18nStore } from '@/stores/i18n'
 import { useStartupStore } from '@/stores/startup'
+import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
+import { usePullToRefresh } from '@/utils/pullRefresh'
 import ProxyPoolSettings from '@/components/ProxyPoolSettings.vue'
 import BrowserVerificationSettings from '@/components/BrowserVerificationSettings.vue'
 import AndroidStorageSettings from '@/components/AndroidStorageSettings.vue'
@@ -1185,6 +1214,10 @@ const route = useRoute()
 const router = useRouter()
 const i18nStore = useI18nStore()
 const startupStore = useStartupStore()
+const longPressStore = useLongPressLibraryStore()
+usePullToRefresh(async () => {
+  await startupStore.initialize()
+})
 
 function parseTab(raw: unknown): SettingsTab | null {
   const val = String(raw || '')

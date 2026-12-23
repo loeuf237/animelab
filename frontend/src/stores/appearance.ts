@@ -12,6 +12,7 @@ const CHROME_COLORS: Record<'dark' | 'light', Record<Palette, { bg: string; nav:
     lavender: { bg: '#15121d', nav: '#191622' },
     ember: { bg: '#1c1510', nav: '#211913' },
     amoled: { bg: '#000000', nav: '#000000' },
+    anikku: { bg: '#121316', nav: '#1b1d22' },
   },
   light: {
     classic: { bg: '#fefbff', nav: '#f3edf7' },
@@ -21,6 +22,7 @@ const CHROME_COLORS: Record<'dark' | 'light', Record<Palette, { bg: string; nav:
     lavender: { bg: '#f8f6fc', nav: '#eee8f6' },
     ember: { bg: '#fcf7f4', nav: '#f2e7df' },
     amoled: { bg: '#ffffff', nav: '#f5f5f5' },
+    anikku: { bg: '#f7f8fc', nav: '#eef0f6' },
   },
 }
 
@@ -28,7 +30,7 @@ const saved = readPreference('theme')
 export const themeMode = ref<ThemeMode>(saved === 'light' || saved === 'system' ? saved : 'dark')
 const savedPalette = readPreference('palette')
 export const palette = ref<Palette>(
-  ['classic', 'teal', 'sarcelle', 'indigo', 'lavender', 'ember', 'amoled'].includes(
+  ['classic', 'teal', 'sarcelle', 'indigo', 'lavender', 'ember', 'amoled', 'anikku'].includes(
     savedPalette || '',
   )
     ? (savedPalette as Palette)

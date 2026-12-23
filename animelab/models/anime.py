@@ -47,4 +47,6 @@ class AnimeDetail(BaseModel):
     source: str = ""
     tmdbId: Optional[int] = None
     releaseDate: Optional[str] = None
+    relatedAnime: List[AnimeResult] = Field(default_factory=list)
+    relatedSeasons: List[AnimeResult] = Field(default_factory=list)
     nativeMetadata: dict[str, Any] = Field(default_factory=dict)
