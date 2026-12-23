@@ -194,7 +194,7 @@ test('a player challenge exposes verification and retries the selected APK episo
   await page.goto(
     `/app/anime?url=${encodeURIComponent(anime.url)}&source=${encodeURIComponent(sid)}`,
   )
-  await page.getByRole('button', { name: 'Lire l’épisode 1 VF', exact: true }).click()
+  await page.locator('.anikku-ep-item').filter({ hasText: 'Épisode 1' }).click()
   const verification = page.getByRole('region', { name: 'Accès au site bloqué' })
   await expect(verification).toBeVisible()
   await expect(verification.getByRole('link')).toHaveAttribute(

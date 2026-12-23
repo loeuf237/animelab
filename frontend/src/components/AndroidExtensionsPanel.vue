@@ -532,9 +532,10 @@ const visibleOperations = computed(() => {
   return ops.filter((op) => {
     if (dismissedOperationIds.value.has(op.id)) return false
     if (activeStates.includes(op.state)) return true
-    // Never show bulky dismissible cards for completed installs/updates/uninstalls.
+    // Never show bulky dismissible cards for completed or cancelled installs/updates/uninstalls.
     if (op.state !== 'failed') return false
     if (latestByPkg.get(op.pkg)?.id !== op.id) return false
+    if (op.error === 'package_installer_conflict') return true
     return seenActiveIds.has(op.id)
   })
 })
