@@ -263,9 +263,9 @@ test('external player button appears automatically on Linux/Desktop when players
       encodeURIComponent('https://example.test/auto-detected') +
       '&source=french-manga',
   )
-  const epRow = page.locator('.tachiyomi-episode-item').first()
-  await expect(epRow.getByRole('button', { name: /lecteur externe/i })).toBeVisible()
-  await epRow.locator('.btn-play-ep').click()
+  const epRow = page.locator('.anikku-ep-item').first()
+  await expect(epRow.getByRole('button', { name: /lecteur externe/i })).toHaveCount(0)
+  await epRow.click()
   await expect(page.locator('.player-modal .player-external-btn')).toBeVisible()
   await noOverflow(page)
 })

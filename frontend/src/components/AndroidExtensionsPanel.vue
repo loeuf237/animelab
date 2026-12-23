@@ -1,49 +1,5 @@
 <template>
   <section v-if="state?.available" class="apk-panel">
-    <header class="apk-panel-header">
-      <div class="apk-panel-heading">
-        <h2>
-          {{ $t('ui.android_apk_extensions') }}
-          <span v-if="state.packages.length" class="apk-count-pill">
-            {{ state.packages.length }}
-          </span>
-        </h2>
-        <p>
-          {{ $t('ui.manage_packages_installed_from_animelab_aniyomi') }}
-        </p>
-      </div>
-      <div class="apk-header-actions">
-        <button
-          v-if="updateableCatalogueEntries.length > 0"
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="busy || updatingAll"
-          @click="triggerUpdateAll"
-        >
-          <span v-if="updatingAll" class="spinner-sm" aria-hidden="true"></span>
-          {{ $t('ui.update_all') }} ({{ updateableCatalogueEntries.length }})
-        </button>
-        <label class="btn btn-secondary btn-sm apk-import" :class="{ 'is-disabled': busy }">
-          <PackagePlus :size="15" aria-hidden="true" />
-          <span>{{ $t('ui.import_apk') }}</span>
-          <input
-            type="file"
-            class="sr-only"
-            accept=".apk,application/vnd.android.package-archive"
-            :disabled="busy"
-            @change="importFile"
-          />
-        </label>
-        <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="refresh">
-          {{ $t('ui.refresh_apks') }}
-        </button>
-      </div>
-    </header>
-
-    <p class="apk-panel-note">
-      {{ $t('ui.extensions_stored_only_in_another_app_s_private') }}
-    </p>
-
     <div v-if="permissionRequiredOps.length > 0" class="apk-banner apk-banner-warn" role="status">
       <div class="apk-banner-copy">
         <strong>{{ $t('ui.installation_permission_required') }}</strong>
@@ -87,7 +43,7 @@
           <strong v-if="operationDisplayName(operation.pkg)" class="apk-op-name">
             {{ operationDisplayName(operation.pkg) }}
           </strong>
-          <p class="apk-op-status">{{ operation.pkg }} — {{ tx(status(operation.state)) }}</p>
+          <p class="apk-op-status">{{ operation.pkg }} — {{ status(operation.state) }}</p>
           <p v-if="operation.error" class="apk-op-error">
             ({{ tx(operationError(operation.error)) }})
           </p>
@@ -194,7 +150,7 @@
             </template>
             <template v-else>v{{ extension.version }}</template>
             <span class="apk-state" :class="`apk-state-${extension.state}`">
-              {{ tx(status(extension.state)) }}
+              {{ status(extension.state) }}
             </span>
           </p>
         </div>
@@ -211,7 +167,7 @@
           </button>
           <span v-if="activeOperationsByPkg[extension.pkg]" class="apk-op-chip">
             <span class="spinner-sm" aria-hidden="true"></span>
-            {{ tx(status(activeOperationsByPkg[extension.pkg]!.state)) }}
+            {{ status(activeOperationsByPkg[extension.pkg]!.state) }}
           </span>
           <button
             v-else-if="catalogueEntry(extension.pkg)?.has_update"
@@ -429,7 +385,7 @@
 </template>
 
 <script setup lang="ts">
-import { Globe, PackagePlus, Settings } from 'lucide-vue-next'
+import { Globe, Settings } from 'lucide-vue-next'
 import { useVerificationStore } from '@/stores/verification'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import type { ExtensionSettingsTarget } from '@/components/ExtensionSettingsDialog.vue'
@@ -468,7 +424,6 @@ const installedPackages = computed(() => state.value?.packages?.map((item) => it
 const available = computed(() => Boolean(state.value?.available))
 
 const activeStates = ['preparing', 'waiting_user', 'permission_required', 'installing']
-const pageLoadedAt = Date.now()
 
 const emit = defineEmits<{
   changed: []
@@ -568,12 +523,6 @@ const untrustedPackages = computed(() =>
   (state.value?.packages || []).filter((pkg) => !pkg.trusted),
 )
 
-const updateableCatalogueEntries = computed(() =>
-  (state.value?.packages || [])
-    .map((pkg) => catalogueEntry(pkg.pkg))
-    .filter((entry): entry is ExtensionSource => Boolean(entry?.has_update)),
-)
-
 const visibleOperations = computed(() => {
   const ops = state.value?.operations || []
   const latestByPkg = new Map<string, ExtensionOperation>()
@@ -583,14 +532,10 @@ const visibleOperations = computed(() => {
   return ops.filter((op) => {
     if (dismissedOperationIds.value.has(op.id)) return false
     if (activeStates.includes(op.state)) return true
+    // Never show bulky dismissible cards for completed installs/updates/uninstalls.
+    if (op.state !== 'failed') return false
     if (latestByPkg.get(op.pkg)?.id !== op.id) return false
-    if (seenActiveIds.has(op.id)) return true
-    if (op.updatedAt == null) return true
-    const recent = Date.now() - op.updatedAt < 10 * 60_000
-    if (!recent) return false
-    return (
-      op.updatedAt >= pageLoadedAt - 120_000 || op.state === 'failed' || op.state === 'cancelled'
-    )
+    return seenActiveIds.has(op.id)
   })
 })
 
@@ -661,23 +606,25 @@ const operationError = (code: string) =>
     }) as Record<string, string>
   )[code] || code
 
-const status = (value: string) =>
-  (
-    ({
-      preparing: 'Préparation de l’installation',
-      loaded: 'Chargée',
-      untrusted: 'Approbation requise',
-      incompatible: 'API incompatible',
-      load_failed: 'Échec de chargement',
-      installed: 'Installée dans Android',
-      uninstalled: 'Désinstallée',
-      waiting_user: 'Confirmation Android attendue',
-      permission_required: 'Autorisation d’installation requise',
-      installing: 'Installation Android en cours',
-      failed: 'Échec',
-      cancelled: 'Annulée',
-    }) as Record<string, string>
-  )[value] || value
+const APK_STATUS_KEYS: Record<string, string> = {
+  preparing: 'ui.apk_status_preparing',
+  loaded: 'ui.apk_status_loaded',
+  untrusted: 'ui.apk_status_untrusted',
+  incompatible: 'ui.apk_status_incompatible',
+  load_failed: 'ui.apk_status_load_failed',
+  installed: 'ui.apk_status_installed',
+  uninstalled: 'ui.apk_status_uninstalled',
+  waiting_user: 'ui.apk_status_waiting_user',
+  permission_required: 'ui.apk_status_permission_required',
+  installing: 'ui.apk_status_installing',
+  failed: 'ui.apk_status_failed',
+  cancelled: 'ui.apk_status_cancelled',
+}
+
+const status = (value: string) => {
+  const key = APK_STATUS_KEYS[value]
+  return key ? t(key) : value
+}
 
 async function reload() {
   const next = await api.androidExtensions()
@@ -707,10 +654,6 @@ async function silentSync() {
   } finally {
     polling = false
   }
-}
-
-function refresh() {
-  void run(async () => {})
 }
 
 async function run(work: () => Promise<unknown>) {
@@ -844,15 +787,6 @@ async function executeConfirmedAction() {
   }
 }
 
-async function importFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) {
-    await ensureInstallPermission(() => run(() => api.importAndroidAPK(file)))
-  }
-}
-
 async function editPreferences(source: NativeSource) {
   await run(async () => {
     editing.value = null
@@ -917,6 +851,26 @@ onUnmounted(() => {
   window.removeEventListener('focus', handleVisibilityOrFocus)
 })
 
+function getPackageTarget(pkg: string): ExtensionSettingsTarget | null {
+  const ext = packageByPkg(pkg)
+  if (!ext) return null
+  const firstSrc = firstEnabledSource(ext) || ext.sources[0]
+  const cat = catalogueEntry(ext.pkg)
+  return {
+    sourceId: firstSrc ? `aniyomi:${firstSrc.id}` : ext.pkg,
+    name: ext.name,
+    pkg: ext.pkg,
+    lang: firstSrc?.lang || cat?.lang || 'all',
+    version: ext.version,
+    baseUrl: extensionBaseUrl(ext),
+    iconUrl: cat?.icon_url || cat?.iconUrl || '',
+    androidSourceId: firstSrc ? `aniyomi:${firstSrc.id}` : null,
+    configurable: Boolean(firstSrc?.configurable),
+    canUninstall: true,
+    canTest: false,
+  }
+}
+
 defineExpose({
   reload,
   installedPackages,
@@ -927,6 +881,7 @@ defineExpose({
   confirmOperation,
   cancelOperation,
   ensureInstallPermission,
+  getPackageTarget,
 })
 </script>
 

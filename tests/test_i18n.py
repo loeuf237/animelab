@@ -34,8 +34,8 @@ class TestI18nService:
 
     def test_default_translations(self):
         # Test both underscore and dot notation
-        assert t("nav_home", "fr") == "Accueil"
-        assert t("nav.home", "en") == "Home"
+        assert t("nav_home", "fr") == "Flux"
+        assert t("nav.home", "en") == "Feed"
         assert t("nav_downloads", "fr") == "Téléchargements"
         assert t("nav.downloads", "en") == "Downloads"
 
@@ -101,7 +101,7 @@ class TestI18nApi:
         data = resp.json()
         assert data["language"] == "en"
         assert "translations" in data
-        assert data["translations"]["nav_home"] == "Home"
+        assert data["translations"]["nav_home"] == "Feed"
 
     def test_get_i18n_catalog_and_metadata(self, client):
         resp = client.get("/api/i18n?lang=pt-br")
@@ -151,7 +151,7 @@ def test_catalog_uses_request_language_when_no_override(client):
     response = client.get('/api/i18n', headers={'Accept-Language': 'en-GB,en;q=0.9'})
     assert response.status_code == 200
     assert response.json()['language'] == 'en'
-    assert response.json()['translations']['nav_home'] == 'Home'
+    assert response.json()['translations']['nav_home'] == 'Feed'
 
 
 def test_legacy_home_preserves_english_preference_for_spa(client):

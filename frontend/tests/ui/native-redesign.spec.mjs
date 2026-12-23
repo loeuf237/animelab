@@ -432,7 +432,7 @@ test('VoirAnime posters route through image-proxy and direct cover errors fall b
   await page.goto(
     '/app/anime?url=https%3A%2F%2Fvoiranime.cx%2Fanime%2Fsousou-no-frieren%2F&source=voir-anime',
   )
-  const detailCover = page.locator('img.tachiyomi-cover')
+  const detailCover = page.locator('img.anikku-cover')
   await expect(detailCover).toBeVisible()
   await expect(detailCover).toHaveAttribute(
     'src',

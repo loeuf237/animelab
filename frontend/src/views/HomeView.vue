@@ -3,7 +3,10 @@
     <!-- Native Media Header & Quick Status -->
     <header class="page-header home-top-header fade-in">
       <div>
-        <h1 class="page-title">{{ $t('ui.home') }}</h1>
+        <h1 class="page-title home-feed-heading">
+          <Rss :size="24" class="home-feed-icon" aria-hidden="true" />
+          <span>{{ $t('ui.home') }}</span>
+        </h1>
         <p class="page-sub">
           {{ $t('ui.your_followed_series_recent_activity_and_latest') }}
         </p>
@@ -32,7 +35,7 @@
       </div>
     </header>
 
-    <!-- Continue / Recent Activity Shelf -->
+    <!-- Compact Recent History Shelf with Episode Thumbnails -->
     <section v-if="recentHistory.length > 0" class="section fade-in" style="margin-top: 0">
       <div class="home-section-head">
         <h2 class="section-title" style="margin: 0">
@@ -42,9 +45,9 @@
         <router-link to="/history" class="btn btn-sm">{{ $t('ui.history') }}</router-link>
       </div>
 
-      <div class="native-shelf-row">
+      <div class="flux-history-strip">
         <router-link
-          v-for="item in recentHistory.slice(0, 8)"
+          v-for="item in recentHistory.slice(0, 10)"
           :key="`${item.id || item.animeUrl}-${item.episodeNumber}`"
           :to="
             item.animeUrl
@@ -54,48 +57,40 @@
                 }
               : '/history'
           "
-          class="native-shelf-card"
+          class="flux-history-card"
         >
-          <div class="shelf-card-top">
-            <span class="badge badge-source">{{
-              item.source ? tx(item.source) : $t('ui.anime_singular')
-            }}</span>
-            <span v-if="item.episodeNumber" class="ep-badge">
+          <div class="flux-history-thumb">
+            <img
+              v-if="historyThumb(item) && !brokenThumbs.has(historyThumbKey(item))"
+              :src="resolveImageUrl(historyThumb(item))"
+              :alt="historyTitle(item)"
+              loading="lazy"
+              @error="markThumbBroken(historyThumbKey(item))"
+            />
+            <div v-else class="flux-history-thumb-fallback" aria-hidden="true">
+              <Play :size="16" />
+            </div>
+            <span v-if="item.episodeNumber" class="flux-history-ep-pill">
               {{ $t('ui.ep_2') }} {{ tx(item.episodeNumber) }}
             </span>
+            <span
+              v-if="historyProgressPercent(item) > 0"
+              class="flux-history-progress"
+              aria-hidden="true"
+            >
+              <i :style="{ width: `${historyProgressPercent(item)}%` }"></i>
+            </span>
           </div>
-          <strong class="shelf-card-title">{{
-            item.animeName || item.animeTitle
-              ? tx(item.animeName || item.animeTitle)
-              : $t('ui.anime_singular')
-          }}</strong>
-          <span class="shelf-card-sub">{{ item.status ? tx(item.status) : $t('ui.recent') }}</span>
-        </router-link>
-      </div>
-    </section>
 
-    <!-- Quick Favorites Section -->
-    <section v-if="favorites.length > 0" class="section fade-in" style="margin-top: 0">
-      <div class="home-section-head">
-        <h2 class="section-title" style="margin: 0">
-          <Bookmark :size="18" aria-hidden="true" />
-          {{ $t('ui.quick_access_to_favorites') }}
-        </h2>
-        <router-link to="/library" class="btn btn-sm">{{ $t('ui.view_all') }}</router-link>
-      </div>
-      <div class="results-grid">
-        <PosterCard
-          v-for="fav in favorites.slice(0, 10)"
-          :key="fav.url"
-          :title="fav.title"
-          :image-url="fav.imageUrl"
-          :to="{ path: '/anime', query: { url: fav.url, source: fav.source || 'french-manga' } }"
-          :subtitle="fav.source || 'french-manga'"
-          :favorite="true"
-          :auto-download="fav.autoDownload"
-          :anime-url="fav.url"
-          :anime-source="fav.source || 'french-manga'"
-        />
+          <div class="flux-history-copy">
+            <strong class="flux-history-title">{{ historyTitle(item) }}</strong>
+            <span class="flux-history-meta">
+              <span v-if="item.source">{{ tx(item.source) }}</span>
+              <span v-if="item.source && historyTimeLabel(item)">•</span>
+              <span v-if="historyTimeLabel(item)">{{ historyTimeLabel(item) }}</span>
+            </span>
+          </div>
+        </router-link>
       </div>
     </section>
 
@@ -300,8 +295,10 @@
 </template>
 
 <script setup lang="ts">
-import { Bookmark, Clock, RefreshCw, Search, ShieldCheck, Sparkles } from 'lucide-vue-next'
+import { Clock, Play, RefreshCw, Rss, Search, ShieldCheck, Sparkles } from 'lucide-vue-next'
 import { language, tx } from '@/utils/locale'
+import { useI18n } from 'vue-i18n'
+import { resolveImageUrl } from '@/utils/media'
 import { ref, computed, watch, onMounted, onActivated } from 'vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
@@ -316,7 +313,52 @@ import { useAnimeStore } from '@/stores/anime'
 import type { AnimeResult, FavoriteItem, HistoryItem, SourceChallenge } from '@/types'
 
 defineOptions({ name: 'HomeView' })
+const { t } = useI18n()
 const animeStore = useAnimeStore()
+const brokenThumbs = ref(new Set<string>())
+
+function historyThumbKey(item: HistoryItem): string {
+  return `${item.id || item.animeUrl || ''}-${item.episodeNumber || ''}`
+}
+
+function markThumbBroken(key: string) {
+  brokenThumbs.value = new Set([...brokenThumbs.value, key])
+}
+
+function historyThumb(item: HistoryItem): string {
+  return item.thumbnailUrl || item.animeImageUrl || ''
+}
+
+function historyTitle(item: HistoryItem): string {
+  const raw = item.animeName || item.animeTitle
+  return raw ? tx(raw) : t('ui.anime_singular')
+}
+
+function historyProgressPercent(item: HistoryItem): number {
+  const pos = Number(item.lastPosition || 0)
+  const dur = Number(item.duration || 0)
+  if (pos <= 0 || dur <= 0) return 0
+  return Math.min(100, Math.max(4, Math.round((pos / dur) * 100)))
+}
+
+function historyTimeLabel(item: HistoryItem): string {
+  const iso = item.updatedAt || item.createdAt
+  if (!iso) return ''
+  try {
+    const d = new Date(iso)
+    const now = new Date()
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate()
+    if (sameDay) {
+      return d.toLocaleTimeString(language.value, { hour: '2-digit', minute: '2-digit' })
+    }
+    return d.toLocaleDateString(language.value, { day: '2-digit', month: '2-digit' })
+  } catch {
+    return ''
+  }
+}
 const downloadStore = useDownloadStore()
 const libraryStore = useLibraryStore()
 const verification = useVerificationStore()
@@ -601,16 +643,115 @@ function challengeSiteUrl(challenge: SourceChallenge) {
   min-width: 180px;
 }
 
-.shelf-card-top {
-  display: flex;
+.home-feed-heading {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 10px;
 }
 
-.shelf-card-title {
-  font-size: 13.5px;
+.home-feed-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.flux-history-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.flux-history-card {
+  flex: 0 0 236px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--text);
+  transition:
+    border-color var(--transition),
+    background var(--transition);
+}
+
+.flux-history-card:hover {
+  border-color: var(--accent);
+  background: var(--panel-strong);
+}
+
+.flux-history-thumb {
+  position: relative;
+  width: 78px;
+  height: 52px;
+  border-radius: 9px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.flux-history-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.flux-history-thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background: var(--accent-container);
+}
+
+.flux-history-ep-pill {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(12, 14, 18, 0.82);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.flux-history-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.flux-history-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.flux-history-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flux-history-title {
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -618,9 +759,15 @@ function challengeSiteUrl(challenge: SourceChallenge) {
   overflow: hidden;
 }
 
-.shelf-card-sub {
-  font-size: 11.5px;
+.flux-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .source-feed-verify {

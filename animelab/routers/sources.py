@@ -152,10 +152,12 @@ async def get_source_settings(source_id: str):
     """Retourne les paramètres d'une source spécifique."""
     try:
         settings = source_settings_service.get_source_settings(source_id)
+        capabilities = source_settings_service.get_source_capabilities(source_id)
         return {
             "success": True,
             "sourceId": source_id,
             "settings": settings,
+            "capabilities": capabilities,
         }
     except VerificationRequired:
         raise

@@ -145,20 +145,21 @@ for (const width of [360, 1440]) {
 
     await page.goto(`/app/anime?url=${encodeURIComponent(animeUrl)}&source=voir-anime`)
 
-    await expect(page.locator('.tachiyomi-main-title')).toHaveText('Frieren')
+    await expect(page.locator('.anikku-main-title')).toHaveText('Frieren')
     await expect(page.locator('.error-state')).toHaveCount(0)
-    await expect(page.locator('.tachiyomi-episode-item')).toHaveCount(1)
+    await expect(page.locator('.anikku-ep-item')).toHaveCount(1)
     await expect(page.locator('.tachiyomi-cache-line')).toContainText('Hors ligne · fiche locale')
-    await expect(page.locator('img.tachiyomi-cover')).toHaveAttribute(
+    await expect(page.locator('img.anikku-cover')).toHaveAttribute(
       'src',
       `/api/media/image-proxy?url=${encodeURIComponent(coverUrl)}`,
     )
 
-    // Restore connectivity and manually refresh like Mihon.
+    // Restore connectivity and manually refresh from the overflow menu like Anikku.
     onlineNow = true
+    await page.getByTitle("Plus d'options").click()
     await page.getByRole('button', { name: 'Actualiser la fiche' }).click()
 
-    await expect(page.locator('.tachiyomi-episode-item')).toHaveCount(2)
+    await expect(page.locator('.anikku-ep-item')).toHaveCount(2)
     await expect(page.locator('.tachiyomi-cache-line')).toHaveCount(0)
     await expect(page.locator('body')).toContainText('Fiche mise à jour (+1 épisode(s)).')
     await noOverflow(page)

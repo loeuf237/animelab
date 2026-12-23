@@ -347,7 +347,7 @@ def _build_home_local_snapshot() -> Dict[str, Any]:
     """Assemble local SQLite & in-memory home state without any remote network I/O."""
     registered = source_registry.all()
     favorites = [f.to_dict() for f in library_service.get_all_favorites()]
-    history_items = [t.to_task().to_dict() for t in library_service.get_history()[:15]]
+    history_items = library_service.get_enriched_history(limit=15)
     enabled_native_sources = [
         {
             "id": provider.id,
@@ -486,7 +486,7 @@ async def api_home_feed(source: Optional[str] = Query(None)):
                            "url": service.base_url, "domain": urlparse(service.base_url).hostname or ""})
 
     favorites = [f.to_dict() for f in library_service.get_all_favorites()]
-    history_items = [t.to_task().to_dict() for t in library_service.get_history()[:15]]
+    history_items = library_service.get_enriched_history(limit=15)
 
     releases_map = {
         provider.id: [r.model_dump() for r in _safe_items(provider.id)]

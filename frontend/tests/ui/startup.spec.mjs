@@ -127,7 +127,7 @@ for (const width of [320, 390, 1440]) {
     expect(state.preferences.onboardingCompleted).toBe(true)
     expect(state.preferences.palette).toBe('ember')
     await page.reload()
-    await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Bienvenue !' })).toHaveCount(0)
   })
 }
@@ -208,9 +208,9 @@ test('an installed update is acknowledged once without resetting setup', async (
   await page.goto('/app/library')
   await expect(page.getByRole('heading', { name: 'Version 0.1.6-beta.3 installée' })).toBeVisible()
   await page.getByRole('button', { name: 'Continuer', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /installée$/ })).toHaveCount(0)
 })
 
@@ -246,7 +246,7 @@ test('returning users enter immediately without waiting on update checks', async
   })
 
   await page.goto('/app/library')
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Nouvelle version disponible !' })).toHaveCount(0)
 
   await updateRequested
@@ -371,7 +371,7 @@ test('android progressive shell renders immediately while engine starts in backg
     window.dispatchEvent(new CustomEvent('animelab:engine-ready'))
   })
 
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
 })
 
 test('android engine boot error displays alert and retry button inside SPA shell', async ({
@@ -435,7 +435,7 @@ test('android progressive shell supports full first-run onboarding once engine b
   await page.getByRole('button', { name: 'Suivant', exact: true }).click()
   await page.getByRole('button', { name: 'Commencer', exact: true }).click()
   await expect(page).toHaveURL(/\/library$/)
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
 })
 
 test('returning users land on library by default, home prefetches lazily and proxy pool is marked experimental', async ({
@@ -582,7 +582,7 @@ test('returning users land on library by default, home prefetches lazily and pro
 
   await page.goto('/app/')
   await expect(page).toHaveURL(/\/app\/library$/)
-  await expect(page.getByRole('heading', { name: 'Ma Bibliothèque' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Bibliothèque' })).toBeVisible()
   await expect(page.getByText('Frieren')).toBeVisible()
 
   // Background lazy prefetch starts even while viewing Library.
@@ -591,7 +591,7 @@ test('returning users land on library by default, home prefetches lazily and pro
   // Navigate to Home while /api/home/feed is still loading: immediate components render cleanly.
   await page.locator('.app-sidebar a[href="/app/home"]').click()
   await expect(page).toHaveURL(/\/app\/home$/)
-  await expect(page.getByRole('heading', { name: 'Accueil' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Flux' })).toBeVisible()
   await expect(page.getByText('Dandadan')).toBeVisible()
   await expect(page.getByRole('tab', { name: 'French-Manga' })).toBeVisible()
   await expect(page.locator('.skeleton-section')).toBeVisible()

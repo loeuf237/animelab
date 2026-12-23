@@ -567,6 +567,186 @@ class LibraryService:
                 q = q.filter(DownloadTaskEntity.animeName == anime_name)
             return q.order_by(DownloadTaskEntity.createdAt.desc()).all()
 
+    def get_enriched_history(
+        self,
+        anime_name: Optional[str] = None,
+        limit: Optional[int] = None,
+    ) -> List[dict[str, Any]]:
+        """Retourne l'historique enrichi (miniatures d'épisode, jaquette, progression lecture)."""
+        from animelab.models.playback import PlaybackProgress
+
+        with transaction(SessionLocal) as db:
+            q = db.query(DownloadTaskEntity)
+            if anime_name:
+                q = q.filter(DownloadTaskEntity.animeName == anime_name)
+            task_rows = q.order_by(DownloadTaskEntity.createdAt.desc()).all()
+
+            fav_rows = db.query(FavoriteAnime).all()
+            snap_rows = db.query(AnimeDetailSnapshot).all()
+            playback_rows = (
+                db.query(PlaybackProgress)
+                .order_by(PlaybackProgress.updatedAt.desc())
+                .limit(200)
+                .all()
+            )
+
+            fav_by_url: dict[str, FavoriteAnime] = {}
+            fav_by_title: dict[str, FavoriteAnime] = {}
+            for fav in fav_rows:
+                for variant in equivalent_url_variants(fav.url):
+                    fav_by_url[variant] = fav
+                if fav.title:
+                    fav_by_title[fav.title.strip().lower()] = fav
+
+            poster_by_url: dict[str, str] = {}
+            title_by_url: dict[str, str] = {}
+            ep_meta_by_url: dict[str, dict[str, dict[str, str]]] = {}
+            for snap in snap_rows:
+                poster = ""
+                ep_map: dict[str, dict[str, str]] = {}
+                try:
+                    payload = json.loads(snap.detailJson or "{}")
+                    if isinstance(payload, dict):
+                        poster = str(payload.get("imageUrl") or payload.get("image_url") or "").strip()
+                        for ep in payload.get("episodes") or []:
+                            if not isinstance(ep, dict):
+                                continue
+                            num_key = str(ep.get("number") or "").strip()
+                            if not num_key:
+                                continue
+                            ep_map[num_key] = {
+                                "thumbnailUrl": str(
+                                    ep.get("thumbnailUrl") or ep.get("thumbnail_url") or ""
+                                ).strip(),
+                                "title": str(ep.get("title") or "").strip(),
+                            }
+                except Exception:
+                    pass
+                for variant in equivalent_url_variants(snap.animeUrl):
+                    if poster and variant not in poster_by_url:
+                        poster_by_url[variant] = poster
+                    if snap.title and variant not in title_by_url:
+                        title_by_url[variant] = snap.title
+                    if ep_map and variant not in ep_meta_by_url:
+                        ep_meta_by_url[variant] = ep_map
+
+            playback_by_key: dict[tuple[str, str], PlaybackProgress] = {}
+            for pb in playback_rows:
+                ep_key = str(pb.episodeNumber)
+                for variant in equivalent_url_variants(pb.animeUrl):
+                    playback_by_key.setdefault((variant, ep_key), pb)
+
+            def _lookup_media(url: str, title: str, ep_num: Any) -> tuple[str, str, str]:
+                variants = equivalent_url_variants(url)
+                ep_key = str(ep_num or "").strip()
+                ep_thumb = ""
+                ep_title = ""
+                poster = ""
+                for v in variants:
+                    if not ep_thumb and v in ep_meta_by_url and ep_key in ep_meta_by_url[v]:
+                        ep_thumb = ep_meta_by_url[v][ep_key].get("thumbnailUrl", "")
+                        ep_title = ep_meta_by_url[v][ep_key].get("title", "")
+                    if not poster and v in poster_by_url:
+                        poster = poster_by_url[v]
+                    if not poster and v in fav_by_url and fav_by_url[v].imageUrl:
+                        poster = fav_by_url[v].imageUrl
+                if not poster and title:
+                    matched_fav = fav_by_title.get(title.strip().lower())
+                    if matched_fav and matched_fav.imageUrl:
+                        poster = matched_fav.imageUrl
+                return (ep_thumb or poster, poster, ep_title)
+
+            items: list[dict[str, Any]] = []
+            seen_watch_keys: set[tuple[str, str]] = set()
+            for row in task_rows:
+                data = row.to_task().to_dict()
+                anime_url = str(data.get("animeUrl") or "")
+                anime_title = str(data.get("animeName") or data.get("animeTitle") or "")
+                ep_num = data.get("episodeNumber")
+                thumb, poster, ep_title = _lookup_media(anime_url, anime_title, ep_num)
+                if thumb:
+                    data["thumbnailUrl"] = thumb
+                if poster:
+                    data["animeImageUrl"] = poster
+                if ep_title:
+                    data["episodeTitle"] = ep_title
+                data["entryKind"] = "download"
+                ep_key = str(ep_num or "").strip()
+                for v in equivalent_url_variants(anime_url):
+                    seen_watch_keys.add((v, ep_key))
+                    pb = playback_by_key.get((v, ep_key))
+                    if pb:
+                        data["lastPosition"] = float(pb.positionSeconds or 0)
+                        data["duration"] = float(pb.durationSeconds or 0)
+                        break
+                items.append(data)
+
+            # Inclure aussi les épisodes visionnés en streaming (PlaybackProgress) non présents dans les tâches
+            for pb in playback_rows:
+                ep_key = str(pb.episodeNumber)
+                variants = equivalent_url_variants(pb.animeUrl)
+                if any((v, ep_key) in seen_watch_keys for v in variants):
+                    continue
+                resolved_title = ""
+                for v in variants:
+                    if v in title_by_url:
+                        resolved_title = title_by_url[v]
+                        break
+                    if v in fav_by_url and fav_by_url[v].title:
+                        resolved_title = fav_by_url[v].title
+                        break
+                if not resolved_title:
+                    resolved_title = pb.animeUrl.rstrip("/").split("/")[-1].replace("-", " ").title()
+                if anime_name and resolved_title.lower() != anime_name.strip().lower():
+                    continue
+                thumb, poster, ep_title = _lookup_media(pb.animeUrl, resolved_title, pb.episodeNumber)
+                updated_iso = pb.updatedAt.isoformat() if pb.updatedAt else ""
+                pos_sec = float(pb.positionSeconds or 0)
+                dur_sec = float(pb.durationSeconds or 0)
+                pct = round((pos_sec / dur_sec) * 100.0, 1) if dur_sec > 0 else 0.0
+                items.append(
+                    {
+                        "id": f"watch:{pb.id}",
+                        "animeUrl": pb.animeUrl,
+                        "animeName": resolved_title,
+                        "animeTitle": resolved_title,
+                        "animeImageUrl": poster,
+                        "thumbnailUrl": thumb,
+                        "episodeTitle": ep_title,
+                        "source": pb.source,
+                        "episodeNumber": int(pb.episodeNumber or 0),
+                        "fileName": "",
+                        "progress": pct,
+                        "downloadedBytes": 0,
+                        "totalBytes": 0,
+                        "lastPosition": pos_sec,
+                        "duration": dur_sec,
+                        "createdAt": updated_iso,
+                        "updatedAt": updated_iso,
+                        "status": "watched",
+                        "entryKind": "watched",
+                    }
+                )
+
+            items.sort(
+                key=lambda entry: str(entry.get("updatedAt") or entry.get("createdAt") or ""),
+                reverse=True,
+            )
+            if limit is not None and limit > 0:
+                return items[:limit]
+            return items
+
+    def delete_playback_history_entry(self, entry_id: int) -> bool:
+        from animelab.models.playback import PlaybackProgress
+
+        with transaction(SessionLocal) as db:
+            row = db.query(PlaybackProgress).filter(PlaybackProgress.id == entry_id).first()
+            if not row:
+                return False
+            db.delete(row)
+            db.flush()
+            return True
+
     def get_task_entity(self, task_id: str) -> Optional[DownloadTaskEntity]:
         with transaction(SessionLocal) as db:
             return db.query(DownloadTaskEntity).filter(DownloadTaskEntity.id == task_id).first()

@@ -122,19 +122,19 @@ for (const width of [360, 1440]) {
         '&source=voir-anime',
     )
 
-    const rows = page.locator('.tachiyomi-episode-item')
+    const rows = page.locator('.anikku-ep-item')
     await expect(rows).toHaveCount(2)
 
     const ep1Row = rows.nth(0)
     const ep2Row = rows.nth(1)
 
-    await expect(ep1Row.locator('.ep-done-badge')).toBeVisible()
-    await expect(ep1Row.locator('.ep-sub-control')).toHaveCount(0)
+    await expect(ep1Row.locator('.anikku-ep-downloaded-tag')).toBeVisible()
+    await expect(ep1Row.locator('.anikku-cc-btn')).toHaveCount(0)
     await expect(ep1Row.locator('.btn-download-ep')).toHaveCount(0)
-    await expect(ep1Row.locator('span.tachiyomi-circle-btn.is-downloaded')).toBeVisible()
+    await expect(ep1Row.locator('span.anikku-circle-action.is-downloaded')).toBeVisible()
     await expect(ep1Row.locator('.episode-check')).toBeDisabled()
 
-    await expect(ep2Row.locator('.ep-sub-control')).toHaveCount(1)
+    await expect(ep2Row.locator('.anikku-cc-btn')).toHaveCount(1)
     await expect(ep2Row.locator('.btn-download-ep')).toHaveCount(1)
     await expect(ep2Row.locator('.episode-check')).toBeEnabled()
 
@@ -151,8 +151,8 @@ for (const width of [360, 1440]) {
     await expect(ep1Row.locator('.episode-check')).not.toBeChecked()
     await expect(ep2Row.locator('.episode-check')).toBeChecked()
 
-    // Clicking Play on Ep 1 resolves with taskId and displays the local badge.
-    await ep1Row.locator('.btn-play-ep').click()
+    // Clicking Ep 1 resolves with taskId and displays the local badge.
+    await ep1Row.click()
     await expect.poll(() => resolveCalls.length).toBe(1)
     expect(resolveCalls[0].taskId).toBe('local-abc123')
     await expect(page.locator('.local-badge')).toBeVisible()
@@ -172,7 +172,7 @@ for (const width of [360, 1440]) {
         json: { success: true, deletedFiles: 1, removedTaskIds: ['local-abc123'] },
       })
     })
-    await ep1Row.locator('.btn-delete-ep').click()
+    await ep1Row.locator('.anikku-delete-action').click()
     const dialog = page.locator('.confirmation-dialog')
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click()
@@ -183,10 +183,10 @@ for (const width of [360, 1440]) {
     expect(deletePayload.version).toBe('VF')
 
     await expect(dialog).toBeHidden()
-    await expect(ep1Row.locator('.ep-done-badge')).toHaveCount(0)
-    await expect(ep1Row.locator('.btn-delete-ep')).toHaveCount(0)
+    await expect(ep1Row.locator('.anikku-ep-downloaded-tag')).toHaveCount(0)
+    await expect(ep1Row.locator('.anikku-delete-action')).toHaveCount(0)
     await expect(ep1Row.locator('.btn-download-ep')).toHaveCount(1)
-    await expect(ep1Row.locator('.ep-sub-control')).toHaveCount(1)
+    await expect(ep1Row.locator('.anikku-cc-btn')).toHaveCount(1)
     await expect(ep1Row.locator('.episode-check')).toBeEnabled()
     await noOverflow(page)
   })

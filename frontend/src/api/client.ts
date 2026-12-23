@@ -1088,9 +1088,17 @@ export const api = {
     return request('/api/sources/settings')
   },
 
-  async getSourceSettings(
-    sourceId: string,
-  ): Promise<{ success: boolean; sourceId: string; settings: Record<string, unknown> }> {
+  async getSourceSettings(sourceId: string): Promise<{
+    success: boolean
+    sourceId: string
+    settings: Record<string, unknown>
+    capabilities?: {
+      supportedVoices?: string[]
+      supportedServers?: string[]
+      supportedQualities?: string[]
+      supportsCustomBaseUrl?: boolean
+    }
+  }> {
     return request(`/api/sources/settings/${encodeURIComponent(sourceId)}`)
   },
 
@@ -1306,6 +1314,11 @@ export const api = {
     return request(`/api/extensions/repositories/${id}`, {
       method: 'PUT',
       body: JSON.stringify({ enabled }),
+    })
+  },
+  async deleteExtensionRepository(id: number): Promise<unknown> {
+    return request(`/api/extensions/repositories/${id}`, {
+      method: 'DELETE',
     })
   },
   async approveExtensionRepositoryKey(id: number, fingerprint: string): Promise<unknown> {

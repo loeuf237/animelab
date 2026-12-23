@@ -118,11 +118,18 @@ async def get_downloaded_set(animeUrl: str = Query(...)):
 
 @router.get("/api/history")
 async def get_history(animeName: Optional[str] = Query(None)):
-    tasks = library_service.get_history(animeName)
-    return [t.to_task().to_dict() for t in tasks]
+    return library_service.get_enriched_history(anime_name=animeName)
 
 @router.delete("/api/history/{task_id}")
 async def delete_history_entry(task_id: str):
+    if task_id.startswith("watch:"):
+        try:
+            pb_id = int(task_id.split(":", 1)[1])
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": "Entrée introuvable"})
+        if library_service.delete_playback_history_entry(pb_id):
+            return {"success": True}
+        return JSONResponse(status_code=400, content={"error": "Entrée introuvable"})
     dm = _get_download_manager()
     try:
         success = dm.remove_task(task_id)
