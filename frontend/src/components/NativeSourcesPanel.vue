@@ -115,6 +115,16 @@
 
           <div class="native-plugin-actions">
             <button
+              v-if="plugin.baseUrl && verification.canOpenWebView"
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :title="$t('ui.open_extension_webview')"
+              :aria-label="$t('ui.open_extension_webview')"
+              @click="verification.openWebView(plugin.baseUrl)"
+            >
+              <Globe :size="14" />
+            </button>
+            <button
               v-if="plugin.origin === 'remote'"
               type="button"
               class="btn btn-primary btn-sm"
@@ -145,6 +155,16 @@
               >
                 <Download :size="14" />
                 {{ $t('ui.update') }} ({{ plugin.availableVersion }})
+              </button>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :title="$t('ui.extension_settings')"
+                :aria-label="$t('ui.extension_settings')"
+                :data-testid="`native-settings-${plugin.id}`"
+                @click="openNativeSettings(plugin)"
+              >
+                <Settings :size="14" />
               </button>
               <button
                 type="button"
@@ -429,6 +449,15 @@
         </div>
       </div>
     </details>
+
+    <ExtensionSettingsDialog
+      :open="Boolean(nativeSettingsTarget)"
+      :extension="nativeSettingsTarget"
+      @close="nativeSettingsTarget = null"
+      @saved="fetchCatalog"
+      @test="handleTestFromNativeSettings"
+      @uninstall="handleDeleteFromNativeSettings"
+    />
   </section>
 </template>
 
@@ -438,11 +467,13 @@ import {
   Download,
   ExternalLink,
   FileCode2,
+  Globe,
   Package,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -452,8 +483,13 @@ import {
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
+import ExtensionSettingsDialog, {
+  type ExtensionSettingsTarget,
+} from '@/components/ExtensionSettingsDialog.vue'
 import { useAnimeStore } from '@/stores/anime'
+import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { useNotifications } from '@/stores/notifications'
+import { useVerificationStore } from '@/stores/verification'
 import type {
   NativePluginDiagnoseResult,
   NativePluginInfo,
@@ -464,6 +500,35 @@ import { tx } from '@/utils/locale'
 const { t } = useI18n()
 const animeStore = useAnimeStore()
 const notifications = useNotifications()
+const verification = useVerificationStore()
+const extensionFilters = useExtensionFiltersStore()
+
+const nativeSettingsTarget = ref<ExtensionSettingsTarget | null>(null)
+const nativeSettingsPlugin = ref<NativePluginInfo | null>(null)
+
+function openNativeSettings(plugin: NativePluginInfo) {
+  nativeSettingsPlugin.value = plugin
+  nativeSettingsTarget.value = {
+    sourceId: plugin.id,
+    name: plugin.name,
+    pkg: plugin.id,
+    lang: plugin.lang || 'all',
+    version: plugin.version,
+    baseUrl: plugin.baseUrl || '',
+    canTest: !plugin.pendingApproval,
+    canUninstall: Boolean(plugin.hasOverride && !plugin.isBundled),
+  }
+}
+async function handleTestFromNativeSettings() {
+  const plugin = nativeSettingsPlugin.value
+  nativeSettingsTarget.value = null
+  if (plugin) await diagnosePlugin(plugin.id)
+}
+async function handleDeleteFromNativeSettings() {
+  const plugin = nativeSettingsPlugin.value
+  nativeSettingsTarget.value = null
+  if (plugin) await deletePlugin(plugin.id)
+}
 
 const plugins = ref<NativePluginInfo[]>([])
 const repositories = ref<NativePluginRepository[]>([])
@@ -478,7 +543,14 @@ const repoUrl = ref('')
 const repoPublicKey = ref('')
 const diagnoseReports = ref<Record<string, NativePluginDiagnoseResult>>({})
 
-const sourcePlugins = computed(() => plugins.value.filter((p) => p.kind === 'source'))
+const sourcePlugins = computed(() =>
+  plugins.value
+    .filter((p) => p.kind === 'source' && extensionFilters.isLangEnabled(p.lang || 'all'))
+    .sort((a, b) => {
+      const rank = (p: NativePluginInfo) => (p.updateAvailable ? 0 : p.origin !== 'remote' ? 1 : 2)
+      return rank(a) - rank(b) || a.name.localeCompare(b.name)
+    }),
+)
 const extractorPlugins = computed(() => plugins.value.filter((p) => p.kind === 'extractor'))
 
 function sourceMonogram(name: string): string {

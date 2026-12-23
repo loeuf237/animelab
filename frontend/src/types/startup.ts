@@ -1,6 +1,7 @@
 import type { AndroidStorageState } from '@/api/client'
 export type ThemeMode = 'system' | 'dark' | 'light'
-export type Palette = 'classic' | 'teal' | 'sarcelle' | 'indigo' | 'lavender' | 'ember' | 'amoled'
+export type Palette =
+  'classic' | 'teal' | 'sarcelle' | 'indigo' | 'lavender' | 'ember' | 'amoled' | 'anikku'
 export interface AppPreferences {
   onboardingCompleted: boolean
   theme: ThemeMode | null
@@ -10,6 +11,7 @@ export interface AppPreferences {
   lastSeenVersion?: string | null
   cpuAllocationPercent?: number
   hardwareAcceleration?: boolean
+  longPressLibrary?: boolean
 }
 export interface StartupSnapshot {
   preferences: AppPreferences

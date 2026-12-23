@@ -966,14 +966,51 @@ export const api = {
     return request('/api/download/verify-all', { method: 'POST' })
   },
 
-  async moveTaskToTop(taskId: number | string): Promise<{ success: boolean }> {
+  async moveTaskToTop(taskId: number | string): Promise<{ success: boolean; moved?: boolean }> {
     return request(`/api/download/${taskId}/move-to-top`, { method: 'POST' })
   },
 
-  async moveSeriesToTop(animeName: string): Promise<{ success: boolean; message?: string }> {
+  async moveTaskToBottom(taskId: number | string): Promise<{ success: boolean; moved?: boolean }> {
+    return request(`/api/download/${taskId}/move-to-bottom`, { method: 'POST' })
+  },
+
+  async moveSeriesToTop(
+    animeName: string,
+    source?: string | null,
+  ): Promise<{ success: boolean; count?: number; message?: string }> {
     return request('/api/download/move-series-to-top', {
       method: 'POST',
-      body: JSON.stringify({ animeName }),
+      body: JSON.stringify({ animeName, ...(source ? { source } : {}) }),
+    })
+  },
+
+  async moveSeriesToBottom(
+    animeName: string,
+    source?: string | null,
+  ): Promise<{ success: boolean; count?: number; message?: string }> {
+    return request('/api/download/move-series-to-bottom', {
+      method: 'POST',
+      body: JSON.stringify({ animeName, ...(source ? { source } : {}) }),
+    })
+  },
+
+  async cancelSeries(
+    animeName: string,
+    source?: string | null,
+  ): Promise<{ success: boolean; count?: number; message?: string }> {
+    return request('/api/download/cancel-series', {
+      method: 'POST',
+      body: JSON.stringify({ animeName, ...(source ? { source } : {}) }),
+    })
+  },
+
+  async moveSourceGroup(
+    source: string,
+    direction: 'up' | 'down',
+  ): Promise<{ success: boolean; moved?: boolean }> {
+    return request('/api/download/move-source-group', {
+      method: 'POST',
+      body: JSON.stringify({ source, direction }),
     })
   },
 
@@ -1051,9 +1088,15 @@ export const api = {
     return request('/api/sources/settings')
   },
 
+  async getSourceSettings(
+    sourceId: string,
+  ): Promise<{ success: boolean; sourceId: string; settings: Record<string, unknown> }> {
+    return request(`/api/sources/settings/${encodeURIComponent(sourceId)}`)
+  },
+
   async saveSourcesSettings(
     sourceId: string,
-    settings: SourcePreferences,
+    settings: SourcePreferences & Record<string, unknown>,
   ): Promise<{ success: boolean; sourceId: string; settings: SourcePreferences }> {
     return request(`/api/sources/settings/${encodeURIComponent(sourceId)}`, {
       method: 'POST',

@@ -34,26 +34,50 @@ class SourceCatalogueService:
     def sources(self):
         native_ids = list(source_registry.natives().keys())
         entries = [self.descriptor(sid, self.provider(sid)) for sid in native_ids]
+        visible_by_pkg = {ext['pkg']: ext for ext in extension_service.get_visible_extensions()}
         active = {source_identity(ext,ext.pkg): ext for ext in extension_service.get_enabled_container_sources()}
-        entries += [self.descriptor(sid, ext) for sid, ext in active.items() if not getattr(ext,'metadata',{}).get('hidden')]
+        for sid, ext in active.items():
+            if not getattr(ext,'metadata',{}).get('hidden'):
+                desc = self.descriptor(sid, ext)
+                meta_ext = visible_by_pkg.get(getattr(ext, 'pkg', ''))
+                if meta_ext:
+                    desc['nsfw'] = bool(meta_ext.get('nsfw'))
+                    if meta_ext.get('icon_url'):
+                        desc['iconUrl'] = meta_ext['icon_url']
+                    if meta_ext.get('version'):
+                        desc['version'] = meta_ext['version']
+                    desc['pkg'] = meta_ext['pkg']
+                if getattr(ext, 'runtime', '') == 'android-apk':
+                    desc['configurable'] = bool(getattr(ext, 'metadata', {}).get('configurable'))
+                entries.append(desc)
         for saved in extension_service.retained_source_descriptors():
             if saved['source_key'] not in active and not saved['hidden']:
+                meta_ext = visible_by_pkg.get(saved.get('pkg', ''))
                 entries.append({'id':saved['source_key'],'name':saved['name'],'lang':saved['lang'],
                                 'baseUrl':saved['base_url'],'type':'imported','isEnabled':False,'views':[],
-                                'multiTags':True,'state':'unavailable'})
+                                'multiTags':True,'state':'unavailable',
+                                'nsfw': bool(meta_ext.get('nsfw')) if meta_ext else False,
+                                'iconUrl': (meta_ext.get('icon_url') or '') if meta_ext else '',
+                                'pkg': saved.get('pkg', '')})
         # A compiled recipe represents an installed extension; repository listings
         # without a recipe remain in the Extensions store.
-        for ext in extension_service.get_visible_extensions():
+        for ext in visible_by_pkg.values():
             if ext.get('recipe_json') and ext['pkg'] not in active and not any(src.pkg==ext['pkg'] for src in active.values()):
                 entries.append({'id': ext['pkg'], 'name': ext['name'], 'type': 'imported',
                                 'lang': ext['lang'], 'baseUrl': ext.get('base_url') or '',
-                                'isEnabled': False, 'views': [], 'multiTags': False})
+                                'isEnabled': False, 'views': [], 'multiTags': False,
+                                'nsfw': bool(ext.get('nsfw')),
+                                'iconUrl': ext.get('icon_url') or '',
+                                'version': ext.get('installed_version') or ext.get('version') or '',
+                                'pkg': ext['pkg']})
         try:
             seanime_svc = source_registry.seanime()
             if seanime_svc is not None:
                 for seanime_src in seanime_svc.get_enabled_sources():
                     if seanime_src.source_id not in active:
-                        entries.append(self.descriptor(seanime_src.source_id, seanime_src))
+                        desc = self.descriptor(seanime_src.source_id, seanime_src)
+                        desc['nsfw'] = bool(getattr(seanime_src, 'nsfw', False))
+                        entries.append(desc)
         except Exception:
             pass
         return entries

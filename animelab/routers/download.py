@@ -441,17 +441,53 @@ async def get_episode_size(
 
 @router.post("/api/download/{task_id}/move-to-top")
 async def move_task_to_top(task_id: str):
-    download_manager.move_task_to_top(task_id)
-    return {"success": True, "message": "Tâche montée en haut de la file"}
+    moved = download_manager.move_task_to_top(task_id)
+    return {"success": True, "moved": bool(moved), "message": "Tâche montée en haut de la file"}
+
+@router.post("/api/download/{task_id}/move-to-bottom")
+async def move_task_to_bottom(task_id: str):
+    moved = download_manager.move_task_to_bottom(task_id)
+    return {"success": True, "moved": bool(moved), "message": "Tâche déplacée en fin de file"}
 
 @router.post("/api/download/move-series-to-top")
 async def move_series_to_top(request: Request):
     body = await request.json()
     anime_name = body.get("animeName")
+    source = body.get("source")
     if not anime_name:
         return JSONResponse(status_code=400, content={"error": "Nom de la série manquant"})
-    download_manager.move_series_to_top(anime_name)
-    return {"success": True, "message": f"Série {anime_name} montée en haut de la file"}
+    moved_ids = download_manager.move_series_to_top(anime_name, source=source)
+    return {"success": True, "count": len(moved_ids or []), "message": f"Série {anime_name} montée en haut de la file"}
+
+@router.post("/api/download/move-series-to-bottom")
+async def move_series_to_bottom(request: Request):
+    body = await request.json()
+    anime_name = body.get("animeName")
+    source = body.get("source")
+    if not anime_name:
+        return JSONResponse(status_code=400, content={"error": "Nom de la série manquant"})
+    moved_ids = download_manager.move_series_to_bottom(anime_name, source=source)
+    return {"success": True, "count": len(moved_ids or []), "message": f"Série {anime_name} déplacée en fin de file"}
+
+@router.post("/api/download/cancel-series")
+async def cancel_series(request: Request):
+    body = await request.json()
+    anime_name = body.get("animeName")
+    source = body.get("source")
+    if not anime_name:
+        return JSONResponse(status_code=400, content={"error": "Nom de la série manquant"})
+    count = download_manager.cancel_series(anime_name, source=source)
+    return {"success": True, "count": count, "message": f"{count} téléchargement(s) annulé(s) pour {anime_name}"}
+
+@router.post("/api/download/move-source-group")
+async def move_source_group(request: Request):
+    body = await request.json()
+    source = body.get("source")
+    direction = body.get("direction")
+    if not source or direction not in ("up", "down"):
+        return JSONResponse(status_code=400, content={"error": "Paramètres de groupe invalides"})
+    moved = download_manager.move_source_group(source, direction)
+    return {"success": True, "moved": bool(moved)}
 
 @router.post("/api/download/reorder")
 async def reorder_tasks(request: Request):

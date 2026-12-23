@@ -27,12 +27,13 @@ class Preferences(BaseModel):
     model_config = ConfigDict(extra='forbid')
     onboardingCompleted: bool | None = None
     theme: Literal['system', 'dark', 'light'] | None = None
-    palette: Literal['classic', 'teal', 'sarcelle', 'indigo', 'lavender', 'ember', 'amoled'] | None = None
+    palette: Literal['classic', 'teal', 'sarcelle', 'indigo', 'lavender', 'ember', 'amoled', 'anikku'] | None = None
     checkUpdates: bool | None = None
     updateChannel: Literal['stable', 'beta'] | None = None
     lastSeenVersion: str | None = Field(default=None, max_length=64)
     cpuAllocationPercent: int | None = Field(default=None, ge=40, le=100)
     hardwareAcceleration: bool | None = None
+    longPressLibrary: bool | None = None
 
 
 class Directory(BaseModel):

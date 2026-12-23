@@ -32,6 +32,8 @@
     />
 
     <!-- Global Video Streaming Modal -->
+    <PullToRefreshHost />
+    <LongPressRemoveDialog />
     <VideoPlayerModal />
     <ExternalWatchPrompt />
     <AppNotifications />
@@ -49,6 +51,8 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
 import AppBottomNav from '@/components/AppBottomNav.vue'
 import CommandPaletteModal from '@/components/CommandPaletteModal.vue'
+import PullToRefreshHost from '@/components/PullToRefreshHost.vue'
+import LongPressRemoveDialog from '@/components/LongPressRemoveDialog.vue'
 import VideoPlayerModal from '@/components/VideoPlayerModal.vue'
 import ExternalWatchPrompt from '@/components/ExternalWatchPrompt.vue'
 import { useAnimeStore } from '@/stores/anime'

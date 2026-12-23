@@ -25,6 +25,10 @@ const vueI18nStubUrl = tempModuleUrl(
   'export const useI18n=()=>({t:globalThis.__regressionT});',
   'vue-i18n-stub',
 )
+const pullRefreshStubUrl = tempModuleUrl(
+  'export const usePullToRefresh=()=>{};',
+  'pull-refresh-stub',
+)
 
 // Load the actual TypeScript modules with the same dependencies as the app.
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
@@ -39,6 +43,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
   code = code
     .replaceAll("'vue-i18n'", JSON.stringify(vueI18nStubUrl))
     .replaceAll('"vue-i18n"', JSON.stringify(vueI18nStubUrl))
+    .replaceAll("'@/utils/pullRefresh'", JSON.stringify(pullRefreshStubUrl))
+    .replaceAll('"@/utils/pullRefresh"', JSON.stringify(pullRefreshStubUrl))
     .replaceAll("'@/utils/locale'", JSON.stringify(localeUrl))
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
@@ -468,6 +474,7 @@ test('download display distinguishes finalization and unknown sizes without inve
         '@/stores/verification': verificationStoreUrl,
         '@/stores/library': inline('export const useLibraryStore=()=>({favorites:[]});'),
         '@/stores/player': inline('export const usePlayerStore=()=>({});'),
+        'vue-router': inline('export const useRouter=()=>({push:()=>{}});'),
         vue: inline(
           `export {ref,computed} from '${import.meta.resolve('vue')}'; export const watch=()=>{}; export const onMounted=()=>{}; export const onActivated=()=>{}; export const onUnmounted=()=>{};`,
         ),
