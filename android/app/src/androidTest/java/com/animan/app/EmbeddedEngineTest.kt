@@ -104,7 +104,7 @@ class EmbeddedEngineTest {
                     lastState = "url=$url focus=$focus loadingVis=$loadingVis"
                     checked.countDown()
                 } else webView.evaluateJavascript(
-                    "(() => (document.querySelector('#main-content .library-container .page-header, #main-content .home-container .home-top-header, #main-content .home-container .hero-panel') ? 'OK' : 'WAIT') + '|' + window.location.pathname + '|main=' + Boolean(document.querySelector('#main-content')) + '|setup=' + Boolean(document.querySelector('.startup-page')))()"
+                    "(() => (document.querySelector('#main-content .library-container .anikku-lib-header, #main-content .library-container .page-header, #main-content .home-container .home-top-header, #main-content .home-container .hero-panel') ? 'OK' : 'WAIT') + '|' + window.location.pathname + '|main=' + Boolean(document.querySelector('#main-content')) + '|setup=' + Boolean(document.querySelector('.startup-page')))()"
                 ) { result ->
                     lastState = "url=$url focus=$focus dom=$result"
                     rendered.set(result?.startsWith("\"OK|") == true)
