@@ -1,7 +1,7 @@
 <template>
   <section class="seanime-panel" data-testid="seanime-extensions-panel">
-    <!-- Status & global actions bar -->
-    <div class="glass-panel seanime-status-bar">
+    <!-- Compact Anikku-style Status & Actions Bar -->
+    <header class="seanime-status-bar">
       <div class="seanime-status-info">
         <div class="seanime-title-row">
           <h2>{{ $t('ui.seanime_extensions') }}</h2>
@@ -19,35 +19,33 @@
             }}
           </span>
         </div>
-        <p class="seanime-subtitle">
-          {{ $t('ui.import_seanime_marketplaces_or_repositories_alon') }}
-        </p>
       </div>
 
       <div class="seanime-global-actions">
         <button
           type="button"
-          class="btn btn-secondary"
+          class="anikku-seanime-icon-btn"
           :disabled="isCheckingUpdates"
+          :title="isCheckingUpdates ? $t('ui.checking') : $t('ui.check_for_updates')"
+          :aria-label="$t('ui.check_for_updates')"
           data-testid="seanime-check-updates"
           @click="handleCheckUpdates"
         >
-          <RefreshCw :size="15" />
-          {{ isCheckingUpdates ? $t('ui.checking') : $t('ui.check_for_updates') }}
+          <RefreshCw :size="17" :class="{ 'spin-icon': isCheckingUpdates }" aria-hidden="true" />
         </button>
         <button
           v-if="updatesCount > 0"
           type="button"
-          class="btn btn-primary"
+          class="btn btn-primary btn-sm"
           :disabled="isUpdatingAll"
           data-testid="seanime-update-all"
           @click="handleUpdateAll"
         >
-          <Download :size="15" />
+          <Download :size="14" />
           {{ $t('ui.update_all') }} ({{ updatesCount }})
         </button>
       </div>
-    </div>
+    </header>
 
     <!-- Repositories & Marketplace importer -->
     <details
@@ -241,7 +239,7 @@
       <p v-else>{{ $t('ui.no_seanime_extensions_match_these_filters') }}</p>
     </div>
 
-    <!-- Extensions list -->
+    <!-- Extensions list (Anikku compact single-line rows) -->
     <div v-else class="seanime-ext-list" data-testid="seanime-extension-list">
       <article
         v-for="ext in visibleExtensions"
@@ -249,170 +247,134 @@
         class="seanime-ext-card"
         :data-testid="`seanime-ext-${ext.ext_id}`"
       >
-        <div class="seanime-ext-avatar">
-          <img
-            v-if="ext.icon_url && !brokenIcons.has(ext.ext_id)"
-            :src="ext.icon_url"
-            :alt="ext.name"
-            loading="lazy"
-            @error="brokenIcons.add(ext.ext_id)"
-          />
-          <span v-else>{{ initials(ext.name) }}</span>
-        </div>
-
-        <div class="seanime-ext-body">
-          <div class="seanime-ext-heading">
-            <strong>{{ ext.name }}</strong>
-            <span class="seanime-pill">{{ ext.ext_id }}</span>
-            <span class="seanime-pill">
-              v{{ ext.installed_version || ext.version }}
-              <template v-if="ext.has_update"> → v{{ ext.available_version }}</template>
-            </span>
-            <span class="seanime-pill">{{ ext.language.toUpperCase() }}</span>
-            <span class="seanime-pill">{{ ext.lang.toUpperCase() }}</span>
-            <span class="seanime-pill" :class="{ muted: !ext.supported }">
-              {{ ext.ext_type }}
-            </span>
-            <span
-              v-if="ext.marketplace_meta?.workingTag"
-              class="seanime-pill ok"
-              :title="$t('ui.tag_declared_in_the_remote_seanime_marketplace_i')"
-            >
-              {{ $t('ui.marketplace_tag_ok') }}
-            </span>
-            <span v-if="ext.marketplace_meta?.brokenTag" class="seanime-pill warn">
-              {{ $t('ui.reported_broken') }}
-            </span>
-            <span
-              v-if="ext.installed && ext.health?.last_diagnose"
-              class="seanime-pill"
-              :class="ext.health.last_diagnose.ok ? 'ok' : 'warn'"
-              :title="
-                ext.health.last_diagnose.ok
-                  ? `${$t('ui.last_local_test_succeeded')} (${ext.health.last_diagnose.stream_count} ${$t('ui.streams')})`
-                  : ext.health.last_diagnose.error || $t('ui.last_local_test_failed')
-              "
-            >
-              {{
-                ext.health.last_diagnose.ok ? $t('ui.local_test_ok') : $t('ui.local_test_failed')
-              }}
-            </span>
-            <span v-if="ext.needs_config && ext.installed" class="seanime-pill warn">
-              {{ $t('ui.config_required') }}
-            </span>
+        <div class="seanime-ext-main">
+          <div class="seanime-ext-avatar">
+            <img
+              v-if="ext.icon_url && !brokenIcons.has(ext.ext_id)"
+              :src="ext.icon_url"
+              :alt="ext.name"
+              loading="lazy"
+              @error="brokenIcons.add(ext.ext_id)"
+            />
+            <span v-else>{{ initials(ext.name) }}</span>
           </div>
 
-          <p v-if="ext.description" class="seanime-ext-desc">{{ ext.description }}</p>
+          <div class="seanime-ext-body">
+            <h4 class="seanime-ext-title" :title="ext.name">{{ ext.name }}</h4>
+            <p class="seanime-ext-subline">
+              <span>{{ getLanguageInfo(ext.lang).flag }}</span>
+              <span>{{ getLanguageInfo(ext.lang).label }}</span>
+              <span>•</span>
+              <span :class="{ 'seanime-upgrade': ext.has_update }">
+                v{{ ext.installed_version || ext.version }}
+                <template v-if="ext.has_update"> → v{{ ext.available_version }}</template>
+              </span>
+              <span v-if="ext.repo_name" class="seanime-ext-repo">• {{ ext.repo_name }}</span>
+              <span v-if="ext.needs_config && ext.installed" class="seanime-inline-warn">
+                • {{ $t('ui.config_required') }}
+              </span>
+            </p>
+          </div>
 
-          <div class="seanime-ext-sub">
-            <span v-if="ext.author">{{ $t('ui.author') }} {{ ext.author }}</span>
-            <span v-if="ext.repo_name">· {{ ext.repo_name }}</span>
-            <a
+          <div class="seanime-ext-actions">
+            <button
               v-if="ext.website"
-              :href="ext.website"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="seanime-ext-link"
+              type="button"
+              class="anikku-seanime-icon-btn"
+              :title="$t('ui.website')"
+              :aria-label="$t('ui.website')"
+              @click="openWebsite(ext.website)"
             >
-              <Globe :size="13" /> {{ $t('ui.website') }}
-            </a>
+              <Globe :size="17" aria-hidden="true" />
+            </button>
+
+            <template v-if="!ext.supported">
+              <span
+                class="seanime-non-exec-badge"
+                data-testid="seanime-non-executable-badge"
+                :title="$t('ui.only_seanime_extensions_of_type_onlinestream_pro')"
+              >
+                {{ $t('ui.non_executable_streaming_only') }}
+              </span>
+            </template>
+            <template v-else-if="!ext.installed">
+              <button
+                type="button"
+                class="anikku-seanime-icon-btn is-accent"
+                :disabled="busyIds.has(ext.ext_id) || !runtimeAvailable"
+                :title="busyIds.has(ext.ext_id) ? $t('ui.installing_2') : $t('ui.install')"
+                :aria-label="$t('ui.install')"
+                :data-testid="`seanime-install-${ext.ext_id}`"
+                @click="handleInstallExtension(ext)"
+              >
+                <Download :size="18" aria-hidden="true" />
+              </button>
+            </template>
+            <template v-else>
+              <button
+                type="button"
+                class="seanime-toggle-pill"
+                :class="{ active: ext.enabled }"
+                :disabled="busyIds.has(ext.ext_id)"
+                :data-testid="`seanime-toggle-${ext.ext_id}`"
+                @click="handleToggleExtension(ext, !ext.enabled)"
+              >
+                {{ ext.enabled ? $t('ui.enabled') : $t('ui.disabled') }}
+              </button>
+
+              <button
+                v-if="(ext.user_config?.fields?.length || 0) > 0"
+                type="button"
+                class="anikku-seanime-icon-btn"
+                :title="$t('ui.configure')"
+                :aria-label="$t('ui.configure')"
+                :data-testid="`seanime-config-${ext.ext_id}`"
+                @click="openConfigModal(ext)"
+              >
+                <Settings2 :size="18" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                class="anikku-seanime-icon-btn"
+                :disabled="busyIds.has(ext.ext_id)"
+                :title="$t('ui.test')"
+                :aria-label="$t('ui.test')"
+                :data-testid="`seanime-diagnose-${ext.ext_id}`"
+                @click="handleDiagnoseExtension(ext)"
+              >
+                <Zap :size="16" aria-hidden="true" />
+              </button>
+
+              <button
+                v-if="ext.has_update"
+                type="button"
+                class="anikku-seanime-icon-btn is-accent"
+                :disabled="busyIds.has(ext.ext_id)"
+                :title="$t('ui.update')"
+                :aria-label="$t('ui.update')"
+                :data-testid="`seanime-update-${ext.ext_id}`"
+                @click="handleUpdateExtension(ext)"
+              >
+                <Download :size="17" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                class="anikku-seanime-icon-btn is-danger"
+                :disabled="busyIds.has(ext.ext_id)"
+                :title="$t('ui.uninstall')"
+                :aria-label="$t('ui.uninstall')"
+                :data-testid="`seanime-uninstall-${ext.ext_id}`"
+                @click="handleUninstallExtension(ext)"
+              >
+                <Trash2 :size="16" aria-hidden="true" />
+              </button>
+            </template>
           </div>
-
-          <p v-if="ext.last_error" class="seanime-error-text">{{ ext.last_error }}</p>
         </div>
 
-        <div class="seanime-ext-actions">
-          <template v-if="!ext.supported">
-            <span
-              class="seanime-non-exec-badge"
-              data-testid="seanime-non-executable-badge"
-              :title="$t('ui.only_seanime_extensions_of_type_onlinestream_pro')"
-            >
-              {{ $t('ui.non_executable_streaming_only') }}
-            </span>
-          </template>
-          <template v-else-if="!ext.installed">
-            <button
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="busyIds.has(ext.ext_id) || !runtimeAvailable"
-              :data-testid="`seanime-install-${ext.ext_id}`"
-              @click="handleInstallExtension(ext)"
-            >
-              <Download :size="14" />
-              {{ busyIds.has(ext.ext_id) ? $t('ui.installing_2') : $t('ui.install') }}
-            </button>
-          </template>
-          <template v-else>
-            <button
-              type="button"
-              class="btn btn-sm"
-              :class="ext.enabled ? 'btn-primary' : 'btn-secondary'"
-              :disabled="busyIds.has(ext.ext_id)"
-              :data-testid="`seanime-toggle-${ext.ext_id}`"
-              @click="handleToggleExtension(ext, !ext.enabled)"
-            >
-              {{ ext.enabled ? $t('ui.enabled') : $t('ui.disabled') }}
-            </button>
-
-            <router-link
-              v-if="ext.enabled && ext.source_id"
-              :to="{
-                name: 'sources',
-                params: { sourceId: ext.source_id },
-                query: { mode: 'search' },
-              }"
-              class="btn btn-secondary btn-sm"
-            >
-              <Search :size="14" />
-              {{ $t('ui.search') }}
-            </router-link>
-
-            <button
-              v-if="(ext.user_config?.fields?.length || 0) > 0"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :data-testid="`seanime-config-${ext.ext_id}`"
-              @click="openConfigModal(ext)"
-            >
-              <Settings2 :size="14" />
-              {{ $t('ui.configure') }}
-            </button>
-
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busyIds.has(ext.ext_id)"
-              :data-testid="`seanime-diagnose-${ext.ext_id}`"
-              @click="handleDiagnoseExtension(ext)"
-            >
-              <Zap :size="14" />
-              {{ $t('ui.test') }}
-            </button>
-
-            <button
-              v-if="ext.has_update"
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="busyIds.has(ext.ext_id)"
-              :data-testid="`seanime-update-${ext.ext_id}`"
-              @click="handleUpdateExtension(ext)"
-            >
-              {{ $t('ui.update') }}
-            </button>
-
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm danger-btn"
-              :disabled="busyIds.has(ext.ext_id)"
-              :data-testid="`seanime-uninstall-${ext.ext_id}`"
-              @click="handleUninstallExtension(ext)"
-            >
-              <Trash2 :size="14" />
-              {{ $t('ui.uninstall') }}
-            </button>
-          </template>
-        </div>
+        <p v-if="ext.last_error" class="seanime-error-text">{{ ext.last_error }}</p>
       </article>
 
       <div v-if="filteredExtensions.length > visibleLimit" class="seanime-load-more">
@@ -424,126 +386,148 @@
     </div>
 
     <!-- UserConfig Modal -->
-    <div
-      v-if="configModal"
-      class="seanime-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      data-testid="seanime-config-modal"
-    >
-      <div class="glass-panel seanime-modal">
-        <header class="seanime-modal-header">
-          <h3>{{ $t('ui.settings_2') }} {{ configModal.name }}</h3>
-          <button type="button" class="btn btn-secondary btn-sm" @click="configModal = null">
-            <X :size="16" />
-          </button>
-        </header>
-        <form class="seanime-config-form" @submit.prevent="saveConfig">
-          <div
-            v-for="field in configModal.schema.fields || []"
-            :key="field.name"
-            class="seanime-config-field"
-          >
-            <label :for="`cfg-${field.name}`">{{ field.label }}</label>
-            <select
-              v-if="field.type === 'select'"
-              :id="`cfg-${field.name}`"
-              v-model="configValues[field.name]"
-              class="input-premium"
+    <Teleport to="body">
+      <div
+        v-if="configModal"
+        class="seanime-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        data-testid="seanime-config-modal"
+        @click.self="configModal = null"
+      >
+        <div
+          class="seanime-modal"
+          :style="configSwipe.swipeStyle.value"
+          @touchstart.passive="configSwipe.onTouchStart"
+          @touchmove.passive="configSwipe.onTouchMove"
+          @touchend="configSwipe.onTouchEnd"
+          @touchcancel="configSwipe.onTouchCancel"
+        >
+          <div class="seanime-modal-handle" aria-hidden="true"></div>
+          <header class="seanime-modal-header">
+            <h3>{{ $t('ui.settings_2') }} {{ configModal.name }}</h3>
+            <button type="button" class="btn btn-secondary btn-sm" @click="configModal = null">
+              <X :size="16" />
+            </button>
+          </header>
+          <form class="seanime-config-form" @submit.prevent="saveConfig">
+            <div
+              v-for="field in configModal.schema.fields || []"
+              :key="field.name"
+              class="seanime-config-field"
             >
-              <option v-for="opt in field.options || []" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </option>
-            </select>
-            <label v-else-if="field.type === 'switch'" class="seanime-switch-row">
-              <input
+              <label :for="`cfg-${field.name}`">{{ field.label }}</label>
+              <select
+                v-if="field.type === 'select'"
                 :id="`cfg-${field.name}`"
-                type="checkbox"
-                :checked="configValues[field.name] === 'true'"
-                @change="
-                  configValues[field.name] = ($event.target as HTMLInputElement).checked
-                    ? 'true'
-                    : 'false'
-                "
+                v-model="configValues[field.name]"
+                class="input-premium"
+              >
+                <option v-for="opt in field.options || []" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </option>
+              </select>
+              <label v-else-if="field.type === 'switch'" class="seanime-switch-row">
+                <input
+                  :id="`cfg-${field.name}`"
+                  type="checkbox"
+                  :checked="configValues[field.name] === 'true'"
+                  @change="
+                    configValues[field.name] = ($event.target as HTMLInputElement).checked
+                      ? 'true'
+                      : 'false'
+                  "
+                />
+                <span>{{ $t('ui.enabled_2') }}</span>
+              </label>
+              <input
+                v-else
+                :id="`cfg-${field.name}`"
+                v-model="configValues[field.name]"
+                type="text"
+                class="input-premium"
+                :placeholder="field.default || ''"
               />
-              <span>{{ $t('ui.enabled_2') }}</span>
-            </label>
-            <input
-              v-else
-              :id="`cfg-${field.name}`"
-              v-model="configValues[field.name]"
-              type="text"
-              class="input-premium"
-              :placeholder="field.default || ''"
-            />
-          </div>
-          <div class="seanime-modal-footer">
-            <button type="button" class="btn btn-secondary" @click="configModal = null">
-              {{ $t('ui.cancel') }}
-            </button>
-            <button
-              type="submit"
-              class="btn btn-primary"
-              :disabled="isSavingConfig"
-              data-testid="seanime-config-save"
-            >
-              {{ isSavingConfig ? $t('ui.saving_2') : $t('ui.save') }}
-            </button>
-          </div>
-        </form>
+            </div>
+            <div class="seanime-modal-footer">
+              <button type="button" class="btn btn-secondary" @click="configModal = null">
+                {{ $t('ui.cancel') }}
+              </button>
+              <button
+                type="submit"
+                class="btn btn-primary"
+                :disabled="isSavingConfig"
+                data-testid="seanime-config-save"
+              >
+                {{ isSavingConfig ? $t('ui.saving_2') : $t('ui.save') }}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+    </Teleport>
 
     <!-- Diagnose Result Modal -->
-    <div
-      v-if="diagnoseResult"
-      class="seanime-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      data-testid="seanime-diagnose-modal"
-    >
-      <div class="glass-panel seanime-modal">
-        <header class="seanime-modal-header">
-          <h3>{{ $t('ui.diagnostics_2') }} {{ diagnoseResult.extension_id }}</h3>
-          <button type="button" class="btn btn-secondary btn-sm" @click="diagnoseResult = null">
-            <X :size="16" />
-          </button>
-        </header>
-        <div class="seanime-diagnose-body">
-          <p>
-            <strong>{{ $t('ui.status') }}</strong>
-            {{ diagnoseResult.ok ? $t('ui.ok') : $t('ui.failed') }} ·
-            <strong>{{ $t('ui.engine') }}</strong> {{ diagnoseResult.engine }} ·
-            <strong>{{ $t('ui.duration') }}</strong> {{ diagnoseResult.duration_ms }} ms
-          </p>
-          <p>
-            <strong>{{ $t('ui.js_ts_compilation') }}</strong>
-            {{ diagnoseResult.syntax_ok ? $t('ui.ok') : $t('ui.failed') }}
-          </p>
-          <p v-if="diagnoseResult.settings">
-            <strong>{{ $t('ui.detected_servers') }}</strong>
-            {{ diagnoseResult.settings.episodeServers.join(', ') || '—' }}
-          </p>
-          <p>
-            <strong>{{ $t('ui.search_results_2') }}</strong>
-            {{ diagnoseResult.search_count }} · <strong>{{ $t('ui.episodes') }}</strong>
-            {{ diagnoseResult.episode_count }} · <strong>{{ $t('ui.video_streams') }}</strong>
-            {{ diagnoseResult.stream_count }}
-          </p>
-          <p v-if="diagnoseResult.sample_titles?.length">
-            <strong>{{ $t('ui.samples') }}</strong> {{ diagnoseResult.sample_titles.join(' · ') }}
-          </p>
-          <p v-if="diagnoseResult.error" class="seanime-error-text">
-            {{ diagnoseResult.error }}
-          </p>
-        </div>
-        <div class="seanime-modal-footer">
-          <button type="button" class="btn btn-primary" @click="diagnoseResult = null">
-            {{ $t('ui.close') }}
-          </button>
+    <Teleport to="body">
+      <div
+        v-if="diagnoseResult"
+        class="seanime-modal-backdrop"
+        role="dialog"
+        aria-modal="true"
+        data-testid="seanime-diagnose-modal"
+        @click.self="diagnoseResult = null"
+      >
+        <div
+          class="seanime-modal"
+          :style="diagnoseSwipe.swipeStyle.value"
+          @touchstart.passive="diagnoseSwipe.onTouchStart"
+          @touchmove.passive="diagnoseSwipe.onTouchMove"
+          @touchend="diagnoseSwipe.onTouchEnd"
+          @touchcancel="diagnoseSwipe.onTouchCancel"
+        >
+          <div class="seanime-modal-handle" aria-hidden="true"></div>
+          <header class="seanime-modal-header">
+            <h3>{{ $t('ui.diagnostics_2') }} {{ diagnoseResult.extension_id }}</h3>
+            <button type="button" class="btn btn-secondary btn-sm" @click="diagnoseResult = null">
+              <X :size="16" />
+            </button>
+          </header>
+          <div class="seanime-diagnose-body">
+            <p>
+              <strong>{{ $t('ui.status') }}</strong>
+              {{ diagnoseResult.ok ? $t('ui.ok') : $t('ui.failed') }} ·
+              <strong>{{ $t('ui.engine') }}</strong> {{ diagnoseResult.engine }} ·
+              <strong>{{ $t('ui.duration') }}</strong> {{ diagnoseResult.duration_ms }} ms
+            </p>
+            <p>
+              <strong>{{ $t('ui.js_ts_compilation') }}</strong>
+              {{ diagnoseResult.syntax_ok ? $t('ui.ok') : $t('ui.failed') }}
+            </p>
+            <p v-if="diagnoseResult.settings">
+              <strong>{{ $t('ui.detected_servers') }}</strong>
+              {{ diagnoseResult.settings.episodeServers.join(', ') || '—' }}
+            </p>
+            <p>
+              <strong>{{ $t('ui.search_results_2') }}</strong>
+              {{ diagnoseResult.search_count }} · <strong>{{ $t('ui.episodes') }}</strong>
+              {{ diagnoseResult.episode_count }} · <strong>{{ $t('ui.video_streams') }}</strong>
+              {{ diagnoseResult.stream_count }}
+            </p>
+            <p v-if="diagnoseResult.sample_titles?.length">
+              <strong>{{ $t('ui.samples') }}</strong> {{ diagnoseResult.sample_titles.join(' · ') }}
+            </p>
+            <p v-if="diagnoseResult.error" class="seanime-error-text">
+              {{ diagnoseResult.error }}
+            </p>
+          </div>
+          <div class="seanime-modal-footer">
+            <button type="button" class="btn btn-primary" @click="diagnoseResult = null">
+              {{ $t('ui.close') }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </section>
 </template>
 
@@ -553,6 +537,9 @@ import { Download, Globe, RefreshCw, Search, Settings2, Trash2, X, Zap } from 'l
 import { api } from '@/api/client'
 import { useAnimeStore } from '@/stores/anime'
 import { useNotifications } from '@/stores/notifications'
+import { useVerificationStore } from '@/stores/verification'
+import { getLanguageInfo } from '@/utils/languages'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type {
   SeanimeConfigResponse,
   SeanimeDiagnoseResult,
@@ -568,6 +555,16 @@ const BAS1874_URL =
 
 const animeStore = useAnimeStore()
 const notifications = useNotifications()
+const verification = useVerificationStore()
+
+function openWebsite(url?: string | null) {
+  if (!url) return
+  if (verification.canOpenWebView) {
+    void verification.openWebView(url)
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+}
 
 const runtimeAvailable = ref(true)
 const engine = ref('mini-racer')
@@ -593,6 +590,12 @@ const brokenIcons = reactive(new Set<string>())
 const configModal = ref<SeanimeConfigResponse | null>(null)
 const configValues = ref<Record<string, string>>({})
 const diagnoseResult = ref<SeanimeDiagnoseResult | null>(null)
+const configSwipe = useSwipeDismiss(() => {
+  configModal.value = null
+})
+const diagnoseSwipe = useSwipeDismiss(() => {
+  diagnoseResult.value = null
+})
 
 const streamingCount = computed(() => extensions.value.filter((ext) => ext.supported).length)
 const installedCount = computed(() => extensions.value.filter((ext) => ext.installed).length)
@@ -866,11 +869,10 @@ onMounted(() => {
 }
 .seanime-status-bar {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 14px;
-  padding: 18px 20px;
+  gap: 10px;
+  padding: 2px 2px 6px;
 }
 .seanime-title-row {
   display: flex;
@@ -1014,27 +1016,38 @@ onMounted(() => {
 .seanime-ext-list {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 .seanime-ext-card {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  transition: background 0.15s ease;
+}
+.seanime-ext-card:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.seanime-ext-main {
+  display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 6px;
-  border-bottom: 1px solid var(--line);
+  gap: 12px;
+  min-width: 0;
 }
 .seanime-ext-avatar {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   overflow: hidden;
-  background: var(--panel);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   border: 1px solid var(--line);
+  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 700;
-  font-size: 0.85rem;
+  font-weight: 800;
+  font-size: 0.82rem;
   flex-shrink: 0;
 }
 .seanime-ext-avatar img {
@@ -1043,46 +1056,96 @@ onMounted(() => {
   object-fit: cover;
 }
 .seanime-ext-body {
-  flex: 1;
-  min-width: min(260px, 100%);
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
-.seanime-ext-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.seanime-ext-desc {
+.seanime-ext-title {
   margin: 0;
-  color: var(--muted);
-  font-size: 0.87rem;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.seanime-ext-sub {
+.seanime-ext-subline {
+  margin: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: 0.8rem;
+  gap: 5px;
+  font-size: 0.78rem;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.seanime-ext-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.seanime-upgrade {
   color: var(--accent);
+  font-weight: 600;
+}
+.seanime-inline-warn {
+  color: #f59e0b;
+  font-weight: 600;
 }
 .seanime-ext-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.seanime-toggle-pill {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--panel-subtle);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seanime-toggle-pill.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.anikku-seanime-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.anikku-seanime-icon-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.anikku-seanime-icon-btn.is-accent {
+  color: var(--accent);
+}
+.anikku-seanime-icon-btn.is-danger:hover {
+  color: #ef4444;
+}
+.spin-icon {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .seanime-non-exec-badge {
   font-size: 0.8rem;
@@ -1110,21 +1173,49 @@ onMounted(() => {
 .seanime-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.62);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
-  z-index: 90;
+  z-index: 1260;
 }
 .seanime-modal {
-  width: min(540px, 100%);
-  max-height: 85vh;
+  width: min(520px, 100%);
+  max-height: 85dvh;
   overflow-y: auto;
-  padding: 20px;
+  padding: 18px 20px;
+  background: var(--panel-strong, var(--panel));
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 18px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52);
+  color: var(--text);
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.seanime-modal-handle {
+  display: none;
+}
+@media (max-width: 640px) {
+  .seanime-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .seanime-modal {
+    width: 100%;
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    padding: 10px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+  .seanime-modal-handle {
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong, var(--line));
+    margin: 0 auto 4px;
+  }
 }
 .seanime-modal-header {
   display: flex;

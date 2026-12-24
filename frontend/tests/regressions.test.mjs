@@ -474,6 +474,9 @@ test('download display distinguishes finalization and unknown sizes without inve
         '@/stores/verification': verificationStoreUrl,
         '@/stores/library': inline('export const useLibraryStore=()=>({favorites:[]});'),
         '@/stores/player': inline('export const usePlayerStore=()=>({});'),
+        '@/utils/swipeDismiss': inline(
+          'export const useSwipeDismiss=()=>({swipeStyle:{value:undefined},onTouchStart:()=>{},onTouchMove:()=>{},onTouchEnd:()=>{},onTouchCancel:()=>{}});',
+        ),
         'vue-router': inline('export const useRouter=()=>({push:()=>{}});'),
         vue: inline(
           `export {ref,computed} from '${import.meta.resolve('vue')}'; export const watch=()=>{}; export const onMounted=()=>{}; export const onActivated=()=>{}; export const onUnmounted=()=>{};`,

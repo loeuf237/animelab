@@ -754,6 +754,8 @@
   "remove_imported_list": "インポート済みリストを削除",
   "remove_the_corrupted_file_and_restart_with_a_fre": "破損ファイルを削除し、新しいダイレクトリンクでやり直す",
   "removed_from_the_repository_this_extension_may_n": "リポジトリから削除済み: この拡張機能は動作しなくなる可能性があります。",
+  "reorder_feed": "フィードを並び替え",
+  "reorder_feed_hint": "ソースを移動してフィード内の表示順をカスタマイズします。",
   "report_a_bug": "バグを報告",
   "reported_broken": "不具合報告済み",
   "repositories_coexist_cleanly_disabling_one_does": "複数のリポジトリを併用できます。1つを無効にしても、その拡張機能はアンインストールされません。",

@@ -1,12 +1,16 @@
 <template>
   <StartupFlow />
-  <div v-if="startup.screen === 'app'" class="app-shell">
+  <div
+    v-if="startup.screen === 'app'"
+    class="app-shell"
+    :class="{ 'android-no-topbar': hideTopbarOnAndroid }"
+  >
     <!-- Left Navigation Sidebar -->
     <a class="skip-link" href="#main-content">{{ $t('ui.skip_to_content') }}</a>
     <AppSidebar :inert="isPaletteOpen" />
 
-    <!-- Top Action Bar -->
-    <AppTopbar :inert="isPaletteOpen" @open-palette="openPalette" />
+    <!-- Top Action Bar (hidden on Android top-level views; search lives in Sources) -->
+    <AppTopbar v-if="!hideTopbarOnAndroid" :inert="isPaletteOpen" @open-palette="openPalette" />
 
     <!-- Main Content Area -->
     <main :inert="isPaletteOpen" id="main-content" class="main-content" tabindex="-1">
@@ -41,8 +45,8 @@
 
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { syncNativeTitle } from '@/utils/platform'
-import { ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { syncNativeTitle, platformRuntime } from '@/utils/platform'
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useSearchContext } from '@/stores/searchContext'
 import AppNotifications from '@/components/AppNotifications.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -69,6 +73,11 @@ const searchContext = useSearchContext()
 const route = useRoute()
 const router = useRouter()
 const playerStore = usePlayerStore()
+const hideTopbarOnAndroid = computed(
+  () =>
+    platformRuntime.value === 'android' &&
+    !(route.path === '/settings' && Boolean(route.query?.tab)),
+)
 watch(
   () => searchContext.restoreSequence,
   async () => {

@@ -1,7 +1,18 @@
 <template>
   <Teleport to="body">
     <div v-if="open" class="m3-sheet-backdrop" role="presentation" @click="close">
-      <div class="m3-sheet-panel" role="dialog" aria-modal="true" :aria-label="title" @click.stop>
+      <div
+        class="m3-sheet-panel"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+        :style="swipe.swipeStyle.value"
+        @click.stop
+        @touchstart.passive="swipe.onTouchStart"
+        @touchmove.passive="swipe.onTouchMove"
+        @touchend="swipe.onTouchEnd"
+        @touchcancel="swipe.onTouchCancel"
+      >
         <div class="m3-sheet-handle" aria-hidden="true"></div>
         <div class="m3-sheet-header">
           <h3 class="m3-sheet-title">{{ title }}</h3>
@@ -55,6 +66,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { Check, ExternalLink, X } from 'lucide-vue-next'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 
 export interface MobileSheetOption {
   value: string
@@ -78,6 +90,7 @@ const emit = defineEmits<{
 function close() {
   emit('update:open', false)
 }
+const swipe = useSwipeDismiss(close)
 
 function choose(val: string) {
   emit('select', val)

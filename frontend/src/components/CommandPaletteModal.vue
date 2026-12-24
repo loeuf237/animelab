@@ -5,7 +5,12 @@
       role="dialog"
       aria-modal="true"
       :aria-label="$t('ui.anime_search')"
+      :style="paletteSwipe.swipeStyle.value"
       @click.stop
+      @touchstart.passive="paletteSwipe.onTouchStart"
+      @touchmove.passive="paletteSwipe.onTouchMove"
+      @touchend="paletteSwipe.onTouchEnd"
+      @touchcancel="paletteSwipe.onTouchCancel"
     >
       <div class="palette-header">
         <div class="palette-search-field">
@@ -150,10 +155,12 @@ import VerificationPrompt from './VerificationPrompt.vue'
 import ProxyRotationButton from './ProxyRotationButton.vue'
 import SourceSelector from './SourceSelector.vue'
 import { useVerificationStore, challengeFromError } from '@/stores/verification'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type { AnimeResult, SourceChallenge, CatalogueSource } from '@/types'
 
 const props = defineProps<{ isOpen: boolean; initialQuery?: string; initialSource?: string }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
+const paletteSwipe = useSwipeDismiss(() => close())
 const router = useRouter()
 const searchContext = useSearchContext()
 const verification = useVerificationStore()

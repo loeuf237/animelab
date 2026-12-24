@@ -132,37 +132,50 @@ class ExtensionRuntimeService : Service() {
 
     private fun discoverPackages(): JSONArray {
         val installed = packageManager.getInstalledPackages(PackageManager.GET_CONFIGURATIONS)
-            .filter(::isExtension).map { packageInfo(it.packageName) }
+            .filter(::isExtension)
+            .mapNotNull { pkg ->
+                try { packageInfo(pkg.packageName) }
+                catch (_: Throwable) { null }
+            }
         val present = installed.map { it.packageName }.toSet()
         loaded.keys.filterNot { it in present }.forEach { loaded.remove(it) }
-        return JSONArray(installed.map { info ->
-            val metadata = info.applicationInfo!!.metaData
-            val key = identity(info)
-            val trusted = trust.getBoolean(key, false)
-            val compatible = api(info) in 12..17
-            val result = JSONObject().put("pkg", info.packageName)
-                .put("name", metadata?.getString("aniyomix.name") ?: packageManager.getApplicationLabel(info.applicationInfo!!).toString())
-                .put("version", info.versionName).put("versionCode", info.longVersionCode.toString())
-                .put("lastUpdateTime",info.lastUpdateTime.toString())
-                .put("api", api(info)).put("signatures", JSONArray(fingerprints(info)))
-                .put("signer", APKSignatures.current(info)).put("trusted", trusted).put("is_installed", true)
-                .put("location", "shared").put("runtime", "android-apk").put("compatible", compatible)
-            if (trusted && compatible) {
-                try {
-                    result.put("sources", JSONArray(load(info).sources.map { source -> describe(source) }))
-                    result.put("state", "loaded")
-                    errors.remove(info.packageName)
-                } catch (error: Throwable) {
+        return JSONArray(installed.mapNotNull { info ->
+            try {
+                val appInfo = info.applicationInfo ?: return@mapNotNull null
+                val metadata = appInfo.metaData
+                val currentSigner = APKSignatures.current(info)
+                val key = "${info.packageName}:${info.longVersionCode}:$currentSigner"
+                val trusted = trust.getBoolean(key, false)
+                val apiLevel = api(info)
+                val compatible = apiLevel in 12..17
+                val result = JSONObject().put("pkg", info.packageName)
+                    .put("name", metadata?.getString("aniyomix.name") ?: packageManager.getApplicationLabel(appInfo).toString())
+                    .put("version", info.versionName).put("versionCode", info.longVersionCode.toString())
+                    .put("lastUpdateTime", info.lastUpdateTime.toString())
+                    .put("api", apiLevel).put("signatures", JSONArray(fingerprints(info)))
+                    .put("signer", currentSigner).put("trusted", trusted).put("is_installed", true)
+                    .put("location", "shared").put("runtime", "android-apk").put("compatible", compatible)
+                if (trusted && compatible) {
+                    try {
+                        result.put("sources", JSONArray(load(info).sources.map { source -> describe(source) }))
+                        result.put("state", "loaded")
+                        errors.remove(info.packageName)
+                    } catch (error: Throwable) {
+                        loaded.remove(info.packageName)
+                        errors[info.packageName] = error.javaClass.simpleName
+                        Log.w("ExtensionRuntime", "Load failed (${info.packageName}): ${error.javaClass.simpleName}: ${error.message}", error)
+                        result.put("state", "load_failed").put("error", error.javaClass.simpleName)
+                    }
+                } else {
                     loaded.remove(info.packageName)
-                    errors[info.packageName] = error.javaClass.simpleName
-                    Log.w("ExtensionRuntime", "Load failed (${info.packageName}): ${error.javaClass.simpleName}: ${error.message}", error)
-                    result.put("state", "load_failed").put("error", error.javaClass.simpleName)
+                    result.put("sources", JSONArray()).put("state", if (compatible) "untrusted" else "incompatible")
                 }
-            } else {
+                result
+            } catch (error: Throwable) {
                 loaded.remove(info.packageName)
-                result.put("sources", JSONArray()).put("state", if (compatible) "untrusted" else "incompatible")
+                Log.w("ExtensionRuntime", "Discovery skipped (${info.packageName}): ${error.javaClass.simpleName}: ${error.message}", error)
+                null
             }
-            result
         })
     }
 

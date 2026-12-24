@@ -53,9 +53,14 @@ export const useLongPressLibraryStore = defineStore('long-press-library', () => 
     }
   }
 
+  function normalizeUrl(url?: string | null): string {
+    return (url || '').trim().replace(/\/+$/, '').toLowerCase()
+  }
+
   function isInLibrary(url?: string | null): boolean {
-    if (!url) return false
-    return libraryStore.favorites.some((f) => f.url === url)
+    const target = normalizeUrl(url)
+    if (!target) return false
+    return libraryStore.favorites.some((f) => normalizeUrl(f.url) === target)
   }
 
   async function handleLongPress(payload: LongPressAnimePayload) {

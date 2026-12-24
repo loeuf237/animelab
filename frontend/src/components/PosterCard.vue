@@ -1,7 +1,7 @@
 <template>
   <article
     class="anime-card poster-card"
-    :class="{ 'is-long-pressing': isHolding }"
+    :class="{ 'is-long-pressing': isHolding, 'is-in-library': isInLibrary && !favorite }"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
     @pointerup="cancelHold"
@@ -36,16 +36,24 @@
           <Film :size="28" />
         </div>
 
+        <div
+          v-if="isInLibrary && !favorite"
+          class="poster-in-library-badge"
+          data-testid="in-library-badge"
+        >
+          <BookmarkCheck :size="12" aria-hidden="true" />
+          <span>{{ $t('ui.in_library') }}</span>
+        </div>
+
         <div v-if="isHolding" class="poster-hold-overlay" aria-hidden="true">
           <div class="poster-hold-ring"></div>
         </div>
 
         <div
-          v-if="version || episodeInfo || isInLibrary || autoDownload || $slots.badges"
+          v-if="version || episodeInfo || autoDownload || $slots.badges"
           class="poster-card-scrim"
         >
           <slot name="badges">
-            <span v-if="isInLibrary" class="fav-badge">{{ $t('ui.favorite') }}</span>
             <span v-if="autoDownload" class="chip chip-auto">Auto-DL</span>
             <span v-if="version" class="version-badge">{{ tx(version) }}</span>
             <span v-if="episodeInfo" class="ep-badge">{{ tx(episodeInfo) }}</span>
@@ -68,7 +76,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { Film } from 'lucide-vue-next'
+import { BookmarkCheck, Film } from 'lucide-vue-next'
 import { tx } from '@/utils/locale'
 import { acquireImageSlot } from '@/utils/imageQueue'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
@@ -272,6 +280,35 @@ watch(
 .poster-card.is-long-pressing {
   transform: scale(0.96);
   transition: transform 0.14s ease;
+}
+.poster-card.is-in-library .poster-card-media img.is-loaded {
+  opacity: 0.52;
+  filter: saturate(0.75);
+}
+.poster-in-library-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 12px);
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--accent-ink, #0b1020);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+}
+.poster-in-library-badge span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .poster-hold-overlay {
   position: absolute;

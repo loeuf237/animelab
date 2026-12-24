@@ -124,6 +124,20 @@ def _get_disk_cached_image(url: str) -> Optional[tuple[bytes, str]]:
         logger.debug("[media] Error reading image disk cache: %s", e)
     return None
 
+def _pinned_library_image_hashes() -> set[str]:
+    try:
+        from animelab.services.library.service import library_service
+
+        pinned: set[str] = set()
+        for fav in library_service.get_all_favorites():
+            raw = (getattr(fav, "imageUrl", None) or "").strip()
+            if raw:
+                pinned.add(hashlib.sha256(raw.encode()).hexdigest())
+        return pinned
+    except Exception:
+        return set()
+
+
 def _prune_disk_image_cache():
     try:
         entries = []
@@ -137,11 +151,14 @@ def _prune_disk_image_cache():
                 continue
         if len(entries) <= MAX_IMAGE_DISK_CACHE_FILES and total_bytes <= MAX_IMAGE_DISK_CACHE_BYTES:
             return
-        entries.sort(key=lambda item: item[0])
+        pinned_hashes = _pinned_library_image_hashes()
+        entries.sort(key=lambda item: (item[2].stem in pinned_hashes, item[0]))
         count = len(entries)
         for _, size, bin_path in entries:
             if count <= MAX_IMAGE_DISK_CACHE_FILES and total_bytes <= MAX_IMAGE_DISK_CACHE_BYTES:
                 break
+            if bin_path.stem in pinned_hashes:
+                continue
             bin_path.unlink(missing_ok=True)
             bin_path.with_suffix(".meta").unlink(missing_ok=True)
             total_bytes -= size

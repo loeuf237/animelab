@@ -1,12 +1,24 @@
 <template>
   <div class="sources-view">
     <template v-if="!sourceId">
-      <header class="source-heading">
-        <div>
-          <h1>{{ $t('ui.explore') }}</h1>
-          <p>{{ $t('ui.browse_catalogs_and_installed_extensions') }}</p>
+      <!-- En-tête Explore unifié (identique à Extensions, style Anikku) -->
+      <header class="anikku-ext-topbar">
+        <div class="anikku-ext-heading">
+          <h1 class="page-title">{{ $t('ui.explore') }}</h1>
+          <p class="page-sub">{{ $t('ui.browse_catalogs_and_installed_extensions') }}</p>
         </div>
-        <div class="source-topbar-actions">
+        <div class="anikku-ext-topbar-actions" @click.stop>
+          <button
+            type="button"
+            class="anikku-topbar-icon-btn"
+            :title="$t('ui.open_search')"
+            :aria-label="$t('ui.open_search')"
+            data-testid="sources-global-search-btn"
+            @click="emit('open-palette')"
+          >
+            <Search :size="19" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             class="anikku-nsfw-btn"
@@ -18,19 +30,46 @@
           >
             18
           </button>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :title="$t('ui.extension_filters')"
-            data-testid="sources-lang-filter-btn"
-            @click="isFilterDialogOpen = true"
-          >
-            <SlidersHorizontal :size="15" aria-hidden="true" />
-            <span>{{ $t('ui.filter') }}</span>
-          </button>
-          <router-link to="/extensions" class="btn btn-secondary btn-sm">{{
-            $t('ui.manage_extensions')
-          }}</router-link>
+
+          <div class="anikku-overflow-wrap">
+            <button
+              type="button"
+              class="anikku-topbar-icon-btn"
+              :aria-label="$t('ui.more_options')"
+              :title="$t('ui.more_options')"
+              :aria-expanded="isTopMenuOpen"
+              data-testid="sources-overflow-btn"
+              @click="isTopMenuOpen = !isTopMenuOpen"
+            >
+              <MoreVertical :size="19" aria-hidden="true" />
+            </button>
+
+            <div
+              v-if="isTopMenuOpen"
+              class="anikku-overflow-menu"
+              role="menu"
+              data-testid="sources-overflow-menu"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class="anikku-overflow-item"
+                :disabled="listLoading"
+                @click="handleTopRefresh"
+              >
+                {{ $t('ui.refresh') }}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="anikku-overflow-item"
+                data-testid="sources-lang-filter-btn"
+                @click="openFilterDialog"
+              >
+                {{ $t('ui.filter') }}
+              </button>
+            </div>
+          </div>
         </div>
       </header>
       <ExplorerNavigation active="sources" />
@@ -55,7 +94,10 @@
             class="source-card anikku-source-row"
           >
             <div class="source-identity">
-              <ExtensionAvatar :name="item.name" :src="item.iconUrl" />
+              <ExtensionAvatar
+                :name="item.name"
+                :src="item.iconUrl || siteFaviconUrl(item.baseUrl)"
+              />
               <button
                 class="source-open anikku-row-copy"
                 :disabled="!item.isEnabled"
@@ -81,16 +123,6 @@
                 @click="verification.openWebView(item.baseUrl)"
               >
                 <Globe :size="18" aria-hidden="true" />
-              </button>
-              <button
-                v-if="item.isEnabled"
-                type="button"
-                class="anikku-icon-action"
-                :title="$t('ui.extension_settings')"
-                :aria-label="$t('ui.extension_settings')"
-                @click="openSourceSettings(item)"
-              >
-                <Settings :size="18" aria-hidden="true" />
               </button>
               <details v-if="item.isEnabled" class="source-view-menu">
                 <summary
@@ -142,12 +174,6 @@
         :open="isFilterDialogOpen"
         :languages="availableSourceLanguages"
         @close="isFilterDialogOpen = false"
-      />
-      <ExtensionSettingsDialog
-        :open="Boolean(settingsTarget)"
-        :extension="settingsTarget"
-        @close="settingsTarget = null"
-        @saved="loadSources"
       />
     </template>
 
@@ -356,21 +382,20 @@
 </template>
 
 <script setup lang="ts">
-import { Globe, Settings, SlidersHorizontal, Star } from 'lucide-vue-next'
+import { Globe, MoreVertical, Search, SlidersHorizontal, Star } from 'lucide-vue-next'
 import ExplorerNavigation from '@/components/ExplorerNavigation.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import ExtensionFilterDialog from '@/components/ExtensionFilterDialog.vue'
-import ExtensionSettingsDialog, {
-  type ExtensionSettingsTarget,
-} from '@/components/ExtensionSettingsDialog.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import { tx } from '@/utils/locale'
 import { getLanguageInfo } from '@/utils/languages'
+import { siteFaviconUrl } from '@/utils/media'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { ref, computed, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
+import { useLibraryStore } from '@/stores/library'
 import { api } from '@/api/client'
 import { useVerificationStore, challengeFromError } from '@/stores/verification'
 import AnimeCard from '@/components/AnimeCard.vue'
@@ -381,24 +406,24 @@ import type { NativeFilter } from '@/types/extensions'
 import type { AnimeResult, CatalogueSource, CatalogueFilters, SourceChallenge } from '@/types'
 
 defineOptions({ name: 'SourcesView' })
+const emit = defineEmits<{ (event: 'open-palette'): void }>()
 const preferences = useSourcePreferences()
+const libraryStore = useLibraryStore()
 const extensionFilters = useExtensionFiltersStore()
 const isFilterDialogOpen = ref(false)
-const settingsTarget = ref<ExtensionSettingsTarget | null>(null)
-const availableSourceLanguages = computed(() => sources.value.map((s) => s.lang || 'all'))
-function openSourceSettings(item: CatalogueSource) {
-  settingsTarget.value = {
-    sourceId: item.id,
-    name: item.name,
-    pkg: item.pkg || item.id,
-    lang: item.lang,
-    version: item.version,
-    baseUrl: item.baseUrl,
-    iconUrl: item.iconUrl,
-    androidSourceId: item.runtime === 'android-apk' ? item.id : null,
-    configurable: Boolean(item.configurable),
-  }
+const isTopMenuOpen = ref(false)
+function closeTopMenu() {
+  isTopMenuOpen.value = false
 }
+function openFilterDialog() {
+  isTopMenuOpen.value = false
+  isFilterDialogOpen.value = true
+}
+async function handleTopRefresh() {
+  isTopMenuOpen.value = false
+  await loadSources()
+}
+const availableSourceLanguages = computed(() => sources.value.map((s) => s.lang || 'all'))
 const route = useRoute(),
   router = useRouter()
 const verification = useVerificationStore()
@@ -781,7 +806,11 @@ watch(
   },
 )
 onMounted(async () => {
+  window.addEventListener('click', closeTopMenu)
   void verification.refresh()
+  if (!libraryStore.hasLoadedFavorites && !libraryStore.isLoading) {
+    void libraryStore.fetchFavorites()
+  }
   await loadSources()
   await readRoute()
 })
@@ -812,6 +841,7 @@ onDeactivated(() => {
   verification.clearPending('source-filters')
 })
 onUnmounted(() => {
+  window.removeEventListener('click', closeTopMenu)
   disposed = true
   generation++
   pageAbort?.abort()
@@ -1263,11 +1293,48 @@ select:focus {
   }
 }
 
-.source-topbar-actions {
+.anikku-ext-topbar {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: -12px;
+}
+.anikku-ext-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+.anikku-ext-heading .page-title {
+  margin: 0;
+}
+.anikku-ext-heading .page-sub {
+  margin: 4px 0 0;
+}
+.anikku-ext-topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.anikku-topbar-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.anikku-topbar-icon-btn:hover,
+.anikku-topbar-icon-btn.active {
+  background: var(--panel-subtle);
+  color: var(--accent);
 }
 .anikku-nsfw-btn {
   min-width: 34px;
@@ -1281,6 +1348,7 @@ select:focus {
   font-weight: 700;
   text-decoration: line-through;
   opacity: 0.65;
+  cursor: pointer;
 }
 .anikku-nsfw-btn.active {
   border-color: var(--red);
@@ -1288,6 +1356,38 @@ select:focus {
   background: rgba(248, 113, 113, 0.1);
   text-decoration: none;
   opacity: 1;
+}
+.anikku-overflow-wrap {
+  position: relative;
+}
+.anikku-overflow-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  background: var(--panel-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--shadow);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+}
+.anikku-overflow-item {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.anikku-overflow-item:hover {
+  background: var(--panel-subtle);
 }
 .anikku-compact-list {
   display: flex;

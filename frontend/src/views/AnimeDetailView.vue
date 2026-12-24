@@ -131,7 +131,16 @@
             <span>{{ $t('ui.mark_all_as_unwatched') }}</span>
           </button>
           <div class="tachiyomi-menu-divider"></div>
+          <button
+            v-if="detail.anime.url && verification.canOpenWebView"
+            type="button"
+            class="tachiyomi-menu-item"
+            @click="openSourceInWebView"
+          >
+            <span>{{ $t('ui.open_source_website') }}</span>
+          </button>
           <a
+            v-else
             :href="detail.anime.url"
             target="_blank"
             rel="noopener noreferrer"
@@ -267,6 +276,20 @@
             <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
           </button>
 
+          <button
+            v-else-if="detail.anime.url && verification.canOpenWebView"
+            type="button"
+            class="anikku-action-btn"
+            :disabled="verification.busy || !!verification.job"
+            @click="verification.openWebView(detail.anime.url)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+              <polyline points="15 3 21 3 21 9" />
+              <line x1="10" y1="14" x2="21" y2="3" />
+            </svg>
+            <span>{{ $t('ui.web_source') }}</span>
+          </button>
           <a
             v-else
             :href="detail.anime.url"
@@ -362,7 +385,10 @@
             :to="{ path: '/anime', query: { url: rel.url, source: rel.source || detail.source } }"
             class="detail-related-card"
           >
-            <div class="detail-related-cover">
+            <div
+              class="detail-related-cover"
+              :class="{ 'is-in-library': isRelatedInLibrary(rel.url) }"
+            >
               <img
                 v-if="rel.imageUrl"
                 :src="resolveImageUrl(rel.imageUrl)"
@@ -372,6 +398,9 @@
               <div v-else class="detail-related-fallback">
                 {{ (rel.title || 'A').slice(0, 2).toUpperCase() }}
               </div>
+              <span v-if="isRelatedInLibrary(rel.url)" class="detail-related-lib-badge">
+                {{ $t('ui.in_library') }}
+              </span>
             </div>
             <span class="detail-related-title" :title="tx(rel.title)">{{ tx(rel.title) }}</span>
           </router-link>
@@ -434,7 +463,16 @@
           :aria-label="$t('ui.suggestions')"
           @click.self="isRecsModalOpen = false"
         >
-          <div class="detail-recs-sheet">
+          <div
+            class="detail-recs-sheet"
+            :style="
+              recsDragOffset > 0 ? { transform: `translateY(${recsDragOffset}px)` } : undefined
+            "
+            @touchstart.passive="onRecsTouchStart"
+            @touchmove.passive="onRecsTouchMove"
+            @touchend="onRecsTouchEnd"
+            @touchcancel="recsDragOffset = 0"
+          >
             <header class="detail-recs-sheet-header">
               <h3>{{ $t('ui.suggestions') }} — {{ tx(detail.anime.title) }}</h3>
               <button
@@ -1212,21 +1250,64 @@ function formatEpisodeTitle(ep: Episode): string {
   return `${numLabel} - ${tx(rawTitle)}`
 }
 
+function hasScrolledInner(target: EventTarget | null, boundary: EventTarget | null): boolean {
+  let el = target instanceof HTMLElement ? target : null
+  const stop = boundary instanceof HTMLElement ? boundary : null
+  while (el && el !== stop) {
+    if (el.scrollTop > 2) return true
+    el = el.parentElement
+  }
+  return Boolean(stop && stop.scrollTop > 2)
+}
+
 const sheetDragOffset = ref(0)
 let sheetTouchStartY = 0
+let sheetTracking = false
 function onSheetTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1 || hasScrolledInner(e.target, e.currentTarget)) {
+    sheetTracking = false
+    return
+  }
+  sheetTracking = true
   sheetTouchStartY = e.touches[0]?.clientY ?? 0
   sheetDragOffset.value = 0
 }
 function onSheetTouchMove(e: TouchEvent) {
+  if (!sheetTracking || e.touches.length !== 1) return
   const dy = (e.touches[0]?.clientY ?? 0) - sheetTouchStartY
   if (dy > 0) sheetDragOffset.value = dy
 }
 function onSheetTouchEnd() {
-  if (sheetDragOffset.value > 70) {
+  if (sheetDragOffset.value > 72) {
     isFilterSheetOpen.value = false
   }
+  sheetTracking = false
   sheetDragOffset.value = 0
+}
+
+const recsDragOffset = ref(0)
+let recsTouchStartY = 0
+let recsTracking = false
+function onRecsTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1 || hasScrolledInner(e.target, e.currentTarget)) {
+    recsTracking = false
+    return
+  }
+  recsTracking = true
+  recsTouchStartY = e.touches[0]?.clientY ?? 0
+  recsDragOffset.value = 0
+}
+function onRecsTouchMove(e: TouchEvent) {
+  if (!recsTracking || e.touches.length !== 1) return
+  const dy = (e.touches[0]?.clientY ?? 0) - recsTouchStartY
+  if (dy > 0) recsDragOffset.value = dy
+}
+function onRecsTouchEnd() {
+  if (recsDragOffset.value > 72) {
+    isRecsModalOpen.value = false
+  }
+  recsTracking = false
+  recsDragOffset.value = 0
 }
 const episodeVersions = computed(() =>
   [...new Set(detail.value?.anime.episodes.map((ep) => ep.version || '') || [])].filter(Boolean),
@@ -1263,6 +1344,14 @@ function returnToResults() {
   searchContext.restore(String(route.query.url || ''))
   if (state.back) router.back()
   else void router.push('/sources')
+}
+
+function isRelatedInLibrary(url?: string | null): boolean {
+  const target = (url || '').trim().replace(/\/+$/, '').toLowerCase()
+  if (!target) return false
+  return libraryStore.favorites.some(
+    (fav) => (fav.url || '').trim().replace(/\/+$/, '').toLowerCase() === target,
+  )
 }
 
 const detail = computed(() => animeStore.currentDetail)
@@ -1575,6 +1664,13 @@ function fetchDetail() {
   const source = (route.query.source as string) || 'french-manga'
   if (url) {
     animeStore.fetchAnimeDetail(url, source)
+  }
+}
+
+function openSourceInWebView() {
+  isOverflowMenuOpen.value = false
+  if (detail.value?.anime.url) {
+    void verification.openWebView(detail.value.anime.url)
   }
 }
 
@@ -2997,12 +3093,32 @@ async function markAll(watched: boolean) {
   width: 100%;
 }
 .detail-related-cover {
+  position: relative;
   width: 100%;
   aspect-ratio: 2 / 3;
   border-radius: 12px;
   overflow: hidden;
   background: var(--panel-strong);
   border: 1px solid var(--line);
+}
+.detail-related-cover.is-in-library img {
+  opacity: 0.52;
+}
+.detail-related-lib-badge {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  max-width: calc(100% - 10px);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink, #0b1020);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 .detail-related-cover img {
   width: 100%;

@@ -754,6 +754,8 @@
   "remove_imported_list": "Remove imported list",
   "remove_the_corrupted_file_and_restart_with_a_fre": "Remove the corrupted file and restart with a fresh direct link",
   "removed_from_the_repository_this_extension_may_n": "Removed from the repository: this extension may no longer work.",
+  "reorder_feed": "Reorder feed",
+  "reorder_feed_hint": "Move your sources to customize the display order in the feed.",
   "report_a_bug": "Report a bug",
   "reported_broken": "Reported broken",
   "repositories_coexist_cleanly_disabling_one_does": "Repositories coexist cleanly. Disabling one does not uninstall its extensions.",

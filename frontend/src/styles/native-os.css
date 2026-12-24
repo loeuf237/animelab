@@ -408,6 +408,14 @@ select.header-select,
     --mobile-nav-height: 64px;
   }
 
+  .app-shell.android-no-topbar {
+    --topbar: env(safe-area-inset-top, 0px);
+  }
+
+  .app-shell.android-no-topbar .main-content {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  }
+
   .app-topbar {
     left: 0;
     padding: env(safe-area-inset-top, 0px) 10px 0;

@@ -4,15 +4,53 @@ import { api } from '@/api/client'
 import { useNotifications } from '@/stores/notifications'
 import type { AutoDownloadOptions, FavoriteItem, HistoryItem } from '@/types'
 
+const FAVORITES_CACHE_KEY = 'animelab_library_favorites_v1'
+const HISTORY_CACHE_KEY = 'animelab_library_history_v1'
+
+function readCachedArray<T>(key: string): T[] | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as T[]) : null
+  } catch {
+    return null
+  }
+}
+
+function writeCachedArray<T>(key: string, items: T[]): void {
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(items))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
 export const useLibraryStore = defineStore('library', () => {
-  const favorites = ref<FavoriteItem[]>([])
-  const history = ref<HistoryItem[]>([])
+  const cachedFavorites = readCachedArray<FavoriteItem>(FAVORITES_CACHE_KEY)
+  const cachedHistory = readCachedArray<HistoryItem>(HISTORY_CACHE_KEY)
+  const favorites = ref<FavoriteItem[]>(cachedFavorites ?? [])
+  const history = ref<HistoryItem[]>(cachedHistory ?? [])
   const watchedMap = ref<Record<string, Record<string, boolean>>>({})
   const isLoading = ref(false)
-  const hasLoadedFavorites = ref(false)
+  const hasLoadedFavorites = ref(Boolean(cachedFavorites))
   const isLoadingHistory = ref(false)
   const favoritesError = ref('')
+  const isOffline = ref(
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+      ? !navigator.onLine
+      : false,
+  )
   const notifications = useNotifications()
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      isOffline.value = false
+    })
+    window.addEventListener('offline', () => {
+      isOffline.value = true
+    })
+  }
 
   async function fetchFavorites() {
     isLoading.value = true
@@ -22,10 +60,15 @@ export const useLibraryStore = defineStore('library', () => {
       if (Array.isArray(res)) {
         favorites.value = res
         hasLoadedFavorites.value = true
+        writeCachedArray(FAVORITES_CACHE_KEY, res)
       }
     } catch (e) {
-      favoritesError.value =
-        e instanceof Error ? e.message : 'Impossible de charger la bibliothèque.'
+      if (hasLoadedFavorites.value && favorites.value.length > 0) {
+        isOffline.value = true
+      } else {
+        favoritesError.value =
+          e instanceof Error ? e.message : 'Impossible de charger la bibliothèque.'
+      }
       console.error('[LibraryStore] fetchFavorites error:', e)
     } finally {
       isLoading.value = false
@@ -38,6 +81,7 @@ export const useLibraryStore = defineStore('library', () => {
       const res = await api.getHistory(animeName)
       if (Array.isArray(res)) {
         history.value = res
+        if (!animeName) writeCachedArray(HISTORY_CACHE_KEY, res.slice(0, 120))
       }
     } catch (e) {
       console.error('[LibraryStore] fetchHistory error:', e)
@@ -200,6 +244,7 @@ export const useLibraryStore = defineStore('library', () => {
     hasLoadedFavorites,
     isLoadingHistory,
     favoritesError,
+    isOffline,
     fetchFavorites,
     fetchHistory,
     loadWatchedForAnime,

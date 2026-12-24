@@ -8,7 +8,15 @@
       :aria-label="$t('ui.extension_settings')"
       @click.self="$emit('close')"
     >
-      <div class="ext-settings-sheet" data-testid="extension-settings-dialog">
+      <div
+        class="ext-settings-sheet"
+        data-testid="extension-settings-dialog"
+        :style="mainSwipe.swipeStyle.value"
+        @touchstart.passive="mainSwipe.onTouchStart"
+        @touchmove.passive="mainSwipe.onTouchMove"
+        @touchend="mainSwipe.onTouchEnd"
+        @touchcancel="mainSwipe.onTouchCancel"
+      >
         <header class="ext-settings-header">
           <button
             type="button"
@@ -276,7 +284,14 @@
       :aria-label="radioPicker.title"
       @click.self="radioPicker = null"
     >
-      <div class="ext-radio-dialog">
+      <div
+        class="ext-radio-dialog"
+        :style="radioSwipe.swipeStyle.value"
+        @touchstart.passive="radioSwipe.onTouchStart"
+        @touchmove.passive="radioSwipe.onTouchMove"
+        @touchend="radioSwipe.onTouchEnd"
+        @touchcancel="radioSwipe.onTouchCancel"
+      >
         <h3>{{ radioPicker.title }}</h3>
         <div class="ext-radio-list" role="radiogroup">
           <button
@@ -311,7 +326,14 @@
       :aria-label="multiPicker.title"
       @click.self="multiPicker = null"
     >
-      <div class="ext-radio-dialog">
+      <div
+        class="ext-radio-dialog"
+        :style="multiSwipe.swipeStyle.value"
+        @touchstart.passive="multiSwipe.onTouchStart"
+        @touchmove.passive="multiSwipe.onTouchMove"
+        @touchend="multiSwipe.onTouchEnd"
+        @touchcancel="multiSwipe.onTouchCancel"
+      >
         <h3>{{ multiPicker.title }}</h3>
         <div class="ext-radio-list">
           <label v-for="opt in multiPicker.options" :key="opt.value" class="ext-radio-option">
@@ -345,6 +367,7 @@ import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import { useVerificationStore } from '@/stores/verification'
 import { useNotifications } from '@/stores/notifications'
 import { getLanguageInfo } from '@/utils/languages'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type { NativePreference } from '@/types/extensions'
 
 export interface ExtensionSettingsTarget {
@@ -381,6 +404,14 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const verification = useVerificationStore()
 const notifications = useNotifications()
+
+const mainSwipe = useSwipeDismiss(() => emit('close'))
+const radioSwipe = useSwipeDismiss(() => {
+  radioPicker.value = null
+})
+const multiSwipe = useSwipeDismiss(() => {
+  multiPicker.value = null
+})
 
 const saving = ref(false)
 const loadingNative = ref(false)

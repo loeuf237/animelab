@@ -754,6 +754,8 @@
   "remove_imported_list": "إزالة القائمة المستوردة",
   "remove_the_corrupted_file_and_restart_with_a_fre": "أزل الملف التالف وأعد البدء برابط مباشر جديد",
   "removed_from_the_repository_this_extension_may_n": "تمت إزالتها من المستودع: قد لا تعمل هذه الإضافة بعد الآن.",
+  "reorder_feed": "إعادة ترتيب الخلاصة",
+  "reorder_feed_hint": "حرّك مصادرك لتخصيص ترتيب العرض في الخلاصة.",
   "report_a_bug": "الإبلاغ عن خطأ",
   "reported_broken": "تم الإبلاغ عن عطل",
   "repositories_coexist_cleanly_disabling_one_does": "تعمل المستودعات معًا دون تعارض. تعطيل أحدها لا يزيل إضافاته المثبّتة.",
