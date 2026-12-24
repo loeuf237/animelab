@@ -208,7 +208,8 @@ def archive():
     if not re.fullmatch(r'[A-Za-z0-9-]+',label): raise ValueError('Invalid platform label')
     output = ROOT / 'release-assets'
     output.mkdir(exist_ok=True)
-    filename = f'AnimeLab-{release_tag()}-{label}'
+    tag = release_tag()
+    filename = f'AnimeLab-{tag}-{label}'
     if sys.platform == 'darwin':
         destination = output / (filename + '-UNTESTED.zip')
         wrapper = ROOT / 'build/macos-package/AnimeLab'
@@ -218,7 +219,9 @@ def archive():
         subprocess.run(['ditto','-c','-k','--sequesterRsrc','--keepParent',str(wrapper),str(destination)],check=True)
     elif os.name == 'nt':
         shortcuts(ROOT / 'dist/AnimeLab', 'AnimeLab.exe', windows=True)
-        destination = output / (filename + '.zip')
+        # Prefix with Desktop- so Windows sorts right after Android in GitHub's
+        # alphabetical Assets list (before Linux/macOS and well above the 10-asset cutoff).
+        destination = output / f'AnimeLab-{tag}-Desktop-{label}.zip'
         with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED) as handle:
             for path in (ROOT / 'dist/AnimeLab').rglob('*'):
                 if path.is_file(): handle.write(path,path.relative_to(ROOT / 'dist'))
@@ -227,7 +230,9 @@ def archive():
         destination = output / (filename + '.tar.gz')
         with tarfile.open(destination,'w:gz') as handle:
             handle.add(ROOT / 'dist/AnimeLab',arcname='AnimeLab')
-    shutil.copyfile(ROOT / 'build/release-metadata/build-info.json',output / (filename + '-build-info.json'))
+    # Place minor build-info manifests under `build-info-*.json` so all mobile and
+    # desktop installers (`AnimeLab-*`) always appear first in GitHub Releases.
+    shutil.copyfile(ROOT / 'build/release-metadata/build-info.json', output / f'build-info-{label}.json')
     print(destination)
 
 
@@ -235,22 +240,26 @@ def checksums():
     tag=release_tag()
     root = Path(sys.argv[2])
     archives = sorted(p for p in root.iterdir() if p.name.endswith(('.zip','.tar.gz')))
-    expected = {'Windows-x64','Linux-x64','macOS-arm64-UNTESTED','macOS-x64-UNTESTED'}
+    expected = {'Desktop-Windows-x64','Linux-x64','macOS-arm64-UNTESTED','macOS-x64-UNTESTED'}
     if {p.name.removeprefix(f'AnimeLab-{tag}-').removesuffix('.tar.gz').removesuffix('.zip') for p in archives} != expected:
         raise RuntimeError('Release is incomplete or contains unexpected platform archives')
     if '--include-android' in sys.argv[3:]:
+        legacy_android_manifest = root / 'Android-build-info.json'
+        android_manifest = root / 'build-info-Android.json'
+        if legacy_android_manifest.is_file() and not android_manifest.is_file():
+            legacy_android_manifest.rename(android_manifest)
         apk = f'AnimeLab-{tag}-Android-arm64.apk'
         standard_apk = f'AnimeLab-{tag}-Android-standard-arm64.apk'
-        manifests = {f'AnimeLab-{tag}-{label}-build-info.json' for label in
+        manifests = {f'build-info-{label}.json' for label in
                      ('Windows-x64', 'Linux-x64', 'macOS-arm64', 'macOS-x64')}
-        expected_files = {p.name for p in archives} | manifests | {apk, 'Android-build-info.json'}
+        expected_files = {p.name for p in archives} | manifests | {apk, 'build-info-Android.json'}
         if (root / standard_apk).is_file():
             expected_files.add(standard_apk)
         actual_files = {p.name for p in root.iterdir() if p.name != 'SHA256SUMS.txt'}
         if actual_files != expected_files:
             raise RuntimeError('Unified release is incomplete or contains unexpected files')
         commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
-        for name in manifests | {'Android-build-info.json'}:
+        for name in manifests | {'build-info-Android.json'}:
             info = json.loads((root / name).read_text(encoding='utf-8'))
             if info.get('version') != __version__ or info.get('commit') != commit:
                 raise RuntimeError('Release artifacts do not match the source version and commit')
@@ -258,7 +267,7 @@ def checksums():
             from scripts.android_publish import SIGNING_CERTIFICATE
         except ModuleNotFoundError:
             from android_publish import SIGNING_CERTIFICATE
-        android = json.loads((root / 'Android-build-info.json').read_text(encoding='utf-8'))
+        android = json.loads(android_manifest.read_text(encoding='utf-8'))
         if (android.get('release_tag') != tag or
                 android.get('validation_key_only') is not False or
                 android.get('signing_certificate_sha256') != SIGNING_CERTIFICATE or

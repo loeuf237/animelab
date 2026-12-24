@@ -1070,7 +1070,7 @@
               </div>
             </div>
 
-            <div class="setting-row-pro about-links-setting-row" style="border-bottom: none">
+            <div class="setting-row-pro about-links-setting-row">
               <div class="setting-meta-pro">
                 <div class="setting-title-pro">{{ $t('ui.useful_links_license') }}</div>
                 <div class="setting-desc-pro">GNU General Public License v3 (GPL-3.0-only)</div>
@@ -1110,6 +1110,46 @@
                   rel="noopener noreferrer"
                 >
                   <span>Discussions</span>
+                  <ExternalLink :size="14" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <div class="setting-row-pro about-links-setting-row">
+              <div class="setting-meta-pro">
+                <div class="setting-title-pro">{{ $t('ui.help') }}</div>
+                <div class="setting-desc-pro">{{ $t('ui.help_website_desc') }}</div>
+              </div>
+              <div class="setting-ctrl-pro about-links-row">
+                <a
+                  class="btn btn-secondary about-link-btn"
+                  href="https://getanimelab.pages.dev"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="about-help-link"
+                >
+                  <HelpCircle :size="16" aria-hidden="true" />
+                  <span>{{ $t('ui.open_website') }}</span>
+                  <ExternalLink :size="14" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+
+            <div class="setting-row-pro about-links-setting-row" style="border-bottom: none">
+              <div class="setting-meta-pro">
+                <div class="setting-title-pro">{{ $t('ui.support_animelab') }}</div>
+                <div class="setting-desc-pro">{{ $t('ui.support_animelab_desc') }}</div>
+              </div>
+              <div class="setting-ctrl-pro about-links-row">
+                <a
+                  class="btn about-support-btn about-link-btn"
+                  href="https://paypal.me/viny237"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="about-support-btn"
+                >
+                  <Heart :size="16" class="about-support-heart" aria-hidden="true" />
+                  <span>{{ $t('ui.support_animelab') }}</span>
                   <ExternalLink :size="14" aria-hidden="true" />
                 </a>
               </div>
@@ -1174,6 +1214,8 @@ import {
   Film,
   Globe,
   HardDrive,
+  Heart,
+  HelpCircle,
   Info,
   MessageCircle,
   Network,

@@ -10,15 +10,17 @@
 
 <p>
   <a href="https://getanimelab.pages.dev">Website</a> ·
-  <a href="https://github.com/loeuf237/animelab/releases/latest">Latest Release (v0.5.0)</a> ·
-  <a href="docs/releases/v0.5.0.md">Release Notes</a> ·
+  <a href="https://github.com/loeuf237/animelab/releases/latest">Latest Release (v1.0.0)</a> ·
+  <a href="docs/releases/v1.0.0.md">Release Notes</a> ·
+  <a href="https://paypal.me/viny237">Sponsor</a> ·
   <a href="https://github.com/loeuf237/animelab/issues/12">Roadmap (#12)</a>
 </p>
 
 <p>
-  <a href="https://github.com/loeuf237/animelab/releases/tag/v0.5.0"><img src="https://img.shields.io/badge/release-v0.5.0-0ea5e9?style=flat-square" alt="Release v0.5.0"></a>
+  <a href="https://github.com/loeuf237/animelab/releases/tag/v1.0.0"><img src="https://img.shields.io/badge/release-v1.0.0-0ea5e9?style=flat-square" alt="Release v1.0.0"></a>
   <a href="https://github.com/loeuf237/animelab/actions"><img src="https://img.shields.io/github/actions/workflow/status/loeuf237/animelab/ci.yml?branch=main&style=flat-square" alt="CI Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-22c55e?style=flat-square" alt="License: GPL-3.0-only"></a>
+  <a href="https://paypal.me/viny237"><img src="https://img.shields.io/badge/sponsor-PayPal-ec4899?style=flat-square&logo=paypal&logoColor=white" alt="Sponsor via PayPal"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20macOS%20(exp.)-6366f1?style=flat-square" alt="Platforms">
 </p>
 
@@ -40,26 +42,26 @@ Captured on **Linux (AMOLED Dark)** and **Android ARM64 (Waydroid)** with live `
 
 ---
 
-## What's New in v0.5.0
+## What's New in v1.0.0
 
-- **Python 3.15 Runtime & PEP 810 Lazy Boot**: Full migration to Python 3.15 across Desktop, Docker, and Android (Chaquopy 17.2 + ARM64 native wheels) with PEP 810 `lazy import` and PEP 784 `compression.zstd`.
-- **Android Standard & Full Editions + `targetSdk 36`**: New Play Protect-friendly **Standard** APK (no Anikku runtime or package-install/query permissions), deferred install permission on **Full**, in-app edition switcher (`Standard` ↔ `Full`), recoverable APK downloads, and Android 10+ (`minSdk 29`) compatibility preserved.
-- **Lulustream & Windows Desktop Polish**: Automatic plain-master fallback on Lulustream HTTP 404, single-line mobile `Anikku` tab, backend package cleanup, and CPython 3.15 `python3t.dll` bundling for Windows PyInstaller builds.
+- **Anikku-Inspired Redesign & Dark Theme**: Compact single-line Sources & Extensions with website favicons, unified Explore header, redesigned Anime Detail/Library/History/Flux views, related anime decoding, and the new **Anikku Dark** theme.
+- **Android Gestures, WebView & Runtime Upgrades**: Pull-to-refresh, 0.5s long-press library toggle with in-library badge, swipe-to-dismiss sheets, Anikku-style in-app WebView, and `Content-Type` forwarding for POST/GraphQL Anikku extensions.
+- **Customizable Flux, Offline Cache & Queue Controls**: Smart system-language + Multiple filtering for multilingual extensions in Flux, reorderable Flux with sticky headers, `⋮` download queue prioritization, and improved offline library/cover caching.
 
-Full details in [docs/releases/v0.5.0.md](docs/releases/v0.5.0.md) (see also [v0.4.11 notes](docs/releases/v0.4.11.md)).
+Full details in [docs/releases/v1.0.0.md](docs/releases/v1.0.0.md) (see also [v0.5.0 notes](docs/releases/v0.5.0.md)).
 
 ---
 
-## Downloads (v0.5.0)
+## Downloads (v1.0.0)
 
 | Platform | Package | Notes |
 | --- | --- | --- |
-| **Windows (x64)** | [`AnimeLab-v0.5.0-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-Windows-x64.zip) | Native WebView2 window + tray launcher |
-| **Linux (x64)** | [`AnimeLab-v0.5.0-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-Linux-x64.tar.gz) | Portable bundle (`run.sh` / WebUI) |
-| **Android — Full (ARM64)** | [`AnimeLab-v0.5.0-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-Android-arm64.apk) | Signed ARM64 APK with Anikku APK extension support |
-| **Android — Standard (ARM64)** | [`AnimeLab-v0.5.0-Android-standard-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-Android-standard-arm64.apk) | Signed ARM64 APK without Anikku / install permissions (Play Protect-friendly) |
-| **macOS (Apple Silicon)** | [`AnimeLab-v0.5.0-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-macOS-arm64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
-| **macOS (Intel x64)** | [`AnimeLab-v0.5.0-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v0.5.0/AnimeLab-v0.5.0-macOS-x64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
+| **Android — Full (ARM64)** | [`AnimeLab-v1.0.0-Android-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-Android-arm64.apk) | Signed ARM64 APK with Anikku APK extension support |
+| **Android — Standard (ARM64)** | [`AnimeLab-v1.0.0-Android-standard-arm64.apk`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-Android-standard-arm64.apk) | Signed ARM64 APK without Anikku / install permissions (Play Protect-friendly) |
+| **Windows (x64)** | [`AnimeLab-v1.0.0-Desktop-Windows-x64.zip`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-Desktop-Windows-x64.zip) | Native WebView2 window + tray launcher |
+| **Linux (x64)** | [`AnimeLab-v1.0.0-Linux-x64.tar.gz`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-Linux-x64.tar.gz) | Portable bundle (`run.sh` / WebUI) |
+| **macOS (Apple Silicon)** | [`AnimeLab-v1.0.0-macOS-arm64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-macOS-arm64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
+| **macOS (Intel x64)** | [`AnimeLab-v1.0.0-macOS-x64-UNTESTED.zip`](https://github.com/loeuf237/animelab/releases/download/v1.0.0/AnimeLab-v1.0.0-macOS-x64-UNTESTED.zip) | **Experimental** — CI-built, untested on macOS hardware |
 
 <details>
 <summary>Android installation: Google Play Protect &amp; Obtainium</summary>

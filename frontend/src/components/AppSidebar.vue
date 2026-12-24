@@ -109,6 +109,32 @@
           <Settings :size="19" aria-hidden="true" />
           <span>{{ $t('nav_settings') }}</span>
         </router-link>
+
+        <a
+          href="https://getanimelab.pages.dev"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="$t('ui.help')"
+          :title="$t('ui.help')"
+          class="side-link"
+          data-testid="sidebar-help-link"
+        >
+          <HelpCircle :size="19" aria-hidden="true" />
+          <span>{{ $t('ui.help') }}</span>
+        </a>
+
+        <a
+          href="https://paypal.me/viny237"
+          target="_blank"
+          rel="noopener noreferrer"
+          :aria-label="$t('ui.support_animelab')"
+          :title="$t('ui.support_animelab')"
+          class="side-link side-link-sponsor"
+          data-testid="sidebar-support-btn"
+        >
+          <Heart :size="19" class="side-sponsor-heart" aria-hidden="true" />
+          <span>{{ $t('ui.support_animelab') }}</span>
+        </a>
       </div>
     </div>
   </aside>
@@ -119,6 +145,8 @@ import { onMounted, ref } from 'vue'
 import {
   Compass,
   Download,
+  Heart,
+  HelpCircle,
   History,
   Library,
   PanelLeftClose,
