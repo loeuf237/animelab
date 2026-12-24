@@ -273,6 +273,22 @@ svg {
   stroke-width: 2.2;
 }
 
+.side-link-sponsor {
+  margin-top: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--text);
+}
+
+.side-link-sponsor:hover {
+  background: var(--accent-container);
+  border-color: var(--accent);
+}
+
+.side-sponsor-heart {
+  color: var(--accent);
+  fill: currentColor;
+}
+
 .side-button {
   appearance: none;
 }
@@ -555,6 +571,25 @@ input::placeholder {
 .btn-danger-outline:hover {
   background: rgba(251, 113, 133, 0.15);
   border-color: var(--red);
+}
+.btn.about-support-btn {
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .btn.about-support-btn:hover {
+    background: var(--panel-subtle);
+    border-color: var(--accent);
+  }
+}
+.btn.about-support-btn:active {
+  background: var(--panel-subtle);
+}
+.about-support-heart {
+  color: var(--accent);
+  fill: currentColor;
 }
 .btn-sm {
   min-height: 32px;

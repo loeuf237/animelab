@@ -2,7 +2,7 @@ name: Release Android Python + Vue
 
 on:
   push:
-    tags: ['android-v0.*']
+    tags: ['android-v[0-9]*']
   workflow_call:
     inputs:
       tag_name:
@@ -31,7 +31,7 @@ on:
         default: false
       tag_name:
         description: Android release tag
-        default: android-v0.5.0
+        default: android-v1.0.0
         required: true
       source_ref:
         description: Optional branch or SHA for a non-publishing test build
