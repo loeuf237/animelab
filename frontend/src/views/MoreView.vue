@@ -119,11 +119,39 @@
         <span class="more-row-icon"><Info :size="20" aria-hidden="true" /></span>
         <span class="more-row-text">
           <strong>{{ $t('ui.about_animelab') }}</strong>
-          <small>{{ $t('ui.version') }} {{ startup.snapshot?.currentVersion || '0.4.0' }}</small>
+          <small>{{ $t('ui.version') }} {{ startup.snapshot?.currentVersion || '1.0.0' }}</small>
         </span>
         <ChevronRight :size="18" class="more-chevron" aria-hidden="true" />
       </router-link>
+
+      <a
+        href="https://getanimelab.pages.dev"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="more-list-row"
+        data-testid="more-help-link"
+      >
+        <span class="more-row-icon"><HelpCircle :size="20" aria-hidden="true" /></span>
+        <span class="more-row-text">
+          <strong>{{ $t('ui.help') }}</strong>
+          <small>{{ $t('ui.help_website_desc') }}</small>
+        </span>
+        <ExternalLink :size="16" class="more-chevron" aria-hidden="true" />
+      </a>
     </nav>
+
+    <div class="more-support-wrap">
+      <a
+        href="https://paypal.me/viny237"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="more-support-btn"
+        data-testid="more-support-btn"
+      >
+        <Heart :size="18" class="more-support-heart" aria-hidden="true" />
+        <span>{{ $t('ui.support_animelab') }}</span>
+      </a>
+    </div>
 
     <MobileOptionSheet
       v-model:open="langSheetOpen"
@@ -143,7 +171,10 @@
 import { computed, ref } from 'vue'
 import {
   ChevronRight,
+  ExternalLink,
   Globe,
+  Heart,
+  HelpCircle,
   History,
   Info,
   Palette,
@@ -380,6 +411,50 @@ function chooseTheme(mode: ThemeMode) {
 
 .more-chevron {
   color: var(--faint);
+  flex-shrink: 0;
+}
+
+.more-support-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 12px 16px 8px;
+}
+
+.more-support-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  color: var(--text);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background var(--transition),
+    border-color var(--transition),
+    transform var(--transition);
+}
+
+@media (hover: hover) {
+  .more-support-btn:hover {
+    background: var(--panel-subtle);
+    border-color: var(--accent);
+  }
+}
+
+.more-support-btn:active {
+  background: var(--panel-subtle);
+}
+
+.more-support-heart {
+  color: var(--accent);
+  fill: currentColor;
   flex-shrink: 0;
 }
 

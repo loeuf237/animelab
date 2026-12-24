@@ -8,10 +8,10 @@ import pytest
 from scripts import desktop_release
 
 
-@pytest.mark.parametrize('version', ['0.1.0', '0.1.1', '0.1.2', '0.1.3'])
+@pytest.mark.parametrize('version', ['0.1.0', '0.1.1', '0.1.2', '1.0.0'])
 def test_publication_rejects_missing_platform_and_checksums_exact_files(tmp_path, monkeypatch, version):
     monkeypatch.setattr(desktop_release, '__version__', version)
-    names = ['Windows-x64.zip', 'Linux-x64.tar.gz', 'macOS-arm64-UNTESTED.zip', 'macOS-x64-UNTESTED.zip']
+    names = ['Desktop-Windows-x64.zip', 'Linux-x64.tar.gz', 'macOS-arm64-UNTESTED.zip', 'macOS-x64-UNTESTED.zip']
     for name in names[:-1]:
         (tmp_path / (f'AnimeLab-v{version}-' + name)).write_bytes(b'package')
     monkeypatch.setattr(sys, 'argv', ['release','checksums',str(tmp_path)])
@@ -137,35 +137,51 @@ def test_archives_ship_quoted_administration_shortcuts(tmp_path, windows, mac, b
             assert shortcut.stat().st_mode & 0o111
 
 
-@pytest.mark.parametrize('tag',['v0.1.4','v0.1.4-beta.1'])
+@pytest.mark.parametrize('tag',['v1.0.0','v1.0.0-beta.1'])
 def test_unified_release_requires_signed_android_and_matching_manifests(tmp_path, monkeypatch,tag):
     from scripts.android_publish import SIGNING_CERTIFICATE
-    monkeypatch.setattr(desktop_release, '__version__', '0.1.4')
+    monkeypatch.setattr(desktop_release, '__version__', '1.0.0')
     monkeypatch.setenv('RELEASE_TAG',tag)
     monkeypatch.setattr(desktop_release.subprocess, 'check_output', lambda *a, **kw: 'a' * 40)
     monkeypatch.setattr(sys, 'argv', ['release', 'checksums', str(tmp_path), '--include-android'])
-    for platform, extension in [('Windows-x64', '.zip'), ('Linux-x64', '.tar.gz'),
-                                ('macOS-arm64-UNTESTED', '.zip'), ('macOS-x64-UNTESTED', '.zip')]:
-        (tmp_path / ('AnimeLab-'+tag+'-' + platform + extension)).write_bytes(b'archive')
-        manifest = 'AnimeLab-'+tag+'-' + platform.removesuffix('-UNTESTED') + '-build-info.json'
-        (tmp_path / manifest).write_text(json.dumps(dict(version='0.1.4', commit='a' * 40)))
+    for archive_label, manifest_label, extension in [
+        ('Desktop-Windows-x64', 'Windows-x64', '.zip'),
+        ('Linux-x64', 'Linux-x64', '.tar.gz'),
+        ('macOS-arm64-UNTESTED', 'macOS-arm64', '.zip'),
+        ('macOS-x64-UNTESTED', 'macOS-x64', '.zip'),
+    ]:
+        (tmp_path / ('AnimeLab-'+tag+'-' + archive_label + extension)).write_bytes(b'archive')
+        (tmp_path / f'build-info-{manifest_label}.json').write_text(json.dumps(dict(version='1.0.0', commit='a' * 40)))
     with pytest.raises(RuntimeError, match='incomplete'):
         desktop_release.checksums()
     apk = tmp_path / ('AnimeLab-'+tag+'-Android-arm64.apk')
     apk.write_bytes(b'signed apk')
-    info = dict(version='0.1.4', commit='a' * 40, release_tag=tag, validation_key_only=False,
+    info = dict(version='1.0.0', commit='a' * 40, release_tag=tag, validation_key_only=False,
                 experimental_apk_runtime_enabled=True,
                 signing_certificate_sha256=SIGNING_CERTIFICATE, emulator_api_levels_tested=[29, 30, 35])
     manifest = tmp_path / 'Android-build-info.json'
     manifest.write_text(json.dumps(info))
     desktop_release.checksums()
+    assert not manifest.exists()
+    manifest = tmp_path / 'build-info-Android.json'
+    assert manifest.is_file()
     assert len((tmp_path / 'SHA256SUMS.txt').read_text().splitlines()) == 10
     standard_apk = tmp_path / ('AnimeLab-' + tag + '-Android-standard-arm64.apk')
     standard_apk.write_bytes(b'signed standard apk')
     desktop_release.checksums()
     checksum_names = [line.split('  ', 1)[1] for line in (tmp_path / 'SHA256SUMS.txt').read_text().splitlines()]
     assert len(checksum_names) == 11
-    assert checksum_names.index(apk.name) < checksum_names.index(standard_apk.name)
+    # GitHub Releases sorts Assets case-insensitively alphabetically and shows top 10.
+    # Verify all 6 mobile + desktop packages appear first, with Windows right below Android.
+    gh_order = sorted(checksum_names + ['SHA256SUMS.txt', 'SHA256SUMS.txt.sig'], key=str.lower)
+    assert gh_order[:6] == [
+        f'AnimeLab-{tag}-Android-arm64.apk',
+        f'AnimeLab-{tag}-Android-standard-arm64.apk',
+        f'AnimeLab-{tag}-Desktop-Windows-x64.zip',
+        f'AnimeLab-{tag}-Linux-x64.tar.gz',
+        f'AnimeLab-{tag}-macOS-arm64-UNTESTED.zip',
+        f'AnimeLab-{tag}-macOS-x64-UNTESTED.zip',
+    ]
     standard_apk.unlink()
     if '-beta.' in tag:
         info['experimental_apk_runtime_enabled']=False
