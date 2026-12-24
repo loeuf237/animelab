@@ -117,7 +117,7 @@ class ExtensionAPKTest {
                         val request=lastOperation.optInt("confirmationRequest",1)
                         if(state=="waiting_user" && confirmedRequest<request &&
                             device.currentPackageName.orEmpty().contains("packageinstaller")) {
-                            device.wait(Until.findObject(By.text(Pattern.compile("(?i)^(install|installer|installieren|instalar)$"))),500)?.let {
+                            device.wait(Until.findObject(By.text(Pattern.compile("(?i)^(install|update|installer|installieren|instalar)$"))),500)?.let {
                                 if(it.isEnabled) { it.click(); confirmedRequest=request; confirmationClicks++ }
                             }
                         }

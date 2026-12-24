@@ -1087,7 +1087,7 @@
               type="button"
               role="menuitem"
               class="task-overflow-item"
-              @click="runTaskMenuAction(() => downloadStore.moveTaskToTop(activeTaskMenu!.id))"
+              @click="runTaskMenuAction(activeTaskMenu, (t) => downloadStore.moveTaskToTop(t.id))"
             >
               {{ $t('ui.move_to_top') }}
             </button>
@@ -1096,8 +1096,8 @@
               role="menuitem"
               class="task-overflow-item task-overflow-accent"
               @click="
-                runTaskMenuAction(() =>
-                  downloadStore.moveSeriesToTop(activeTaskMenu!.animeName, activeTaskMenu!.source),
+                runTaskMenuAction(activeTaskMenu, (t) =>
+                  downloadStore.moveSeriesToTop(t.animeName, t.source),
                 )
               "
             >
@@ -1107,7 +1107,9 @@
               type="button"
               role="menuitem"
               class="task-overflow-item"
-              @click="runTaskMenuAction(() => downloadStore.moveTaskToBottom(activeTaskMenu!.id))"
+              @click="
+                runTaskMenuAction(activeTaskMenu, (t) => downloadStore.moveTaskToBottom(t.id))
+              "
             >
               {{ $t('ui.move_to_bottom') }}
             </button>
@@ -1116,11 +1118,8 @@
               role="menuitem"
               class="task-overflow-item"
               @click="
-                runTaskMenuAction(() =>
-                  downloadStore.moveSeriesToBottom(
-                    activeTaskMenu!.animeName,
-                    activeTaskMenu!.source,
-                  ),
+                runTaskMenuAction(activeTaskMenu, (t) =>
+                  downloadStore.moveSeriesToBottom(t.animeName, t.source),
                 )
               "
             >
@@ -1134,8 +1133,8 @@
               role="menuitem"
               class="task-overflow-item task-overflow-accent"
               @click="
-                runTaskMenuAction(() =>
-                  downloadStore.moveSeriesToTop(activeTaskMenu!.animeName, activeTaskMenu!.source),
+                runTaskMenuAction(activeTaskMenu, (t) =>
+                  downloadStore.moveSeriesToTop(t.animeName, t.source),
                 )
               "
             >
@@ -1146,11 +1145,8 @@
               role="menuitem"
               class="task-overflow-item"
               @click="
-                runTaskMenuAction(() =>
-                  downloadStore.moveSeriesToBottom(
-                    activeTaskMenu!.animeName,
-                    activeTaskMenu!.source,
-                  ),
+                runTaskMenuAction(activeTaskMenu, (t) =>
+                  downloadStore.moveSeriesToBottom(t.animeName, t.source),
                 )
               "
             >
@@ -1167,7 +1163,7 @@
             type="button"
             role="menuitem"
             class="task-overflow-item task-overflow-danger"
-            @click="runTaskMenuAction(() => downloadStore.cancelDownload(activeTaskMenu!.id))"
+            @click="runTaskMenuAction(activeTaskMenu, (t) => downloadStore.cancelDownload(t.id))"
           >
             {{ $t('ui.cancel') }}
           </button>
@@ -1181,8 +1177,8 @@
             role="menuitem"
             class="task-overflow-item task-overflow-danger"
             @click="
-              runTaskMenuAction(() =>
-                downloadStore.cancelSeries(activeTaskMenu!.animeName, activeTaskMenu!.source),
+              runTaskMenuAction(activeTaskMenu, (t) =>
+                downloadStore.cancelSeries(t.animeName, t.source),
               )
             "
           >
@@ -1341,9 +1337,12 @@ function toggleTaskMenu(taskId: number | string, event?: MouseEvent) {
   }
   openTaskMenuId.value = key
 }
-async function runTaskMenuAction(action: () => Promise<unknown>) {
+async function runTaskMenuAction(
+  task: DownloadTask,
+  action: (target: DownloadTask) => Promise<unknown>,
+) {
   openTaskMenuId.value = null
-  await performAction(action)
+  await performAction(() => action(task))
 }
 function openTaskAnime(task: DownloadTask) {
   openTaskMenuId.value = null
