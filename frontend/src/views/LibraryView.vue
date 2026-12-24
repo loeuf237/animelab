@@ -90,6 +90,9 @@
       </div>
     </header>
 
+    <p v-if="libraryStore.isOffline && favorites.length" role="status" class="lib-offline-banner">
+      {{ $t('ui.offline_saved_locally') }}
+    </p>
     <p v-if="libraryStore.favoritesError" role="alert" class="lib-alert">
       {{ tx(libraryStore.favoritesError) }}
     </p>
@@ -340,12 +343,11 @@
       >
         <div
           class="anikku-sheet"
-          :style="
-            sheetDragOffset > 0 ? { transform: `translateY(${sheetDragOffset}px)` } : undefined
-          "
-          @touchstart.passive="onSheetTouchStart"
-          @touchmove.passive="onSheetTouchMove"
-          @touchend="onSheetTouchEnd"
+          :style="sheetSwipe.swipeStyle.value"
+          @touchstart.passive="sheetSwipe.onTouchStart"
+          @touchmove.passive="sheetSwipe.onTouchMove"
+          @touchend="sheetSwipe.onTouchEnd"
+          @touchcancel="sheetSwipe.onTouchCancel"
         >
           <div class="anikku-sheet-handle" aria-hidden="true"></div>
           <div class="anikku-sheet-tabs" role="tablist">
@@ -588,6 +590,7 @@ import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AutoDownloadPreferences from '@/components/AutoDownloadPreferences.vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type { FavoriteItem } from '@/types'
 
 defineOptions({ name: 'LibraryView' })
@@ -920,22 +923,9 @@ const groupedFavorites = computed(() => {
 })
 
 // Swipe down to dismiss bottom sheet
-const sheetDragOffset = ref(0)
-let sheetTouchStartY = 0
-function onSheetTouchStart(e: TouchEvent) {
-  sheetTouchStartY = e.touches[0]?.clientY ?? 0
-  sheetDragOffset.value = 0
-}
-function onSheetTouchMove(e: TouchEvent) {
-  const dy = (e.touches[0]?.clientY ?? 0) - sheetTouchStartY
-  if (dy > 0) sheetDragOffset.value = dy
-}
-function onSheetTouchEnd() {
-  if (sheetDragOffset.value > 70) {
-    isFilterSheetOpen.value = false
-  }
-  sheetDragOffset.value = 0
-}
+const sheetSwipe = useSwipeDismiss(() => {
+  isFilterSheetOpen.value = false
+})
 
 // 0.5s Android Long-press to remove from library
 const LONG_PRESS_MS = 500
@@ -1154,6 +1144,17 @@ async function clearAll() {
 
 .anikku-lib-menu-item.danger {
   color: var(--danger, #f87171);
+}
+
+.lib-offline-banner {
+  margin: 0 0 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 .lib-groups {

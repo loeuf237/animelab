@@ -95,61 +95,75 @@
     </section>
 
     <!-- Latest Releases Section with Source Chips -->
-    <section class="section fade-in" style="margin-top: 0">
+    <section ref="releasesSectionRef" class="section fade-in" style="margin-top: 0">
       <p v-if="animeStore.error" role="alert">
         {{ tx(animeStore.error) }}
         <button class="btn" @click="refreshFeed">{{ $t('ui.retry') }}</button>
       </p>
 
-      <div class="releases-tabs-header home-releases-head">
-        <h2 class="section-title">
-          <Sparkles :size="18" aria-hidden="true" />
-          {{ $t('ui.latest_releases') }}
-        </h2>
-        <div class="home-releases-controls">
-          <span
-            v-if="animeStore.isReleasesLoading && currentReleases.length > 0"
-            class="home-refresh-hint"
-            aria-live="polite"
-          >
-            {{ $t('ui.refreshing_or_testing') }}
-          </span>
-          <SourceSelector
-            v-model="releaseTab"
-            :sources="sourceOptions"
-            :label="$t('ui.releases_from')"
-            :include-all="false"
-            @update:model-value="selectReleaseSource"
-          />
-          <button
-            type="button"
-            class="icon-button"
-            :title="$t('ui.refresh_stream')"
-            :aria-label="$t('ui.refresh_stream')"
-            @click="refreshFeed"
-          >
-            <RefreshCw
-              :size="16"
-              :class="{ 'is-spinning': animeStore.isReleasesLoading }"
-              aria-hidden="true"
+      <div class="flux-sticky-header" data-testid="home-releases-sticky">
+        <div class="releases-tabs-header home-releases-head">
+          <h2 class="section-title">
+            <Sparkles :size="18" aria-hidden="true" />
+            {{ $t('ui.latest_releases') }}
+          </h2>
+          <div class="home-releases-controls">
+            <span
+              v-if="animeStore.isReleasesLoading && currentReleases.length > 0"
+              class="home-refresh-hint"
+              aria-live="polite"
+            >
+              {{ $t('ui.refreshing_or_testing') }}
+            </span>
+            <SourceSelector
+              v-model="releaseTab"
+              :sources="sourceOptions"
+              :label="$t('ui.releases_from')"
+              :include-all="false"
+              @update:model-value="selectReleaseSource"
             />
+            <button
+              v-if="sourceOptions.length > 1"
+              type="button"
+              class="icon-button"
+              :class="{ 'is-active': preferences.hasCustomFeedOrder }"
+              :title="$t('ui.reorder_feed')"
+              :aria-label="$t('ui.reorder_feed')"
+              data-testid="home-reorder-feed-btn"
+              @click="openReorderSheet"
+            >
+              <ArrowUpDown :size="16" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="icon-button"
+              :title="$t('ui.refresh_stream')"
+              :aria-label="$t('ui.refresh_stream')"
+              @click="refreshFeed"
+            >
+              <RefreshCw
+                :size="16"
+                :class="{ 'is-spinning': animeStore.isReleasesLoading }"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+        </div>
+
+        <div class="source-filter-chips" role="tablist" :aria-label="$t('ui.sources')">
+          <button
+            v-for="src in sourceOptions"
+            :key="src.id"
+            type="button"
+            role="tab"
+            class="source-chip-btn"
+            :class="{ active: releaseTab === src.id }"
+            :aria-selected="releaseTab === src.id"
+            @click="selectReleaseSource(src.id)"
+          >
+            {{ tx(src.name) }}
           </button>
         </div>
-      </div>
-
-      <div class="source-filter-chips" role="tablist" :aria-label="$t('ui.sources')">
-        <button
-          v-for="src in sourceOptions"
-          :key="src.id"
-          type="button"
-          role="tab"
-          class="source-chip-btn"
-          :class="{ active: releaseTab === src.id }"
-          :aria-selected="releaseTab === src.id"
-          @click="selectReleaseSource(src.id)"
-        >
-          {{ tx(src.name) }}
-        </button>
       </div>
 
       <div v-if="uniqueFeedChallenges.length" class="source-feed-verify" role="status">
@@ -235,9 +249,9 @@
             type="button"
             class="btn btn-secondary btn-sm"
             :disabled="verification.busy"
-            @click="openWarningUrl(warning.url)"
+            @click="openWarningUrl(warning)"
           >
-            {{ $t('ui.verify_in_webview') }}
+            {{ $t('ui.open_website') }}
           </button>
           <a v-else :href="warning.url" target="_blank" rel="noopener noreferrer">{{
             $t('ui.open_website')
@@ -291,16 +305,153 @@
         </button>
       </div>
     </section>
+
+    <Teleport to="body">
+      <div
+        v-if="reorderSheetOpen"
+        class="feed-reorder-backdrop"
+        data-testid="home-reorder-sheet"
+        @click.self="closeReorderSheet"
+      >
+        <div
+          class="feed-reorder-sheet"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="$t('ui.reorder_feed')"
+          :style="reorderSwipe.swipeStyle.value"
+          @touchstart.passive="reorderSwipe.onTouchStart"
+          @touchmove.passive="reorderSwipe.onTouchMove"
+          @touchend="reorderSwipe.onTouchEnd"
+          @touchcancel="reorderSwipe.onTouchCancel"
+        >
+          <div class="feed-reorder-handle" aria-hidden="true"></div>
+          <div class="feed-reorder-header">
+            <div class="feed-reorder-heading">
+              <h3>{{ $t('ui.reorder_feed') }}</h3>
+              <p>{{ $t('ui.reorder_feed_hint') }}</p>
+            </div>
+            <button
+              type="button"
+              class="icon-button"
+              :aria-label="$t('ui.close')"
+              @click="closeReorderSheet"
+            >
+              <X :size="18" aria-hidden="true" />
+            </button>
+          </div>
+
+          <ul class="feed-reorder-list">
+            <li
+              v-for="(src, index) in sourceOptions"
+              :key="src.id"
+              class="feed-reorder-row"
+              :class="{
+                'is-selected': releaseTab === src.id,
+                'is-dragging': draggingSourceId === src.id,
+                'is-drag-over': dragOverSourceId === src.id && draggingSourceId !== src.id,
+              }"
+              draggable="true"
+              @dragstart="onReorderDragStart(src.id, $event)"
+              @dragover.prevent="onReorderDragOver(src.id)"
+              @dragleave="onReorderDragLeave(src.id)"
+              @drop.prevent="onReorderDrop(src.id)"
+              @dragend="onReorderDragEnd"
+            >
+              <span class="feed-reorder-grip" aria-hidden="true">
+                <GripVertical :size="16" />
+              </span>
+              <span class="feed-reorder-rank">{{ index + 1 }}</span>
+              <div class="feed-reorder-copy">
+                <span class="feed-reorder-name">{{ tx(src.name) }}</span>
+                <span v-if="src.lang" class="feed-reorder-lang">
+                  {{ getLanguageInfo(src.lang).flag }} {{ getLanguageInfo(src.lang).label }}
+                </span>
+              </div>
+              <div class="feed-reorder-actions">
+                <button
+                  type="button"
+                  class="feed-reorder-btn"
+                  :disabled="index === 0"
+                  :title="$t('ui.move_to_top')"
+                  :aria-label="$t('ui.move_to_top')"
+                  @click="reorderSource(src.id, 'top')"
+                >
+                  <ChevronsUp :size="15" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="feed-reorder-btn"
+                  :disabled="index === 0"
+                  :title="$t('ui.move_source_up')"
+                  :aria-label="$t('ui.move_source_up')"
+                  @click="reorderSource(src.id, 'up')"
+                >
+                  <ChevronUp :size="15" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="feed-reorder-btn"
+                  :disabled="index === sourceOptions.length - 1"
+                  :title="$t('ui.move_source_down')"
+                  :aria-label="$t('ui.move_source_down')"
+                  @click="reorderSource(src.id, 'down')"
+                >
+                  <ChevronDown :size="15" aria-hidden="true" />
+                </button>
+              </div>
+            </li>
+          </ul>
+
+          <div class="feed-reorder-footer">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="!preferences.hasCustomFeedOrder"
+              @click="preferences.resetFeedOrder()"
+            >
+              {{ $t('ui.default_order') }}
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" @click="closeReorderSheet">
+              {{ $t('ui.done') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Clock, Play, RefreshCw, Rss, Search, ShieldCheck, Sparkles } from 'lucide-vue-next'
+import {
+  ArrowUpDown,
+  ChevronDown,
+  ChevronsUp,
+  ChevronUp,
+  Clock,
+  GripVertical,
+  Play,
+  RefreshCw,
+  Rss,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-vue-next'
 import { language, tx } from '@/utils/locale'
 import { useI18n } from 'vue-i18n'
 import { resolveImageUrl } from '@/utils/media'
-import { ref, computed, watch, onMounted, onActivated } from 'vue'
+import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
+import { getLanguageInfo } from '@/utils/languages'
+import {
+  applyFeedOrder,
+  cleanExtensionDisplayName,
+  filterFeedExtensions,
+  formatFeedSourceName,
+  getUserSystemLanguage,
+  moveFeedItem,
+} from '@/utils/feedOrder'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
@@ -316,6 +467,7 @@ defineOptions({ name: 'HomeView' })
 const { t } = useI18n()
 const animeStore = useAnimeStore()
 const brokenThumbs = ref(new Set<string>())
+const releasesSectionRef = ref<HTMLElement | null>(null)
 
 function historyThumbKey(item: HistoryItem): string {
   return `${item.id || item.animeUrl || ''}-${item.episodeNumber || ''}`
@@ -410,22 +562,30 @@ onMounted(() => {
   void animeStore.fetchHomeFeedForSource(releaseTab.value)
 })
 
+onUnmounted(() => {
+  verification.clearPending('home-warning')
+})
+
 const enabledExtensions = computed(() => {
   return animeStore.homeFeed?.enabledExtensions ?? animeStore.homeSummary?.enabledExtensions ?? []
 })
 
 const DEFAULT_NATIVE_SOURCE_OPTIONS = [
-  { id: 'french-manga', name: 'French-Manga' },
-  { id: 'french-stream', name: 'French-Stream' },
-  { id: 'voir-anime', name: 'VoirAnime' },
-  { id: 'animepahe', name: 'AnimePahe' },
+  { id: 'french-manga', name: 'French-Manga', lang: 'fr' },
+  { id: 'french-stream', name: 'French-Stream', lang: 'fr' },
+  { id: 'voir-anime', name: 'VoirAnime', lang: 'fr' },
+  { id: 'animepahe', name: 'AnimePahe', lang: 'en' },
 ]
 
 const enabledNativeSources = computed(() => {
   const configured =
     animeStore.homeFeed?.enabledNativeSources ?? animeStore.homeSummary?.enabledNativeSources
   if (configured !== undefined) {
-    return configured.map((src) => ({ id: String(src.id || src.pkg), name: src.name }))
+    return configured.map((src) => ({
+      id: String(src.id || src.pkg),
+      name: src.name,
+      lang: src.lang,
+    }))
   }
   return DEFAULT_NATIVE_SOURCE_OPTIONS
 })
@@ -459,7 +619,7 @@ const favoritesMetricLabel = computed(() => {
 })
 
 const activeSourcesCount = computed(() => {
-  return enabledNativeSources.value.length + enabledExtensions.value.length
+  return enabledNativeSources.value.length + feedExtensions.value.length
 })
 
 const feedChallenges = computed(() =>
@@ -512,12 +672,87 @@ const isLoadingReleases = computed(() => {
   return animeStore.isReleasesLoading && currentReleases.value.length === 0
 })
 
-const sourceOptions = computed(() => [
-  ...enabledNativeSources.value,
-  ...enabledExtensions.value
-    .filter((ext) => ext.supportsLatest !== false)
-    .map((ext) => ({ id: String(ext.id || ext.pkg), name: ext.name.replace(/^Aniyomi:\s*/i, '') })),
-])
+const feedExtensions = computed(() => {
+  const latestEnabled = enabledExtensions.value.filter((ext) => ext.supportsLatest !== false)
+  return filterFeedExtensions(latestEnabled, getUserSystemLanguage(language.value))
+})
+
+const sourceOptions = computed(() => {
+  const nameCounts = new Map<string, number>()
+  for (const ext of feedExtensions.value) {
+    const clean = cleanExtensionDisplayName(ext.name).toLowerCase()
+    nameCounts.set(clean, (nameCounts.get(clean) || 0) + 1)
+  }
+  const baseList = [
+    ...enabledNativeSources.value,
+    ...feedExtensions.value.map((ext) => {
+      const cleanKey = cleanExtensionDisplayName(ext.name).toLowerCase()
+      return {
+        id: String(ext.id || ext.pkg),
+        name: formatFeedSourceName(ext.name, ext.lang, nameCounts.get(cleanKey) || 1),
+        lang: ext.lang,
+      }
+    }),
+  ]
+  return applyFeedOrder(baseList, preferences.feedOrder)
+})
+
+const reorderSheetOpen = ref(false)
+const draggingSourceId = ref<string | null>(null)
+const dragOverSourceId = ref<string | null>(null)
+
+function openReorderSheet() {
+  reorderSheetOpen.value = true
+}
+
+function closeReorderSheet() {
+  reorderSheetOpen.value = false
+  draggingSourceId.value = null
+  dragOverSourceId.value = null
+}
+
+const reorderSwipe = useSwipeDismiss(closeReorderSheet)
+
+function reorderSource(id: string, target: 'up' | 'down' | 'top' | number) {
+  const ids = sourceOptions.value.map((src) => src.id)
+  const next = moveFeedItem(ids, id, target)
+  preferences.setFeedOrder(next)
+}
+
+function onReorderDragStart(id: string, event: DragEvent) {
+  draggingSourceId.value = id
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', id)
+  }
+}
+
+function onReorderDragOver(targetId: string) {
+  if (!draggingSourceId.value || draggingSourceId.value === targetId) return
+  dragOverSourceId.value = targetId
+}
+
+function onReorderDragLeave(targetId: string) {
+  if (dragOverSourceId.value === targetId) {
+    dragOverSourceId.value = null
+  }
+}
+
+function onReorderDrop(targetId: string) {
+  const dragged = draggingSourceId.value
+  dragOverSourceId.value = null
+  draggingSourceId.value = null
+  if (!dragged || dragged === targetId) return
+  const targetIndex = sourceOptions.value.findIndex((src) => src.id === targetId)
+  if (targetIndex >= 0) {
+    reorderSource(dragged, targetIndex)
+  }
+}
+
+function onReorderDragEnd() {
+  draggingSourceId.value = null
+  dragOverSourceId.value = null
+}
 
 watch(
   sourceOptions,
@@ -540,6 +775,14 @@ function selectReleaseSource(id: string) {
   if (!animeStore.loadedFeedSources.has(id)) {
     void animeStore.fetchHomeFeedForSource(id)
   }
+  const section = releasesSectionRef.value
+  if (section && typeof window !== 'undefined') {
+    const rect = section.getBoundingClientRect()
+    if (rect.top < 0) {
+      const targetTop = Math.max(0, window.scrollY + rect.top - 12)
+      window.scrollTo({ top: targetTop, behavior: 'smooth' })
+    }
+  }
 }
 
 function emitOpenPalette() {
@@ -559,8 +802,12 @@ function startHomeVerification(domain: string) {
   void verification.start(domain, verification.preferredMode(domain) || 'auto')
 }
 
-function openWarningUrl(url: string) {
-  void verification.openWebView(url)
+function openWarningUrl(warning: { url?: string; domain?: string }) {
+  if (!warning.url) return
+  if (warning.domain) {
+    verification.waitForVerification('home-warning', [{ domain: warning.domain }], refreshFeed)
+  }
+  void verification.openWebView(warning.url)
 }
 
 function challengeSiteUrl(challenge: SourceChallenge) {
@@ -601,11 +848,43 @@ function challengeSiteUrl(challenge: SourceChallenge) {
 }
 
 .home-section-head {
+  position: sticky;
+  top: var(--topbar);
+  z-index: 24;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  margin: 0 -4px 10px;
+  padding: 6px 4px 8px;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.flux-sticky-header {
+  position: sticky;
+  top: var(--topbar);
+  z-index: 30;
+  margin: 0 -4px 14px;
+  padding: 8px 4px 10px;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+
+.flux-sticky-header .home-releases-head {
+  margin-bottom: 8px;
+}
+
+.flux-sticky-header .section-title {
+  margin: 0;
+  padding-bottom: 0;
+}
+
+.flux-sticky-header .source-filter-chips {
+  padding-bottom: 2px;
 }
 
 .home-releases-head {
@@ -616,6 +895,224 @@ function challengeSiteUrl(challenge: SourceChallenge) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.home-releases-controls .icon-button.is-active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-container);
+}
+
+.feed-reorder-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1260;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.feed-reorder-sheet {
+  width: min(460px, 100%);
+  max-height: min(78vh, 620px);
+  background: var(--panel-strong);
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.feed-reorder-handle {
+  display: none;
+}
+
+.feed-reorder-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.feed-reorder-heading h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.feed-reorder-heading p {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.feed-reorder-list {
+  list-style: none;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.feed-reorder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  transition:
+    border-color var(--transition),
+    background var(--transition),
+    opacity var(--transition);
+}
+
+.feed-reorder-row.is-selected {
+  border-color: var(--accent);
+}
+
+.feed-reorder-row.is-dragging {
+  opacity: 0.45;
+}
+
+.feed-reorder-row.is-drag-over {
+  border-color: var(--accent);
+  background: var(--accent-container);
+}
+
+.feed-reorder-grip {
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  cursor: grab;
+  flex-shrink: 0;
+}
+
+.feed-reorder-rank {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.feed-reorder-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feed-reorder-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feed-reorder-lang {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.feed-reorder-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.feed-reorder-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.feed-reorder-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.feed-reorder-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.feed-reorder-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 768px) {
+  .home-section-head {
+    margin: 0 -12px 10px;
+    padding: 6px 12px 8px;
+  }
+
+  .flux-sticky-header {
+    margin: 0 -12px 12px;
+    padding: 8px 12px 10px;
+  }
+
+  .feed-reorder-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .feed-reorder-sheet {
+    width: 100%;
+    max-height: 82vh;
+    border-radius: 22px 22px 0 0;
+    border: none;
+    border-top: 1px solid var(--line-strong);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .feed-reorder-handle {
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+  }
+
+  .feed-reorder-btn {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 .home-refresh-hint {

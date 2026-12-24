@@ -42,7 +42,7 @@
     </router-link>
 
     <button
-      v-if="route.name !== 'anime-detail'"
+      v-if="route.name !== 'anime-detail' && platformRuntime !== 'android'"
       type="button"
       class="top-search search-input-wrap search-trigger"
       :aria-label="$t('ui.open_search')"

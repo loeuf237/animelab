@@ -10,8 +10,22 @@ function readPinned(): string[] {
     return defaults
   }
 }
+function readFeedOrder(): string[] {
+  try {
+    const saved = JSON.parse(readPreference('feed_source_order') || 'null')
+    return Array.isArray(saved)
+      ? Array.from(
+          new Set(saved.filter((id): id is string => typeof id === 'string' && id.length > 0)),
+        )
+      : []
+  } catch {
+    return []
+  }
+}
 export const useSourcePreferences = defineStore('source-preferences', () => {
   const pinned = ref(readPinned())
+  const feedOrder = ref<string[]>(readFeedOrder())
+  const hasCustomFeedOrder = computed(() => feedOrder.value.length > 0)
   let saved: string | null = null
   try {
     saved = readPreference('default_source')
@@ -30,6 +44,18 @@ export const useSourcePreferences = defineStore('source-preferences', () => {
       /* Keep the session choice. */
     }
   }
+  function setFeedOrder(ids: string[]) {
+    const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.length > 0)))
+    feedOrder.value = unique
+    try {
+      writePreference('feed_source_order', unique.length ? JSON.stringify(unique) : '')
+    } catch {
+      /* Preferences remain usable in memory. */
+    }
+  }
+  function resetFeedOrder() {
+    setFeedOrder([])
+  }
   function toggle(id: string) {
     pinned.value = pinned.value.includes(id)
       ? pinned.value.filter((item) => item !== id)
@@ -40,5 +66,14 @@ export const useSourcePreferences = defineStore('source-preferences', () => {
       /* Preferences remain usable in memory. */
     }
   }
-  return { pinned, toggle, defaultSource, setDefault }
+  return {
+    pinned,
+    toggle,
+    defaultSource,
+    setDefault,
+    feedOrder,
+    hasCustomFeedOrder,
+    setFeedOrder,
+    resetFeedOrder,
+  }
 })

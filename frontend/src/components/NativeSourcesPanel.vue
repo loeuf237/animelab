@@ -1,7 +1,7 @@
 <template>
   <section class="native-plugins-panel" data-testid="native-plugins-panel">
-    <!-- Top Status & Global Actions Bar -->
-    <div class="glass-panel native-status-bar">
+    <!-- Compact Anikku-style Status & Actions Bar -->
+    <header class="native-status-bar">
       <div class="native-status-info">
         <div class="native-title-row">
           <h2>{{ $t('ui.native_plugins_title') }}</h2>
@@ -9,7 +9,6 @@
             $t('ui.native_sdk_version', { p0: sdkApiVersion })
           }}</span>
         </div>
-        <p class="native-subtitle">{{ $t('ui.native_plugins_subtitle') }}</p>
       </div>
 
       <div class="native-global-actions">
@@ -17,30 +16,32 @@
           href="https://github.com/loeuf237/animelab/blob/main/docs/CREATING_SOURCES.md"
           target="_blank"
           rel="noopener noreferrer"
-          class="btn btn-secondary btn-sm"
+          class="anikku-native-icon-btn"
+          :title="$t('ui.native_docs_link')"
+          :aria-label="$t('ui.native_docs_link')"
         >
-          <ExternalLink :size="15" />
-          {{ $t('ui.native_docs_link') }}
+          <ExternalLink :size="17" aria-hidden="true" />
         </a>
         <button
           type="button"
-          class="btn btn-secondary btn-sm"
+          class="anikku-native-icon-btn"
           :disabled="busy"
+          :title="$t('ui.check_for_updates')"
+          :aria-label="$t('ui.check_for_updates')"
           data-testid="native-check-updates"
           @click="refreshRepositories"
         >
-          <RefreshCw :size="15" :class="{ 'spin-icon': busy }" />
-          {{ $t('ui.check_for_updates') }}
+          <RefreshCw :size="17" :class="{ 'spin-icon': busy }" aria-hidden="true" />
         </button>
       </div>
-    </div>
+    </header>
 
-    <!-- Main Sources List (above the fold on Desktop & Android) -->
-    <section class="glass-panel native-section-card" data-testid="native-sources-section">
+    <!-- Main Sources List (Anikku compact single-line rows) -->
+    <section class="native-section-card" data-testid="native-sources-section">
       <header class="native-section-header">
         <div class="native-section-title">
           <h3>{{ $t('ui.native_sources_section') }}</h3>
-          <span class="native-pill">{{ sourcePlugins.length }}</span>
+          <small>{{ sourcePlugins.length }}</small>
         </div>
       </header>
 
@@ -52,163 +53,156 @@
           :class="{ 'is-disabled': plugin.enabled === false }"
           :data-testid="`native-source-${plugin.id}`"
         >
-          <div class="native-plugin-avatar" aria-hidden="true">
-            <span>{{ sourceMonogram(plugin.name) }}</span>
-          </div>
+          <div class="native-plugin-main">
+            <ExtensionAvatar
+              :name="plugin.name"
+              :src="pluginIconUrl(plugin)"
+              class="native-plugin-avatar-img"
+            />
 
-          <div class="native-plugin-body">
-            <div class="native-plugin-heading">
-              <strong>{{ plugin.name }}</strong>
-              <span class="native-pill">{{ plugin.version }}</span>
-              <span class="native-pill" :class="originPillClass(plugin.origin)">
-                {{ originLabel(plugin.origin) }}
-              </span>
-              <span class="native-pill muted">{{ plugin.format.toUpperCase() }}</span>
-              <span v-if="plugin.lang" class="native-pill muted">{{
-                plugin.lang.toUpperCase()
-              }}</span>
-              <span v-if="plugin.pendingApproval" class="native-pill warn">
-                <ShieldAlert :size="12" />
-                {{ $t('ui.native_pending_approval') }}
-              </span>
-              <span v-else-if="plugin.status === 'rolled_back'" class="native-pill warn">
-                <RotateCcw :size="12" />
-                {{ $t('ui.native_rolled_back') }}
-              </span>
-              <span v-else-if="plugin.enabled === false" class="native-pill muted">
-                {{ $t('ui.inactive') }}
-              </span>
-            </div>
-
-            <p v-if="plugin.description" class="native-plugin-desc">{{ plugin.description }}</p>
-
-            <div v-if="plugin.sha256" class="native-plugin-meta">
-              <code class="native-sha-chip" :title="plugin.sha256">
-                SHA-256: {{ shortHash(plugin.sha256) }}
-              </code>
-            </div>
-
-            <p v-if="plugin.error" class="native-error-banner" role="alert">
-              {{ tx(plugin.error) }}
-            </p>
-
-            <div v-if="diagnoseReports[plugin.id]" class="native-diagnose-box">
-              <div
-                v-for="step in diagnoseReports[plugin.id]!.steps"
-                :key="step.step"
-                class="native-diagnose-step"
-              >
-                <span class="native-pill" :class="step.ok ? 'ok' : 'danger'">
-                  <CheckCircle2 v-if="step.ok" :size="12" />
-                  <XCircle v-else :size="12" />
-                  {{ step.ok ? 'OK' : 'FAIL' }}
+            <div class="native-plugin-body">
+              <h4 class="native-plugin-title" :title="plugin.name">{{ plugin.name }}</h4>
+              <p class="native-plugin-subline">
+                <span v-if="plugin.lang">{{ getLanguageInfo(plugin.lang).flag }}</span>
+                <span v-if="plugin.lang">{{ getLanguageInfo(plugin.lang).label }}</span>
+                <span v-if="plugin.lang">•</span>
+                <span>{{ plugin.version }}</span>
+                <span>•</span>
+                <span>{{ originLabel(plugin.origin) }}</span>
+                <span v-if="plugin.pendingApproval" class="native-inline-warn">
+                  • {{ $t('ui.native_pending_approval') }}
                 </span>
-                <strong>{{ step.step }}</strong>
-                <span v-if="step.count !== undefined" class="muted">({{ step.count }})</span>
-                <span v-if="step.durationMs !== undefined" class="muted">
-                  · {{ step.durationMs }} ms
+                <span v-else-if="plugin.status === 'rolled_back'" class="native-inline-warn">
+                  • {{ $t('ui.native_rolled_back') }}
                 </span>
-                <span v-if="step.error" class="native-diagnose-error">— {{ tx(step.error) }}</span>
-              </div>
+              </p>
             </div>
-          </div>
 
-          <div class="native-plugin-actions">
-            <button
-              v-if="plugin.baseUrl && verification.canOpenWebView"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :title="$t('ui.open_extension_webview')"
-              :aria-label="$t('ui.open_extension_webview')"
-              @click="verification.openWebView(plugin.baseUrl)"
-            >
-              <Globe :size="14" />
-            </button>
-            <button
-              v-if="plugin.origin === 'remote'"
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="busy"
-              :data-testid="`native-install-${plugin.id}`"
-              @click="installPlugin(plugin.id)"
-            >
-              <Download :size="14" />
-              {{ $t('ui.install') }}
-            </button>
-            <template v-else>
+            <div class="native-plugin-actions">
               <button
-                v-if="plugin.pendingApproval"
+                v-if="plugin.baseUrl"
                 type="button"
-                class="btn btn-primary btn-sm"
-                :disabled="busy"
-                @click="trustPlugin(plugin)"
+                class="anikku-native-icon-btn"
+                :title="$t('ui.open_extension_webview')"
+                :aria-label="$t('ui.open_extension_webview')"
+                @click="openPluginWebsite(plugin.baseUrl)"
               >
-                <ShieldCheck :size="14" />
-                {{ $t('ui.native_trust_button') }}
+                <Globe :size="18" aria-hidden="true" />
               </button>
               <button
-                v-if="plugin.updateAvailable"
+                v-if="plugin.origin === 'remote'"
                 type="button"
-                class="btn btn-primary btn-sm"
+                class="anikku-native-icon-btn is-accent"
                 :disabled="busy"
+                :title="$t('ui.install')"
+                :aria-label="$t('ui.install')"
+                :data-testid="`native-install-${plugin.id}`"
                 @click="installPlugin(plugin.id)"
               >
-                <Download :size="14" />
-                {{ $t('ui.update') }} ({{ plugin.availableVersion }})
+                <Download :size="18" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :title="$t('ui.extension_settings')"
-                :aria-label="$t('ui.extension_settings')"
-                :data-testid="`native-settings-${plugin.id}`"
-                @click="openNativeSettings(plugin)"
-              >
-                <Settings :size="14" />
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :disabled="busy || plugin.pendingApproval"
-                @click="diagnosePlugin(plugin.id)"
-              >
-                <Play :size="14" />
-                {{ $t('ui.native_test_button') }}
-              </button>
-              <button
-                v-if="plugin.hasOverride && plugin.isBundled"
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :disabled="busy"
-                @click="rollbackPlugin(plugin.id)"
-              >
-                <RotateCcw :size="14" />
-                {{ $t('ui.native_rollback_button') }}
-              </button>
-              <button
-                v-if="plugin.hasOverride && !plugin.isBundled"
-                type="button"
-                class="btn btn-secondary btn-sm danger-btn"
-                :disabled="busy"
-                :title="$t('ui.delete')"
-                @click="deletePlugin(plugin.id)"
-              >
-                <Trash2 :size="14" />
-                {{ $t('ui.delete') }}
-              </button>
-              <label class="native-toggle-switch" :title="plugin.name">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  :checked="plugin.enabled !== false"
+              <template v-else>
+                <button
+                  v-if="plugin.pendingApproval"
+                  type="button"
+                  class="btn btn-primary btn-sm"
+                  :disabled="busy"
+                  @click="trustPlugin(plugin)"
+                >
+                  <ShieldCheck :size="14" />
+                  {{ $t('ui.native_trust_button') }}
+                </button>
+                <button
+                  v-if="plugin.updateAvailable"
+                  type="button"
+                  class="anikku-native-icon-btn is-accent"
+                  :disabled="busy"
+                  :title="`${$t('ui.update')} (${plugin.availableVersion})`"
+                  :aria-label="$t('ui.update')"
+                  @click="installPlugin(plugin.id)"
+                >
+                  <Download :size="18" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="anikku-native-icon-btn"
+                  :title="$t('ui.extension_settings')"
+                  :aria-label="$t('ui.extension_settings')"
+                  :data-testid="`native-settings-${plugin.id}`"
+                  @click="openNativeSettings(plugin)"
+                >
+                  <Settings :size="18" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  class="anikku-native-icon-btn"
                   :disabled="busy || plugin.pendingApproval"
-                  :aria-label="plugin.name"
-                  :data-testid="`native-toggle-${plugin.id}`"
-                  @change="togglePlugin(plugin, ($event.target as HTMLInputElement).checked)"
-                />
-                <span class="native-toggle-slider"></span>
-              </label>
-            </template>
+                  :title="$t('ui.native_test_button')"
+                  :aria-label="$t('ui.native_test_button')"
+                  @click="diagnosePlugin(plugin.id)"
+                >
+                  <Play :size="16" aria-hidden="true" />
+                </button>
+                <button
+                  v-if="plugin.hasOverride && plugin.isBundled"
+                  type="button"
+                  class="anikku-native-icon-btn"
+                  :disabled="busy"
+                  :title="$t('ui.native_rollback_button')"
+                  :aria-label="$t('ui.native_rollback_button')"
+                  @click="rollbackPlugin(plugin.id)"
+                >
+                  <RotateCcw :size="16" aria-hidden="true" />
+                </button>
+                <button
+                  v-if="plugin.hasOverride && !plugin.isBundled"
+                  type="button"
+                  class="anikku-native-icon-btn is-danger"
+                  :disabled="busy"
+                  :title="$t('ui.delete')"
+                  :aria-label="$t('ui.delete')"
+                  @click="deletePlugin(plugin.id)"
+                >
+                  <Trash2 :size="16" aria-hidden="true" />
+                </button>
+                <label class="native-toggle-switch" :title="plugin.name">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    :checked="plugin.enabled !== false"
+                    :disabled="busy || plugin.pendingApproval"
+                    :aria-label="plugin.name"
+                    :data-testid="`native-toggle-${plugin.id}`"
+                    @change="togglePlugin(plugin, ($event.target as HTMLInputElement).checked)"
+                  />
+                  <span class="native-toggle-slider"></span>
+                </label>
+              </template>
+            </div>
+          </div>
+
+          <p v-if="plugin.error" class="native-error-banner" role="alert">
+            {{ tx(plugin.error) }}
+          </p>
+
+          <div v-if="diagnoseReports[plugin.id]" class="native-diagnose-box">
+            <div
+              v-for="step in diagnoseReports[plugin.id]!.steps"
+              :key="step.step"
+              class="native-diagnose-step"
+            >
+              <span class="native-pill" :class="step.ok ? 'ok' : 'danger'">
+                <CheckCircle2 v-if="step.ok" :size="12" />
+                <XCircle v-else :size="12" />
+                {{ step.ok ? 'OK' : 'FAIL' }}
+              </span>
+              <strong>{{ step.step }}</strong>
+              <span v-if="step.count !== undefined" class="muted">({{ step.count }})</span>
+              <span v-if="step.durationMs !== undefined" class="muted">
+                · {{ step.durationMs }} ms
+              </span>
+              <span v-if="step.error" class="native-diagnose-error">— {{ tx(step.error) }}</span>
+            </div>
           </div>
         </article>
       </div>
@@ -483,11 +477,11 @@ import {
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
+import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import ExtensionSettingsDialog, {
   type ExtensionSettingsTarget,
 } from '@/components/ExtensionSettingsDialog.vue'
 import { useAnimeStore } from '@/stores/anime'
-import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { useNotifications } from '@/stores/notifications'
 import { useVerificationStore } from '@/stores/verification'
 import type {
@@ -495,13 +489,14 @@ import type {
   NativePluginInfo,
   NativePluginRepository,
 } from '@/types/extensions'
+import { getLanguageInfo } from '@/utils/languages'
+import { siteFaviconUrl } from '@/utils/media'
 import { tx } from '@/utils/locale'
 
 const { t } = useI18n()
 const animeStore = useAnimeStore()
 const notifications = useNotifications()
 const verification = useVerificationStore()
-const extensionFilters = useExtensionFiltersStore()
 
 const nativeSettingsTarget = ref<ExtensionSettingsTarget | null>(null)
 const nativeSettingsPlugin = ref<NativePluginInfo | null>(null)
@@ -515,6 +510,7 @@ function openNativeSettings(plugin: NativePluginInfo) {
     lang: plugin.lang || 'all',
     version: plugin.version,
     baseUrl: plugin.baseUrl || '',
+    iconUrl: pluginIconUrl(plugin),
     canTest: !plugin.pendingApproval,
     canUninstall: Boolean(plugin.hasOverride && !plugin.isBundled),
   }
@@ -545,7 +541,7 @@ const diagnoseReports = ref<Record<string, NativePluginDiagnoseResult>>({})
 
 const sourcePlugins = computed(() =>
   plugins.value
-    .filter((p) => p.kind === 'source' && extensionFilters.isLangEnabled(p.lang || 'all'))
+    .filter((p) => p.kind === 'source')
     .sort((a, b) => {
       const rank = (p: NativePluginInfo) => (p.updateAvailable ? 0 : p.origin !== 'remote' ? 1 : 2)
       return rank(a) - rank(b) || a.name.localeCompare(b.name)
@@ -553,20 +549,17 @@ const sourcePlugins = computed(() =>
 )
 const extractorPlugins = computed(() => plugins.value.filter((p) => p.kind === 'extractor'))
 
-function sourceMonogram(name: string): string {
-  const tokens = name
-    .trim()
-    .split(/[\s-]+/)
-    .filter(Boolean)
-  if (tokens.length >= 2) {
-    return (tokens[0]![0]! + tokens[1]![0]!).toUpperCase()
-  }
-  const clean = name.replace(/[^a-zA-Z0-9]/g, '')
-  return (clean.slice(0, 2) || 'PL').toUpperCase()
+function pluginIconUrl(plugin: NativePluginInfo): string {
+  return siteFaviconUrl(plugin.baseUrl)
 }
 
-function shortHash(sha: string): string {
-  return sha.length > 16 ? `${sha.slice(0, 12)}…${sha.slice(-6)}` : sha
+function openPluginWebsite(url?: string | null) {
+  if (!url) return
+  if (verification.canOpenWebView) {
+    void verification.openWebView(url)
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 }
 
 function repoDisplayName(repo: NativePluginRepository): string {
@@ -781,11 +774,19 @@ onMounted(() => {
   gap: 8px;
 }
 
+.native-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 6px;
+}
+
 .native-section-card {
-  padding: 18px 20px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
 .native-section-header {
@@ -793,42 +794,153 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 2px 4px;
 }
 
 .native-section-title {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .native-section-title h3 {
   margin: 0;
-  font-size: 1.02rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.native-section-title small {
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 .native-plugin-list {
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .native-plugin-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--line);
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  transition: background 0.15s ease;
 }
 
-.native-plugin-row:last-child {
-  border-bottom: none;
-  padding-bottom: 2px;
+.native-plugin-row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 .native-plugin-row.is-disabled {
-  opacity: 0.65;
+  opacity: 0.62;
+}
+
+.native-plugin-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.native-plugin-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border: 1px solid var(--line);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.native-plugin-body {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.native-plugin-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.native-plugin-subline {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.native-inline-warn {
+  color: #f59e0b;
+  font-weight: 600;
+}
+
+.native-plugin-avatar-img {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.native-plugin-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.anikku-native-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  text-decoration: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.anikku-native-icon-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.anikku-native-icon-btn.is-accent {
+  color: var(--accent);
+}
+
+.anikku-native-icon-btn.is-danger:hover {
+  color: #ef4444;
 }
 
 .native-toggle-switch {
@@ -1245,17 +1357,13 @@ onMounted(() => {
 }
 
 @media (max-width: 640px) {
-  .native-status-bar,
-  .native-section-card {
-    padding: 14px 14px;
+  .native-status-bar {
+    padding: 2px 2px 6px;
   }
   .native-drawer-summary,
   .native-drawer-body {
     padding-left: 14px;
     padding-right: 14px;
-  }
-  .native-plugin-actions {
-    width: 100%;
   }
 }
 </style>

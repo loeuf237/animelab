@@ -66,7 +66,16 @@ def unpack(value):
 def discover():
     if not available():
         return []
-    return unpack(_bridge.discover())
+    import time
+
+    for attempt in range(2):
+        try:
+            return unpack(_bridge.discover())
+        except APIProblem as exc:
+            if exc.problem.code == 'extension_runtime_unavailable' and attempt == 0:
+                time.sleep(0.35)
+                continue
+            raise
 
 
 async def invoke(pkg, operation, source_id=None, payload=None, **identity):

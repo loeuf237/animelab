@@ -10,6 +10,46 @@ import type {
 import type { SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
 
+const DETAIL_CACHE_KEY = 'animelab_detail_cache_v1'
+const MAX_CACHED_DETAILS = 20
+
+function _detailCacheKey(url: string, source: string): string {
+  return `${(source || '').trim().toLowerCase()}::${(url || '').trim().replace(/\/+$/, '')}`
+}
+
+function _readDetailCacheMap(): Record<string, { savedAt: number; payload: AnimeDetailResponse }> {
+  try {
+    const raw = globalThis.localStorage?.getItem(DETAIL_CACHE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function _getCachedDetail(url: string, source: string): AnimeDetailResponse | null {
+  const map = _readDetailCacheMap()
+  const hit = map[_detailCacheKey(url, source)]
+  return hit?.payload ?? null
+}
+
+function _saveCachedDetail(url: string, source: string, payload: AnimeDetailResponse): void {
+  try {
+    const map = _readDetailCacheMap()
+    const key = _detailCacheKey(url, source)
+    map[key] = { savedAt: Date.now(), payload }
+    const keys = Object.keys(map).sort((a, b) => (map[b]?.savedAt || 0) - (map[a]?.savedAt || 0))
+    const trimmed: Record<string, { savedAt: number; payload: AnimeDetailResponse }> = {}
+    for (const k of keys.slice(0, MAX_CACHED_DETAILS)) {
+      if (map[k]) trimmed[k] = map[k]!
+    }
+    globalThis.localStorage?.setItem(DETAIL_CACHE_KEY, JSON.stringify(trimmed))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
 export const useAnimeStore = defineStore('anime', () => {
   const homeSummary = ref<HomeSummaryResponse | null>(null)
   const homeFeed = ref<HomeFeedResponse | null>(null)
@@ -273,6 +313,7 @@ export const useAnimeStore = defineStore('anime', () => {
       detailChallenges.value = []
       error.value = null
       isOfflineSnapshot.value = false
+      _saveCachedDetail(url, source, fresh)
       return { updated: true, addedEpisodes, detail: fresh }
     } catch (err: any) {
       if (sequence !== detailSequence) return { updated: false, cancelled: true }
@@ -331,6 +372,7 @@ export const useAnimeStore = defineStore('anime', () => {
       const res = await api.getAnimeDetail(url, source)
       if (sequence !== detailSequence) return
       currentDetail.value = res
+      if (res) _saveCachedDetail(url, source, res)
       if (res?.fromCache) {
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           isOfflineSnapshot.value = true
@@ -342,6 +384,15 @@ export const useAnimeStore = defineStore('anime', () => {
     } catch (err: any) {
       if (sequence !== detailSequence) return
       const challenge = challengeFromError(err)
+      if (!challenge) {
+        const localCached = _getCachedDetail(url, source)
+        if (localCached) {
+          currentDetail.value = { ...localCached, fromCache: true }
+          isOfflineSnapshot.value = true
+          error.value = null
+          return currentDetail.value
+        }
+      }
       if (challenge) {
         detailChallenges.value = [challenge]
         verification.waitForVerification('anime-detail', [challenge], async () => {

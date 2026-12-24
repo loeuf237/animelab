@@ -380,6 +380,25 @@ async def test_webview_cookies_uses_final_records_after_window_closes(tmp_path):
     assert any(c['name'] == '__ddg2_' and c['httpOnly'] is True for c in final)
 
 
+@pytest.mark.asyncio
+async def test_android_persistent_webview_completes_when_closed_with_no_cookies():
+    from animelab.services.network.verification.platform import WebViewVerification
+
+    class FakeAndroidWindow:
+        persistent_cookie_store = True
+
+        def is_closed(self):
+            return True
+
+        def get_cookie_records(self):
+            return []
+
+    mech = WebViewVerification()
+    job = {'domain': 'xanime.me', 'url': 'https://xanime.me/', 'window': FakeAndroidWindow()}
+    assert await mech.cookies(None, job) == []
+    assert job['capturedCookies'] == []
+
+
 def test_windows_verification_webview_helpers():
     from types import SimpleNamespace
     from animelab.desktop.windows_verification_webview import (

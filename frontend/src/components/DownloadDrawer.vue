@@ -1,6 +1,14 @@
 <template>
   <div v-if="downloadStore.isDrawerOpen" class="drawer-overlay" @click="downloadStore.toggleDrawer">
-    <div class="drawer-panel glass-panel" @click.stop>
+    <div
+      class="drawer-panel glass-panel"
+      :style="drawerSwipe.swipeStyle.value"
+      @click.stop
+      @touchstart.passive="drawerSwipe.onTouchStart"
+      @touchmove.passive="drawerSwipe.onTouchMove"
+      @touchend="drawerSwipe.onTouchEnd"
+      @touchcancel="drawerSwipe.onTouchCancel"
+    >
       <!-- Header -->
       <div class="drawer-header">
         <div class="header-left">
@@ -145,9 +153,13 @@
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
 import { useDownloadStore } from '@/stores/downloads'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import ExportStatusNotice from '@/components/ExportStatusNotice.vue'
 
 const downloadStore = useDownloadStore()
+const drawerSwipe = useSwipeDismiss(() => {
+  if (downloadStore.isDrawerOpen) downloadStore.toggleDrawer()
+})
 
 function formatSpeed(bytesPerSec?: number | null): string {
   if (!bytesPerSec || bytesPerSec <= 0) return '0 KB/s'

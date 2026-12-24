@@ -49,11 +49,21 @@ class NetworkHelper(context: Context) {
                     super.write(source,byteCount)
                 }
             }.buffer()
-            original.body?.writeTo(sink); sink.flush()
+            val reqBody = original.body
+            reqBody?.writeTo(sink); sink.flush()
+            val serializedHeaders = JSONArray()
+            for (header in original.headers) {
+                serializedHeaders.put(JSONArray(listOf(header.first, header.second)))
+            }
+            if (reqBody != null && original.header("Content-Type") == null) {
+                reqBody.contentType()?.let { mediaType ->
+                    serializedHeaders.put(JSONArray(listOf("Content-Type", mediaType.toString())))
+                }
+            }
             val payload = JSONObject().put("url", original.url.toString()).put("method", original.method)
                 .put("followRedirects",chain.followRedirects).put("followSslRedirects",chain.followSslRedirects)
                 .put("readTimeoutMillis",chain.readTimeoutMillis())
-                .put("headers", JSONArray(original.headers.map { JSONArray(listOf(it.first, it.second)) }))
+                .put("headers", serializedHeaders)
                 .put("body", Base64.encodeToString(body.readByteArray(), Base64.NO_WRAP))
             val response = exchange(payload)
             if (response.has("error")) throw SourceGatewayException(response.getString("error"),response.optString("url",original.url.toString()))

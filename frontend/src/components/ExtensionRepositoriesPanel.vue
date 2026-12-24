@@ -69,16 +69,15 @@
           </div>
 
           <div class="anikku-repo-actions">
-            <a
-              :href="repoWebsite(repository)"
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
               class="anikku-repo-action-btn"
               :title="$t('ui.open_source_website')"
               :aria-label="$t('ui.open_source_website')"
+              @click="openRepoWebsite(repository)"
             >
               <ExternalLink :size="20" aria-hidden="true" />
-            </a>
+            </button>
 
             <button
               type="button"
@@ -141,7 +140,15 @@
         :aria-label="$t('ui.add_repository')"
         @click.self="closeAddDialog"
       >
-        <form class="anikku-add-repo-dialog" @submit.prevent="submitAddRepo">
+        <form
+          class="anikku-add-repo-dialog"
+          :style="addSwipe.swipeStyle.value"
+          @submit.prevent="submitAddRepo"
+          @touchstart.passive="addSwipe.onTouchStart"
+          @touchmove.passive="addSwipe.onTouchMove"
+          @touchend="addSwipe.onTouchEnd"
+          @touchcancel="addSwipe.onTouchCancel"
+        >
           <h3>{{ $t('ui.add_repository') }}</h3>
           <p class="anikku-add-repo-desc">{{ $t('ui.add_repository_hint') }}</p>
 
@@ -235,12 +242,25 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
 import { api } from '@/api/client'
 import { useNotifications } from '@/stores/notifications'
+import { useVerificationStore } from '@/stores/verification'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type { ExtensionRepository } from '@/types/api'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 const notifications = useNotifications()
+const verification = useVerificationStore()
 const emit = defineEmits<{ changed: []; close: [] }>()
+
+function openRepoWebsite(repository: ExtensionRepository) {
+  const url = repoWebsite(repository)
+  if (!url) return
+  if (verification.canOpenWebView) {
+    void verification.openWebView(url)
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+}
 
 const repositories = ref<ExtensionRepository[]>([])
 const loading = ref(false)
@@ -256,6 +276,9 @@ const urlInput = ref<HTMLInputElement | null>(null)
 
 const pendingApproval = ref<ExtensionRepository | null>(null)
 const pendingDelete = ref<ExtensionRepository | null>(null)
+const addSwipe = useSwipeDismiss(() => {
+  if (!importing.value) closeAddDialog()
+})
 
 function repoMeta(repository: ExtensionRepository): Record<string, unknown> {
   const raw = (repository as unknown as { metadata_json?: string }).metadata_json

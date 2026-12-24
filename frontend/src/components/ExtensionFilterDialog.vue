@@ -8,7 +8,14 @@
       :aria-label="$t('ui.extension_filters')"
       @click.self="$emit('close')"
     >
-      <div class="ext-modal-sheet">
+      <div
+        class="ext-modal-sheet"
+        :style="swipe.swipeStyle.value"
+        @touchstart.passive="swipe.onTouchStart"
+        @touchmove.passive="swipe.onTouchMove"
+        @touchend="swipe.onTouchEnd"
+        @touchcancel="swipe.onTouchCancel"
+      >
         <header class="ext-modal-header">
           <button
             type="button"
@@ -81,13 +88,15 @@ import { ArrowLeft } from 'lucide-vue-next'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { getLanguageInfo, normalizeLangCode } from '@/utils/languages'
 import { language } from '@/utils/locale'
+import { useSwipeDismiss } from '@/utils/swipeDismiss'
 
 const props = defineProps<{
   open: boolean
   languages: string[]
 }>()
 
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
+const swipe = useSwipeDismiss(() => emit('close'))
 
 const filters = useExtensionFiltersStore()
 
