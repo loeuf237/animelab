@@ -682,7 +682,12 @@ class NativePluginManager:
         self.reload()
         return {**self.list_plugins(), "errors": errors}
 
-    async def install_from_repository(self, plugin_id: str) -> dict[str, Any]:
+    async def install_from_repository(
+        self,
+        plugin_id: str,
+        *,
+        _install_companions: bool = True,
+    ) -> dict[str, Any]:
         self._ensure_loaded()
         import httpx
 
@@ -751,6 +756,31 @@ class NativePluginManager:
             self.trust_store.approve(manifest.id, dir_sha, fmt="python", origin="installed")
 
         self.reload()
+
+        if _install_companions and manifest.kind == "source":
+            companion_id = f"{manifest.id}-extractor"
+            companion_entry = self._remote_index.get(companion_id)
+            companion_rec = self._records.get(companion_id)
+            if (
+                isinstance(companion_entry, dict)
+                and str(companion_entry.get("kind") or "") == "extractor"
+                and companion_entry.get("downloadUrl")
+                and (
+                    companion_rec is None
+                    or companion_rec.get("origin") == "remote"
+                    or bool(companion_rec.get("updateAvailable"))
+                )
+            ):
+                try:
+                    await self.install_from_repository(companion_id, _install_companions=False)
+                except Exception as exc:
+                    logger.warning(
+                        "Companion extractor '%s' auto-install failed after installing '%s': %s",
+                        companion_id,
+                        manifest.id,
+                        exc,
+                    )
+
         return self._records.get(manifest.id, {"id": manifest.id})
 
     def import_local_json(self, content: str, *, filename: str = "source.json") -> dict[str, Any]:

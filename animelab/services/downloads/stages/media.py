@@ -85,7 +85,7 @@ class MediaPipeline:
         profile = json.loads(task.outputProfileJson)
         media_info = json.loads(task.mediaJson or '{}')
         needs_separate_audio = (
-            profile.get('mode') == 'ORIGINAL'
+            profile.get('mode') in ('ORIGINAL', 'MKV_SOFT', 'MP4_HARD')
             and (
                 'separate_audio' in (media_info.get('requirements') or ())
                 or any(
