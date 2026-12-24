@@ -754,6 +754,8 @@
   "remove_imported_list": "Importierte Liste entfernen",
   "remove_the_corrupted_file_and_restart_with_a_fre": "Beschädigte Datei entfernen und mit einem neuen Direktlink neu starten",
   "removed_from_the_repository_this_extension_may_n": "Aus dem Repository entfernt: Diese Erweiterung funktioniert möglicherweise nicht mehr.",
+  "reorder_feed": "Feed neu anordnen",
+  "reorder_feed_hint": "Verschiebe deine Quellen, um die Anzeigereihenfolge im Feed anzupassen.",
   "report_a_bug": "Fehler melden",
   "reported_broken": "Als defekt gemeldet",
   "repositories_coexist_cleanly_disabling_one_does": "Repositories bestehen sauber nebeneinander. Das Deaktivieren eines Repositorys deinstalliert seine Erweiterungen nicht.",

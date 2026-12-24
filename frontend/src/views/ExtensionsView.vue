@@ -13,11 +13,10 @@
         <button
           type="button"
           class="anikku-topbar-icon-btn"
-          :class="{ active: isSearchOpen || Boolean(searchQuery) }"
-          :aria-label="$t('ui.search')"
-          :title="$t('ui.search')"
+          :aria-label="$t('ui.open_search')"
+          :title="$t('ui.open_search')"
           data-testid="extensions-search-toggle"
-          @click="isSearchOpen = !isSearchOpen"
+          @click="emit('open-palette')"
         >
           <Search :size="19" aria-hidden="true" />
         </button>
@@ -125,7 +124,7 @@
     </div>
 
     <template v-if="ecosystem === 'aniyomi' && !isStandardAndroid">
-      <label v-if="isSearchOpen || searchQuery" class="explorer-search">
+      <label class="explorer-search">
         <span>{{ $t('ui.search_extensions') }}</span>
         <input
           v-model="searchQuery"
@@ -424,6 +423,7 @@ import { useStartupStore } from '@/stores/startup'
 import AndroidExtensionsPanel from '@/components/AndroidExtensionsPanel.vue'
 import ExtensionRepositoriesPanel from '@/components/ExtensionRepositoriesPanel.vue'
 
+const emit = defineEmits<{ (event: 'open-palette'): void }>()
 const route = useRoute()
 const router = useRouter()
 const startupStore = useStartupStore()
@@ -613,7 +613,6 @@ const verification = useVerificationStore()
 const extensionFilters = useExtensionFiltersStore()
 const { t: tUi } = useI18n()
 
-const isSearchOpen = ref(true)
 const isTopMenuOpen = ref(false)
 const isFilterDialogOpen = ref(false)
 const isDirectoryModalOpen = ref(false)

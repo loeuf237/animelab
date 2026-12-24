@@ -338,10 +338,11 @@ class WebViewVerification:
 
     async def cookies(self, service, job):
         if self.desktop_closed(job):
-            records = getattr(job.get('window'), 'get_cookie_records', None)
+            win = job.get('window')
+            records = getattr(win, 'get_cookie_records', None)
             if records:
                 final_records = await asyncio.to_thread(records)
-                if final_records:
+                if final_records or getattr(win, 'persistent_cookie_store', False):
                     job['capturedCookies'] = final_records
                     return final_records
             if 'capturedCookies' not in job:

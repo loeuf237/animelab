@@ -628,9 +628,22 @@ const status = (value: string) => {
 }
 
 async function reload() {
-  const next = await api.androidExtensions()
-  recordSeenActive(next)
-  state.value = next
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const next = await api.androidExtensions()
+      recordSeenActive(next)
+      state.value = next
+      error.value = ''
+      return
+    } catch (failure) {
+      const code = (failure as { code?: string } | null)?.code
+      if (attempt === 0 && code === 'extension_runtime_unavailable') {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        continue
+      }
+      throw failure
+    }
+  }
 }
 
 async function silentSync() {

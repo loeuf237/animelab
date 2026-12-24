@@ -59,3 +59,15 @@ export function canFallbackToImageProxy(
 ): boolean {
   return isRemoteHttpUrl(rawUrl) && !(currentSrc || '').trim().startsWith('/api/media/image-proxy')
 }
+
+export function siteFaviconUrl(siteUrl?: string | null): string {
+  const trimmed = (siteUrl || '').trim()
+  if (!isRemoteHttpUrl(trimmed)) return ''
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase()
+    if (!host || host === 'localhost' || host.endsWith('.local')) return ''
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`
+  } catch {
+    return ''
+  }
+}

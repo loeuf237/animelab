@@ -754,6 +754,8 @@
   "remove_imported_list": "Remover lista importada",
   "remove_the_corrupted_file_and_restart_with_a_fre": "Remover o arquivo corrompido e reiniciar com um novo link direto",
   "removed_from_the_repository_this_extension_may_n": "Removida do repositório: esta extensão pode não funcionar mais.",
+  "reorder_feed": "Reordenar feed",
+  "reorder_feed_hint": "Mova suas fontes para personalizar a ordem de exibição no feed.",
   "report_a_bug": "Relatar um bug",
   "reported_broken": "Reportada como quebrada",
   "repositories_coexist_cleanly_disabling_one_does": "Os repositórios coexistem sem conflitos. Desativar um não desinstala suas extensões.",

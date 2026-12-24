@@ -228,35 +228,44 @@ async def fetch_enriched_anime_detail(
     if not fetch_url or not fetch_url.startswith(("http://", "https://")):
         return None
 
-    # 1. Offline-first fast path for library entries with a saved snapshot
-    if not refresh and fav is not None and snapshot is not None:
-        resolved_source = snapshot.source or fav.source or source
+    def _serve_snapshot() -> Optional[Dict[str, Any]]:
+        if snapshot is None:
+            return None
+        resolved_source = snapshot.source or (fav.source if fav else None) or source
         syntactic_ok = (
             _is_seanime_reference(fetch_url, resolved_source)
             or resolved_source.lower().startswith("seanime:")
             or is_safe_url(fetch_url, require_dns=False)
         )
-        if syntactic_ok:
+        if not syntactic_ok:
+            return None
+        try:
+            cached_detail = AnimeDetail.model_validate(json.loads(snapshot.detailJson))
+            cached_detail.source = resolved_source
             try:
-                cached_detail = AnimeDetail.model_validate(json.loads(snapshot.detailJson))
-                cached_detail.source = resolved_source
-                try:
-                    source_name = source_registry.get(resolved_source).name
-                except Exception:
-                    source_name = snapshot.sourceName or resolved_source
-                cached_at = snapshot.updatedAt.isoformat() if snapshot.updatedAt else None
-                return _build_enriched_detail_payload(
-                    detail=cached_detail,
-                    source=resolved_source,
-                    source_name=source_name,
-                    lookup_urls=lookup_urls,
-                    fetch_url=fetch_url,
-                    fav=fav,
-                    from_cache=True,
-                    cached_at=cached_at,
-                )
-            except Exception as exc:
-                logger.debug("Corrupt or unreadable cached snapshot for '%s': %s", fetch_url, exc)
+                source_name = source_registry.get(resolved_source).name
+            except Exception:
+                source_name = snapshot.sourceName or resolved_source
+            cached_at = snapshot.updatedAt.isoformat() if snapshot.updatedAt else None
+            return _build_enriched_detail_payload(
+                detail=cached_detail,
+                source=resolved_source,
+                source_name=source_name,
+                lookup_urls=lookup_urls,
+                fetch_url=fetch_url,
+                fav=fav,
+                from_cache=True,
+                cached_at=cached_at,
+            )
+        except Exception as exc:
+            logger.debug("Corrupt or unreadable cached snapshot for '%s': %s", fetch_url, exc)
+            return None
+
+    # 1. Offline-first fast path for library entries with a saved snapshot
+    if not refresh and fav is not None and snapshot is not None:
+        cached_payload = _serve_snapshot()
+        if cached_payload is not None:
+            return cached_payload
 
     # 2. Live online path (explicit refresh, non-favorite, or first-time load)
     if is_seanime:
@@ -267,6 +276,10 @@ async def fetch_enriched_anime_detail(
         syntactic_safe = is_safe_url(fetch_url, require_dns=False)
 
     if not url_safe:
+        if not refresh and snapshot is not None and syntactic_safe:
+            cached_payload = _serve_snapshot()
+            if cached_payload is not None:
+                return cached_payload
         if refresh and snapshot is not None and syntactic_safe:
             raise HTTPException(
                 status_code=503,
@@ -280,7 +293,17 @@ async def fetch_enriched_anime_detail(
             source = detected_source
 
     provider = source_registry.get(source)
-    detail = await provider.get_anime_detail(fetch_url)
+    try:
+        detail = await provider.get_anime_detail(fetch_url)
+    except VerificationRequired:
+        raise
+    except Exception as exc:
+        if not refresh and snapshot is not None:
+            logger.debug("Live detail fetch failed for '%s', serving offline snapshot: %s", fetch_url, exc)
+            cached_payload = _serve_snapshot()
+            if cached_payload is not None:
+                return cached_payload
+        raise
 
     if not detail:
         return None
@@ -326,13 +349,13 @@ async def api_anime_detail(
     if not fetch_url or not fetch_url.startswith(("http://", "https://")):
         raise HTTPException(status_code=400, detail="URL d'animé invalide ou non sécurisée")
 
-    has_library_snapshot = fav is not None and snapshot is not None
+    has_any_snapshot = snapshot is not None
     if not _is_seanime_reference(url, source):
-        if is_seanime and has_library_snapshot and not refresh:
+        if is_seanime and has_any_snapshot and not refresh:
             pass
         elif not is_safe_url(fetch_url, require_dns=False):
             raise HTTPException(status_code=400, detail="URL d'animé invalide ou non sécurisée")
-        elif not refresh and not has_library_snapshot and not is_safe_url(fetch_url):
+        elif not refresh and not has_any_snapshot and not is_safe_url(fetch_url):
             raise HTTPException(status_code=400, detail="URL d'animé invalide ou non sécurisée")
 
     res = await fetch_enriched_anime_detail(url, source, refresh=refresh)

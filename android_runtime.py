@@ -179,6 +179,7 @@ def extension_http(payload):
 
 class VerificationWindow:
     _seeds = {}
+    persistent_cookie_store = True
 
     @classmethod
     def seed_cookies(cls, url, cookies, bridge):
