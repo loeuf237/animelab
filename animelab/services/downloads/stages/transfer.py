@@ -293,6 +293,10 @@ class TransferWorker:
 
                         transition(task, DownloadStatus.RETRYING)
                         task.error = f"Erreur serveur hébergeur: {str(e)}. Reprise ({task.retryCount}/{max_retries})"
+                        logger.warning(
+                            "Download attempt %d/%d failed for %s (phase=%s, source=%s): %s",
+                            task.retryCount, max_retries, task.fileName, task.phase, task.source, e,
+                        )
                         ctx.broadcast_update(task)
                         library_service.save_task(task)
 
@@ -302,6 +306,10 @@ class TransferWorker:
                         transition(task, DownloadStatus.FAILED)
                         task.error = str(e)
                         task.speed = 0
+                        logger.warning(
+                            "Download failed permanently for %s (phase=%s, source=%s): %s",
+                            task.fileName, task.phase, task.source, e,
+                        )
                         ctx.broadcast_update(task)
                         library_service.save_task(task)
                         break
