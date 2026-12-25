@@ -973,4 +973,51 @@ class SeanimeRuntimeFacade:
         )
 
 
+    def eval_script(self, script: str, timeout: float = 30.0) -> str:
+        """Evaluate a pure synchronous JS script in the sandboxed runtime and return stdout."""
+        if self._android is None:
+            try:
+                from java import jclass  # type: ignore[import-not-found]
+
+                self.configure_android(jclass("com.animan.app.SeanimeJsBridge"))
+            except Exception:
+                pass
+        if self._android is not None:
+            raw = str(self._android._bridge.evalScript(script, int(max(3.0, min(timeout, 120.0)) * 1000)))
+            payload = json.loads(raw)
+            if not payload.get("ok"):
+                raise SeanimeRuntimeError(str(payload.get("error") or "Embedded JS execution failed"))
+            return str(payload.get("stdout") or "")
+        from py_mini_racer import MiniRacer
+
+        ctx = MiniRacer()
+        wrapper = (
+            "var __animelab_out = [];\n"
+            "var console = {\n"
+            "  log: function() { __animelab_out.push(Array.prototype.slice.call(arguments).join(' ')); },\n"
+            "  info: function() {}, warn: function() {}, error: function() {}, debug: function() {}\n"
+            "};\n"
+            + script
+            + "\n__animelab_out.join('\\n');"
+        )
+        return str(ctx.eval(wrapper) or "")
+
+
 seanime_runtime = SeanimeRuntimeFacade()
+
+
+def is_embedded_js_available() -> bool:
+    """Return True if an embedded V8/WebView JS evaluator is available in this runtime."""
+    if seanime_runtime._android is None:
+        try:
+            from java import jclass  # type: ignore[import-not-found]
+
+            seanime_runtime.configure_android(jclass("com.animan.app.SeanimeJsBridge"))
+        except Exception:
+            pass
+    return seanime_runtime.is_available()
+
+
+def eval_js_script(script: str, timeout_ms: int = 30_000) -> str:
+    """Execute a pure synchronous JS script in the sandboxed embedded runtime and return stdout."""
+    return seanime_runtime.eval_script(script, timeout=max(3.0, timeout_ms / 1000.0))

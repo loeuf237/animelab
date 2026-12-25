@@ -47,9 +47,14 @@ object VerificationBridge {
                 val raw = WebSettings.getDefaultUserAgent(EngineHost.context)
                 raw.replace("; wv)", ")").replace("Version/4.0 ", "")
             }
-            if (resolved.isNotBlank()) {
-                cachedUserAgent = resolved
-                resolved
+            if (resolved.isNotBlank() && resolved.contains("Android", ignoreCase = true)) {
+                val mobileUa = if (resolved.contains("Mobile", ignoreCase = true)) {
+                    resolved
+                } else {
+                    resolved.replace("Safari/", "Mobile Safari/")
+                }
+                cachedUserAgent = mobileUa
+                mobileUa
             } else {
                 fallbackUserAgent()
             }
@@ -136,7 +141,6 @@ object VerificationBridge {
         val current = currentUrlRef.get()
         return runOnMainSync("CookieManager did not respond") {
             val manager = CookieManager.getInstance()
-            manager.flush()
             val urls = linkedSetOf<String>()
             val apex = apexDomain(url)
             if (apex != null) {
@@ -172,8 +176,11 @@ object VerificationBridge {
                 var remaining = headers.length()
                 if (remaining == 0) ready.countDown()
                 for (index in 0 until headers.length()) {
-                    manager.setCookie(url, headers.getString(index)) { accepted ->
-                        if (!accepted) failure.set(IllegalStateException("WebView refused a source cookie"))
+                    val header = headers.getString(index)
+                    manager.setCookie(url, header) { accepted ->
+                        if (!accepted) {
+                            android.util.Log.w("VerificationBridge", "WebView skipped unsupported cookie on $url")
+                        }
                         remaining -= 1
                         if (remaining == 0) {
                             manager.flush()

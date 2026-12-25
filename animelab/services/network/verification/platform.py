@@ -537,8 +537,12 @@ class WebViewVerification:
             service.transport.adopt_browser_identity(job['url'], await asyncio.to_thread(identity),
                 (job['routeProxy'], job['routeGeneration']))
         # Seed before navigation so the initial document receives the HTTP session.
+        # On persistent native WebView cookie stores (Android CookieManager), never overwrite
+        # live browser cookies with partial engine state before OAuth/SSO or when cookies already
+        # exist in the WebView store.
         seed = getattr(service.webview_opener, 'seed_cookies', None)
-        if seed:
+        skip_seed = bool(getattr(service.webview_opener, 'persistent_cookie_store', False))
+        if seed and not skip_seed:
             await asyncio.to_thread(seed, job['url'], list(snapshot(service.transport, job['url'], visible_only=True).values()))
         opener = service.webview_opener
         kwargs = self._accepted_kwargs(

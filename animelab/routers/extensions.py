@@ -561,11 +561,30 @@ async def add_native_plugin_repo_api(body: NativePluginRepoRequest):
     from animelab.services.sources.plugins import native_plugin_manager
 
     try:
-        return native_plugin_manager.add_repository(
+        added = native_plugin_manager.add_repository(
             body.url, name=body.name, public_key_pem=body.publicKeyPem
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    refresh_errors: list[dict[str, str]] = []
+    installed_extractors: list[dict[str, Any]] = []
+    try:
+        refreshed = await native_plugin_manager.refresh_repositories()
+        refresh_errors.extend(refreshed.get("errors") or [])
+        ext_res = await native_plugin_manager.install_repository_extractors(repo_url=body.url.strip())
+        installed_extractors = list(ext_res.get("installed") or [])
+        refresh_errors.extend(ext_res.get("errors") or [])
+    except Exception as exc:
+        refresh_errors.append({"url": body.url.strip(), "error": str(exc)})
+
+    catalog = native_plugin_manager.list_plugins()
+    return {
+        **added,
+        "plugins": catalog.get("plugins", []),
+        "installedExtractors": installed_extractors,
+        "errors": refresh_errors,
+    }
 
 
 @router.delete("/api/extensions/native/repositories")

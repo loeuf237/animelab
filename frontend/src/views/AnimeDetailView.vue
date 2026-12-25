@@ -1702,7 +1702,7 @@ watch(
 
 onMounted(() => {
   void verification.refresh()
-  void playerStore.loadExternalPlayerConfig()
+  void playerStore.loadExternalPlayerConfig(true)
   if (!downloadStore.tasks.length && typeof downloadStore.fetchTasks === 'function') {
     void downloadStore.fetchTasks()
   }

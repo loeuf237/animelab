@@ -1,5 +1,6 @@
 package com.animan.app
 
+import android.net.Uri
 import android.os.Process
 import com.arthenica.ffmpegkit.FFmpegKit
 import com.arthenica.ffmpegkit.FFmpegKitConfig
@@ -56,7 +57,14 @@ object MediaBridge {
         val state = managed.computeIfAbsent(job) { ManagedState() }
         if (state.cancelled) return result(-1, "", "Media operation cancelled", false)
         val values = JSONArray(arguments)
-        val args = Array(values.length()) { values.getString(it) }
+        val args = Array(values.length()) { index ->
+            val raw = values.getString(index)
+            if (raw.startsWith("content://")) {
+                FFmpegKitConfig.getSafParameterForRead(EngineHost.context, Uri.parse(raw)) ?: raw
+            } else {
+                raw
+            }
+        }
         if (args.contentEquals(arrayOf("-version"))) {
             // The native getter does not invoke the CLI's process-exit path.
             return result(0, "$tool version ${FFmpegKitConfig.getFFmpegVersion()}", "", false)

@@ -106,6 +106,58 @@ object SeanimeJsBridge {
     }
 
     @JvmStatic
+    fun evalScript(script: String, timeoutMs: Long): String {
+        synchronized(execLock) {
+            val boundedMs = timeoutMs.coerceIn(3_000L, 120_000L)
+            val callId = UUID.randomUUID().toString()
+            val pending = PendingCall()
+            pendingCalls[callId] = pending
+            return try {
+                loadBlankPageAndWait(10_000L)
+                val wrapped = buildString(script.length + 768) {
+                    append("(function(){\n")
+                    append("  var __callId = ").append(jsQuote(callId)).append(";\n")
+                    append("  var __out = [];\n")
+                    append("  var console = {\n")
+                    append("    log: function(){ __out.push(Array.prototype.slice.call(arguments).join(' ')); },\n")
+                    append("    info: function(){}, warn: function(){}, error: function(){}, debug: function(){}\n")
+                    append("  };\n")
+                    append("  try {\n")
+                    append(script)
+                    append("\n    window.__animelabSeanimeBridge.resolveCall(__callId, JSON.stringify({ ok: true, stdout: __out.join('\\n') }));\n")
+                    append("  } catch (err) {\n")
+                    append("    var msg = err && err.message ? String(err.message) : String(err);\n")
+                    append("    window.__animelabSeanimeBridge.resolveCall(__callId, JSON.stringify({ ok: false, error: msg }));\n")
+                    append("  }\n")
+                    append("})();")
+                }
+                EngineHost.main.post {
+                    try {
+                        val view = ensureWebView()
+                        view.evaluateJavascript(wrapped, null)
+                    } catch (err: Exception) {
+                        Log.w(TAG, "evalScript dispatch failed", err)
+                        pending.result.set(
+                            JSONObject().put("ok", false).put("error", err.message ?: err.javaClass.simpleName).toString(),
+                        )
+                        pending.latch.countDown()
+                    }
+                }
+                if (!pending.latch.await(boundedMs, TimeUnit.MILLISECONDS)) {
+                    return JSONObject().put("ok", false).put("error", "JS evaluation timed out (${boundedMs / 1000}s)").toString()
+                }
+                pending.result.get() ?: JSONObject().put("ok", false).put("error", "Empty JS evaluation result").toString()
+            } catch (err: Exception) {
+                Log.w(TAG, "evalScript failed", err)
+                JSONObject().put("ok", false).put("error", err.message ?: err.javaClass.simpleName).toString()
+            } finally {
+                pending.cancelled = true
+                pendingCalls.remove(callId)
+            }
+        }
+    }
+
+    @JvmStatic
     fun invoke(invocationJson: String): String {
         synchronized(execLock) {
             val params = JSONObject(invocationJson)

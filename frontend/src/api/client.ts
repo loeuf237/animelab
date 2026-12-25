@@ -1594,7 +1594,12 @@ export const api = {
     url: string
     name?: string
     publicKeyPem?: string
-  }): Promise<{ repositories: import('@/types/extensions').NativePluginRepository[] }> {
+  }): Promise<{
+    repositories: import('@/types/extensions').NativePluginRepository[]
+    plugins?: import('@/types/extensions').NativePluginInfo[]
+    installedExtractors?: import('@/types/extensions').NativePluginInfo[]
+    errors?: Array<{ url?: string; id?: string; error: string }>
+  }> {
     return request('/api/extensions/native/repositories', {
       method: 'POST',
       body: JSON.stringify(payload),

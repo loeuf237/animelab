@@ -17,8 +17,12 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
@@ -150,6 +154,10 @@ class VerificationActivity : AppCompatActivity() {
             "id.",
             "passport.",
             "consent.",
+            "gds.",
+            "myaccount.",
+            "verify.",
+            "challenge.",
         )
         private val NOISE_COOKIE_EXACT = setOf(
             "_ga",
@@ -360,41 +368,52 @@ class VerificationActivity : AppCompatActivity() {
     }
 
     private fun clearCurrentSiteCookies() {
-        val url = activeUrl()
         val manager = CookieManager.getInstance()
-        val targets = linkedSetOf<String>()
-        if (url.isNotBlank()) targets.add(url)
-        if (verificationUrl.isNotBlank()) targets.add(verificationUrl)
-        try {
-            val host = Uri.parse(url).host?.lowercase().orEmpty()
-            if (host.isNotBlank()) {
-                targets.add("https://$host/")
-                val apex = host.split(".").takeLast(2).joinToString(".")
-                if (apex.contains(".")) targets.add("https://$apex/")
-            }
-        } catch (_: Exception) {
+        val restartUrl = verificationUrl.ifBlank { activeUrl() }
+        if (::browser.isInitialized && !browserStopped) {
+            browser.stopLoading()
+            browser.clearCache(true)
+            browser.clearFormData()
+            browser.clearHistory()
         }
-        for (target in targets) {
-            val raw = manager.getCookie(target) ?: continue
-            val host = try { Uri.parse(target).host.orEmpty() } catch (_: Exception) { "" }
-            for (part in raw.split(";")) {
-                val name = part.substringBefore("=").trim()
-                if (name.isEmpty()) continue
-                manager.setCookie(target, "$name=; Max-Age=0; Path=/")
-                if (host.isNotBlank()) {
-                    manager.setCookie(target, "$name=; Max-Age=0; Path=/; Domain=$host")
-                    manager.setCookie(target, "$name=; Max-Age=0; Path=/; Domain=.$host")
+        try {
+            WebStorage.getInstance().deleteAllData()
+        } catch (_: Throwable) {
+        }
+        manager.removeAllCookies {
+            manager.setAcceptCookie(true)
+            if (::browser.isInitialized && !browserStopped) {
+                manager.setAcceptThirdPartyCookies(browser, true)
+            }
+            // Restore AnimeLab's local loopback session cookie so the app UI stays authenticated.
+            val localBase = EngineHost.baseUrl
+            val localToken = EngineHost.token
+            val finishReset = {
+                manager.flush()
+                initialCookies = emptyMap()
+                sawChallenge = false
+                sawAuthFlow = false
+                Toast.makeText(
+                    this,
+                    if (isFrenchLocale()) "Cookies et cache effacés" else "Cookies and cache cleared",
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (::browser.isInitialized && !browserStopped && restartUrl.isNotBlank()) {
+                    currentUrl = restartUrl
+                    urlView.text = restartUrl
+                    browser.loadUrl(restartUrl)
                 }
             }
-        }
-        manager.flush()
-        Toast.makeText(
-            this,
-            if (isFrenchLocale()) "Cookies effacés" else "Cookies cleared",
-            Toast.LENGTH_SHORT,
-        ).show()
-        if (::browser.isInitialized && !browserStopped) {
-            browser.reload()
+            if (localBase.isNotBlank() && localToken.isNotBlank()) {
+                manager.setCookie(
+                    localBase,
+                    "animan_android_session=$localToken; Path=/; HttpOnly; SameSite=Strict",
+                ) {
+                    finishReset()
+                }
+            } else {
+                finishReset()
+            }
         }
     }
 
@@ -674,11 +693,34 @@ class VerificationActivity : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.allowFileAccess = false
             settings.allowContentAccess = false
-            settings.setSupportMultipleWindows(true)
+            settings.setSupportMultipleWindows(false)
             settings.javaScriptCanOpenWindowsAutomatically = true
-            settings.userAgentString = intent.getStringExtra("user_agent") ?: VerificationBridge.userAgent()
+            val requestedUa = intent.getStringExtra("user_agent").orEmpty().trim()
+            val effectiveUa = if (
+                requestedUa.isBlank() ||
+                requestedUa.contains("Windows NT", ignoreCase = true) ||
+                requestedUa.contains("Macintosh", ignoreCase = true) ||
+                requestedUa.contains("X11;", ignoreCase = true) ||
+                !requestedUa.contains("Android", ignoreCase = true)
+            ) {
+                VerificationBridge.userAgent()
+            } else {
+                requestedUa
+            }
+            settings.userAgentString = effectiveUa
+            try {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+                    WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+                }
+            } catch (_: Throwable) {
+                // Keep WebView resilient on older system WebView implementations.
+            }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                     progressBar.progress = newProgress

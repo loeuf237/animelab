@@ -710,13 +710,35 @@ async function togglePlugin(plugin: NativePluginInfo, enabled: boolean) {
 
 async function addRepository() {
   await runAction(async () => {
-    await api.addNativePluginRepo({
+    const res = await api.addNativePluginRepo({
       url: repoUrl.value.trim(),
       publicKeyPem: repoPublicKey.value.trim(),
     })
     repoUrl.value = ''
     repoPublicKey.value = ''
-    await refreshRepositories()
+    if (res.repositories) {
+      repositories.value = res.repositories
+    }
+    if (res.plugins) {
+      plugins.value = res.plugins
+    } else {
+      await fetchCatalog()
+    }
+    const installedCount = (res.installedExtractors || []).length
+    const errs = res.errors || []
+    if (installedCount > 0) {
+      animeStore.homeFeed = null
+    }
+    if (errs.length > 0) {
+      for (const err of errs) {
+        const label = err.url || err.id || 'repository'
+        notifications.notify(`${label}: ${err.error}`, 'error')
+      }
+    } else if (installedCount > 0) {
+      notifications.notify(t('ui.native_auto_update_updated', { p0: installedCount }), 'success')
+    } else {
+      notifications.notify(t('ui.list_refreshed'), 'info')
+    }
   })
 }
 

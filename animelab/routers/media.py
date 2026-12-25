@@ -507,20 +507,43 @@ def _display_track_label(title: str, lang: str, fallback_prefix: str, ordinal: i
     return f"{fallback_prefix} {ordinal}"
 
 
-def _probe_local_media_tracks(file_path: Path) -> dict[str, Any]:
-    """Inspect embedded audio & text subtitle streams of a local MKV/MP4 file via ffprobe (cached)."""
-    container = file_path.suffix.lstrip(".").lower()
-    empty: dict[str, Any] = {"container": container, "audioTracks": [], "embeddedSubtitles": []}
-    if not file_path.is_file():
-        return empty
+def _normalize_media_target(file_or_target: Path | dict[str, Any]) -> Optional[dict[str, Any]]:
+    if isinstance(file_or_target, dict):
+        media_input = str(file_or_target.get("input") or "").strip()
+        cache_key = file_or_target.get("cache_key")
+        if not media_input or not isinstance(cache_key, tuple) or len(cache_key) != 3:
+            return None
+        return file_or_target
+    if not isinstance(file_or_target, Path) or not file_or_target.is_file():
+        return None
     try:
-        st = file_path.stat()
+        st = file_or_target.stat()
     except OSError:
-        return empty
+        return None
     if st.st_size <= 0:
+        return None
+    return {
+        "input": str(file_or_target),
+        "path": file_or_target,
+        "uri": None,
+        "container": file_or_target.suffix.lstrip(".").lower(),
+        "cache_key": (str(file_or_target), st.st_mtime_ns, st.st_size),
+    }
+
+
+def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str, Any]:
+    """Inspect embedded audio & text subtitle streams of a local or SAF-exported MKV/MP4 via ffprobe (cached)."""
+    target = _normalize_media_target(file_or_target)
+    container = (
+        target.get("container") or ""
+        if target is not None
+        else (file_or_target.suffix.lstrip(".").lower() if isinstance(file_or_target, Path) else "")
+    )
+    empty: dict[str, Any] = {"container": container, "audioTracks": [], "embeddedSubtitles": []}
+    if target is None:
         return empty
 
-    cache_key = (str(file_path), st.st_mtime_ns, st.st_size)
+    cache_key = target["cache_key"]
     cached = _LOCAL_TRACKS_CACHE.get(cache_key)
     if cached is not None:
         _LOCAL_TRACKS_CACHE.move_to_end(cache_key)
@@ -532,16 +555,33 @@ def _probe_local_media_tracks(file_path: Path) -> dict[str, Any]:
 
     try:
         proc = media_tools.run(
-            [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file_path)],
+            [ffprobe, "-v", "quiet", "-show_streams", "-show_format", "-of", "json", target["input"]],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=15,
         )
-        if proc.returncode != 0 or not (proc.stdout or "").strip():
+        raw_stdout = (proc.stdout or "").strip()
+        if proc.returncode != 0 or not raw_stdout:
             return empty
-        payload = json.loads(proc.stdout)
+        try:
+            payload = json.loads(raw_stdout)
+        except ValueError:
+            first_brace = raw_stdout.find("{")
+            last_brace = raw_stdout.rfind("}")
+            if first_brace < 0 or last_brace <= first_brace:
+                return empty
+            payload = json.loads(raw_stdout[first_brace : last_brace + 1])
     except Exception:
         return empty
+
+    if not container:
+        fmt_name = str((payload.get("format") or {}).get("format_name") or "").lower()
+        if "matroska" in fmt_name:
+            container = "mkv"
+        elif "mp4" in fmt_name:
+            container = "mp4"
+        elif "webm" in fmt_name:
+            container = "webm"
 
     streams = payload.get("streams") or []
     audio_tracks: list[dict[str, Any]] = []
@@ -617,15 +657,41 @@ def _local_task_file_path(task) -> Optional[Path]:
     return None
 
 
-def _extract_embedded_subtitle_vtt(file_path: Path, stream_index: int) -> bytes:
+def _local_task_media_target(task) -> Optional[dict[str, Any]]:
+    """Return a disk Path target or an Android MediaStore/SAF content:// URI target for probing/remuxing."""
+    disk_path = _local_task_file_path(task)
+    if disk_path is not None:
+        return _normalize_media_target(disk_path)
+    export_uris = _exported_android_uris(task)
+    if export_uris and platform_events.exported_copy_size_handler is not None:
+        uri = export_uris[0]
+        exported_size = platform_events.exported_copy_size(uri)
+        if exported_size is not None and exported_size > 0:
+            name_hint = getattr(task, "fileName", None) or getattr(task, "savePath", None) or ""
+            container = Path(name_hint).suffix.lstrip(".").lower() if name_hint else ""
+            return {
+                "input": uri,
+                "path": None,
+                "uri": uri,
+                "container": container,
+                "cache_key": (uri, 0, int(exported_size)),
+            }
+    return None
+
+
+def _extract_embedded_subtitle_vtt(file_or_target: Path | dict[str, Any], stream_index: int) -> bytes:
     ffmpeg = media_tools.which("ffmpeg")
     if not ffmpeg:
         raise HTTPException(status_code=503, detail="FFmpeg indisponible pour extraire les sous-titres embarqués")
 
-    st = file_path.stat()
+    target_info = _normalize_media_target(file_or_target)
+    if target_info is None:
+        raise HTTPException(status_code=404, detail="Fichier vidéo local introuvable")
+
+    cache_id, mtime_ns, size_bytes = target_info["cache_key"]
     cache_dir = Path(settings.CACHE_DIR) / "local_subtitles"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f"{file_path}:{st.st_mtime_ns}:{st.st_size}:{stream_index}".encode()).hexdigest()[:32]
+    digest = hashlib.sha256(f"{cache_id}:{mtime_ns}:{size_bytes}:{stream_index}".encode()).hexdigest()[:32]
     target = cache_dir / f"{digest}.vtt"
     if target.is_file() and target.stat().st_size > 0:
         return target.read_bytes()
@@ -639,7 +705,7 @@ def _extract_embedded_subtitle_vtt(file_path: Path, stream_index: int) -> bytes:
                 "error",
                 "-y",
                 "-i",
-                str(file_path),
+                target_info["input"],
                 "-map",
                 f"0:{stream_index}",
                 "-c:s",
@@ -650,7 +716,7 @@ def _extract_embedded_subtitle_vtt(file_path: Path, stream_index: int) -> bytes:
             ],
             capture_output=True,
             text=True,
-            timeout=25,
+            timeout=30,
         )
         if proc.returncode != 0 or not tmp_out.is_file():
             raise HTTPException(status_code=500, detail="Impossible d'extraire la piste de sous-titres embarquée")
@@ -668,15 +734,23 @@ def _extract_embedded_subtitle_vtt(file_path: Path, stream_index: int) -> bytes:
         tmp_out.unlink(missing_ok=True)
 
 
-def _remux_local_audio_track(file_path: Path, audio_index: int, audio_codec: str = "") -> Path:
+def _remux_local_audio_track(
+    file_or_target: Path | dict[str, Any],
+    audio_index: int,
+    audio_codec: str = "",
+) -> Path:
     ffmpeg = media_tools.which("ffmpeg")
     if not ffmpeg:
         raise HTTPException(status_code=503, detail="FFmpeg indisponible pour basculer la piste audio")
 
-    st = file_path.stat()
+    target_info = _normalize_media_target(file_or_target)
+    if target_info is None:
+        raise HTTPException(status_code=404, detail="Fichier vidéo local introuvable")
+
+    cache_id, mtime_ns, size_bytes = target_info["cache_key"]
     cache_dir = Path(settings.CACHE_DIR) / "local_audio_remux"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f"{file_path}:{st.st_mtime_ns}:{st.st_size}:a{audio_index}".encode()).hexdigest()[:32]
+    digest = hashlib.sha256(f"{cache_id}:{mtime_ns}:{size_bytes}:a{audio_index}".encode()).hexdigest()[:32]
     target = cache_dir / f"{digest}.mp4"
     if target.is_file() and target.stat().st_size > 0:
         try:
@@ -693,7 +767,7 @@ def _remux_local_audio_track(file_path: Path, audio_index: int, audio_codec: str
         "error",
         "-y",
         "-i",
-        str(file_path),
+        target_info["input"],
         "-map",
         "0:v:0",
         "-map",
@@ -830,8 +904,8 @@ async def resolve_stream(
         except Exception:
             pass
 
-        local_file = _local_task_file_path(local_task)
-        probed = await asyncio.to_thread(_probe_local_media_tracks, local_file) if local_file else {
+        local_target = _local_task_media_target(local_task)
+        probed = await asyncio.to_thread(_probe_local_media_tracks, local_target) if local_target else {
             "container": "",
             "audioTracks": [],
             "embeddedSubtitles": [],
@@ -1204,6 +1278,46 @@ async def stream_video(
         uri = export_uris[0]
         exported_size = platform_events.exported_copy_size(uri)
         if exported_size is not None and exported_size > 0:
+            selected_audio = audioTrack if isinstance(audioTrack, int) else None
+            if selected_audio is not None:
+                media_target = _local_task_media_target(task)
+                if media_target is not None:
+                    probed = await asyncio.to_thread(_probe_local_media_tracks, media_target)
+                    audio_list = probed.get("audioTracks") or []
+                    if selected_audio >= len(audio_list):
+                        raise HTTPException(status_code=404, detail="Piste audio introuvable")
+                    if len(audio_list) > 1 or selected_audio > 0 or (media_target.get("container") == "mkv"):
+                        selected_codec = str(audio_list[selected_audio].get("codec") or "")
+                        remuxed = await asyncio.to_thread(
+                            _remux_local_audio_track, media_target, selected_audio, selected_codec
+                        )
+                        remux_size = remuxed.stat().st_size
+                        remux_type = mimetypes.guess_type(remuxed.name)[0] or "video/mp4"
+
+                        def iter_remux_full():
+                            with open(remuxed, "rb") as f:
+                                while chunk := f.read(65536):
+                                    yield chunk
+
+                        def iter_remux_range(start: int, content_length: int):
+                            with open(remuxed, "rb") as f:
+                                f.seek(start)
+                                remaining = content_length
+                                while remaining > 0:
+                                    data = f.read(min(65536, remaining))
+                                    if not data:
+                                        break
+                                    remaining -= len(data)
+                                    yield data
+
+                        return _serve_byte_stream(
+                            request=request,
+                            range_header=range,
+                            file_size=remux_size,
+                            content_type=remux_type,
+                            iter_full=iter_remux_full,
+                            iter_range=iter_remux_range,
+                        )
             total_export_size = exported_size
             name_hint = getattr(task, "fileName", None) or task.savePath or ""
             content_type = mimetypes.guess_type(name_hint)[0] or "application/octet-stream"
@@ -1228,14 +1342,14 @@ async def stream_embedded_subtitle(task_id: str, stream_idx: int):
     task = _resolve_local_media_record(task_id)
     if not task or stream_idx < 0:
         raise HTTPException(status_code=404, detail="Sous-titre embarqué introuvable")
-    file_path = _local_task_file_path(task)
-    if file_path is None:
+    media_target = _local_task_media_target(task)
+    if media_target is None:
         raise HTTPException(status_code=404, detail="Fichier vidéo local introuvable")
-    probed = await asyncio.to_thread(_probe_local_media_tracks, file_path)
+    probed = await asyncio.to_thread(_probe_local_media_tracks, media_target)
     valid_indices = {s["streamIndex"] for s in probed.get("embeddedSubtitles") or []}
     if stream_idx not in valid_indices:
         raise HTTPException(status_code=404, detail="Piste de sous-titres embarquée invalide")
-    vtt_bytes = await asyncio.to_thread(_extract_embedded_subtitle_vtt, file_path, stream_idx)
+    vtt_bytes = await asyncio.to_thread(_extract_embedded_subtitle_vtt, media_target, stream_idx)
     return Response(
         content=vtt_bytes,
         media_type="text/vtt; charset=utf-8",
@@ -1250,8 +1364,8 @@ async def get_local_media_tracks(task_id: str):
     if not task:
         return {"container": "", "audioTracks": [], "subtitles": []}
     subtitles = await get_subtitles_list(task_id)
-    file_path = _local_task_file_path(task)
-    probed = await asyncio.to_thread(_probe_local_media_tracks, file_path) if file_path else {
+    media_target = _local_task_media_target(task)
+    probed = await asyncio.to_thread(_probe_local_media_tracks, media_target) if media_target else {
         "container": "",
         "audioTracks": [],
         "embeddedSubtitles": [],
@@ -1321,10 +1435,10 @@ async def get_subtitles_list(task_id: str):
                 "default": bool(track.get("default")) or (len(result) == 0 and idx == 0 and not paths),
             })
 
-    # Append embedded text subtitle tracks from local MKV/MP4 files (extracted to WebVTT on demand)
-    file_path = _local_task_file_path(task)
-    if file_path is not None:
-        probed = await asyncio.to_thread(_probe_local_media_tracks, file_path)
+    # Append embedded text subtitle tracks from local or SAF-exported MKV/MP4 files (extracted to WebVTT on demand)
+    media_target = _local_task_media_target(task)
+    if media_target is not None:
+        probed = await asyncio.to_thread(_probe_local_media_tracks, media_target)
         for sub in probed.get("embeddedSubtitles") or []:
             result.append({
                 "kind": "captions",
