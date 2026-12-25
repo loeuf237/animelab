@@ -809,6 +809,44 @@ class NativePluginManager:
         self.reload()
         return {**self.list_plugins(), "errors": errors}
 
+    async def install_repository_extractors(self, repo_url: str | None = None) -> dict[str, Any]:
+        """Auto-install all video extractor plugins advertised by configured (or specific) repositories."""
+        self._ensure_loaded()
+        target_repo = (repo_url or "").strip()
+        installed: list[dict[str, Any]] = []
+        errors: list[dict[str, str]] = []
+
+        with self._lock:
+            remote_entries = list(self._remote_index.values())
+
+        for entry in remote_entries:
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("kind") or "").strip().lower() != "extractor":
+                continue
+            if not entry.get("downloadUrl"):
+                continue
+            if target_repo and str(entry.get("repositoryUrl") or "").strip() != target_repo:
+                continue
+            pid = str(entry.get("id") or "").strip().lower()
+            if not pid:
+                continue
+            with self._lock:
+                rec = self._records.get(pid)
+            if rec is not None:
+                if rec.get("origin") == "local" or rec.get("layer") == "local":
+                    continue
+                if rec.get("origin") != "remote" and not bool(rec.get("updateAvailable")):
+                    continue
+            try:
+                installed_rec = await self.install_from_repository(pid, _install_companions=False)
+                installed.append(installed_rec)
+            except Exception as exc:
+                logger.warning("Auto-install of repository extractor '%s' failed: %s", pid, exc)
+                errors.append({"id": pid, "error": str(exc)})
+
+        return {"installed": installed, "errors": errors}
+
     async def install_from_repository(
         self,
         plugin_id: str,

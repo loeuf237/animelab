@@ -1,6 +1,6 @@
 ---
 name: animelab-release-process
-description: Prepare, validate, tag, and publish unified AnimeLab releases across Windows, Linux, macOS, and Android. Use when asked to bump version numbers, prepare release notes, update README downloads, publish a `v0.*` GitHub release, or optionally scan/submit Android releases to VirusTotal and Google Play Protect.
+description: Prepare, validate, tag, and publish unified AnimeLab releases across Windows, Linux, macOS, and Android. Use when asked to bump version numbers, prepare release notes, update README downloads, publish a `vX.Y.Z` GitHub release, or optionally scan/submit Android releases to VirusTotal and Google Play Protect.
 ---
 
 # AnimeLab Cross-Platform Release Runbook
@@ -30,8 +30,11 @@ Update the version string across every release-validated file (and `versionCode`
 - **Android `core`** (store/donation-friendly clean flavor) MUST be built **before** `sync_release_extensions.py` with `-Panimelab.excludeBundledExtensions=true` and validated with `scripts/android_release.py --flavor core`:
   - Includes the Anikku APK extension runtime (`EXTENSION_RUNTIME_ENABLED = true`)
   - Zero files under `animelab/sources_catalog/`
-  - Zero preconfigured extension repositories (`default_repositories()` returns `[]`) and zero hardcoded repository URLs anywhere in the codebase (no Bas1874, Yuzono, Keiyoushi, etc.)
-- After running `scripts/sync_release_extensions.py` locally, always clean ignored generated files before committing or running unit tests: `git clean -fdx animelab/sources_catalog`.
+  - Zero preconfigured extension repositories (`default_repositories()` returns `[]`) and zero hardcoded third-party site/hoster/repository URLs anywhere in the core codebase.
+- After running `scripts/sync_release_extensions.py` locally, always clean gitignored bundled files while preserving `.gitkeep` before committing or running unit tests:
+  ```bash
+  find animelab/sources_catalog -mindepth 1 ! -name '.gitkeep' -exec rm -rf {} +
+  ```
 
 ## 2. Pre-PR Local Verification
 
@@ -41,7 +44,7 @@ cd frontend && npm run lint && npm run typecheck && npm test && npm run build &&
 uv run --locked ruff check .
 uv run --locked python -m mypy
 uv run --locked python scripts/i18n_sync.py check --strict-all
-uv run --locked python -m pytest tests/test_release_tools.py tests/test_desktop_admin.py tests/test_lazy_boot_invariants.py -q
+uv run --locked python scripts/check.py python -k "test_release_tools or test_desktop_admin or test_lazy_boot_invariants"
 ```
 If Android code, `frontend/dist`, or packaged Python files changed, also run the `waydroid-android-testing` skill locally before opening the PR.
 

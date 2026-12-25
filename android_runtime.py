@@ -71,6 +71,7 @@ def _ensure_browser_verification_configured():
     )
     opener.seed_cookies = lambda url, cookies: VerificationWindow.seed_cookies(url, cookies, verification)
     opener.user_agent = lambda: str(verification.userAgent())
+    opener.persistent_cookie_store = True
     browser_verification.webview_opener = opener
     _configured_bridges.add("browser_verification")
 
@@ -317,15 +318,35 @@ class VerificationWindow:
         cls._write_cookies(url, cookies, bridge)
 
     @staticmethod
+    def _cookie_domain_for_new(host: str, name: str) -> str:
+        clean = (host or "").strip().lower().lstrip(".")
+        if not clean:
+            return clean
+        if name.startswith("__Host-"):
+            return clean
+        parts = [p for p in clean.split(".") if p]
+        is_ip = all(ch.isdigit() or ch == "." for ch in clean) or ":" in clean
+        if len(parts) >= 2 and not is_ip and clean != "localhost":
+            apex = ".".join(parts[-2:])
+            return f".{apex}"
+        return clean
+
+    @staticmethod
     def _write_cookies(url, cookies, bridge):
         headers = []
         for item in cookies:
+            name = str(item.get("name") or "").strip()
+            if not name:
+                continue
             jar = SimpleCookie()
-            jar[item["name"]] = item["value"]
-            cookie = jar[item["name"]]
-            cookie["path"] = item.get("path", "/")
-            if item.get("domain", "").startswith("."): cookie["domain"] = item["domain"]
-            cookie["secure"] = bool(item.get("secure"))
+            jar[name] = item["value"]
+            cookie = jar[name]
+            is_host_prefix = name.startswith("__Host-")
+            is_secure_prefix = name.startswith("__Secure-") or is_host_prefix
+            cookie["path"] = "/" if is_host_prefix else (item.get("path") or "/")
+            if not is_host_prefix and item.get("domain", "").startswith("."):
+                cookie["domain"] = item["domain"]
+            cookie["secure"] = True if is_secure_prefix else bool(item.get("secure"))
             cookie["httponly"] = bool(item.get("httpOnly"))
             if item.get('sameSite'): cookie['samesite'] = item['sameSite']
             if item.get("expires"): cookie["expires"] = formatdate(item["expires"], usegmt=True)
@@ -358,6 +379,9 @@ class VerificationWindow:
         jar = SimpleCookie()
         jar.load(str(self.bridge.cookies(self.url)))
         result = []
+        parsed_url = urlparse(self.url)
+        host = (parsed_url.hostname or '').lower()
+        is_https = parsed_url.scheme == 'https'
         for name, cookie in jar.items():
             matches = [item for item in self.metadata.values() if item['name'] == name]
             if len(matches) > 1:
@@ -366,7 +390,6 @@ class VerificationWindow:
                 result.extend(dict(item) for item in matches)
                 continue
             previous = matches[0] if matches else None
-            host = (urlparse(self.url).hostname or '').lower()
             is_clearance = name in (
                 'cf_clearance',
                 '__cf_bm',
@@ -377,13 +400,16 @@ class VerificationWindow:
                 'reese84',
                 '_abck',
             )
+            default_ttl = 3600 if is_clearance else 86400 * 7
             item = dict(previous) if previous else {
-                'domain': f'.{host}' if (is_clearance and host and not host.startswith('.')) else host,
-                'path': '/' if is_clearance else urlparse(self.url).path or '/',
-                'secure': urlparse(self.url).scheme == 'https', 'httpOnly': True,
-                'expires': int(time.time()) + 3600}
+                'domain': self._cookie_domain_for_new(host, name),
+                'path': '/',
+                'secure': is_https or name.startswith(('__Secure-', '__Host-')),
+                'httpOnly': is_clearance,
+                'expires': int(time.time()) + default_ttl,
+            }
             if previous and previous.get('expires') and previous['expires'] <= time.time():
-                item['expires'] = int(time.time()) + 3600
+                item['expires'] = int(time.time()) + default_ttl
             item.update(name=name, value=cookie.value)
             self.metadata[(item['domain'], item['path'], name)] = item
             result.append(item)

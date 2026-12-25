@@ -40,8 +40,7 @@ for (const width of [360, 1440]) {
     const card = page.locator('.ext-player-card')
     await expect(card).toBeVisible()
     await card.locator('#external-player-preset').selectOption('mpv')
-    await card.getByRole('button', { name: 'Enregistrer le lecteur' }).click()
-
+    // Selecting a non-custom preset auto-saves immediately without requiring the Save button
     await expect(card.locator('[role="status"]')).toContainText('Lecteur externe enregistré.')
     await expect
       .poll(() =>
@@ -49,10 +48,13 @@ for (const width of [360, 1440]) {
           (r) =>
             r.path === '/api/media/external-player/settings' &&
             r.method === 'POST' &&
-            r.body?.preset === 'mpv',
+            r.body?.preset === 'mpv' &&
+            r.body?.preferExternal === false,
         ),
       )
       .toBe(true)
+    await card.getByRole('button', { name: 'Enregistrer le lecteur' }).click()
+    await expect(card.locator('[role="status"]')).toContainText('Lecteur externe enregistré.')
     await noOverflow(page)
   })
 }

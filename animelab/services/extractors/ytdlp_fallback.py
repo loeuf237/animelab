@@ -76,7 +76,11 @@ def _export_session_cookies(target_url: str) -> http.cookiejar.CookieJar | None:
         labels = [p for p in host.split(".") if p]
         if len(labels) >= 2 and parsed.scheme in ("http", "https"):
             apex = ".".join(labels[-2:])
-            urls.extend([f"{parsed.scheme}://www.{apex}/", f"{parsed.scheme}://{apex}/"])
+            urls.extend([
+                f"{parsed.scheme}://www.{apex}/",
+                f"{parsed.scheme}://m.{apex}/",
+                f"{parsed.scheme}://{apex}/",
+            ])
         for u in urls:
             state = source_http.state(u)
             with state.condition:
