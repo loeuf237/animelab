@@ -842,15 +842,12 @@ class ExtensionService:
             if not isinstance(recipe.base_url, str) or not await asyncio.to_thread(is_safe_url, recipe.base_url):
                 raise ValueError("URL de source invalide.")
             from bs4 import BeautifulSoup
-            from animelab.services.extensions.recipes.plans import source_key
-            key = source_key(recipe.pkg, recipe.base_url)
-            api_marker = f'api:{key}' if key in ('franime', 'hanime') else None
             for key, value in recipe.to_dict().items():
                 if key.endswith("selector"):
                     if not isinstance(value, str):
                         raise ValueError("Les sélecteurs doivent être du texte.")
                     if value:
-                        if value == api_marker and key in ('popular_selector', 'latest_selector', 'search_selector', 'episode_list_selector'):
+                        if value.startswith("api:") and key in ('popular_selector', 'latest_selector', 'search_selector', 'episode_list_selector'):
                             continue
                         try:
                             BeautifulSoup("", "html.parser").select(value)

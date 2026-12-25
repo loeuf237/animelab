@@ -70,16 +70,32 @@ for (const width of [320, 360, 390, 412, 768, 769, 900, 1024, 1440])
           await page.locator('.download-tabs > button').nth(index).click()
           await noOverflow(page)
           for (const card of await page.locator('.task-row-card').all()) {
+            const isCompactCompleted =
+              width <= 768 &&
+              (await card.evaluate(
+                (el) =>
+                  el.classList.contains('status-completed') &&
+                  !el.classList.contains('has-export-error'),
+              ))
             const main = await card.locator('.task-col-main').boundingBox()
             const actions = await card.locator('.task-col-actions').boundingBox()
-            expect(main.width).toBeGreaterThan(155)
-            if (width <= 900) expect(actions.y).toBeGreaterThanOrEqual(main.y + main.height - 1)
-            if (width <= 768) expect((await card.boundingBox()).height).toBeLessThan(470)
-            for (const button of await card.locator('.task-col-actions button').all()) {
+            if (isCompactCompleted) {
+              expect(main.width).toBeGreaterThan(120)
+              expect((await card.boundingBox()).height).toBeLessThan(110)
+              expect(actions.x).toBeGreaterThanOrEqual(main.x + main.width - 2)
+            } else {
+              expect(main.width).toBeGreaterThan(155)
+              if (width <= 900) expect(actions.y).toBeGreaterThanOrEqual(main.y + main.height - 1)
+              if (width <= 768) expect((await card.boundingBox()).height).toBeLessThan(470)
+            }
+            for (const button of await card.locator('.task-col-actions button:visible').all()) {
               const box = await button.boundingBox()
-              if (width <= 768) {
+              if (width <= 768 && !isCompactCompleted) {
                 expect(box.height).toBeGreaterThanOrEqual(44)
                 expect(box.width).toBeGreaterThanOrEqual(44)
+              } else if (width <= 768 && isCompactCompleted) {
+                expect(box.height).toBeGreaterThanOrEqual(36)
+                expect(box.width).toBeGreaterThanOrEqual(30)
               }
               expect(box.x).toBeGreaterThanOrEqual(0)
               expect(box.x + box.width).toBeLessThanOrEqual(width + 1)
@@ -88,8 +104,10 @@ for (const width of [320, 360, 390, 412, 768, 769, 900, 1024, 1440])
           if (index === 0) await capture(page, 'downloads', width, lang, theme)
           if (index === 1) {
             await capture(page, 'completed', width, lang, theme)
-            await page.locator('.export-notice summary').click()
-            await expect(page.locator('.export-notice details')).toHaveAttribute('open', '')
+            if (width > 768) {
+              await page.locator('.export-notice summary').click()
+              await expect(page.locator('.export-notice details')).toHaveAttribute('open', '')
+            }
             await noOverflow(page)
           }
         }
@@ -217,7 +235,11 @@ test('mobile actions call the correct APIs, keyboard search and protection detai
   await page.locator('.confirmation-actions button').first().click()
   await page.locator('.download-tabs > button').nth(1).click()
   await expect(page.locator('.download-verification')).toBeHidden()
-  await page.getByRole('button', { name: 'Exporter vers le stockage', exact: true }).click()
+  await page.getByTestId('task-overflow-4').click()
+  await page
+    .getByTestId('task-overflow-menu-4')
+    .getByRole('menuitem', { name: 'Exporter vers le stockage', exact: true })
+    .click()
   await expect
     .poll(() =>
       requests.some((r) => r.path === '/api/system/android/export' && r.body.taskId === '4'),

@@ -1703,6 +1703,9 @@ watch(
 onMounted(() => {
   void verification.refresh()
   void playerStore.loadExternalPlayerConfig()
+  if (!downloadStore.tasks.length && typeof downloadStore.fetchTasks === 'function') {
+    void downloadStore.fetchTasks()
+  }
   fetchDetail()
 })
 onUnmounted(() => animeStore.clearDetail())

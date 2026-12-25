@@ -187,10 +187,29 @@ async def test_filters_reject_unknown_ids_and_foreign_pagination(catalogue, monk
 
 
 @pytest.mark.asyncio
-async def test_franime_api_tags_search_and_pagination(catalogue, monkeypatch):
-    source = AniyomiContainerSource(SourceRecipe(pkg='animeextension.fr.franime', name='FRAnime', base_url='https://franime.fr'))
+async def test_series_api_tags_search_and_pagination(catalogue, monkeypatch):
+    recipe = SourceRecipe(
+        pkg='animeextension.fr.demoseries',
+        name='DemoSeries',
+        base_url='https://demoseries.example',
+        popular_request_path='/api/animes/',
+        popular_selector='api:demoseries',
+        runtime={
+            'catalogue': {
+                'url': '{base}/api/animes/',
+                'kind': 'series',
+                'ttl': 300,
+                'aliases': {},
+                'search_fields': ['title'],
+                'slug_field': 'title',
+                'languages': {'vo': 'VOSTFR', 'vf': 'VF'},
+                'entry_url': '{base}/anime/{slug}?lang={language}&s={season}',
+            },
+        },
+    )
+    source = AniyomiContainerSource(recipe)
     monkeypatch.setattr(extension_service, 'get_container_source_by_id', lambda sid: source)
-    rows = [AnimeResult(id=str(i),title=f'Anime {i:03}',url=f'https://franime.fr/anime/{i}',genres=['Action']) for i in range(70)]
+    rows = [AnimeResult(id=str(i),title=f'Anime {i:03}',url=f'https://demoseries.example/anime/{i}',genres=['Action']) for i in range(70)]
     monkeypatch.setattr(catalogue, 'api_catalogue', AsyncMock(return_value=rows))
     filters = await catalogue.filters(source.pkg)
     first = await catalogue.browse(source.pkg, 'catalogue', 'Anime', [filters['tags'][0]['id']], 'title')
@@ -200,17 +219,46 @@ async def test_franime_api_tags_search_and_pagination(catalogue, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_animesama_multi_group_tags_and_custom_feeds(catalogue, monkeypatch):
-    from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser
-    recipe = SourceRecipe(pkg='eu.kanade.tachiyomi.animeextension.fr.animesama', name='Anime-Sama')
-    AniyomiDexParser._fill_heuristics(recipe)
+async def test_multi_group_tags_and_custom_feeds_with_script_sections(catalogue, monkeypatch):
+    recipe = SourceRecipe(
+        pkg='eu.kanade.tachiyomi.animeextension.fr.democatalog',
+        name='DemoCatalog',
+        base_url='https://democatalog.example',
+        multi_tags=True,
+        popular_request_path='/catalogue/?page={page}',
+        popular_selector='#list_catalog > div',
+        tag_request_path='/catalogue/?genre[]={tag}&page={page}',
+        tag_param='genre[]',
+        filter_tags={'Action': 'Action', 'Drame': 'Drame'},
+        filter_groups=[
+            {'key': 'type', 'label': 'Type', 'param': 'type[]', 'multi': True, 'options': [{'label': 'Anime', 'value': 'Anime'}]},
+            {'key': 'langue', 'label': 'Langue', 'param': 'langue[]', 'multi': True, 'options': [{'label': 'VOSTFR', 'value': 'VOSTFR'}]},
+        ],
+        custom_feeds=[
+            {'id': 'pepites', 'label': 'Pépites', 'path': '/', 'selector': '#containerPepites > div'},
+            {'id': 'classiques', 'label': 'Classiques', 'path': '/', 'selector': '#containerClassiques > div'},
+        ],
+        runtime={
+            'listing_expansion': {
+                'kind': 'script_sections',
+                'entry_path': r'^/catalogue/[^/]+/',
+                'root_depth': 2,
+                'function': 'panneauAnime',
+                'title_selector': 'h1',
+                'image_selector': 'img',
+                'synopsis_selector': 'p',
+                'genre_selector': '.genre',
+                'season_pattern': r'saison(\d+)',
+            },
+        },
+    )
     source = AniyomiContainerSource(recipe)
     monkeypatch.setattr(extension_service, 'get_container_source_by_id', lambda sid: source)
     monkeypatch.setattr(extension_service, 'get_enabled_container_sources', lambda: [source])
 
     sources = catalogue.sources()
-    animesama_desc = next(s for s in sources if s['id'] == recipe.pkg)
-    view_ids = [v['id'] for v in animesama_desc['views']]
+    catalog_desc = next(s for s in sources if s['id'] == recipe.pkg)
+    view_ids = [v['id'] for v in catalog_desc['views']]
     assert 'popular' in view_ids
     assert 'feed:pepites' in view_ids
     assert 'feed:classiques' in view_ids

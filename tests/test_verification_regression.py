@@ -332,3 +332,232 @@ async def test_native_source_preserves_stale_cache_on_network_error_and_warmup_s
         await asyncio.gather(*tasks)
     fresh_refresh.assert_not_awaited()
     stale_refresh.assert_awaited_once()
+
+
+@pytest.mark.parametrize("module_name", [
+    "animelab.desktop.linux_verification_webview",
+    "animelab.desktop.windows_verification_webview",
+])
+def test_desktop_webview_auto_close_blocks_premature_close_across_sources(module_name):
+    import importlib
+
+    mod = importlib.import_module(module_name)
+    evaluate = mod.evaluate_auto_close
+
+    # 1. Generic visitor/analytics/pre-challenge cookies on ANY source must NOT auto-close.
+    initial = {}
+    noise_cookies = [
+        {"name": "__cf_bm", "value": "pre1", "domain": ".anime-site.example", "path": "/"},
+        {"name": "PHPSESSID", "value": "abc", "domain": "anime-site.example", "path": "/"},
+        {"name": "_ga", "value": "GA1.2.3", "domain": ".anime-site.example", "path": "/"},
+    ]
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Anime Site — Episode 1",
+        initial,
+        noise_cookies,
+        False,
+    )
+    assert should_close is False
+    assert saw is False
+
+    # 2. Blank/loading title MUST NOT set saw_challenge=True.
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "",
+        initial,
+        noise_cookies,
+        False,
+    )
+    assert should_close is False
+    assert saw is False
+
+    # 3. Stale pre-existing cf_clearance MUST NOT trigger instant auto-close.
+    stale_initial = {("anime-site.example", "/", "cf_clearance"): "old_token"}
+    stale_current = [{"name": "cf_clearance", "value": "old_token", "domain": ".anime-site.example", "path": "/"}]
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Anime Site — Episode 1",
+        stale_initial,
+        stale_current,
+        False,
+    )
+    assert should_close is False
+
+    # 4. Fresh/changed cf_clearance DOES auto-close on a clean page.
+    fresh_current = [{"name": "cf_clearance", "value": "new_token", "domain": ".anime-site.example", "path": "/"}]
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Anime Site — Episode 1",
+        stale_initial,
+        fresh_current,
+        False,
+    )
+    assert should_close is True
+
+    # 5. Explicit challenge title sets saw_challenge=True; once cleared with meaningful cookie, auto-closes.
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Just a moment...",
+        initial,
+        [{"name": "__cf_bm", "value": "pre1", "domain": ".anime-site.example", "path": "/"}],
+        False,
+    )
+    assert should_close is False
+    assert saw is True
+
+    # Still must not close if only noise cookies changed after challenge.
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Anime Site — Episode 1",
+        initial,
+        [{"name": "__cf_bm", "value": "pre2", "domain": ".anime-site.example", "path": "/"}],
+        saw,
+    )
+    assert should_close is False
+
+    # Meaningful site cookie after explicit challenge clears -> auto-closes.
+    should_close, saw = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/watch/1",
+        "Anime Site — Episode 1",
+        initial,
+        [{"name": "site_verified", "value": "ok", "domain": "anime-site.example", "path": "/"}],
+        saw,
+    )
+    assert should_close is True
+
+    # 6. Login/consent URLs and titles never auto-close even with fresh clearance.
+    should_close, _ = evaluate(
+        "https://anime-site.example/watch/1",
+        "https://anime-site.example/login",
+        "Sign in — Anime Site",
+        initial,
+        fresh_current,
+        True,
+    )
+    assert should_close is False
+
+    # 7. Plugin-declared auth-gated platforms wait for fresh declared auth cookies; generic requires_auth never prematurely closes.
+    auth_initial = {("media-platform.example", "/", "session_id"): "stale_sid"}
+    auth_anon = [
+        {"name": "visitor_pref", "value": "v1", "domain": ".media-platform.example", "path": "/"},
+        {"name": "session_id", "value": "stale_sid", "domain": ".media-platform.example", "path": "/"},
+    ]
+    declared_cookies = frozenset({"session_id", "auth_token"})
+    assert (
+        evaluate(
+            "https://www.media-platform.example/watch/1",
+            "https://www.media-platform.example/watch/1",
+            "Media Platform",
+            auth_initial,
+            auth_anon,
+            False,
+            requires_auth=True,
+            auth_cookies=declared_cookies,
+        )[0]
+        is False
+    )
+    auth_fresh = [*auth_anon, {"name": "auth_token", "value": "fresh_auth", "domain": ".media-platform.example", "path": "/"}]
+    assert (
+        evaluate(
+            "https://www.media-platform.example/watch/1",
+            "https://www.media-platform.example/watch/1",
+            "Media Platform",
+            auth_initial,
+            auth_fresh,
+            False,
+            requires_auth=True,
+            auth_cookies=declared_cookies,
+        )[0]
+        is True
+    )
+    assert (
+        evaluate(
+            "https://www.member-site.example/channel",
+            "https://www.member-site.example/channel",
+            "Member Site",
+            {},
+            [{"name": "unique_id", "value": "123", "domain": ".member-site.example", "path": "/"}],
+            False,
+            requires_auth=True,
+        )[0]
+        is False
+    )
+
+
+@pytest.mark.asyncio
+async def test_chromium_cdp_auto_close_rejects_blank_title_stale_clearance_and_auth_pages():
+    from animelab.services.network.verification.platform import ChromiumVerification
+
+    class FakeProc:
+        def poll(self):
+            return None
+
+    class FakeService:
+        def __init__(self, targets):
+            self._targets = targets
+
+        async def _cdp(self, _job, method, _params=None):
+            assert method == "Target.getTargets"
+            return {"targetInfos": self._targets}
+
+    base_job = {
+        "autoClose": True,
+        "headless": False,
+        "process": FakeProc(),
+        "port_file": "dummy",
+        "created": time.monotonic() - 10.0,
+        "domain": "anime-site.example",
+        "initialCookieValues": {("anime-site.example", "/", "cf_clearance"): "stale"},
+        "capturedCookies": [{"name": "cf_clearance", "value": "stale", "domain": ".anime-site.example", "path": "/"}],
+    }
+
+    # Blank title must NOT set sawChallenge=True.
+    svc = FakeService([{"type": "page", "url": "https://anime-site.example/", "title": ""}])
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is False
+    assert not base_job.get("sawChallenge")
+
+    # Stale cf_clearance must NOT auto-close on clean page.
+    svc._targets = [{"type": "page", "url": "https://anime-site.example/", "title": "Anime Site"}]
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is False
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is False
+
+    # Fresh cf_clearance DOES auto-close after 2 clean ticks.
+    base_job["capturedCookies"] = [{"name": "cf_clearance", "value": "fresh", "domain": ".anime-site.example", "path": "/"}]
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is False  # tick 1
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is True   # tick 2
+
+    # Login page must NOT auto-close even with fresh clearance.
+    base_job["clearTicks"] = 0
+    svc._targets = [{"type": "page", "url": "https://anime-site.example/login", "title": "Connexion"}]
+    assert await ChromiumVerification.ready_to_auto_close(svc, base_job) is False
+
+    # Stale plugin-declared session_id must NOT auto-close; fresh auth_token DOES after 2 ticks.
+    auth_job = {
+        "autoClose": True,
+        "headless": False,
+        "process": FakeProc(),
+        "port_file": "dummy",
+        "created": time.monotonic() - 10.0,
+        "domain": "www.media-platform.example",
+        "requiresAuth": True,
+        "authCookies": ["session_id", "auth_token"],
+        "initialCookieValues": {("media-platform.example", "/", "session_id"): "old_sid"},
+        "capturedCookies": [
+            {"name": "visitor_pref", "value": "anon", "domain": ".media-platform.example", "path": "/"},
+            {"name": "session_id", "value": "old_sid", "domain": ".media-platform.example", "path": "/"},
+        ],
+    }
+    auth_svc = FakeService([{"type": "page", "url": "https://www.media-platform.example/watch/1", "title": "Media Platform"}])
+    assert await ChromiumVerification.ready_to_auto_close(auth_svc, auth_job) is False
+    assert await ChromiumVerification.ready_to_auto_close(auth_svc, auth_job) is False
+    auth_job["capturedCookies"].append({"name": "auth_token", "value": "new_auth", "domain": ".media-platform.example", "path": "/"})
+    assert await ChromiumVerification.ready_to_auto_close(auth_svc, auth_job) is False
+    assert await ChromiumVerification.ready_to_auto_close(auth_svc, auth_job) is True

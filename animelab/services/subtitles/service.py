@@ -157,7 +157,7 @@ def _canonical_vtt_cue(block: str) -> tuple[float, float, str] | None:
 def merge_webvtt_segments(texts: list[str]) -> str:
     """Join HLS WebVTT segments into one monotonic, deduplicated WebVTT file.
 
-    Handles both absolute-timestamp segments (e.g. Lulustream) and relative
+    Handles both absolute-timestamp segments and relative
     segments whose ``X-TIMESTAMP-MAP`` advances per segment (RFC 8216 §3.5).
     """
     from animelab.services.subtitles.timing import shift as _shift_subtitles
@@ -232,7 +232,7 @@ async def fetch_hls_webvtt(client: Any, playlist_text: str, playlist_url: str, *
                 except Exception as exc:
                     status = getattr(getattr(exc, "response", None), "status_code", None)
                     transient_http = status in (408, 429, 500, 502, 503, 504)
-                    # Retry network/timeout errors and transient HTTP statuses (e.g. 503 on Lulustream CDN).
+                    # Retry network/timeout errors and transient HTTP statuses (e.g. 503 on remote CDN).
                     if attempt >= attempts - 1 or (status is not None and not transient_http):
                         raise
                     await asyncio.sleep(0.3 * (attempt + 1))

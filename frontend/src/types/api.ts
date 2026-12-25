@@ -191,6 +191,18 @@ export interface PlaybackTrack {
   kind: string
   srclang: string
   label: string
+  src?: string
+  audioIndex?: number
+  codec?: string
+  channels?: number
+  default?: boolean
+}
+
+export interface LocalMediaTracksResponse {
+  taskId: string
+  container: string
+  audioTracks: import('./index').LocalAudioTrack[]
+  subtitles: import('./index').SubtitleTrack[]
 }
 export interface ExtensionHealth {
   operation: string

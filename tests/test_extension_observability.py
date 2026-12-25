@@ -46,8 +46,24 @@ async def test_versioned_html_reference_corpus(case):
 @pytest.mark.asyncio
 async def test_json_reference_corpus():
     manifest=json.loads((FIXTURES/'manifest.json').read_text())
+    json_runtime = {
+        'search': {
+            'response': 'json',
+            'title': 'name',
+            'link': 'link',
+            'image': 'cover',
+            'relative_prefix': '/anime/stream/',
+            'version': 'DE',
+            'image_replace': ['150x225', '220x330'],
+        }
+    }
     for case in manifest['jsonCases']:
-        source=AniyomiContainerSource(SourceRecipe(pkg='animeextension.de.aniworld',base_url='https://aniworld.example'))
+        source=AniyomiContainerSource(SourceRecipe(
+            pkg='animeextension.de.demojson',
+            base_url='https://demojson.example',
+            search_request_path='/ajax/seriesSearch?keyword={query}',
+            runtime=json_runtime,
+        ))
         source._fetch_html=AsyncMock(return_value=(FIXTURES/case['file']).read_text())
         results=await source.search_anime('river')
         assert len(results)==case['expectedCount'] and results[0].title==case['expectedTitle']

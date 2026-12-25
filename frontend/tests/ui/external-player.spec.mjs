@@ -103,7 +103,11 @@ test('launching an external player from downloads and player modal shows watch p
   const card = page.locator('.task-row-card').first()
   await expect(card).toBeVisible()
 
-  await card.getByRole('button', { name: 'Ouvrir dans un lecteur externe' }).click()
+  await card.getByTestId('task-overflow-301').click()
+  await page
+    .getByTestId('task-overflow-menu-301')
+    .getByRole('menuitem', { name: 'Ouvrir dans un lecteur externe' })
+    .click()
   await expect
     .poll(() =>
       requests.some(

@@ -47,7 +47,7 @@ class HlsAudioTrack:
 def resolve_hls_uri(base_url: str, uri: str) -> str:
     """Resolve a relative HLS URI against *base_url*, inheriting parent auth query params.
 
-    Several HLS CDNs (e.g. Vidzy `/hls/.../master.m3u8?s=...&e=...`) sign the
+    Several HLS CDNs (e.g. `/hls/.../master.m3u8?s=...&e=...`) sign the
     master playlist URL and expect every relative child playlist and segment on
     the same host to carry the same query parameters.
     """

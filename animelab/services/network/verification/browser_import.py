@@ -207,11 +207,11 @@ def _cookie_matches_domains(cookie_domain: str, allowed_domains: set[str]) -> bo
     for target in allowed:
         if clean == target:
             return True
-        # A parent wildcard cookie (e.g. ".youtube.com") applies to its subdomains ("www.youtube.com").
+        # A parent wildcard cookie (e.g. ".media.example") applies to its subdomains ("www.media.example").
         if raw.startswith(".") and target.endswith("." + clean):
             return True
-        # A specific subdomain target (e.g. "m.youtube.com") matches when its base is in allowed.
-        if clean.endswith("." + target) and target != "google.com":
+        # A specific subdomain target (e.g. "m.media.example") matches when its base is in allowed.
+        if clean.endswith("." + target):
             return True
     return False
 
