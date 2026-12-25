@@ -39,9 +39,23 @@ def normalize_subtitles(value: object, base_url: str = "") -> list[dict[str, Any
 
 
 _ISO_639_2_LANGS: frozendict[str, str] = frozendict({
-    "fr": "fra", "en": "eng", "ja": "jpn", "de": "deu",
-    "es": "spa", "it": "ita", "pt": "por", "ar": "ara",
-    "ru": "rus", "zh": "zho", "ko": "kor",
+    "fr": "fra", "fre": "fra",
+    "en": "eng",
+    "ja": "jpn",
+    "de": "deu", "ger": "deu",
+    "es": "spa",
+    "it": "ita",
+    "pt": "por",
+    "ar": "ara",
+    "ru": "rus",
+    "zh": "zho", "chi": "zho",
+    "ko": "kor",
+    "nl": "nld", "dut": "nld",
+    "cs": "ces", "cze": "ces",
+    "el": "ell", "gre": "ell",
+    "ro": "ron", "rum": "ron",
+    "sk": "slk", "slo": "slk",
+    "fa": "fas", "per": "fas",
 })
 _SRT_TIMING_RE = re.compile(r"\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}")
 _SRT_TO_VTT_RE = re.compile(

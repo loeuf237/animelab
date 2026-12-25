@@ -36,7 +36,6 @@ STAGE0_EXACT_PATHS = frozenset({
     "/sources",
     "/search",
     "/anime",
-    "/voiranime",
 })
 
 STAGE0_PREFIXES = (
@@ -129,8 +128,6 @@ def resolve_groups_for_path(path: str) -> tuple[str, ...]:
         or clean.startswith("/api/progress/")
         or clean == "/api/history"
         or clean.startswith("/api/history/")
-        or clean == "/api/voiranime"
-        or clean.startswith("/api/voiranime/")
         or clean == "/api/system"
         or clean.startswith("/api/system/")
         or clean == "/api/watchdog"
@@ -180,8 +177,6 @@ def path_requires_core_services(path: str, method: str = "GET") -> bool:
         or clean.startswith("/api/system/")
         or clean == "/api/watchdog"
         or clean.startswith("/api/watchdog/")
-        or clean == "/api/voiranime"
-        or clean.startswith("/api/voiranime/")
     )
 
 

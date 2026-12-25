@@ -17,7 +17,8 @@ export interface StartupSnapshot {
   preferences: AppPreferences
   currentVersion: string
   runtime: 'android' | 'desktop' | 'web'
-  androidFlavor?: 'full' | 'standard' | null
+  androidFlavor?: 'full' | 'standard' | 'core' | null
+  coreEdition?: boolean
   os: string
   architecture: string
   cpuCores?: number
@@ -57,7 +58,7 @@ export interface UpdateInstallStatus {
     | 'failed'
   version: string | null
   assetName: string | null
-  targetFlavor?: 'full' | 'standard' | null
+  targetFlavor?: 'full' | 'standard' | 'core' | null
   downloadedBytes: number
   totalBytes: number
   percent: number

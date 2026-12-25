@@ -85,11 +85,12 @@ export const usePlayerStore = defineStore('player', () => {
   const isOpen = ref(false)
   const animeTitle = ref('')
   const animeUrl = ref('')
-  const source = ref('french-manga')
+  const source = ref('')
   const currentEpisode = ref<Episode | null>(null)
   const episodes = ref<Episode[]>([])
 
   const videoUrl = ref<string | null>(null)
+  const audioStreamUrl = ref<string | null>(null)
   const subtitles = ref<SubtitleTrack[]>([])
   const selectedSubtitle = ref<string | null>(null)
   const isDownloaded = ref(false)
@@ -246,6 +247,7 @@ export const usePlayerStore = defineStore('player', () => {
     isLoading.value = true
     error.value = null
     videoUrl.value = null
+    audioStreamUrl.value = null
     isHls.value = false
 
     try {
@@ -265,6 +267,10 @@ export const usePlayerStore = defineStore('player', () => {
       const finalUrl = res.streamUrl || res.videoUrl
       if (res && finalUrl) {
         videoUrl.value = finalUrl
+        audioStreamUrl.value =
+          typeof (res as { audioStreamUrl?: unknown }).audioStreamUrl === 'string'
+            ? ((res as { audioStreamUrl?: string }).audioStreamUrl ?? null)
+            : null
         subtitles.value = res.subtitles || []
         chooseSubtitles()
         const downloaded = Boolean(res.isDownloaded)
@@ -330,6 +336,7 @@ export const usePlayerStore = defineStore('player', () => {
     ++mediaEpoch.value
     clearVerification()
     videoUrl.value = null
+    audioStreamUrl.value = null
     error.value = null
     availableQualities.value = {}
     availableServers.value = []
@@ -376,6 +383,7 @@ export const usePlayerStore = defineStore('player', () => {
     ++requestVersion
     isOpen.value = false
     videoUrl.value = null
+    audioStreamUrl.value = null
     currentEpisode.value = null
     error.value = null
     subtitles.value = []
@@ -723,6 +731,7 @@ export const usePlayerStore = defineStore('player', () => {
     currentEpisode,
     episodes,
     videoUrl,
+    audioStreamUrl,
     subtitles,
     selectedSubtitle,
     isDownloaded,

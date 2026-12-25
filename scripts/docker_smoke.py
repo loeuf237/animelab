@@ -53,7 +53,7 @@ def main():
         api(base, '/api/favorites', {'url': 'https://example.invalid/docker-smoke',
                                    'title': 'Docker persistence check', 'autoDownload': False})
         preferences = {'maxConcurrentDownloads': 2, 'globalSpeedLimit': 4096, 'plexOrganization': True,
-                       'selectedUserAgent': 'Chrome', 'voiranimeDefaultServer': 'sibnet'}
+                       'selectedUserAgent': 'Chrome', 'defaultServer': 'sibnet'}
         api(base, '/api/download/settings', preferences)
         fixture = command('exec', '-T', 'animelab', 'python', '-c', '''
 import json, os, subprocess

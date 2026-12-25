@@ -1,7 +1,3 @@
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.sources.french_stream import french_stream_service
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
 import pytest
 import hashlib
 from pathlib import Path
@@ -9,15 +5,13 @@ from urllib.parse import parse_qs, urlparse
 from fastapi.testclient import TestClient
 from run import app
 from animelab.db.database import init_db
-from unittest.mock import AsyncMock
+from animelab.services.sources.registry import source_registry
 
 @pytest.fixture(scope="module")
 def client():
     init_db()
-    from animelab.routers import anime
     with pytest.MonkeyPatch.context() as patch:
-        for source in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-            patch.setattr(source, "get_latest_releases", AsyncMock(return_value=[]))
+        patch.setattr(source_registry, "_natives", {})
         with TestClient(app) as c:
             yield c
 

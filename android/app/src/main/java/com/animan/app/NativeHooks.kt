@@ -6,6 +6,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.MimeTypeMap
+import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -13,11 +14,50 @@ import java.util.concurrent.ConcurrentHashMap
 
 object NativeHooks {
     private var lastNotification = 0L
+    private var lastStructureSignature = ""
     internal val exportLock = Any()
     private val taskStates = ConcurrentHashMap<String, String>()
     @JvmStatic fun ready() {
         EngineHost.ready = true
         EngineHost.main.post { DownloadService.finishIdle(EngineHost.context) }
+    }
+
+    @JvmStatic @Synchronized fun updateDownloads(snapshotJson: String, taskId: String, status: String): Boolean {
+        if (taskId.isNotBlank()) {
+            taskStates[taskId] = status.uppercase()
+        }
+        val snapshot = try {
+            JSONObject(snapshotJson)
+        } catch (_: Exception) {
+            return true
+        }
+        val activeCount = snapshot.optInt("activeCount", 0).coerceAtLeast(0)
+        val pausedCount = snapshot.optInt("pausedCount", 0).coerceAtLeast(0)
+        val aggregateProgress = snapshot.optInt("aggregateProgress", 0).coerceIn(0, 100)
+        val items = snapshot.optJSONArray("items")
+        val sigBuilder = StringBuilder()
+            .append(activeCount).append('|').append(pausedCount)
+        var firstLabel = ""
+        if (items != null) {
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                if (firstLabel.isEmpty()) firstLabel = item.optString("title", item.optString("fileName", ""))
+                sigBuilder.append(';').append(item.optString("id")).append(':').append(item.optString("status"))
+            }
+        }
+        val structureSignature = sigBuilder.toString()
+        val structuralChange = structureSignature != lastStructureSignature
+        EngineHost.activeCount = activeCount
+        EngineHost.pausedCount = pausedCount
+        EngineHost.progress = aggregateProgress
+        EngineHost.label = firstLabel
+        EngineHost.downloadSnapshotJson = snapshotJson
+
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!structuralChange && now - lastNotification < 850L) return true
+        lastNotification = now
+        lastStructureSignature = structureSignature
+        return DownloadService.update(EngineHost.context)
     }
 
     @JvmStatic @Synchronized fun progress(count: Int, percent: Int, label: String, taskId: String, status: String): Boolean {

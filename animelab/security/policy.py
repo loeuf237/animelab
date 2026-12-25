@@ -9,72 +9,27 @@ from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.security")
 
-# Domaines autorisés de référence pour le scraping et les médias
+# Domaines de métadonnées génériques (les domaines de sources proviennent exclusivement des plugins actifs)
 ALLOWED_SCRAPING_DOMAINS = {
-    "french-manga.net",
-    "w16.french-manga.net",
-    "fstream.net",
-    "fs016.lol",
-    "french-stream.net",
-    "vidzy.org",
-    "vidzy.live",
-    "vidzy.cc",
-    "vidzy.lol",
-    "uqload.vc",
-    "fsvid.lol",
-    "voiranime.cx",
-    "voir-anime.to",
-    "voiranime.to",
-    "voiranime.io",
-    "voiranime.homes",
     "api.themoviedb.org",
     "image.tmdb.org",
-    "voembed.net",
-    "vidmoly.to",
-    "streamtape.com",
-    "tapecontent.net",
-    "voe.sx",
-    "johnfullwonder.com",
-    "my.mail.ru",
-    "cloud.mail.ru",
-    "gn1r5n.org",
-    # AnimePahe et miroirs
-    "animepahe.com",
-    "animepahe.org",
-    "animepahe.pw",
-    "animepahe.ru",
-    "animepahe.si",
-    "animepahe.su",
-    "i.animepahe.ru",
-    "i.animepahe.com",
-    "i.animepahe.pw",
-    "i.animepahe.org",
-    "i.animepahe.si",
-    # Hébergeurs et lecteurs Kwik / Pahe
-    "kwik.cx",
-    "kwik.si",
-    "kwik.link",
-    "kwik.top",
-    "pahe.win",
-    "owocdn.top",
-    "uwucdn.top",
-    "nextcdn.org",
-    "kwikcdn.com",
-    # Extensions et hébergeurs populaires
-    "anime-sama.to",
-    "anime-sama.org",
-    "anime-sama.pw",
-    "jetanimes.com",
-    "animesz.xyz",
-    "animevostfr.tv",
+    "themoviedb.org",
 }
 
+
 def get_all_allowed_domains() -> set:
-    """Retourne la liste complète des domaines autorisés incluant les extensions dynamiques actives."""
+    """Retourne la liste complète des domaines autorisés incluant les plugins et extensions actives."""
     domains = set(ALLOWED_SCRAPING_DOMAINS)
     try:
-        from animelab.services.sources.french_stream import french_stream_service
-        domains.update(french_stream_service.get_allowed_domains())
+        from animelab.services.sources.plugins import native_plugin_manager
+
+        domains.update(native_plugin_manager.get_all_allowed_domains())
+    except Exception:
+        pass
+    try:
+        from animelab.services.extractors import extractor_registry
+
+        domains.update(extractor_registry.domains())
     except Exception:
         pass
     try:

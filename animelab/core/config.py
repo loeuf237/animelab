@@ -8,6 +8,13 @@ HOME_DIR = Path.home()
 # Détection de l'environnement Android
 IS_ANDROID = hasattr(sys, "getandroidapilevel") or "ANDROID_ROOT" in os.environ or "chaquopy" in sys.modules
 
+
+def is_core_edition() -> bool:
+    """Return True when running the store-ready Core edition (zero bundled sources/repos)."""
+    if (getenv("ANIMELAB_CORE_EDITION", "") or "").strip().lower() in ("1", "true", "yes"):
+        return True
+    return (getenv("ANIMELAB_ANDROID_FLAVOR", "") or "").strip().lower() == "core"
+
 if IS_ANDROID:
     _data_dir = getenv("ANIMAN_DATA_DIR")
     if not _data_dir:
@@ -63,23 +70,6 @@ class Settings:
     ALLOWED_HOSTS: list[str] = parse_allowed_hosts(getenv("ANIMAN_ALLOWED_HOSTS"))
     SSL_VERIFY: bool = getenv("ANIMAN_SSL_VERIFY", "true").lower() in ("1", "true", "yes")
 
-    # Sources anime
-    BASE_URL: str = getenv("ANIMAN_BASE_URL", "https://w16.french-manga.net")
-    FRENCH_STREAM_PORTAL_URL: str = getenv("ANIMAN_FRENCH_STREAM_PORTAL_URL", "https://fstream.net")
-    FRENCH_STREAM_URL: str = getenv("ANIMAN_FRENCH_STREAM_URL", "https://fs016.lol")
-    FRENCH_STREAM_BACKUP_URLS: list = ["https://fs016.lol", "https://french-stream.net", "https://fstream.net"]
-    VOIR_ANIME_URL: str = getenv("ANIMAN_VOIR_ANIME_URL", "https://voiranime.cx")
-    ANIMEPAHE_URL: str = getenv("ANIMAN_ANIMEPAHE_URL", "https://animepahe.pw")
-    ANIMEPAHE_BACKUP_URLS: list = [
-        "https://animepahe.pw",
-        "https://animepahe.com",
-        "https://animepahe.org",
-    ]
-    ANIMEPAHE_COOKIE: str = getenv("ANIMAN_ANIMEPAHE_COOKIE", "")
-    ANIMEPAHE_USER_AGENT: str = os.getenv(
-        "ANIMAN_ANIMEPAHE_USER_AGENT",
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36 Edg/153.0.0.0"
-    )
     DEFAULT_USER_AGENT: str = os.getenv(
         "ANIMAN_USER_AGENT",
         _default_chrome_user_agent(),
@@ -90,14 +80,10 @@ class Settings:
     MAX_CONCURRENT_DOWNLOADS: int = int(getenv("ANIMAN_MAX_CONCURRENT", "3"))
     CONNECTION_TIMEOUT: float = float(getenv("ANIMAN_CONNECT_TIMEOUT", "15.0"))
     READ_TIMEOUT: float = float(getenv("ANIMAN_READ_TIMEOUT", "30.0"))
-    VOIRANIME_DEFAULT_SERVER: str = getenv("ANIMAN_VOIRANIME_DEFAULT_SERVER", "auto")
 
     # TMDB (The Movie Database)
     TMDB_API_KEY: str = os.getenv("TMDB_API_KEY", "")
     TMDB_ENABLED: bool = getenv("ANIMAN_TMDB_ENABLED", "true").lower() in ("1", "true", "yes")
-
-    # Miroirs VoirAnime
-    VOIRANIME_BACKUP_URLS: list = ["https://voiranime.io", "https://voiranime.homes"]
 
     # Watchdog
     WATCHDOG_INTERVAL_SECONDS: int = int(getenv("ANIMAN_WATCHDOG_INTERVAL", "3600"))

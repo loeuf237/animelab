@@ -76,15 +76,6 @@
             <Download :size="15" />
             {{ isImporting ? $t('ui.importing') : $t('ui.import_repository') }}
           </button>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            :disabled="isImporting"
-            data-testid="seanime-import-bas1874-btn"
-            @click="importBas1874Marketplace"
-          >
-            {{ $t('ui.bas1874_seanime_marketplace') }}
-          </button>
         </form>
 
         <form
@@ -234,7 +225,7 @@
     </div>
     <div v-else-if="filteredExtensions.length === 0" class="glass-panel seanime-empty-state">
       <p v-if="extensions.length === 0">
-        {{ $t('ui.no_seanime_repository_imported_click_bas1874_sea') }}
+        {{ $t('ui.no_seanime_repository_imported') }}
       </p>
       <p v-else>{{ $t('ui.no_seanime_extensions_match_these_filters') }}</p>
     </div>
@@ -550,8 +541,6 @@ import type {
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
-const BAS1874_URL =
-  'https://raw.githubusercontent.com/Bas1874/Seanime-Marketplace/refs/heads/main/Marketplace/Main.json'
 
 const animeStore = useAnimeStore()
 const notifications = useNotifications()
@@ -577,7 +566,7 @@ const isCheckingUpdates = ref(false)
 const isUpdatingAll = ref(false)
 const isSavingConfig = ref(false)
 
-const repoUrl = ref(BAS1874_URL)
+const repoUrl = ref('')
 const manifestUrl = ref('')
 const searchQuery = ref('')
 const viewFilter = ref<'streaming' | 'installed' | 'updates' | 'all'>('streaming')
@@ -676,11 +665,6 @@ async function handleImportRepo() {
   } finally {
     isImporting.value = false
   }
-}
-
-function importBas1874Marketplace() {
-  repoUrl.value = BAS1874_URL
-  void handleImportRepo()
 }
 
 async function handleInstallManifest() {

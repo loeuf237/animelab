@@ -221,8 +221,8 @@ export const api = {
   getUpdateInstallStatus(signal?: AbortSignal) {
     return request<UpdateInstallStatus>('/api/app/updates/install', { signal })
   },
-  installApplicationUpdate(url?: string, targetFlavor?: 'full' | 'standard') {
-    const body: { url?: string; targetFlavor?: 'full' | 'standard' } = {}
+  installApplicationUpdate(url?: string, targetFlavor?: 'full' | 'standard' | 'core') {
+    const body: { url?: string; targetFlavor?: 'full' | 'standard' | 'core' } = {}
     if (url) body.url = url
     if (targetFlavor) body.targetFlavor = targetFlavor
     return request<UpdateInstallStatus>('/api/app/updates/install', {
@@ -626,7 +626,7 @@ export const api = {
 
   async getAnimeDetail(
     url: string,
-    source: string = 'french-manga',
+    source: string = '',
     options?: { refresh?: boolean },
   ): Promise<AnimeDetailResponse> {
     const search = new URLSearchParams()
@@ -885,7 +885,7 @@ export const api = {
         subtitleUrl: payload.subtitleUrl,
         downloadSubtitles: Boolean(payload.downloadSubtitles),
         outputProfile: payload.outputProfile,
-        source: payload.source || 'french-manga',
+        source: payload.source || '',
         selectedServer: payload.selectedServer,
         selectedQuality: payload.selectedQuality,
         scheduledTime: payload.scheduledTime,
@@ -1605,6 +1605,22 @@ export const api = {
 
   async refreshNativePlugins(): Promise<import('@/types/extensions').NativePluginCatalogResponse> {
     return request('/api/extensions/native/refresh', { method: 'POST' })
+  },
+
+  async getNativeAutoUpdateStatus(): Promise<
+    import('@/types/extensions').NativePluginAutoUpdateStatus
+  > {
+    return request('/api/extensions/native/auto-update')
+  },
+
+  async updateNativeAutoUpdate(payload: {
+    enabled?: boolean
+    runNow?: boolean
+  }): Promise<import('@/types/extensions').NativePluginAutoUpdateStatus> {
+    return request('/api/extensions/native/auto-update', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
   },
 
   async installNativePlugin(

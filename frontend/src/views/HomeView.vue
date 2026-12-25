@@ -53,7 +53,7 @@
             item.animeUrl
               ? {
                   path: '/anime',
-                  query: { url: item.animeUrl, source: item.source || 'french-manga' },
+                  query: { url: item.animeUrl, source: item.source || '' },
                 }
               : '/history'
           "
@@ -529,13 +529,7 @@ const RELEASES_PAGE_SIZE = 12
 const visibleCount = ref(RELEASES_PAGE_SIZE)
 const preferences = useSourcePreferences()
 const selectedSource = ref(preferences.defaultSource)
-const releaseTab = ref(
-  preferences.defaultSource === 'all'
-    ? language.value === 'en'
-      ? 'animepahe'
-      : 'french-manga'
-    : preferences.defaultSource,
-)
+const releaseTab = ref(preferences.defaultSource === 'all' ? '' : preferences.defaultSource)
 watch(
   () => preferences.defaultSource,
   (source) => {
@@ -554,12 +548,20 @@ const emit = defineEmits<{
   (e: 'open-palette', q?: string, source?: string): void
 }>()
 
-onMounted(() => {
+onMounted(async () => {
   if (!verification.options && !verification.isRefreshing) {
     void verification.refresh()
   }
-  void animeStore.fetchHomeSummary()
-  void animeStore.fetchHomeFeedForSource(releaseTab.value)
+  await animeStore.fetchHomeSummary()
+  if (!releaseTab.value && enabledNativeSources.value.length > 0) {
+    const langMatch = enabledNativeSources.value.find(
+      (s) => (s.lang || '').toLowerCase() === language.value.toLowerCase(),
+    )
+    releaseTab.value = (langMatch || enabledNativeSources.value[0])!.id
+  }
+  if (releaseTab.value) {
+    void animeStore.fetchHomeFeedForSource(releaseTab.value)
+  }
 })
 
 onUnmounted(() => {
@@ -570,24 +572,14 @@ const enabledExtensions = computed(() => {
   return animeStore.homeFeed?.enabledExtensions ?? animeStore.homeSummary?.enabledExtensions ?? []
 })
 
-const DEFAULT_NATIVE_SOURCE_OPTIONS = [
-  { id: 'french-manga', name: 'French-Manga', lang: 'fr' },
-  { id: 'french-stream', name: 'French-Stream', lang: 'fr' },
-  { id: 'voir-anime', name: 'VoirAnime', lang: 'fr' },
-  { id: 'animepahe', name: 'AnimePahe', lang: 'en' },
-]
-
 const enabledNativeSources = computed(() => {
   const configured =
-    animeStore.homeFeed?.enabledNativeSources ?? animeStore.homeSummary?.enabledNativeSources
-  if (configured !== undefined) {
-    return configured.map((src) => ({
-      id: String(src.id || src.pkg),
-      name: src.name,
-      lang: src.lang,
-    }))
-  }
-  return DEFAULT_NATIVE_SOURCE_OPTIONS
+    animeStore.homeFeed?.enabledNativeSources ?? animeStore.homeSummary?.enabledNativeSources ?? []
+  return configured.map((src) => ({
+    id: String(src.id || src.pkg),
+    name: src.name,
+    lang: src.lang,
+  }))
 })
 
 const favorites = computed<FavoriteItem[]>(() => {
@@ -643,18 +635,6 @@ const currentReleases = computed<AnimeResult[]>(() => {
   if (feed) {
     if (feed.latestReleases && feed.latestReleases[releaseTab.value]) {
       return feed.latestReleases[releaseTab.value]
-    }
-    if (releaseTab.value === 'french-manga') {
-      return feed.latestFrenchManga || []
-    }
-    if (releaseTab.value === 'french-stream') {
-      return feed.latestFrenchStream || []
-    }
-    if (releaseTab.value === 'voir-anime') {
-      return feed.latestVoirAnime || []
-    }
-    if (releaseTab.value === 'animepahe') {
-      return feed.latestAnimePahe || []
     }
     if (feed.extensionsReleases && feed.extensionsReleases[releaseTab.value]) {
       return feed.extensionsReleases[releaseTab.value].releases || []

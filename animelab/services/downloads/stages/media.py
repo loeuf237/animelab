@@ -308,7 +308,7 @@ class MediaPipeline:
                                     "-of", "json", str(candidate)], capture_output=True,
                                    text=True, check=True, timeout=30)
             present = Counter((stream.get("tags", {}).get("title", ""),
-                               stream.get("tags", {}).get("language", "und"))
+                               subtitle_language(stream.get("tags", {}).get("language", "und")))
                               for stream in json.loads(probe.stdout).get("streams", [])
                               if stream.get("codec_type") == "subtitle")
             expected = Counter((track["label"], subtitle_language(track.get("lang"))) for track in tracks)

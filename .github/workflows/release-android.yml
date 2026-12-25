@@ -136,7 +136,7 @@ jobs:
               target.write_bytes(base64.b64decode(os.environ['KEYSTORE_BASE64'], validate=True))
               target.chmod(0o600)
           PY
-      - name: Build installed test target and APK
+      - name: Build Core store-ready APK (zero bundled extensions)
         working-directory: android
         env:
           ANIMAN_ANDROID_STORE_PASSWORD: ${{ secrets.ANIMAN_ANDROID_STORE_PASSWORD }}
@@ -145,6 +145,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y llvm
+          chmod +x gradlew
+          if [ -n "$ANIMAN_ANDROID_KEYSTORE" ]; then
+            ./gradlew :app:assembleCoreRelease -Panimelab.excludeBundledExtensions=true -Panimelab.experimentalApkRuntime=true --stacktrace
+          else
+            ./gradlew :app:assembleCoreValidation -Panimelab.excludeBundledExtensions=true -Panimelab.experimentalApkRuntime=true --stacktrace
+          fi
+      - name: Fetch and merge signed official extensions from animelab-sources
+        run: |
+          python -m pip install --quiet cryptography
+          python scripts/sync_release_extensions.py
+      - name: Build installed test target and APK
+        working-directory: android
+        env:
+          ANIMAN_ANDROID_STORE_PASSWORD: ${{ secrets.ANIMAN_ANDROID_STORE_PASSWORD }}
+          ANIMAN_ANDROID_KEY_PASSWORD: ${{ secrets.ANIMAN_ANDROID_KEY_PASSWORD }}
+          ANIMAN_ANDROID_KEY_ALIAS: ${{ secrets.ANIMAN_ANDROID_KEY_ALIAS }}
+        run: |
           chmod +x gradlew
           runtime_flags=(-Panimelab.experimentalApkRuntime=true)
           echo 'ANIMELAB_EXPERIMENTAL_APK_RUNTIME=true' >> "$GITHUB_ENV"
@@ -161,23 +178,30 @@ jobs:
             cp android/app/build/outputs/apk/full/release/app-full-release.apk android-validation/AnimeLab-Android-under-test.apk
             cp android/app/build/outputs/apk/androidTest/full/release/app-full-release-androidTest.apk android-validation/AnimeLab-instrumentation.apk
             cp android/app/build/outputs/apk/standard/release/app-standard-release.apk android-validation/AnimeLab-Android-standard-under-test.apk
-            python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --optimized --flavor full
-            python scripts/android_release.py android-validation/AnimeLab-Android-standard-under-test.apk android-validation --optimized --flavor standard
+            cp android/app/build/outputs/apk/core/release/app-core-release.apk android-validation/AnimeLab-Android-core-under-test.apk
+            python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --optimized --flavor full --require-bundled-extensions
+            python scripts/android_release.py android-validation/AnimeLab-Android-standard-under-test.apk android-validation --optimized --flavor standard --require-bundled-extensions
+            python scripts/android_release.py android-validation/AnimeLab-Android-core-under-test.apk android-validation --optimized --flavor core
           else
             cp android/app/build/outputs/apk/full/validation/app-full-validation.apk android-validation/AnimeLab-Android-under-test.apk
             cp android/app/build/outputs/apk/androidTest/full/validation/app-full-validation-androidTest.apk android-validation/AnimeLab-instrumentation.apk
             cp android/app/build/outputs/apk/standard/validation/app-standard-validation.apk android-validation/AnimeLab-Android-standard-under-test.apk
-            python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --validation --optimized --flavor full
-            python scripts/android_release.py android-validation/AnimeLab-Android-standard-under-test.apk android-validation --validation --optimized --flavor standard
+            cp android/app/build/outputs/apk/core/validation/app-core-validation.apk android-validation/AnimeLab-Android-core-under-test.apk
+            python scripts/android_release.py android-validation/AnimeLab-Android-under-test.apk android-validation --validation --optimized --flavor full --require-bundled-extensions
+            python scripts/android_release.py android-validation/AnimeLab-Android-standard-under-test.apk android-validation --validation --optimized --flavor standard --require-bundled-extensions
+            python scripts/android_release.py android-validation/AnimeLab-Android-core-under-test.apk android-validation --validation --optimized --flavor core
           fi
           cp android/media-probe/build/outputs/apk/debug/media-probe-debug.apk android-validation/AnimeLab-native-media-probe.apk
           cp android/media-probe/build/outputs/apk/androidTest/debug/media-probe-debug-androidTest.apk android-validation/AnimeLab-native-media-tests.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-validation/AnimeLab-Android-under-test.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-validation/AnimeLab-Android-standard-under-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-validation/AnimeLab-Android-core-under-test.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-under-test.apk
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-standard-under-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 android-validation/AnimeLab-Android-core-under-test.apk
           python scripts/android_apk_size.py android-validation/AnimeLab-Android-under-test.apk --output android-validation/size
           python scripts/android_apk_size.py android-validation/AnimeLab-Android-standard-under-test.apk --output android-validation/size-standard
+          python scripts/android_apk_size.py android-validation/AnimeLab-Android-core-under-test.apk --output android-validation/size-core
       - name: Verify production identity and record signing provenance
         if: env.ANIMAN_ANDROID_KEYSTORE != ''
         run: |
@@ -187,14 +211,14 @@ jobs:
           root = Path('android-validation')
           expected = 'bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5'
           signer = Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0/apksigner'
-          names = ['AnimeLab-Android-under-test.apk', 'AnimeLab-Android-standard-under-test.apk', 'AnimeLab-instrumentation.apk', 'Android-build-info.json']
-          for name in names[:3]:
+          names = ['AnimeLab-Android-under-test.apk', 'AnimeLab-Android-standard-under-test.apk', 'AnimeLab-Android-core-under-test.apk', 'AnimeLab-instrumentation.apk', 'Android-build-info.json']
+          for name in names[:4]:
               cert = subprocess.check_output([str(signer), 'verify', '--print-certs', str(root / name)], text=True)
               if re.findall(r'certificate SHA-256 digest: ([a-f0-9]+)', cert) != [expected]:
                   raise RuntimeError('APK signing identity differs from existing installations')
-          info = json.loads((root / names[3]).read_text())
+          info = json.loads((root / names[4]).read_text())
           info.update(signing_certificate_sha256=expected, signing_method='github_actions', signing_private_key_uploaded=True)
-          (root / names[3]).write_text(json.dumps(info, indent=2) + '\n')
+          (root / names[4]).write_text(json.dumps(info, indent=2) + '\n')
           (root / 'SHA256SUMS.txt').write_text(''.join(hashlib.sha256((root / name).read_bytes()).hexdigest() + '  ' + name + '\n' for name in names))
           PY
       - uses: actions/upload-artifact@v4

@@ -306,7 +306,7 @@ function itemRoute(item: HistoryItem) {
   if (!item.animeUrl) return '/home'
   return {
     path: '/anime',
-    query: { url: item.animeUrl, source: item.source || 'french-manga' },
+    query: { url: item.animeUrl, source: item.source || '' },
   }
 }
 

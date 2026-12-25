@@ -1349,7 +1349,7 @@ function openTaskAnime(task: DownloadTask) {
   if (!task.animeUrl) return
   void router.push({
     path: '/anime',
-    query: { url: task.animeUrl, source: task.source || 'french-manga' },
+    query: { url: task.animeUrl, source: task.source || '' },
   })
 }
 const queuedSourceGroups = computed(() => {

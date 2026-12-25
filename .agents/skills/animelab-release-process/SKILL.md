@@ -23,6 +23,16 @@ Update the version string across every release-validated file (and `versionCode`
    ```
 8. Update `README.md` and `README.fr.md` (badges, latest version, What's New summary, Downloads table/anchors).
 
+## 1.5. Mandatory `animelab-sources` Merge & 3-Flavor Android Policy
+
+- Official AnimeLab sources & extractors live in the dedicated signed repository `loeuf237/animelab-sources` (branch `repo`).
+- **Desktop (`Windows`, `Linux`, `macOS`)**, **Android `full`**, and **Android `standard`** releases MUST automatically run `python scripts/sync_release_extensions.py` before packaging so the latest Ed25519-signed extensions are merged into `animelab/sources_catalog/`. Both `.github/workflows/release-desktop.yml` and `.github/workflows/release-android.yml` enforce this, and `scripts/android_release.py --require-bundled-extensions` fails the build if `bundle_meta.json` is missing.
+- **Android `core`** (store/donation-friendly clean flavor) MUST be built **before** `sync_release_extensions.py` with `-Panimelab.excludeBundledExtensions=true` and validated with `scripts/android_release.py --flavor core`:
+  - Includes the Anikku APK extension runtime (`EXTENSION_RUNTIME_ENABLED = true`)
+  - Zero files under `animelab/sources_catalog/`
+  - Zero preconfigured extension repositories (`default_repositories()` returns `[]`) and zero hardcoded repository URLs anywhere in the codebase (no Bas1874, Yuzono, Keiyoushi, etc.)
+- After running `scripts/sync_release_extensions.py` locally, always clean ignored generated files before committing or running unit tests: `git clean -fdx animelab/sources_catalog`.
+
 ## 2. Pre-PR Local Verification
 
 Run before committing:
@@ -60,7 +70,7 @@ If Android code, `frontend/dist`, or packaged Python files changed, also run the
    ```
 2. Watch `release-desktop.yml`:
    - Keep `macOS media tools` on SHA256-verified static binaries (never revert to `brew install ffmpeg`, which builds from source on Intel runners; fetch via `curl`, as `ffmpeg.martin-riedl.de` rejects Python `urllib` with HTTP 403).
-3. Verify the published non-draft release and all assets (`Windows-x64.zip`, `Linux-x64.tar.gz`, `macOS-arm64-UNTESTED.zip`, `macOS-x64-UNTESTED.zip`, `Android-arm64.apk`, build-info JSONs, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig`):
+3. Verify the published non-draft release and all assets (`AnimeLab-vX.Y.Z-Android-arm64.apk`, `AnimeLab-vX.Y.Z-Android-core-arm64.apk`, `AnimeLab-vX.Y.Z-Android-standard-arm64.apk`, `AnimeLab-vX.Y.Z-Desktop-Windows-x64.zip`, `AnimeLab-vX.Y.Z-Linux-x64.tar.gz`, `AnimeLab-vX.Y.Z-macOS-arm64-UNTESTED.zip`, `AnimeLab-vX.Y.Z-macOS-x64-UNTESTED.zip`, build-info JSONs, `SHA256SUMS.txt`, `SHA256SUMS.txt.sig`):
    ```bash
    gh release view vX.Y.Z --json url,tagName,isDraft,isPrerelease,assets --jq '{url, tagName, isDraft, assets: [.assets[].name]}'
    ```

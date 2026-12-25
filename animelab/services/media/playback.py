@@ -60,7 +60,8 @@ class PlaybackService:
                     from animelab.services.media.local import local_media
                     task=local_media.get(body.taskId)
                 if not task: raise APIProblem('playback_task_missing',status=404,category='not_found')
-                source=task.source or 'french-manga';url=task.animeUrl or 'task:'+task.id
+                source = task.source or ''
+                url = task.animeUrl or 'task:' + task.id
                 number=task.episodeNumber;version=episode_version(task.version)
             if not source or not url:
                 raise APIProblem('playback_identity_missing',category='validation')

@@ -20,7 +20,6 @@ from animelab.core.progressive import (
     resolve_groups_for_path,
 )
 from animelab.services.extensions.service import ExtensionService
-from animelab.services.sources.voiranime import VoirAnimeScrapingService
 
 
 def _sample_path(template: str) -> str:
@@ -56,7 +55,6 @@ def test_every_route_group_endpoint_maps_back_to_its_owning_group():
         ("POST", "/api/system/android/export", True),
         ("POST", "/api/system/android/storage/cleanup", True),
         ("POST", "/api/watchdog/check", True),
-        ("GET", "/api/voiranime/search", True),
     ],
 )
 def test_path_requires_core_services_contract(method: str, path: str, expected: bool):
@@ -111,56 +109,6 @@ async def test_library_stage0_then_mutating_routes_hydrate_core_services(tmp_pat
         assert r2.status_code == 200
         assert loader.core_initialized is True
         assert events.index("ensure_core") < events.index("clear_history_tasks")
-
-
-def test_voiranime_lazy_cache_loads_disk_at_most_once(tmp_path, monkeypatch):
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    cache_file = cache_dir / "latest_voir_anime.json"
-    cache_file.write_text(
-        json.dumps({
-            "timestamp": 1700000000.0,
-            "items": [
-                {
-                    "id": "a1",
-                    "title": "Test Anime",
-                    "url": "https://v6.voiranime.com/anime/test/",
-                    "imageUrl": "https://v6.voiranime.com/img.jpg",
-                    "source": "voir-anime",
-                }
-            ],
-        }),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(settings, "CACHE_DIR", cache_dir)
-
-    read_calls = 0
-    orig_load = json.load
-
-    def tracked_load(*args, **kwargs):
-        nonlocal read_calls
-        read_calls += 1
-        return orig_load(*args, **kwargs)
-
-    monkeypatch.setattr(json, "load", tracked_load)
-
-    service = VoirAnimeScrapingService(lazy=True)
-    assert service._cache_loaded is False
-    assert service.latest_cache == []
-
-    service._ensure_persistent_cache_loaded()
-    assert service._cache_loaded is True
-    assert len(service.latest_cache) == 1
-    assert read_calls == 1
-
-    service._ensure_persistent_cache_loaded()
-    assert read_calls == 1
-
-    # Also verify empty/missing cache marks _cache_loaded=True
-    cache_file.unlink()
-    empty_svc = VoirAnimeScrapingService(lazy=True)
-    empty_svc._ensure_persistent_cache_loaded()
-    assert empty_svc._cache_loaded is True
 
 
 def test_extension_service_lazy_get_allowed_domains_and_alias_sync_android(tmp_path, monkeypatch):

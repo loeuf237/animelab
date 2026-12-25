@@ -176,12 +176,7 @@ watch(
 const results = ref<AnimeResult[]>([])
 const challenges = ref<SourceChallenge[]>([])
 const warnings = ref<{ source: string; message: string; url?: string; domain?: string }[]>([])
-const enabledNativeSources = ref<Array<{ id: string; name: string }>>([
-  { id: 'french-manga', name: 'French-Manga' },
-  { id: 'french-stream', name: 'French-Stream' },
-  { id: 'voir-anime', name: 'VoirAnime' },
-  { id: 'animepahe', name: 'AnimePahe' },
-])
+const enabledNativeSources = ref<Array<{ id: string; name: string }>>([])
 const enabledExtensions = ref<CatalogueSource[]>([])
 const error = ref('')
 const isLoading = ref(false)
@@ -358,7 +353,7 @@ function openAnime(item: AnimeResult) {
   close()
   void router.push({
     path: '/anime',
-    query: { url: item.url, source: item.source || 'french-manga' },
+    query: { url: item.url, source: item.source || '' },
   })
 }
 function onEscape(event: KeyboardEvent) {

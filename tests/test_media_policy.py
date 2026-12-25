@@ -66,6 +66,7 @@ async def test_shared_cover_delivery_remains_available_without_download_grant(mo
 @pytest.mark.parametrize('target', ['key', 'segment'])
 async def test_hls_child_urls_cannot_escape_the_media_policy(monkeypatch, target):
     monkeypatch.setenv('ANIMELAB_SHARED_WORKER', '1')
+    monkeypatch.setenv('ANIMELAB_MEDIA_DOMAINS', 'allowed-media.example')
     visited = []
     class Client:
         async def __aenter__(self): return self
@@ -79,6 +80,6 @@ async def test_hls_child_urls_cannot_escape_the_media_policy(monkeypatch, target
             return httpx.Response(200, text=content, request=httpx.Request('GET', url))
     monkeypatch.setattr(media, '_get_media_async_client', lambda **kwargs: Client())
     with pytest.raises(HTTPException) as error:
-        await media.hls_proxy_playlist(SimpleNamespace(method='GET'), 'https://kwik.cx/main.m3u8')
+        await media.hls_proxy_playlist(SimpleNamespace(method='GET'), 'https://allowed-media.example/main.m3u8')
     assert error.value.status_code == 400
-    assert visited == ['https://kwik.cx/main.m3u8']
+    assert visited == ['https://allowed-media.example/main.m3u8']

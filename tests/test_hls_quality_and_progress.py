@@ -7,10 +7,8 @@ import pytest
 from animelab.media import tools as media_tools
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.services.downloads.manager import download_manager
-from animelab.services.extractors.lulustream import LulustreamExtractor
 from animelab.services.media.hls import parse_hls_master, select_hls_variant, variants_to_quality_map
 from animelab.services.media.integrity import DownloadVerificationService
-from animelab.services.sources.french_manga import scraping_service
 
 
 MULTI_QUALITY_MASTER = """#EXTM3U
@@ -104,61 +102,6 @@ high.m3u8
     bw_variants, _ = parse_hls_master(bw_master, "https://cdn.example/master.m3u8")
     assert select_hls_variant(bw_variants, preferred_quality="1080p").url == "https://cdn.example/high.m3u8"
     assert select_hls_variant(bw_variants, preferred_quality="480p").url == "https://cdn.example/low.m3u8"
-
-
-@pytest.mark.asyncio
-async def test_lulustream_and_french_manga_honor_preferred_quality_and_expose_qualities(monkeypatch):
-    lulu = LulustreamExtractor()
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if "lplaygo.com" in str(request.url):
-            return httpx.Response(
-                200,
-                text='<script>sources: [{file:"https://edge.tnmr.org/master.m3u8"}]</script>',
-            )
-        return httpx.Response(200, text=MULTI_QUALITY_MASTER)
-
-    monkeypatch.setattr(
-        lulu,
-        "create_async_client",
-        lambda headers=None, **_kwargs: httpx.AsyncClient(
-            transport=httpx.MockTransport(handler),
-            headers=headers,
-            trust_env=False,
-        ),
-    )
-
-    res_720 = await lulu.extract("https://lplaygo.com/e/demo", preferred_quality="720p")
-    assert res_720 is not None
-    assert res_720.quality == "720p"
-    assert res_720.video_url == "https://cdn.example/720p/index.m3u8"
-    assert list(res_720.qualities.keys()) == ["1080p", "720p", "360p"]
-
-    class SyncFakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return False
-
-        def get(self, url, **_kwargs):
-            req = httpx.Request("GET", url)
-            if "luplaylu.com" in url or "lplaygo.com" in url:
-                return httpx.Response(
-                    200,
-                    text='<script>sources: [{file:"https://edge.tnmr.org/master.m3u8"}]</script>',
-                    request=req,
-                )
-            return httpx.Response(200, text=MULTI_QUALITY_MASTER, request=req)
-
-    monkeypatch.setattr(scraping_service, "_get_client", lambda **_kwargs: SyncFakeClient())
-    fm_info = scraping_service._extract_lulu_info("https://luplaylu.com/e/demo", preferred_quality="360p")
-    assert fm_info["selectedQuality"] == "360p"
-    assert fm_info["videoUrl"] == "https://cdn.example/360p/index.m3u8"
-    assert json.loads(fm_info["videoQualities"])["720p"] == "https://cdn.example/720p/index.m3u8"
 
 
 @pytest.mark.asyncio

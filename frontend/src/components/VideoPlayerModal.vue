@@ -128,7 +128,10 @@
           @play="onPlay"
           @timeupdate="onTimeUpdate"
           @loadedmetadata="onMetadataLoaded"
-          @pause="checkpoint"
+          @pause="onPause"
+          @seeking="onSeeking"
+          @ratechange="onRateChange"
+          @volumechange="onVolumeChange"
           @ended="onEnded"
           @error="onMediaError"
         >
@@ -143,6 +146,14 @@
             @load="syncSubtitleTracks"
           />
         </video>
+        <audio
+          v-if="playerStore.audioStreamUrl"
+          ref="companionAudioRef"
+          :src="playerStore.audioStreamUrl"
+          preload="auto"
+          crossorigin="anonymous"
+          style="display: none"
+        />
 
         <!-- Loading overlay -->
         <div v-if="playerStore.isLoading" class="player-state-overlay">
@@ -271,6 +282,7 @@ const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 
 const videoRef = ref<HTMLVideoElement | null>(null)
+const companionAudioRef = ref<HTMLAudioElement | null>(null)
 let hlsInstance: Hls | null = null
 let attachedVideo: HTMLVideoElement | null = null
 let markedWatched = false
@@ -307,8 +319,49 @@ function setKeepScreenOn(enabled: boolean) {
   }
 }
 
+function syncCompanionAudio(forceSeek = false) {
+  const video = videoRef.value
+  const audio = companionAudioRef.value
+  if (!video || !audio || !playerStore.audioStreamUrl) return
+  audio.volume = video.volume
+  audio.muted = video.muted
+  if (Number.isFinite(video.playbackRate) && video.playbackRate > 0) {
+    audio.playbackRate = video.playbackRate
+  }
+  if (forceSeek || Math.abs((audio.currentTime || 0) - (video.currentTime || 0)) > 0.35) {
+    try {
+      audio.currentTime = video.currentTime
+    } catch {
+      /* ignore seek before metadata */
+    }
+  }
+}
+
 function onPlay() {
   setKeepScreenOn(true)
+  const audio = companionAudioRef.value
+  if (audio && playerStore.audioStreamUrl) {
+    syncCompanionAudio(true)
+    audio.play().catch(() => {})
+  }
+}
+
+function onPause() {
+  const audio = companionAudioRef.value
+  if (audio && !audio.paused) audio.pause()
+  checkpoint()
+}
+
+function onSeeking() {
+  syncCompanionAudio(true)
+}
+
+function onRateChange() {
+  syncCompanionAudio(false)
+}
+
+function onVolumeChange() {
+  syncCompanionAudio(false)
 }
 
 function syncSubtitleTracks() {

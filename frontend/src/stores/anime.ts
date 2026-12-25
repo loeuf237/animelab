@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
+import { registerProxiedHosts } from '@/utils/media'
 import type {
   AnimeDetailResponse,
   AnimeResult,
@@ -128,22 +129,16 @@ export const useAnimeStore = defineStore('anime', () => {
       recentHistory: partial.recentHistory ?? prev.recentHistory,
       enabledNativeSources: partial.enabledNativeSources ?? prev.enabledNativeSources,
       enabledExtensions: partial.enabledExtensions ?? prev.enabledExtensions,
-      latestFrenchManga:
-        sourceId === 'french-manga'
-          ? (partial.latestFrenchManga ?? prev.latestFrenchManga)
-          : prev.latestFrenchManga,
-      latestFrenchStream:
-        sourceId === 'french-stream'
-          ? (partial.latestFrenchStream ?? prev.latestFrenchStream)
-          : prev.latestFrenchStream,
-      latestVoirAnime:
-        sourceId === 'voir-anime'
-          ? (partial.latestVoirAnime ?? prev.latestVoirAnime)
-          : prev.latestVoirAnime,
-      latestAnimePahe:
-        sourceId === 'animepahe'
-          ? (partial.latestAnimePahe ?? prev.latestAnimePahe)
-          : prev.latestAnimePahe,
+    }
+    for (const src of homeFeed.value.enabledNativeSources || []) {
+      const s = src as unknown as {
+        baseUrl?: string
+        domains?: string[]
+        proxyImages?: boolean
+      }
+      if (s.proxyImages) {
+        registerProxiedHosts([s.baseUrl, ...(s.domains || [])])
+      }
     }
   }
 
@@ -280,7 +275,7 @@ export const useAnimeStore = defineStore('anime', () => {
 
   async function refreshAnimeDetail(
     url: string,
-    source: string = 'french-manga',
+    source: string = '',
     options?: { silent?: boolean; expectedSequence?: number },
   ): Promise<{
     updated: boolean
@@ -358,7 +353,7 @@ export const useAnimeStore = defineStore('anime', () => {
     }
   }
 
-  async function fetchAnimeDetail(url: string, source: string = 'french-manga') {
+  async function fetchAnimeDetail(url: string, source: string = '') {
     const sequence = ++detailSequence
     const verification = useVerificationStore()
     verification.clearPending('anime-detail')

@@ -339,10 +339,9 @@
           v-if="extensions.length === 0"
           type="button"
           class="btn btn-primary"
-          @click="importDefaultRepo"
+          @click="openDirectoryModal"
         >
-          <Zap :size="15" aria-hidden="true" />
-          <span>{{ $t('ui.import_yuzono_anime_repo_in_one_click') }}</span>
+          <span>{{ $t('ui.core_edition_add_repo_cta') }}</span>
         </button>
       </div>
 
@@ -427,19 +426,25 @@ const emit = defineEmits<{ (event: 'open-palette'): void }>()
 const route = useRoute()
 const router = useRouter()
 const startupStore = useStartupStore()
+const isCoreEdition = computed(
+  () =>
+    startupStore.snapshot?.coreEdition === true || startupStore.snapshot?.androidFlavor === 'core',
+)
 const isStandardAndroid = computed(
   () =>
     startupStore.snapshot?.runtime === 'android' &&
+    !isCoreEdition.value &&
     (startupStore.snapshot.androidFlavor === 'standard' ||
       startupStore.snapshot.native?.apkInstallSupported === false),
 )
 function resolveEcosystem(raw: unknown): 'aniyomi' | 'seanime' | 'native' {
   if (raw === 'native') return 'native'
   if (raw === 'seanime') return 'seanime'
+  if (isCoreEdition.value) return 'native'
   return isStandardAndroid.value ? 'seanime' : 'aniyomi'
 }
 const ecosystem = ref<'aniyomi' | 'seanime' | 'native'>(resolveEcosystem(route.query.ecosystem))
-watch([() => route.query.ecosystem, isStandardAndroid], ([val]) => {
+watch([() => route.query.ecosystem, isStandardAndroid, isCoreEdition], ([val]) => {
   ecosystem.value = resolveEcosystem(val)
 })
 function setEcosystem(next: 'aniyomi' | 'seanime' | 'native') {
@@ -603,7 +608,6 @@ async function handleUpdateAll() {
 const activeRepo = ref<any>(null)
 const isLoading = ref(false)
 const isImporting = ref(false)
-const repoUrl = ref('https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json')
 
 const filterLang = ref<'all' | 'fr' | 'active' | 'updates'>('all')
 const searchQuery = ref('')
@@ -794,35 +798,6 @@ async function fetchExtensions(options: { silent?: boolean; skipAndroidReload?: 
     }
   } finally {
     isLoading.value = false
-  }
-}
-
-function importDefaultRepo() {
-  setRepoPreset('https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json')
-  void handleImportRepo()
-}
-
-function setRepoPreset(url: string) {
-  repoUrl.value = url
-}
-
-async function handleImportRepo() {
-  const url = repoUrl.value.trim()
-  if (!url) return
-
-  isImporting.value = true
-  try {
-    const res = await api.importExtensionRepo(url)
-    animeStore.homeFeed = null
-    showToast(
-      `Dépôt "${res.repo_name || 'Anikku'}" importé avec succès (${res.count || 0} extensions) !`,
-      'success',
-    )
-    await fetchExtensions({ silent: true })
-  } catch (e: any) {
-    showToast(e.message || "Échec de l'importation du dépôt.", 'error')
-  } finally {
-    isImporting.value = false
   }
 }
 

@@ -1,6 +1,7 @@
 """Tests for persistent offline library anime detail snapshots and cover image offline cache."""
 import hashlib
 import importlib
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
@@ -21,8 +22,8 @@ from animelab.services.downloads.manager import download_manager
 from animelab.services.extensions.service import extension_service
 from animelab.services.library.service import library_service
 from animelab.services.media.local import local_media
+from animelab.services.sources.registry import source_registry
 from animelab.services.sources.tmdb import tmdb_service
-from animelab.services.sources.voiranime import voiranime_service
 
 database_module = importlib.import_module("animelab.db.database")
 library_module = importlib.import_module("animelab.services.library.service")
@@ -41,7 +42,14 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(database_module, "SessionLocal", factory)
     monkeypatch.setattr(library_module, "SessionLocal", factory)
     monkeypatch.setattr(app_config.settings, "DOWNLOAD_DIR", str(dl_dir))
-    monkeypatch.setattr(app_config.settings, "VOIR_ANIME_URL", "https://voiranime.cx")
+    fake_source = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        domains=["demo-source.example", "mirror-source.example"],
+        get_anime_detail=AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(source_registry, "_natives", {"demo-source": fake_source})
     monkeypatch.setattr(media, "IMAGE_DISK_CACHE_DIR", img_dir)
     monkeypatch.setattr(media, "IMAGE_CACHE", media.OrderedDict())
     monkeypatch.setattr(media, "IMAGE_CACHE_CURRENT_BYTES", 0)
@@ -55,7 +63,7 @@ def isolated_env(tmp_path, monkeypatch):
     app.include_router(library.router)
     app.include_router(media.router)
     with TestClient(app) as client:
-        yield client, dl_dir, img_dir, factory
+        yield client, dl_dir, img_dir, factory, fake_source
 
     with local_media._lock:
         local_media._entries.clear()
@@ -92,14 +100,14 @@ def test_migration_16_creates_anime_detail_snapshots_idempotently(tmp_path):
 def test_library_anime_detail_persists_and_loads_offline_with_live_local_state(
     isolated_env, monkeypatch
 ):
-    client, dl_dir, _, _ = isolated_env
-    anime_url = "https://voiranime.cx/anime/frieren/"
-    library_service.add_favorite(anime_url, "Frieren", source="voir-anime")
+    client, dl_dir, _, _, fake_source = isolated_env
+    anime_url = "https://demo-source.example/anime/frieren/"
+    library_service.add_favorite(anime_url, "Frieren", source="demo-source")
 
     online_detail = AnimeDetail(
         title="Frieren",
         url=anime_url,
-        imageUrl="https://voiranime.cx/frieren.jpg",
+        imageUrl="https://demo-source.example/frieren.jpg",
         synopsis="Après la défaite du roi démon...",
         genres=["Aventure", "Fantaisie"],
         version="VF",
@@ -108,8 +116,8 @@ def test_library_anime_detail_persists_and_loads_offline_with_live_local_state(
                 number=1,
                 title="Épisode 1",
                 version="VF",
-                playerUrl="https://voiranime.cx/anime/frieren/ep-1/",
-                downloadPageUrl="https://voiranime.cx/anime/frieren/ep-1/",
+                playerUrl="https://demo-source.example/anime/frieren/ep-1/",
+                downloadPageUrl="https://demo-source.example/anime/frieren/ep-1/",
             )
         ],
     )
@@ -117,8 +125,8 @@ def test_library_anime_detail_persists_and_loads_offline_with_live_local_state(
     monkeypatch.setattr(security, "_resolve_dns", lambda host: ["93.184.216.34"])
     with patch.object(tmdb_service, "enrich_anime_detail", AsyncMock(return_value=online_detail)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None), \
-         patch.object(voiranime_service, "get_anime_detail", AsyncMock(return_value=online_detail)) as m_get:
-        resp_online = client.get("/api/anime/detail", params={"url": anime_url, "source": "voir-anime"})
+         patch.object(fake_source, "get_anime_detail", AsyncMock(return_value=online_detail)) as m_get:
+        resp_online = client.get("/api/anime/detail", params={"url": anime_url, "source": "demo-source"})
 
     assert resp_online.status_code == 200
     body_online = resp_online.json()
@@ -136,11 +144,11 @@ def test_library_anime_detail_persists_and_loads_offline_with_live_local_state(
 
     # Go completely offline: DNS empty and upstream scraper fails.
     monkeypatch.setattr(security, "_resolve_dns", lambda host: [])
-    with patch.object(voiranime_service, "get_anime_detail", AsyncMock(side_effect=RuntimeError("offline"))):
-        resp_offline = client.get("/api/anime/detail", params={"url": anime_url, "source": "voir-anime"})
+    with patch.object(fake_source, "get_anime_detail", AsyncMock(side_effect=RuntimeError("offline"))):
+        resp_offline = client.get("/api/anime/detail", params={"url": anime_url, "source": "demo-source"})
         resp_mirror = client.get(
             "/api/anime/detail",
-            params={"url": "https://voir-anime.to/anime/frieren/", "source": "voir-anime"},
+            params={"url": "https://mirror-source.example/anime/frieren/", "source": "demo-source"},
         )
 
     assert resp_offline.status_code == 200
@@ -159,10 +167,10 @@ def test_library_anime_detail_persists_and_loads_offline_with_live_local_state(
 
 
 def test_non_library_pin_on_favorite_undo_and_unpinned_pruning(isolated_env, monkeypatch):
-    client, _, _, factory = isolated_env
+    client, _, _, factory, fake_source = isolated_env
     monkeypatch.setattr(security, "_resolve_dns", lambda host: ["93.184.216.34"])
 
-    target_url = "https://voiranime.cx/anime/dandadan/"
+    target_url = "https://demo-source.example/anime/dandadan/"
     detail = AnimeDetail(
         title="Dandadan",
         url=target_url,
@@ -172,25 +180,25 @@ def test_non_library_pin_on_favorite_undo_and_unpinned_pruning(isolated_env, mon
 
     with patch.object(tmdb_service, "enrich_anime_detail", AsyncMock(return_value=detail)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None), \
-         patch.object(voiranime_service, "get_anime_detail", AsyncMock(return_value=detail)):
-        resp = client.get("/api/anime/detail", params={"url": target_url, "source": "voir-anime"})
+         patch.object(fake_source, "get_anime_detail", AsyncMock(return_value=detail)):
+        resp = client.get("/api/anime/detail", params={"url": target_url, "source": "demo-source"})
     assert resp.status_code == 200
     assert resp.json()["isFavorite"] is False
 
     # Adding to library pins the existing snapshot; removing unpins; re-adding re-pins.
     add_res = client.post(
         "/api/favorites",
-        json={"url": target_url, "title": "Dandadan", "source": "voir-anime"},
+        json={"url": target_url, "title": "Dandadan", "source": "demo-source"},
     )
     assert add_res.status_code == 200
 
     # Insert many unpinned snapshots (> limit) and verify Dandadan (pinned) survives pruning.
     for i in range(library_service.MAX_UNPINNED_DETAIL_SNAPSHOTS + 6):
         library_service.save_anime_detail_snapshot(
-            f"https://voiranime.cx/anime/extra-{i}/",
-            "voir-anime",
-            "VoirAnime",
-            {"title": f"Extra {i}", "url": f"https://voiranime.cx/anime/extra-{i}/", "episodes": []},
+            f"https://demo-source.example/anime/extra-{i}/",
+            "demo-source",
+            "DemoSource",
+            {"title": f"Extra {i}", "url": f"https://demo-source.example/anime/extra-{i}/", "episodes": []},
             pinned=False,
         )
 
@@ -204,8 +212,8 @@ def test_non_library_pin_on_favorite_undo_and_unpinned_pruning(isolated_env, mon
 
     # Works completely offline after unpinned eviction!
     monkeypatch.setattr(security, "_resolve_dns", lambda host: [])
-    with patch.object(voiranime_service, "get_anime_detail", AsyncMock(side_effect=RuntimeError("offline"))):
-        offline_resp = client.get("/api/anime/detail", params={"url": target_url, "source": "voir-anime"})
+    with patch.object(fake_source, "get_anime_detail", AsyncMock(side_effect=RuntimeError("offline"))):
+        offline_resp = client.get("/api/anime/detail", params={"url": target_url, "source": "demo-source"})
     assert offline_resp.status_code == 200
     assert offline_resp.json()["fromCache"] is True
 
@@ -214,7 +222,7 @@ def test_non_library_pin_on_favorite_undo_and_unpinned_pruning(isolated_env, mon
     assert (
         client.post(
             "/api/favorites",
-            json={"url": target_url, "title": "Dandadan", "source": "voir-anime"},
+            json={"url": target_url, "title": "Dandadan", "source": "demo-source"},
         ).status_code
         == 200
     )
@@ -225,9 +233,9 @@ def test_non_library_pin_on_favorite_undo_and_unpinned_pruning(isolated_env, mon
 def test_manual_refresh_updates_snapshot_online_and_preserves_snapshot_offline(
     isolated_env, monkeypatch
 ):
-    client, _, _, _ = isolated_env
-    anime_url = "https://voiranime.cx/anime/solo-leveling/"
-    library_service.add_favorite(anime_url, "Solo Leveling", source="voir-anime")
+    client, _, _, _, fake_source = isolated_env
+    anime_url = "https://demo-source.example/anime/solo-leveling/"
+    library_service.add_favorite(anime_url, "Solo Leveling", source="demo-source")
 
     v1 = AnimeDetail(
         title="Solo Leveling",
@@ -248,13 +256,13 @@ def test_manual_refresh_updates_snapshot_online_and_preserves_snapshot_offline(
     monkeypatch.setattr(security, "_resolve_dns", lambda host: ["93.184.216.34"])
     with patch.object(tmdb_service, "enrich_anime_detail", AsyncMock(side_effect=lambda d: d)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None), \
-         patch.object(voiranime_service, "get_anime_detail", AsyncMock(side_effect=[v1, v2])):
-        first = client.get("/api/anime/detail", params={"url": anime_url, "source": "voir-anime"})
+         patch.object(fake_source, "get_anime_detail", AsyncMock(side_effect=[v1, v2])):
+        first = client.get("/api/anime/detail", params={"url": anime_url, "source": "demo-source"})
         assert len(first.json()["anime"]["episodes"]) == 1
 
         refreshed = client.get(
             "/api/anime/detail",
-            params={"url": anime_url, "source": "voir-anime", "refresh": "true"},
+            params={"url": anime_url, "source": "demo-source", "refresh": "true"},
         )
         assert refreshed.status_code == 200
         ref_body = refreshed.json()
@@ -265,11 +273,11 @@ def test_manual_refresh_updates_snapshot_online_and_preserves_snapshot_offline(
     monkeypatch.setattr(security, "_resolve_dns", lambda host: [])
     failed_refresh = client.get(
         "/api/anime/detail",
-        params={"url": anime_url, "source": "voir-anime", "refresh": "true"},
+        params={"url": anime_url, "source": "demo-source", "refresh": "true"},
     )
     assert failed_refresh.status_code == 503
 
-    cached_after = client.get("/api/anime/detail", params={"url": anime_url, "source": "voir-anime"})
+    cached_after = client.get("/api/anime/detail", params={"url": anime_url, "source": "demo-source"})
     assert cached_after.status_code == 200
     assert cached_after.json()["fromCache"] is True
     assert len(cached_after.json()["anime"]["episodes"]) == 2
@@ -278,7 +286,7 @@ def test_manual_refresh_updates_snapshot_online_and_preserves_snapshot_offline(
 def test_image_proxy_serves_disk_cache_offline_while_rejecting_unapproved_shared_urls(
     isolated_env, monkeypatch
 ):
-    client, _, img_dir, _ = isolated_env
+    client, _, img_dir, _, _ = isolated_env
     tmdb_cover = "https://image.tmdb.org/t/p/w500/frieren.jpg"
     cover_hash = hashlib.sha256(tmdb_cover.encode()).hexdigest()
     (img_dir / f"{cover_hash}.bin").write_bytes(b"PNG_COVER_BYTES")

@@ -12,7 +12,6 @@ import pytest
 from animelab.models.download_task import DownloadTask, DownloadStatus
 from animelab.services.downloads.manager import download_manager as manager, SubtitleError
 from animelab.services.library.service import library_service
-from animelab.services.sources.french_manga import scraping_service
 from animelab.services.subtitles.service import normalize_subtitles
 from animelab.services.media.integrity import verification_service
 
@@ -57,24 +56,6 @@ def streams(path):
     return json.loads(result.stdout)["streams"]
 
 
-def test_extraction_keeps_track_boundaries_and_relative_urls():
-    source = '''tracks: [{file: "/fr.vtt", kind: "captions", srclang: "fr"},
-                         {"file": "//cdn.example/en.vtt", label: "English [CC]", srclang: "en"}]'''
-    tracks = scraping_service._extract_all_subtitles(source, "", "https://player.example/embed/123")
-    assert len(tracks) == 2
-    assert tracks[0]["url"] == "https://player.example/fr.vtt"
-    assert tracks[0]["label"] == "Sous-titres"
-    assert tracks[0]["lang"] == "fr"
-    assert tracks[1]["url"] == "https://cdn.example/en.vtt"
-    assert tracks[1]["label"] == "English [CC]"
-
-
-def test_html_track_resolves_relative_url():
-    tracks = scraping_service._extract_all_subtitles("", '<track src="../fr.vtt" srclang="fr">',
-                                                    "https://player.example/embed/123")
-    assert tracks[0]["url"] == "https://player.example/fr.vtt"
-
-
 @pytest.mark.asyncio
 async def test_download_list_src_duplicate_labels_and_language(video, monkeypatch):
     tracks = [{"src": "/fr.srt", "label": "Sous-titres", "srclang": "fr"},
@@ -95,7 +76,8 @@ async def test_download_list_src_duplicate_labels_and_language(video, monkeypatc
     manager._mux_subtitles_with_ffmpeg(episode)
     subtitles = [s for s in streams(episode.savePath) if s["codec_type"] == "subtitle"]
     assert len(subtitles) == 2
-    assert [s["tags"]["language"] for s in subtitles] == ["fra", "eng"]
+    from animelab.services.subtitles.service import subtitle_language
+    assert [subtitle_language(s["tags"]["language"]) for s in subtitles] == ["fra", "eng"]
 
 
 @pytest.mark.asyncio
