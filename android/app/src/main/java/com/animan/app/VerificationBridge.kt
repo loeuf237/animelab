@@ -12,6 +12,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 object VerificationBridge {
     const val EXTRA_AUTO_CLOSE = "auto_close"
+    const val EXTRA_REQUIRES_AUTH = "requires_auth"
+    const val EXTRA_AUTH_COOKIES = "auth_cookies"
 
     private const val LAUNCH_TIMEOUT_SECONDS = 10L
     @Volatile private var cachedUserAgent: String? = null
@@ -71,10 +73,20 @@ object VerificationBridge {
     }
 
     @JvmStatic fun open(url: String, userAgent: String) {
-        open(url, userAgent, true)
+        open(url, userAgent, true, false, "")
     }
 
     @JvmStatic fun open(url: String, userAgent: String, autoClose: Boolean) {
+        open(url, userAgent, autoClose, false, "")
+    }
+
+    @JvmStatic fun open(
+        url: String,
+        userAgent: String,
+        autoClose: Boolean,
+        requiresAuth: Boolean,
+        authCookiesCsv: String,
+    ) {
         openedUrl = url
         currentUrlRef.set(url)
         EngineHost.main.post {
@@ -84,6 +96,8 @@ object VerificationBridge {
                     .putExtra("url", url)
                     .putExtra("user_agent", userAgent)
                     .putExtra(EXTRA_AUTO_CLOSE, autoClose)
+                    .putExtra(EXTRA_REQUIRES_AUTH, requiresAuth)
+                    .putExtra(EXTRA_AUTH_COOKIES, authCookiesCsv)
                 if (foreground != null) {
                     foreground.startActivity(intent)
                 } else {
@@ -103,14 +117,20 @@ object VerificationBridge {
         if (openedUrl == url) openedUrl = null
     }
 
-    private fun apexUrl(targetUrl: String): String? =
+    private fun apexDomain(targetUrl: String): String? =
         try {
             val host = URI(targetUrl).host?.lowercase() ?: ""
             val labels = host.split(".").filter { it.isNotBlank() }
-            if (labels.size >= 2) "https://${labels.takeLast(2).joinToString(".")}/" else null
+            if (labels.size >= 2) labels.takeLast(2).joinToString(".") else null
         } catch (_: Exception) {
             null
         }
+
+    private fun sameApex(urlA: String, urlB: String): Boolean {
+        val apexA = apexDomain(urlA) ?: return false
+        val apexB = apexDomain(urlB) ?: return false
+        return apexA == apexB
+    }
 
     @JvmStatic fun cookies(url: String): String {
         val current = currentUrlRef.get()
@@ -118,8 +138,13 @@ object VerificationBridge {
             val manager = CookieManager.getInstance()
             manager.flush()
             val urls = linkedSetOf<String>()
-            apexUrl(url)?.let { urls.add(it) }
-            if (current.isNotBlank()) urls.add(current)
+            val apex = apexDomain(url)
+            if (apex != null) {
+                urls.add("https://$apex/")
+                urls.add("https://www.$apex/")
+                urls.add("https://m.$apex/")
+            }
+            if (current.isNotBlank() && sameApex(url, current)) urls.add(current)
             urls.add(url)
             val merged = LinkedHashMap<String, String>()
             for (candidate in urls) {

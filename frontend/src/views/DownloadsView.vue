@@ -452,7 +452,13 @@
         v-for="task in filteredTasks"
         :key="task.id"
         class="task-row-card"
-        :class="[`status-${task.status}`, { 'is-dragging': draggedTaskId === task.id }]"
+        :class="[
+          `status-${task.status}`,
+          {
+            'is-dragging': draggedTaskId === task.id,
+            'has-export-error': task.exportStatus === 'EXPORT_FAILED',
+          },
+        ]"
         :draggable="tab === 'queue' && task.status === 'queued'"
         @dragstart="onDragStart(task, $event)"
         @dragover.prevent="onDragOver(task, $event)"
@@ -507,6 +513,30 @@
             <span v-if="task.scheduledStartTime" class="task-scheduled-time">
               {{ $t('ui.scheduled') }} {{ tx(formatDateTime(task.scheduledStartTime)) }}
             </span>
+          </div>
+
+          <div
+            v-if="task.status === 'completed'"
+            class="task-compact-meta"
+            data-testid="task-compact-meta"
+          >
+            <span class="compact-ep">Ép. {{ tx(task.episodeNumber) }}</span>
+            <span v-if="task.totalBytes || task.bytesDownloaded" class="compact-sep">•</span>
+            <span v-if="task.totalBytes || task.bytesDownloaded">{{
+              formatBytes(task.totalBytes || task.bytesDownloaded)
+            }}</span>
+            <span v-if="task.version" class="compact-sep">•</span>
+            <span v-if="task.version" class="compact-pill">{{ tx(task.version) }}</span>
+            <span v-if="getTaskFormatBadge(task)" class="compact-pill compact-pill-fmt">{{
+              getTaskFormatBadge(task)
+            }}</span>
+            <span
+              v-if="task.verificationStatus === 'VALID'"
+              class="compact-valid-dot"
+              :title="$t('ui.stream_integrity_check')"
+              aria-hidden="true"
+              >✓</span
+            >
           </div>
 
           <!-- Barre de progression intelligente -->
@@ -685,6 +715,7 @@
             "
             type="button"
             class="btn btn-sm"
+            :class="{ 'mobile-compact-hide': task.status === 'completed' }"
             @click="outputTask = task"
           >
             {{ $t('ui.tracks_and_format') }}
@@ -884,6 +915,10 @@
             <button
               v-if="androidStorage"
               class="btn btn-secondary btn-sm"
+              :class="{
+                'mobile-compact-hide':
+                  task.exportStatus !== 'EXPORT_FAILED' && task.exportStatus !== 'PENDING',
+              }"
               :aria-label="
                 task.exportStatus === 'EXPORT_FAILED' || task.exportStatus === 'PENDING'
                   ? $t('ui.retry_export')
@@ -906,7 +941,7 @@
               >{{ $t('ui.android_permissions') }}</RouterLink
             >
             <button
-              class="btn btn-primary btn-sm btn-icon"
+              class="btn btn-primary btn-sm btn-icon task-play-btn"
               :aria-label="$t('ui.play_local_video_cinema_mode')"
               :title="$t('ui.play_local_video_cinema_mode')"
               @click="playTask(task)"
@@ -917,7 +952,7 @@
             </button>
             <button
               v-if="playerStore.canLaunchExternal"
-              class="btn btn-secondary btn-sm btn-icon"
+              class="btn btn-secondary btn-sm btn-icon mobile-compact-hide"
               :disabled="playerStore.externalLaunching"
               :aria-label="$t('ui.open_in_external_player')"
               :title="$t('ui.open_in_external_player')"
@@ -926,7 +961,7 @@
               <ExternalLink :size="15" aria-hidden="true" />
             </button>
             <button
-              class="btn btn-sm btn-icon"
+              class="btn btn-sm btn-icon mobile-compact-hide"
               :aria-label="$t('ui.check_mp4_file_integrity')"
               :title="$t('ui.check_mp4_file_integrity')"
               @click="verifySingleTask(task)"
@@ -949,7 +984,7 @@
                 task.verificationStatus !== 'VALID' &&
                 task.verificationStatus !== 'UNVERIFIED'
               "
-              class="btn btn-warning btn-sm btn-icon"
+              class="btn btn-warning btn-sm btn-icon mobile-compact-hide"
               :aria-label="$t('ui.corrupted_file_download_again')"
               :title="$t('ui.corrupted_file_download_again')"
               @click="redownloadTask(task)"
@@ -967,7 +1002,7 @@
               </svg>
             </button>
             <button
-              class="btn btn-danger-outline btn-sm btn-icon"
+              class="btn btn-danger-outline btn-sm btn-icon mobile-compact-hide"
               :aria-label="$t('ui.remove_from_list')"
               :title="$t('ui.remove_from_list')"
               @click="removeTask(task)"
@@ -1184,6 +1219,57 @@
           >
             {{ $t('ui.cancel_series') }}
           </button>
+          <template v-else-if="activeTaskMenu.status === 'completed'">
+            <button
+              type="button"
+              role="menuitem"
+              class="task-overflow-item task-overflow-accent"
+              @click="runCompletedMenuPlay(activeTaskMenu)"
+            >
+              {{ $t('ui.play_local_video_cinema_mode') }}
+            </button>
+            <button
+              v-if="playerStore.canLaunchExternal"
+              type="button"
+              role="menuitem"
+              class="task-overflow-item"
+              @click="runCompletedMenuExternal(activeTaskMenu)"
+            >
+              {{ $t('ui.open_in_external_player') }}
+            </button>
+            <button
+              v-if="activeTaskMenu.savePath"
+              type="button"
+              role="menuitem"
+              class="task-overflow-item"
+              @click="openCompletedMenuTracks(activeTaskMenu)"
+            >
+              {{ $t('ui.tracks_and_format') }}
+            </button>
+            <button
+              v-if="androidStorage"
+              type="button"
+              role="menuitem"
+              class="task-overflow-item"
+              @click="runCompletedMenuExport(activeTaskMenu)"
+            >
+              {{
+                activeTaskMenu.exportStatus === 'EXPORT_FAILED' ||
+                activeTaskMenu.exportStatus === 'PENDING'
+                  ? $t('ui.retry_export')
+                  : $t('ui.export_to_storage')
+              }}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="task-overflow-item"
+              @click="runCompletedMenuVerify(activeTaskMenu)"
+            >
+              {{ $t('ui.check_mp4_file_integrity') }}
+            </button>
+            <div class="task-overflow-divider"></div>
+          </template>
           <button
             v-if="activeTaskMenu.animeUrl"
             type="button"
@@ -1192,6 +1278,15 @@
             @click="openTaskAnime(activeTaskMenu)"
           >
             {{ $t('ui.show_anime') }}
+          </button>
+          <button
+            v-if="activeTaskMenu.status === 'completed'"
+            type="button"
+            role="menuitem"
+            class="task-overflow-item task-overflow-danger"
+            @click="runCompletedMenuRemove(activeTaskMenu)"
+          >
+            {{ $t('ui.remove_from_list') }}
           </button>
         </div>
       </div>
@@ -1351,6 +1446,43 @@ function openTaskAnime(task: DownloadTask) {
     path: '/anime',
     query: { url: task.animeUrl, source: task.source || '' },
   })
+}
+function runCompletedMenuPlay(task: DownloadTask) {
+  openTaskMenuId.value = null
+  void playTask(task)
+}
+function runCompletedMenuExternal(task: DownloadTask) {
+  openTaskMenuId.value = null
+  void playTaskExternal(task)
+}
+function openCompletedMenuTracks(task: DownloadTask) {
+  openTaskMenuId.value = null
+  outputTask.value = task
+}
+function runCompletedMenuExport(task: DownloadTask) {
+  openTaskMenuId.value = null
+  void exportToStorage(task)
+}
+function runCompletedMenuVerify(task: DownloadTask) {
+  openTaskMenuId.value = null
+  void verifySingleTask(task)
+}
+function runCompletedMenuRemove(task: DownloadTask) {
+  openTaskMenuId.value = null
+  void removeTask(task)
+}
+function getTaskFormatBadge(task: DownloadTask): string {
+  const path = (task.savePath || task.fileName || '').toLowerCase()
+  const ext = path.endsWith('.mkv')
+    ? 'MKV'
+    : path.endsWith('.mp4')
+      ? 'MP4'
+      : path.endsWith('.webm')
+        ? 'WEBM'
+        : ''
+  const quality = (task.selectedQuality || '').trim()
+  if (ext && quality) return `${ext} · ${quality}`
+  return ext || quality
 }
 const queuedSourceGroups = computed(() => {
   const groups: { source: string; count: number }[] = []
@@ -2634,7 +2766,8 @@ async function applyTaskSpeedLimit() {
 
 <style scoped>
 .download-tools-toggle,
-.queue-tab-label-mobile {
+.queue-tab-label-mobile,
+.task-compact-meta {
   display: none;
 }
 .download-verification > summary {
@@ -2841,6 +2974,108 @@ async function applyTaskSpeedLimit() {
   }
   .queue-reorder-hint {
     font-size: 12px;
+  }
+
+  /* Compact Android Completed Episode Card (~76px height, Mockup 3) */
+  .task-row-card.status-completed:not(.has-export-error) {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-cover {
+    width: 42px;
+    height: 58px;
+    border-radius: 8px;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-title-line {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-anime-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-title-line .badge,
+  .task-row-card.status-completed:not(.has-export-error) .task-title-line .quality-tag,
+  .task-row-card.status-completed:not(.has-export-error) .task-title-line .source-tag,
+  .task-row-card.status-completed:not(.has-export-error) .task-meta-line,
+  .task-row-card.status-completed:not(.has-export-error) .progress-bar-container,
+  .task-row-card.status-completed:not(.has-export-error) .task-stats-line,
+  .task-row-card.status-completed:not(.has-export-error) :deep(.export-notice) {
+    display: none;
+  }
+  .task-row-card.status-completed .task-compact-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.25;
+  }
+  .task-row-card.status-completed .compact-ep {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .task-row-card.status-completed .compact-sep {
+    opacity: 0.6;
+  }
+  .task-row-card.status-completed .compact-pill {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--panel-subtle);
+    border: 1px solid var(--line);
+    color: var(--text);
+  }
+  .task-row-card.status-completed .compact-pill-fmt {
+    color: var(--accent);
+    border-color: rgba(var(--accent-rgb, 56, 189, 248), 0.35);
+    background: rgba(var(--accent-rgb, 56, 189, 248), 0.12);
+  }
+  .task-row-card.status-completed .compact-valid-dot {
+    color: var(--green);
+    font-weight: 700;
+    font-size: 11.5px;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-col-actions {
+    grid-column: 3;
+    grid-row: 1;
+    border-top: none;
+    padding-top: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    align-self: center;
+  }
+  .task-row-card.status-completed .mobile-compact-hide {
+    display: none;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-play-btn {
+    min-width: 38px;
+    width: 38px;
+    min-height: 38px;
+    height: 38px;
+    border-radius: 999px;
+  }
+  .task-row-card.status-completed:not(.has-export-error) .task-overflow-btn {
+    min-width: 32px;
+    width: 32px;
+    min-height: 38px;
+    height: 38px;
+    background: transparent;
+    border-color: transparent;
   }
 }
 

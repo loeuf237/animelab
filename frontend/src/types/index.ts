@@ -101,6 +101,22 @@ export interface SubtitleTrack {
   srclang?: string
   src: string
   default?: boolean
+  embedded?: boolean
+  codec?: string
+  forced?: boolean
+  streamIndex?: number
+}
+
+export interface LocalAudioTrack {
+  index: number
+  streamIndex: number
+  srclang?: string
+  lang?: string
+  label: string
+  codec: string
+  channels?: number
+  default?: boolean
+  src: string
 }
 
 export interface Episode {
@@ -330,6 +346,7 @@ export interface VideoStreamInfo {
   success?: boolean
   streamUrl?: string
   videoUrl?: string
+  audioStreamUrl?: string | null
   isHls?: boolean
   serverType?: string
   availableServers?: string[]
@@ -338,6 +355,8 @@ export interface VideoStreamInfo {
   selectedQuality?: string
   title?: string
   subtitles?: SubtitleTrack[]
+  audioTracks?: LocalAudioTrack[]
+  container?: string | null
   isDownloaded?: boolean
   taskId?: string | number | null
   filePath?: string

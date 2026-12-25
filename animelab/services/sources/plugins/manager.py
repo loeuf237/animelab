@@ -544,6 +544,8 @@ class NativePluginManager:
                     "supportedServers": list(active_manifest.supportedServers),
                     "supportedQualities": list(active_manifest.supportedQualities),
                     "supportsCustomBaseUrl": bool(active_manifest.supportsCustomBaseUrl),
+                    "requiresAuthVerification": bool(active_manifest.requiresAuthVerification),
+                    "verificationAuthCookies": list(active_manifest.verificationAuthCookies),
                     "description": active_manifest.description,
                     "author": active_manifest.author,
                     "origin": active_origin,
@@ -652,6 +654,43 @@ class NativePluginManager:
                     if d:
                         domains.add(str(d).strip().lower())
         return domains
+
+    def get_verification_auth_hints(self, domain: str) -> tuple[bool, tuple[str, ...]]:
+        """Return `(requires_auth, auth_cookie_names)` declared by active plugins matching `domain`."""
+        self._ensure_loaded()
+        target = (domain or "").strip().lower()
+        if not target:
+            return False, ()
+        target_apex = ".".join(target.split(".")[-2:]) if "." in target else target
+        requires_auth = False
+        auth_cookies: set[str] = set()
+        with self._lock:
+            for rec in self._records.values():
+                if rec.get("origin") == "remote":
+                    continue
+                rec_domains: set[str] = set()
+                for d in rec.get("domains") or ():
+                    if d:
+                        rec_domains.add(str(d).strip().lower())
+                base_host = (urlparse(str(rec.get("baseUrl") or "")).hostname or "").lower()
+                if base_host:
+                    rec_domains.add(base_host)
+                matched = any(
+                    target == d
+                    or target.endswith("." + d)
+                    or d.endswith("." + target_apex)
+                    or d == target_apex
+                    for d in rec_domains
+                )
+                if not matched:
+                    continue
+                if rec.get("requiresAuthVerification"):
+                    requires_auth = True
+                for cookie_name in rec.get("verificationAuthCookies") or ():
+                    clean_cookie = str(cookie_name).strip()
+                    if clean_cookie:
+                        auth_cookies.add(clean_cookie)
+        return requires_auth or bool(auth_cookies), tuple(sorted(auth_cookies))
 
     def get_source_by_id(
         self, source_id: str, *, include_disabled: bool = False
@@ -870,28 +909,35 @@ class NativePluginManager:
         self.reload()
 
         if _install_companions and manifest.kind == "source":
-            companion_id = f"{manifest.id}-extractor"
-            companion_entry = self._remote_index.get(companion_id)
-            companion_rec = self._records.get(companion_id)
-            if (
-                isinstance(companion_entry, dict)
-                and str(companion_entry.get("kind") or "") == "extractor"
-                and companion_entry.get("downloadUrl")
-                and (
-                    companion_rec is None
-                    or companion_rec.get("origin") == "remote"
-                    or bool(companion_rec.get("updateAvailable"))
+            companion_ids = list(
+                dict.fromkeys(
+                    cid.strip().lower()
+                    for cid in [f"{manifest.id}-extractor", *manifest.companions]
+                    if isinstance(cid, str) and cid.strip()
                 )
-            ):
-                try:
-                    await self.install_from_repository(companion_id, _install_companions=False)
-                except Exception as exc:
-                    logger.warning(
-                        "Companion extractor '%s' auto-install failed after installing '%s': %s",
-                        companion_id,
-                        manifest.id,
-                        exc,
+            )
+            for companion_id in companion_ids:
+                companion_entry = self._remote_index.get(companion_id)
+                companion_rec = self._records.get(companion_id)
+                if (
+                    isinstance(companion_entry, dict)
+                    and str(companion_entry.get("kind") or "") == "extractor"
+                    and companion_entry.get("downloadUrl")
+                    and (
+                        companion_rec is None
+                        or companion_rec.get("origin") == "remote"
+                        or bool(companion_rec.get("updateAvailable"))
                     )
+                ):
+                    try:
+                        await self.install_from_repository(companion_id, _install_companions=False)
+                    except Exception as exc:
+                        logger.warning(
+                            "Companion extractor '%s' auto-install failed after installing '%s': %s",
+                            companion_id,
+                            manifest.id,
+                            exc,
+                        )
 
         return self._records.get(manifest.id, {"id": manifest.id})
 

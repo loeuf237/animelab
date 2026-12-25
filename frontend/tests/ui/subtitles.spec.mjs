@@ -84,7 +84,12 @@ async function setup(page, width) {
   })
   await page.goto('/app/downloads')
   await page.getByRole('button', { name: 'Terminés 1', exact: true }).click()
-  await page.getByRole('button', { name: 'Pistes et format', exact: true }).click()
+  if (width <= 768) {
+    await page.getByTestId('task-overflow-local').click()
+    await page.getByRole('menuitem', { name: 'Pistes et format', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: 'Pistes et format', exact: true }).click()
+  }
   const dialog = page.getByRole('dialog')
   await dialog.getByText('Ajouter des sous-titres', { exact: true }).click()
   await expect(dialog.getByLabel('Titre de la série ou du film')).toHaveValue('One Piece')

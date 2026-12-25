@@ -59,6 +59,9 @@ class PluginManifest(BaseModel):
     supportedServers: list[str] = Field(default_factory=list)
     supportedQualities: list[str] = Field(default_factory=list)
     supportsCustomBaseUrl: bool = False
+    companions: list[str] = Field(default_factory=list)
+    requiresAuthVerification: bool = False
+    verificationAuthCookies: list[str] = Field(default_factory=list)
     sha256: str = ""
     signature: str = ""
     capabilities: PluginCapabilities = Field(default_factory=PluginCapabilities)

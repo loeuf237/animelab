@@ -10,8 +10,22 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
 import { episodeKey } from '@/utils/episodes'
-import type { Episode, SubtitleTrack, SourceChallenge } from '@/types'
+import type { Episode, LocalAudioTrack, SubtitleTrack, SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
+
+export function mapLocalAudioTracks(raw?: LocalAudioTrack[] | null): PlaybackTrack[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map((track) => ({
+    kind: 'audio',
+    srclang: track.srclang || track.lang || '',
+    label: track.label || track.srclang || track.lang || `Audio #${track.index + 1}`,
+    src: track.src,
+    audioIndex: track.index,
+    codec: track.codec,
+    channels: track.channels,
+    default: Boolean(track.default),
+  }))
+}
 
 export function playbackTrackKey(track: { kind?: string; srclang?: string; label?: string }) {
   return JSON.stringify([track.kind || 'subtitles', track.srclang || '', track.label || '']).slice(
@@ -124,6 +138,8 @@ export const usePlayerStore = defineStore('player', () => {
   const progressNotice = ref('')
   const audioTracks = ref<PlaybackTrack[]>([])
   const selectedAudio = ref<string | null>(null)
+  const container = ref<string | null>(null)
+  const playbackRate = ref(1.0)
   let clock: { positionSeconds: number; durationSeconds: number } | null = null
   let lastSave = -Infinity,
     sequence = 0,
@@ -189,6 +205,7 @@ export const usePlayerStore = defineStore('player', () => {
     progressNotice.value = ''
     audioTracks.value = []
     selectedAudio.value = null
+    container.value = null
     if (!api.openPlaybackSession) return
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 2000)
@@ -266,14 +283,30 @@ export const usePlayerStore = defineStore('player', () => {
 
       const finalUrl = res.streamUrl || res.videoUrl
       if (res && finalUrl) {
-        videoUrl.value = finalUrl
+        container.value = res.container || null
+        const downloaded = Boolean(res.isDownloaded)
+        const mappedLocalAudio = downloaded ? mapLocalAudioTracks(res.audioTracks) : []
+        let resolvedUrl = finalUrl
+        if (mappedLocalAudio.length > 0) {
+          audioTracks.value = mappedLocalAudio
+          const savedAudioKey = playback.value?.selection.audio
+          const matchedSaved = savedAudioKey
+            ? mappedLocalAudio.find((t) => playbackTrackKey(t) === savedAudioKey)
+            : undefined
+          const defaultTrack = mappedLocalAudio.find((t) => t.default) || mappedLocalAudio[0]
+          const chosen = matchedSaved || defaultTrack
+          selectedAudio.value = chosen ? playbackTrackKey(chosen) : null
+          if (chosen && chosen.src && (chosen.audioIndex ?? 0) > 0) {
+            resolvedUrl = chosen.src
+          }
+        }
+        videoUrl.value = resolvedUrl
         audioStreamUrl.value =
           typeof (res as { audioStreamUrl?: unknown }).audioStreamUrl === 'string'
             ? ((res as { audioStreamUrl?: string }).audioStreamUrl ?? null)
             : null
         subtitles.value = res.subtitles || []
         chooseSubtitles()
-        const downloaded = Boolean(res.isDownloaded)
         isDownloaded.value = downloaded
         if (downloaded && res.taskId != null && currentEpisode.value) {
           currentEpisode.value.downloadTaskId = res.taskId
@@ -393,6 +426,9 @@ export const usePlayerStore = defineStore('player', () => {
     isDownloaded.value = false
     isHls.value = false
     isLoading.value = false
+    container.value = null
+    audioTracks.value = []
+    selectedAudio.value = null
   }
 
   async function loadLocalEpisode(episode: Episode, request: number) {
@@ -427,12 +463,41 @@ export const usePlayerStore = defineStore('player', () => {
         listMatch.version = playback.value.version
     }
     try {
-      const tracks = await api.getLocalSubtitles(taskId)
-      if (request !== requestVersion) return
-      subtitles.value = tracks
-      chooseSubtitles()
+      if (typeof api.getLocalMediaTracks === 'function') {
+        const media = await api.getLocalMediaTracks(taskId)
+        if (request !== requestVersion) return
+        container.value = media.container || null
+        subtitles.value = media.subtitles || []
+        const mappedAudio = mapLocalAudioTracks(media.audioTracks)
+        if (mappedAudio.length > 0) {
+          audioTracks.value = mappedAudio
+          const savedAudioKey = playback.value?.selection.audio
+          const matchedSaved = savedAudioKey
+            ? mappedAudio.find((t) => playbackTrackKey(t) === savedAudioKey)
+            : undefined
+          const defaultTrack = mappedAudio.find((t) => t.default) || mappedAudio[0]
+          const chosen = matchedSaved || defaultTrack
+          selectedAudio.value = chosen ? playbackTrackKey(chosen) : null
+          if (chosen && chosen.src && (chosen.audioIndex ?? 0) > 0) {
+            videoUrl.value = chosen.src
+          }
+        }
+        chooseSubtitles()
+      } else {
+        const tracks = await api.getLocalSubtitles(taskId)
+        if (request !== requestVersion) return
+        subtitles.value = tracks
+        chooseSubtitles()
+      }
     } catch {
-      // Optional captions must never prevent the local video from playing.
+      try {
+        const tracks = await api.getLocalSubtitles(taskId)
+        if (request !== requestVersion) return
+        subtitles.value = tracks
+        chooseSubtitles()
+      } catch {
+        // Optional captions/tracks must never prevent the local video from playing.
+      }
     }
   }
 
@@ -509,6 +574,26 @@ export const usePlayerStore = defineStore('player', () => {
     selectedSubtitle.value = src
     if (playback.value) playback.value.selection.subtitle = selection().subtitle
     void savePlayback(true)
+  }
+
+  function switchAudioTrack(trackKey: string | null) {
+    selectedAudio.value = trackKey
+    if (isDownloaded.value && trackKey) {
+      const matched = audioTracks.value.find((track) => playbackTrackKey(track) === trackKey)
+      if (matched?.src && matched.src !== videoUrl.value) {
+        if (clock && Number.isFinite(clock.positionSeconds)) {
+          resumePosition.value = clock.positionSeconds
+        }
+        videoUrl.value = matched.src
+      }
+    }
+    if (playback.value) playback.value.selection.audio = trackKey
+    void savePlayback(true)
+  }
+
+  function setPlaybackRate(rate: number) {
+    if (!Number.isFinite(rate) || rate < 0.25 || rate > 4) return
+    playbackRate.value = rate
   }
 
   async function playLocalFile(
@@ -722,6 +807,8 @@ export const usePlayerStore = defineStore('player', () => {
     progressNotice,
     audioTracks,
     selectedAudio,
+    container,
+    playbackRate,
     recordTime,
     savePlayback,
     isOpen,
@@ -759,6 +846,8 @@ export const usePlayerStore = defineStore('player', () => {
     changeServer,
     changeQuality,
     changeSubtitle,
+    switchAudioTrack,
+    setPlaybackRate,
     resolveStream,
     setExternalPlayerConfig,
     loadExternalPlayerConfig,

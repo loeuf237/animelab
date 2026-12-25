@@ -1178,6 +1178,12 @@ export const api = {
     return request(`/api/media/subtitles/${encodeURIComponent(taskId)}`)
   },
 
+  async getLocalMediaTracks(
+    taskId: string | number,
+  ): Promise<import('@/types/api').LocalMediaTracksResponse> {
+    return request(`/api/media/tracks/${encodeURIComponent(taskId)}`)
+  },
+
   async resolveVideoStream(params: {
     animeName: string
     episodeNumber: number | string

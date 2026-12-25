@@ -39,9 +39,28 @@ def test_versions_have_separate_single_batch_and_existing_paths(isolated, monkey
 
 
 @pytest.mark.asyncio
-async def test_anisama_ajax_episodes_and_sources(isolated, monkeypatch):
-    recipe = SourceRecipe(pkg='eu.kanade.tachiyomi.animeextension.fr.anisama', base_url='https://v1.animesz.xyz')
-    AniyomiDexParser._fill_heuristics(recipe)
+async def test_json_html_ajax_episodes_and_sources(isolated, monkeypatch):
+    recipe = SourceRecipe(
+        pkg='eu.kanade.tachiyomi.animeextension.fr.demoajax',
+        base_url='https://demoajax.example',
+        runtime={
+            'episodes': {
+                'kind': 'json_html',
+                'url': '{base}/ajax/episode/list/{page_id}',
+                'root': 'html',
+                'selector': 'a.ep-item',
+                'number_attr': 'data-number',
+                'entry_url': '{base}/ajax/episode/servers?episodeId={episode_id}',
+            },
+            'players': {
+                'response': 'json_html',
+                'root': 'html',
+                'selector': '.server-item',
+                'url': '{base}/ajax/episode/sources?id={server_id}&epid={episode_id}',
+                'link_field': 'link',
+            },
+        },
+    )
     source = AniyomiContainerSource(recipe)
     assert source.recipe.runtime['episodes']['kind'] == 'json_html'
     async def fetch(url, **kwargs):
@@ -49,65 +68,90 @@ async def test_anisama_ajax_episodes_and_sources(isolated, monkeypatch):
             assert url.endswith('/123')
             return json.dumps({'html':'<a class="ep-item" data-number="2" href="?ep=222" title="Episode 2"></a><a class="ep-item" data-number="1" href="?ep=111"></a>'})
         if '/ajax/episode/servers' in url:
-            return json.dumps({'html':'<div class="server-item" data-id="99">Sibnet</div>'})
+            return json.dumps({'html':'<div class="server-item" data-id="99">MirrorA</div>'})
         if '/ajax/episode/sources' in url:
             assert 'id=99' in url and 'epid=111' in url
-            return json.dumps({'link':'https://video.sibnet.ru/shell.php?videoid=1'})
+            return json.dumps({'link':'https://player.example/shell.php?videoid=1'})
         return '<h1>Naruto</h1>'
     monkeypatch.setattr(source, '_fetch_html', fetch)
-    detail = await source.get_anime_detail('https://v1.animesz.xyz/anime/naruto-123')
+    detail = await source.get_anime_detail('https://demoajax.example/anime/naruto-123')
     assert [e.number for e in detail.episodes] == [1,2]
     sources = await source.get_episode_sources(detail.episodes[0].playerUrl)
-    assert sources[0]['url'] == 'https://video.sibnet.ru/shell.php?videoid=1'
+    assert sources[0]['url'] == 'https://player.example/shell.php?videoid=1'
 
 
 @pytest.mark.asyncio
-async def test_franime_api_language_season_and_players(isolated, monkeypatch):
-    source = AniyomiContainerSource(SourceRecipe(pkg='eu.kanade.tachiyomi.animeextension.fr.franime', base_url='https://franime.fr'))
+async def test_series_api_language_season_and_players(isolated, monkeypatch):
+    recipe = SourceRecipe(
+        pkg='eu.kanade.tachiyomi.animeextension.fr.demoseries',
+        base_url='https://demoseries.example',
+        runtime={
+            'catalogue': {
+                'url': '{base}/api/animes/',
+                'kind': 'series',
+                'ttl': 300,
+                'aliases': {},
+                'search_fields': ['title', 'originalTitle'],
+                'slug_field': 'title',
+                'languages': {'vo': 'VOSTFR', 'vf': 'VF'},
+                'entry_url': '{base}/anime/{slug}?lang={language}&s={season}',
+            },
+            'players': {
+                'response': 'url',
+                'url': '{base}/api/anime/{id}/{season_index}/{episode_index}/{language}/{player_index}',
+            },
+        },
+    )
+    source = AniyomiContainerSource(recipe)
     catalogue = [{'id':17, 'title':'Naruto', 'originalTitle':'Naruto', 'seasons':[{'episodes':[
-        {'title':'One', 'languages':{'vo':{'players':['sendvid']}, 'vf':{'players':['sibnet']}}},
-        {'title':'Two', 'languages':{'vo':{'players':['sendvid']}, 'vf':{'players':[]}}},
+        {'title':'One', 'languages':{'vo':{'players':['mirror1']}, 'vf':{'players':['mirror2']}}},
+        {'title':'Two', 'languages':{'vo':{'players':['mirror1']}, 'vf':{'players':[]}}},
     ]}]}]
     async def fetch(url, **kwargs):
         if url.endswith('/animes/'):
             return json.dumps(catalogue)
         assert url.endswith('/anime/17/0/0/vf/0')
-        return 'https://video.sibnet.ru/shell.php?videoid=17'
+        return 'https://player.example/shell.php?videoid=17'
     monkeypatch.setattr(source, '_fetch_html', fetch)
     entries = await source.search_anime('naruto')
     assert {e.version for e in entries} == {'VF','VOSTFR'}
     vf = next(e for e in entries if e.version == 'VF')
     detail = await source.get_anime_detail(vf.url)
     assert len(detail.episodes) == 1 and detail.episodes[0].version == 'VF'
-    assert (await source.get_episode_sources(detail.episodes[0].playerUrl))[0]['server'] == 'sibnet'
+    assert (await source.get_episode_sources(detail.episodes[0].playerUrl))[0]['server'] == 'mirror2'
 
 
 @pytest.mark.asyncio
-async def test_vostfree_numbers_and_player_ids(isolated, monkeypatch):
-    recipe = SourceRecipe(pkg='eu.kanade.tachiyomi.animeextension.fr.vostfree', base_url='https://vostfree.ws')
+async def test_select_option_episode_numbers_and_direct_embed(isolated, monkeypatch):
+    recipe = SourceRecipe(
+        pkg='eu.kanade.tachiyomi.animeextension.fr.demoselect',
+        base_url='https://demoselect.example',
+    )
     AniyomiDexParser._fill_heuristics(recipe)
     source = AniyomiContainerSource(recipe)
-    html = '''<h1>Naruto VF</h1><select class="new_player_selector"><option value="">Choisir</option><option value="1">Episode 1</option><option value="2">Episode 2</option></select>
-    <div id="buttons_2"><div id="ep2sibnet">sibnet</div></div><div id="content_ep2sibnet">12345</div>'''
-    monkeypatch.setattr(source, '_fetch_html', AsyncMock(return_value=html))
-    detail = await source.get_anime_detail('https://vostfree.ws/naruto.html')
+    html = '''<h1>Naruto VF</h1><select class="new_player_selector"><option value="">Choisir</option><option value="/watch/1">Episode 1</option><option value="/watch/2">Episode 2</option></select>'''
+    ep_html = '''<iframe src="https://player.example/embed/12345"></iframe>'''
+    async def fetch(url, **kwargs):
+        return ep_html if '/watch/' in url else html
+    monkeypatch.setattr(source, '_fetch_html', fetch)
+    detail = await source.get_anime_detail('https://demoselect.example/naruto.html')
     assert [e.number for e in detail.episodes] == [1,2]
     assert all(e.version == 'VF' for e in detail.episodes)
-    assert detail.episodes[1].playerUrl.endswith('?episode=2')
+    assert detail.episodes[1].playerUrl.endswith('/watch/2')
     sources = await source.get_episode_sources(detail.episodes[1].playerUrl)
-    assert sources[0]['url'].endswith('videoid=12345')
+    assert sources[0]['url'] == 'https://player.example/embed/12345'
 
 
 @pytest.mark.asyncio
 async def test_dooplay_loads_player_and_relative_iframe(isolated, monkeypatch):
-    source = AniyomiContainerSource(SourceRecipe(pkg='jetanime', base_url='https://ssl.jetanimes.com'))
+    source = AniyomiContainerSource(SourceRecipe(pkg='demodooplay', base_url='https://demodooplay.example'))
     async def fetch(url, **kwargs):
         if '/wp-json/' in url:
             return json.dumps({'embed_url':'https://player.example/embed/42'})
         return '<iframe data-src="../player/1"></iframe><ul id="playeroptionsul"><li data-post="22" data-nume="1" data-type="tv"></li></ul>'
     monkeypatch.setattr(source, '_fetch_html', fetch)
-    sources = await source.get_episode_sources('https://ssl.jetanimes.com/episodes/test/1')
-    assert {s['url'] for s in sources} == {'https://ssl.jetanimes.com/episodes/player/1','https://player.example/embed/42'}
+    sources = await source.get_episode_sources('https://demodooplay.example/episodes/test/1')
+    assert {s['url'] for s in sources} == {'https://demodooplay.example/episodes/player/1','https://player.example/embed/42'}
 
 
 @pytest.mark.asyncio
@@ -323,14 +367,13 @@ def test_multi_season_distinct_urls_do_not_collide_and_replace_conflicted_paused
 
 
 @pytest.mark.asyncio
-async def test_jetanime_dooplay_deduplicates_episodes_excludes_sidebar_and_preserves_seasons(monkeypatch):
+async def test_dooplay_deduplicates_episodes_excludes_sidebar_and_preserves_seasons(monkeypatch):
     recipe = SourceRecipe(
-        pkg='eu.kanade.tachiyomi.animeextension.fr.jetanime',
-        base_url='https://on.jetanimes.com',
-        episode_list_selector="ul.episodios > li, #seasons .episodiotitle a, .episodiotitle a, a[href*='/episodes/']",
+        pkg='eu.kanade.tachiyomi.animeextension.fr.demodooplay',
+        base_url='https://demodooplay.example',
+        episode_list_selector="ul.episodios > li",
     )
     source = AniyomiContainerSource(recipe)
-    assert "a[href*='/episodes/']" not in source.recipe.episode_list_selector
 
     html = """
     <html><body>
@@ -340,14 +383,14 @@ async def test_jetanime_dooplay_deduplicates_episodes_excludes_sidebar_and_prese
           <div class="se-a">
             <ul class="episodios">
               <li>
-                <div class="imagen"><img src="https://on.jetanimes.com/img/s1e2.jpg"></div>
+                <div class="imagen"><img src="https://demodooplay.example/img/s1e2.jpg"></div>
                 <div class="numerando">1 - 2</div>
-                <div class="episodiotitle"><a href="https://on.jetanimes.com/episodes/ramparts-1x2/">LE SERRURIER</a><span class="date">Apr. 09, 2026</span></div>
+                <div class="episodiotitle"><a href="https://demodooplay.example/episodes/ramparts-1x2/">LE SERRURIER</a><span class="date">Apr. 09, 2026</span></div>
               </li>
               <li>
-                <div class="imagen"><img src="https://on.jetanimes.com/img/s1e1.jpg"></div>
+                <div class="imagen"><img src="https://demodooplay.example/img/s1e1.jpg"></div>
                 <div class="numerando">1 - 1</div>
-                <div class="episodiotitle"><a href="https://on.jetanimes.com/episodes/ramparts-1x1/">Épisode 1 NOUVEAU</a><span class="date">Apr. 02, 2026</span></div>
+                <div class="episodiotitle"><a href="https://demodooplay.example/episodes/ramparts-1x1/">Épisode 1 NOUVEAU</a><span class="date">Apr. 02, 2026</span></div>
               </li>
             </ul>
           </div>
@@ -356,9 +399,9 @@ async def test_jetanime_dooplay_deduplicates_episodes_excludes_sidebar_and_prese
           <div class="se-a">
             <ul class="episodios">
               <li>
-                <div class="imagen"><img src="https://on.jetanimes.com/img/s2e1.jpg"></div>
+                <div class="imagen"><img src="https://demodooplay.example/img/s2e1.jpg"></div>
                 <div class="numerando">2 - 1</div>
-                <div class="episodiotitle"><a href="https://on.jetanimes.com/episodes/ramparts-2x1/">Épisode 1 NOUVEAU</a><span class="date">Oct. 01, 2026</span></div>
+                <div class="episodiotitle"><a href="https://demodooplay.example/episodes/ramparts-2x1/">Épisode 1 NOUVEAU</a><span class="date">Oct. 01, 2026</span></div>
               </li>
             </ul>
           </div>
@@ -366,19 +409,19 @@ async def test_jetanime_dooplay_deduplicates_episodes_excludes_sidebar_and_prese
       </div>
       <aside>
         <h3>DERNIERS EPISODES</h3>
-        <a href="https://on.jetanimes.com/episodes/tokyo-revengers-saison-4-ep-1/">Tokyo Revengers</a>
+        <a href="https://demodooplay.example/episodes/tokyo-revengers-saison-4-ep-1/">Tokyo Revengers</a>
       </aside>
     </body></html>
     """
     monkeypatch.setattr('animelab.services.extensions.aniyomi.container.is_safe_url', lambda _url: True)
     monkeypatch.setattr(source, '_fetch_html', AsyncMock(return_value=html))
-    detail = await source.get_anime_detail('https://on.jetanimes.com/serie/the-ramparts-of-ice/')
+    detail = await source.get_anime_detail('https://demodooplay.example/serie/the-ramparts-of-ice/')
     assert detail is not None
     assert len(detail.episodes) == 3
     assert [ep.downloadPageUrl for ep in detail.episodes] == [
-        'https://on.jetanimes.com/episodes/ramparts-1x1/',
-        'https://on.jetanimes.com/episodes/ramparts-1x2/',
-        'https://on.jetanimes.com/episodes/ramparts-2x1/',
+        'https://demodooplay.example/episodes/ramparts-1x1/',
+        'https://demodooplay.example/episodes/ramparts-1x2/',
+        'https://demodooplay.example/episodes/ramparts-2x1/',
     ]
     assert [ep.nativeMetadata.get('season') for ep in detail.episodes] == [1, 1, 2]
     assert [ep.number for ep in detail.episodes] == [1, 2, 1]

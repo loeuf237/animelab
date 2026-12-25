@@ -62,7 +62,13 @@ def _ensure_browser_verification_configured():
     from animelab.services.network.verification.browser import browser_verification
     verification = jclass("com.animan.app.VerificationBridge")
     browser_verification.platform = "android"
-    opener = lambda url, auto_close=True: VerificationWindow(url, verification, auto_close=auto_close)
+    opener = lambda url, auto_close=True, requires_auth=False, auth_cookies=None: VerificationWindow(
+        url,
+        verification,
+        auto_close=auto_close,
+        requires_auth=requires_auth,
+        auth_cookies=auth_cookies,
+    )
     opener.seed_cookies = lambda url, cookies: VerificationWindow.seed_cookies(url, cookies, verification)
     opener.user_agent = lambda: str(verification.userAgent())
     browser_verification.webview_opener = opener
@@ -326,14 +332,18 @@ class VerificationWindow:
             headers.append(cookie.OutputString())
         bridge.setCookies(url, json.dumps(headers))
 
-    def __init__(self, url, bridge, auto_close=True):
+    def __init__(self, url, bridge, auto_close=True, requires_auth=False, auth_cookies=None):
         self.url, self.bridge = url, bridge
         self.metadata = {(item["domain"], item["path"], item["name"]): item for item in self._seeds.pop(url, [])}
         ua = str(self.bridge.userAgent())
+        cookies_csv = ",".join(str(c).strip() for c in (auth_cookies or ()) if str(c).strip())
         try:
-            self.bridge.open(url, ua, bool(auto_close))
+            self.bridge.open(url, ua, bool(auto_close), bool(requires_auth), cookies_csv)
         except (TypeError, AttributeError):
-            self.bridge.open(url, ua)
+            try:
+                self.bridge.open(url, ua, bool(auto_close))
+            except (TypeError, AttributeError):
+                self.bridge.open(url, ua)
 
     def set_cookies(self, cookies):
         self._write_cookies(self.url, cookies, self.bridge)
@@ -357,7 +367,16 @@ class VerificationWindow:
                 continue
             previous = matches[0] if matches else None
             host = (urlparse(self.url).hostname or '').lower()
-            is_clearance = name in ('cf_clearance', '__cf_bm', 'ddg_clearance', '__ddg2_', 'sucuri_cloudproxy')
+            is_clearance = name in (
+                'cf_clearance',
+                '__cf_bm',
+                'ddg_clearance',
+                '__ddg2_',
+                'sucuri_cloudproxy',
+                'datadome',
+                'reese84',
+                '_abck',
+            )
             item = dict(previous) if previous else {
                 'domain': f'.{host}' if (is_clearance and host and not host.startswith('.')) else host,
                 'path': '/' if is_clearance else urlparse(self.url).path or '/',

@@ -23,27 +23,7 @@ lazy from animelab.services.extensions.recipes.plans import compile_operations, 
 lazy from animelab.services.extractors import extractor_registry
 
 
-KNOWN_EMBED_HOSTS = {
-    "sibnet": "Sibnet",
-    "sendvid": "Sendvid",
-    "vidmoly": "Vidmoly",
-    "ansembed": "Vidmoly",
-    "voembed": "Vidmoly",
-    "vmeas": "Vidmoly",
-    "vmpx": "Vidmoly",
-    "streamtape": "Streamtape",
-    "stape": "Streamtape",
-    "tapecontent": "Streamtape",
-    "voe": "VOE",
-    "uqload": "Uqload",
-    "filemoon": "Filemoon",
-    "dood": "Doodstream",
-    "mp4upload": "Mp4upload",
-    "mail.ru": "MailRu",
-    "my.mail.ru": "MailRu",
-    "kwik": "Kwik",
-    "owocdn": "Kwik",
-}
+KNOWN_EMBED_HOSTS: dict[str, str] = {}
 
 
 def _clean_selector(sel: Optional[str]) -> str:
@@ -194,32 +174,6 @@ class AniyomiContainerSource:
     """Conteneur d'exécution dynamique qui exécute une SourceRecipe extraite d'une extension Aniyomi."""
 
     def __init__(self, recipe: SourceRecipe):
-        # Upgrade the old built-in VoirAnime recipe without replacing custom selectors.
-        host = (urlparse(recipe.base_url).hostname or "").lower()
-        if host in ("voiranime.cx", "www.voiranime.cx", "voir-anime.to", "www.voir-anime.to"):
-            current_cards = ".page-item-detail.video, .page-item-detail, .c-tabs-item__content"
-            for field in ("search_selector", "popular_selector", "latest_selector"):
-                if getattr(recipe, field) in ("", "div.c-tabs-item__content, article"):
-                    setattr(recipe, field, current_cards)
-            if not recipe.item_title_selector:
-                recipe.item_title_selector = ".post-title a, h3.h5 a, h3 a"
-            if not recipe.item_link_selector:
-                recipe.item_link_selector = ".post-title a[href], .item-thumb a[href], .tab-thumb a[href]"
-        # Repair known incomplete paths emitted by older DEX imports without
-        # replacing user-configured selectors or arbitrary request paths.
-        if recipe.pkg.endswith(".jetanime"):
-            if recipe.latest_request_path == "/page/":
-                recipe.latest_request_path = "/page/1/"
-            if recipe.latest_selector == "div.content article > div.poster":
-                recipe.latest_selector = "div.content article"
-            if recipe.episode_list_selector in (
-                "ul.episodios > li",
-                "ul.episodios > li, .episodiotitle a",
-                "ul.episodios > li, #seasons .episodiotitle a, .episodiotitle a, a[href*='/episodes/']",
-            ):
-                recipe.episode_list_selector = "ul.episodios > li, #seasons .episodiotitle a, .episodiotitle a"
-        if recipe.pkg.endswith(".vostfree") and recipe.search_request_path == "/animes-vostfr/page/":
-            recipe.search_request_path = "/index.php?do=search"
         for field in ("popular_request_path", "latest_request_path"):
             path = getattr(recipe, field)
             if path.endswith("?page="):
@@ -602,15 +556,6 @@ class AniyomiContainerSource:
                 # Si option a une url ou un index d'épisode
                 if val.startswith("http") or val.startswith("/"):
                     href = _join_base_url(self.base_url, val)
-                elif "vostfree" in self.pkg:
-                    match = re.search(r"\d+", ep_title)
-                    if not match and ep_title.casefold() != "film":
-                        continue
-                    from urllib.parse import urlencode, parse_qsl, urlunparse
-                    parsed = urlparse(anime_url)
-                    params = dict(parse_qsl(parsed.query))
-                    params["episode"] = match.group(0) if match else "1"
-                    href = urlunparse(parsed._replace(query=urlencode(params)))
                 else:
                     continue
             else:
@@ -710,9 +655,9 @@ class AniyomiContainerSource:
             episodes = interpreted
 
         if not episodes:
-            has_vostfree_players = bool(soup.select("div[id^='buttons_'] div[id], div[id^='player_']"))
+            has_button_players = bool(soup.select("div[id^='buttons_'] div[id], div[id^='player_']"))
             has_dooplay_players = bool(soup.select("#playeroptionsul li[data-post][data-nume]:not([data-nume='trailer'])"))
-            if has_vostfree_players:
+            if has_button_players:
                 from urllib.parse import parse_qsl, urlencode, urlunparse
                 parsed = urlparse(anime_url)
                 params = dict(parse_qsl(parsed.query))
@@ -965,36 +910,7 @@ class AniyomiContainerSource:
             except Exception:
                 continue
 
-        if "vostfree" in self.pkg:
-            from urllib.parse import parse_qs
-            number = parse_qs(urlparse(play_url).query).get("episode", ["1"])[0]
-            prefixes = {"ok": "https://ok.ru/videoembed/", "sibnet": "https://video.sibnet.ru/shell.php?videoid=", "uqload": "https://uqload.io/embed-"}
-            for button in soup.select(f"div[id='buttons_{number}'] div[id]"):
-                content = soup.find("div", id="content_" + button["id"])
-                if not content:
-                    continue
-                link = content.get_text(strip=True)
-                name = button.get_text(strip=True).lower()
-                if link and not link.startswith(("http://", "https://")):
-                    link = prefixes.get(name, "") + link + (".html" if name == "uqload" else "")
-                if link.startswith(("http://", "https://")):
-                    iframes.append(link)
-        if "animevostfr" in self.pkg:
-            from urllib.parse import parse_qs, urlencode
-            shortlink = soup.select_one('link[rel="shortlink"]')
-            film_id = parse_qs(urlparse(shortlink.get("href", "") if shortlink else "").query).get("p", [""])[0]
-            if film_id:
-                for server in soup.select(".list-server select option[value]"):
-                    endpoint = _join_base_url(self.base_url, "/ajax-get-link-stream/") + "?" + urlencode({"server": server["value"], "filmId": film_id})
-                    raw = await self._fetch_html(endpoint)
-                    try:
-                        raw = json.loads(raw)
-                    except ValueError:
-                        raw = raw.strip()
-                    if isinstance(raw, str) and raw.startswith(("http://", "https://")):
-                        iframes.append(raw)
-
-        # 2. Détection d'hébergeurs courants (Vidmoly, Streamtape, Uqload, Sendvid, Sibnet, Voe, etc.)
+        # 2. Détection d'hébergeurs vidéo via les extracteurs actifs ou le nom de domaine
         for iframe_url in set(iframes):
             if not isinstance(iframe_url, str) or not iframe_url.strip():
                 continue

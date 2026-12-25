@@ -69,7 +69,7 @@ const component = (
         '@/utils/locale': inline('export const tx=v=>String(v??"");'),
         '@/stores/library': inline('export const useLibraryStore=()=>({markWatched(){}});'),
         'lucide-vue-next': inline(
-          'const Icon=()=>null; export const Check=Icon, ExternalLink=Icon, HardDrive=Icon, SkipBack=Icon, SkipForward=Icon, Subtitles=Icon, X=Icon;',
+          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, Gauge=Icon, HardDrive=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
         ),
         'hls.js': inline(`export default class Hls {
  static Events={MANIFEST_PARSED:'manifest',ERROR:'error'};
@@ -372,13 +372,17 @@ test('HLS audio selection restores by language and label, then saves the new cho
   await nextTick()
   assert.equal(hls.audioTrack, 1)
   assert.equal(player.audioTracks.length, 2)
-  const selectors = []
+  const buttons = []
   function walk(el) {
-    if (el.type === 'select') selectors.push(el)
+    if (el.type === 'button') buttons.push(el)
     for (const c of el.children) walk(c)
   }
   walk(root)
-  selectors.find((el) => el.props.value === japanese).props.onChange({ target: { value: english } })
+  buttons.find((el) => el.props['data-testid'] === 'player-tracks-btn').props.onClick()
+  await nextTick()
+  buttons.length = 0
+  walk(root)
+  buttons.find((el) => el.props['data-testid'] === `audio-track-option-${english}`).props.onClick()
   assert.equal(hls.audioTrack, 0)
   const video = videos[0]
   video.currentTime = 80

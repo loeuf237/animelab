@@ -17,7 +17,15 @@ from animelab.core.config import settings
 from animelab.services.network.verification.cookies import snapshot
 
 
-_CLEARANCE_COOKIES = frozenset({'cf_clearance', 'ddg_clearance', '__ddg2_', 'sucuri_cloudproxy'})
+_CLEARANCE_COOKIES = frozenset({
+    'cf_clearance',
+    'ddg_clearance',
+    '__ddg2_',
+    'sucuri_cloudproxy',
+    'datadome',
+    'reese84',
+    '_abck',
+})
 _CHALLENGE_TITLES = (
     'just a moment',
     'attention required',
@@ -29,6 +37,87 @@ _CHALLENGE_TITLES = (
     'please wait',
     'access denied',
     'one more step',
+    'verify you are human',
+    'security check',
+    'bot check',
+    'human verification',
+)
+_LOGIN_OR_CONSENT_TITLES = (
+    'sign in',
+    'log in',
+    'login',
+    'connexion',
+    'se connecter',
+    'before you continue',
+    'avant de continuer',
+    'consent',
+    'consentement',
+    'authorize',
+    'autoriser',
+)
+_CHALLENGE_URL_MARKERS = (
+    '/cdn-cgi/',
+    '__cf_chl',
+    '/challenge',
+    '/captcha',
+    '/ddos',
+    '/bot-check',
+    '/security-check',
+    '/verify',
+    '/blocked',
+)
+_AUTH_URL_MARKERS = (
+    '/login',
+    '/log-in',
+    '/signin',
+    '/sign-in',
+    '/servicelogin',
+    '/auth/',
+    '/oauth',
+    '/sso',
+    '/accounts/',
+    '/account/login',
+    '/consent',
+    '/age-gate',
+    '/agecheck',
+)
+_AUTH_SUBDOMAIN_PREFIXES = (
+    'accounts.',
+    'account.',
+    'login.',
+    'signin.',
+    'sign-in.',
+    'auth.',
+    'oauth.',
+    'sso.',
+    'id.',
+    'passport.',
+    'consent.',
+)
+_NOISE_COOKIE_EXACT = frozenset({
+    '_ga',
+    '_gid',
+    '_gat',
+    '_fbp',
+    '__cf_bm',
+    '__ddg1_',
+    'pref',
+    'consent',
+    'socs',
+    'xsrf-token',
+    'csrftoken',
+    'csrf_token',
+    'phpsessid',
+})
+_NOISE_COOKIE_PREFIXES = (
+    '_ga_',
+    '_gat_',
+    '_ym_',
+    'cf_chl_',
+    'euconsent',
+    'didomi',
+    'optanon',
+    'cookieconsent',
 )
 
 
@@ -41,9 +130,100 @@ def _same_or_subdomain(base_domain: str, candidate_url: str) -> bool:
     return host == base or host == apex or host.endswith('.' + apex)
 
 
-def _is_challenge_title(title: str) -> bool:
+def _is_auth_subdomain(host: str) -> bool:
+    clean = (host or '').strip().lower()
+    return bool(clean) and any(clean.startswith(prefix) for prefix in _AUTH_SUBDOMAIN_PREFIXES)
+
+
+def _is_blank_or_loading_title(title: str | None) -> bool:
     low = (title or '').strip().lower()
-    return not low or any(marker in low for marker in _CHALLENGE_TITLES)
+    return not low or low == 'about:blank' or low.startswith(('http://', 'https://'))
+
+
+def _is_explicit_challenge_title(title: str | None) -> bool:
+    low = (title or '').strip().lower()
+    if _is_blank_or_loading_title(low):
+        return False
+    return any(marker in low for marker in _CHALLENGE_TITLES)
+
+
+def _is_login_or_consent_title(title: str | None) -> bool:
+    low = (title or '').strip().lower()
+    if _is_blank_or_loading_title(low):
+        return False
+    return any(marker in low for marker in _LOGIN_OR_CONSENT_TITLES)
+
+
+def _is_challenge_url(url: str | None) -> bool:
+    parsed = urlparse(url or '')
+    path_and_query = f'{parsed.path or ""}?{parsed.query or ""}'.lower()
+    return any(marker in path_and_query for marker in _CHALLENGE_URL_MARKERS)
+
+
+def _is_auth_or_consent_url(url: str | None) -> bool:
+    parsed = urlparse(url or '')
+    host = (parsed.hostname or '').lower()
+    if _is_auth_subdomain(host):
+        return True
+    path = (parsed.path or '').lower()
+    return any(marker in path for marker in _AUTH_URL_MARKERS)
+
+
+def _is_challenge_title(title: str) -> bool:
+    return _is_blank_or_loading_title(title) or _is_explicit_challenge_title(title)
+
+
+def _cookie_value_map(cookies: list[dict] | dict) -> dict[tuple[str, str, str], str]:
+    items = list(cookies.values()) if isinstance(cookies, dict) else list(cookies or [])
+    result: dict[tuple[str, str, str], str] = {}
+    for c in items:
+        if not isinstance(c, dict):
+            continue
+        name = str(c.get('name') or '').strip()
+        if not name:
+            continue
+        domain = str(c.get('domain') or '').strip().lower().lstrip('.')
+        path = str(c.get('path') or '/')
+        result[(domain, path, name)] = str(c.get('value') or '')
+    return result
+
+
+def _is_noise_cookie(name: str) -> bool:
+    low = (name or '').strip().lower()
+    if not low:
+        return True
+    return low in _NOISE_COOKIE_EXACT or any(low.startswith(prefix) for prefix in _NOISE_COOKIE_PREFIXES)
+
+
+def _has_fresh_cookie_in_set(
+    initial_values: dict[tuple[str, str, str], str],
+    current_cookies: list[dict],
+    allowed_names: frozenset[str],
+) -> bool:
+    initial_by_name: dict[str, set[str]] = {}
+    for (_dom, _path, name), val in initial_values.items():
+        if name in allowed_names and val.strip():
+            initial_by_name.setdefault(name, set()).add(val)
+    for c in current_cookies:
+        name = str(c.get('name') or '').strip()
+        value = str(c.get('value') or '').strip()
+        if name not in allowed_names or not value:
+            continue
+        if value not in initial_by_name.get(name, set()):
+            return True
+    return False
+
+
+def _has_meaningful_cookie_change(
+    initial_values: dict[tuple[str, str, str], str],
+    current_cookies: list[dict],
+) -> bool:
+    for key, val in _cookie_value_map(current_cookies).items():
+        if _is_noise_cookie(key[2]) or not val.strip():
+            continue
+        if initial_values.get(key) != val:
+            return True
+    return False
 
 
 def _is_edge_browser(selected: dict) -> bool:
@@ -186,6 +366,13 @@ class ChromiumVerification:
             await service._cdp(job, 'Storage.clearCookies')
         initial = snapshot(service.transport, url)
         job['initialCookieKeys'] = set(initial.keys())
+        initial_values = _cookie_value_map(initial)
+        try:
+            existing_browser_cookies = (await service._cdp(job, 'Storage.getCookies')).get('cookies', [])
+            initial_values.update(_cookie_value_map(existing_browser_cookies))
+        except Exception:
+            pass
+        job['initialCookieValues'] = initial_values
         await self.push(service, job, list(initial.values()))
         targets = (await service._cdp(job, 'Target.getTargets')).get('targetInfos', [])
         page_target = _find_page_target(targets)
@@ -226,17 +413,40 @@ class ChromiumVerification:
             job['clearTicks'] = 0
             return False
         page_targets = [t for t in targets if t.get('type') == 'page' and _same_or_subdomain(job['domain'], t.get('url', ''))]
-        if any(_is_challenge_title(t.get('title', '')) for t in page_targets):
+        if not page_targets:
+            job['clearTicks'] = 0
+            return False
+        if any(_is_explicit_challenge_title(t.get('title', '')) or _is_challenge_url(t.get('url', '')) for t in page_targets):
             job['sawChallenge'] = True
             job['clearTicks'] = 0
             return False
-        clean_page = any(not _is_challenge_title(t.get('title', '')) for t in page_targets)
-        if not clean_page:
+        if any(
+            _is_blank_or_loading_title(t.get('title', ''))
+            or _is_login_or_consent_title(t.get('title', ''))
+            or _is_auth_or_consent_url(t.get('url', ''))
+            for t in page_targets
+        ):
             job['clearTicks'] = 0
             return False
         cookies = list(job.get('capturedCookies') or [])
-        has_clearance = any(c.get('name') in _CLEARANCE_COOKIES for c in cookies)
-        if not has_clearance and not job.get('sawChallenge'):
+        initial_values = job.get('initialCookieValues')
+        if initial_values is None:
+            initial_values = _cookie_value_map(job.get('browserCookies') or {})
+        domain_low = str(job.get('domain') or '').strip().lower()
+        auth_cookies = frozenset(str(c).strip() for c in (job.get('authCookies') or ()) if str(c).strip())
+        requires_auth = bool(job.get('requiresAuth')) or _is_auth_subdomain(domain_low)
+        if auth_cookies:
+            if not _has_fresh_cookie_in_set(initial_values, cookies, auth_cookies):
+                job['clearTicks'] = 0
+                return False
+            job['clearTicks'] = int(job.get('clearTicks') or 0) + 1
+            return job['clearTicks'] >= 2
+        if requires_auth:
+            job['clearTicks'] = 0
+            return False
+        has_fresh_clearance = _has_fresh_cookie_in_set(initial_values, cookies, _CLEARANCE_COOKIES)
+        saw_challenge_cleared = bool(job.get('sawChallenge')) and _has_meaningful_cookie_change(initial_values, cookies)
+        if not has_fresh_clearance and not saw_challenge_cleared:
             job['clearTicks'] = 0
             return False
         job['clearTicks'] = int(job.get('clearTicks') or 0) + 1
@@ -311,15 +521,15 @@ class WebViewVerification:
         return bool(callable(is_closed) and is_closed())
 
     @staticmethod
-    def _accepts_auto_close(opener) -> bool:
+    def _accepted_kwargs(opener, desired: dict) -> dict:
         try:
             sig = inspect.signature(opener)
         except (TypeError, ValueError):
-            return False
-        for param in sig.parameters.values():
-            if param.kind == inspect.Parameter.VAR_KEYWORD or param.name == 'auto_close':
-                return True
-        return False
+            return {}
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
+        if has_var_kw:
+            return dict(desired)
+        return {k: v for k, v in desired.items() if k in sig.parameters}
 
     async def open(self, service, job, state, browser=None):
         identity = getattr(service.webview_opener, 'user_agent', None)
@@ -331,8 +541,16 @@ class WebViewVerification:
         if seed:
             await asyncio.to_thread(seed, job['url'], list(snapshot(service.transport, job['url'], visible_only=True).values()))
         opener = service.webview_opener
-        if self._accepts_auto_close(opener):
-            job['window'] = await asyncio.to_thread(lambda: opener(job['url'], auto_close=job.get('autoClose', True)))
+        kwargs = self._accepted_kwargs(
+            opener,
+            {
+                'auto_close': job.get('autoClose', True),
+                'requires_auth': bool(job.get('requiresAuth', False)),
+                'auth_cookies': list(job.get('authCookies') or ()),
+            },
+        )
+        if kwargs:
+            job['window'] = await asyncio.to_thread(lambda: opener(job['url'], **kwargs))
         else:
             job['window'] = await asyncio.to_thread(opener, job['url'])
 

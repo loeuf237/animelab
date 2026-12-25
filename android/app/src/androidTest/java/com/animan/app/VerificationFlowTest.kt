@@ -36,8 +36,8 @@ class VerificationFlowTest {
 
     @Test
     fun allowedUriValidationAcceptsPublicHttpAndBlocksPrivateOrUnsafeSchemes() {
-        assertTrue(VerificationActivity.isAllowedUri(Uri.parse("https://animepahe.pw/anime")))
-        assertTrue(VerificationActivity.isAllowedUri(Uri.parse("http://w16.french-manga.net/")))
+        assertTrue(VerificationActivity.isAllowedUri(Uri.parse("https://source-a.example/media")))
+        assertTrue(VerificationActivity.isAllowedUri(Uri.parse("http://cdn.source-b.example/")))
         assertTrue(VerificationActivity.isAllowedUri(Uri.parse("https://1.1.1.1/cdn-cgi")))
 
         assertFalse(VerificationActivity.isAllowedUri(Uri.parse("http://127.0.0.1:8080/")))
@@ -51,7 +51,7 @@ class VerificationFlowTest {
         assertFalse(VerificationActivity.isAllowedUri(Uri.parse("file:///etc/passwd")))
         assertFalse(VerificationActivity.isAllowedUri(Uri.parse("javascript:alert(1)")))
         assertFalse(VerificationActivity.isAllowedUri(Uri.parse("intent://scan/#Intent;scheme=zxing;end")))
-        assertFalse(VerificationActivity.isAllowedUri(Uri.parse("https://user:pass@animepahe.pw/")))
+        assertFalse(VerificationActivity.isAllowedUri(Uri.parse("https://user:pass@source-a.example/")))
     }
 
     @Test
@@ -67,7 +67,7 @@ class VerificationFlowTest {
             assertTrue("Expected non-blank UA, got '$ua'", ua.isNotBlank())
 
             // 2. Cookie round-trip works in CookieManager without desktop dependencies.
-            val testUrl = "https://animepahe.pw/"
+            val testUrl = "https://source-a.example/"
             VerificationBridge.setCookies(
                 testUrl,
                 """["cf_clearance=waydroid_ok_123; Path=/; Secure; HttpOnly"]""",

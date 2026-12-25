@@ -8,8 +8,8 @@ from animelab.services.extensions.aniyomi.container import AniyomiContainerSourc
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 from animelab.services.extensions.recipes.plans import section_listing_plan
 
-PKG = 'eu.kanade.tachiyomi.animeextension.fr.animesama'
-BASE = 'https://anime-sama.to'
+PKG = 'eu.kanade.tachiyomi.animeextension.fr.demosections'
+BASE = 'https://demosections.example'
 ROOT = BASE + '/catalogue/one-piece/'
 CARDS = '''<div id="list_catalog"><div data-nom="One Piece" class="as-carte">
 <a href="/catalogue/one-piece/"><img alt="" src="/one-piece.webp">
@@ -35,15 +35,21 @@ panneauAnime("Duplicate", "saison1/vostfr");
 
 @pytest.fixture
 def source(monkeypatch):
-    # Reproduce the exact old selectors persisted by an installed extension.
-    recipe = SourceRecipe(pkg=PKG, name='Anime-Sama', base_url=BASE,
+    # Declarative recipe declaring script_sections listing expansion + js_arrays episodes.
+    recipe = SourceRecipe(pkg=PKG, name='DemoSections', base_url=BASE,
         search_request_path='/catalogue/', search_query_param='search',
         search_selector='#list_catalog > div a, #list_pagination a:last-child',
         item_title_selector='.card-title, .as-carte-titre, h2, h3, img[alt]',
-        runtime={'exclude_urls': ['/scan/'], 'episodes': {'kind': 'js_arrays',
-            'array_pattern': r'(?:var|let|const)\s+(eps\w*)\s*=\s*\[([^\]]*)\]',
-            'pages_pattern': r'panneauAnime\([^,]+,\s*["\x27]([^"\x27]+)["\x27]\)',
-            'script_path': 'episodes.js'}})
+        runtime={
+            'exclude_urls': ['/scan/'],
+            'listing_expansion': section_listing_plan(),
+            'episodes': {
+                'kind': 'js_arrays',
+                'array_pattern': r'(?:var|let|const)\s+(eps\w*)\s*=\s*\[([^\]]*)\]',
+                'pages_pattern': r'panneauAnime\([^,]+,\s*["\x27]([^"\x27]+)["\x27]\)',
+                'script_path': 'episodes.js',
+            },
+        })
     value = AniyomiContainerSource(recipe)
     async def fetch(url, **kwargs):
         if url.startswith(BASE + '/catalogue/?'): return CARDS

@@ -2,7 +2,7 @@ from animelab.db.database import init_db, sqlite_connection
 import json
 import logging
 from typing import Dict, Any, Optional, List
-from animelab.core.config import is_core_edition, settings
+from animelab.core.config import settings
 
 logger = logging.getLogger("animelab.source_settings")
 
@@ -171,28 +171,27 @@ class SourceSettingsService:
             logger.debug("[source_settings] Impossible de charger les paramètres de sources: %s", e)
 
         # 1. Sources plugins natifs chargés dynamiquement (aucune source codée en dur dans le cœur)
-        if not is_core_edition():
-            try:
-                from animelab.services.sources.plugins import native_plugin_manager
+        try:
+            from animelab.services.sources.plugins import native_plugin_manager
 
-                for rec in native_plugin_manager.list_plugins().get("plugins", []):
-                    if rec.get("kind") != "source" or rec.get("origin") == "remote":
-                        continue
-                    sid = str(rec["id"]).lower()
-                    sources_list.append({
-                        "id": sid,
-                        "name": rec.get("name") or sid,
-                        "type": "native",
-                        "lang": rec.get("lang") or "all",
-                        "icon": rec.get("iconUrl") or "",
-                        "baseUrl": rec.get("baseUrl") or "",
-                        "badge": str(rec.get("lang") or "").upper(),
-                        "description": rec.get("description") or "",
-                        "has_custom_settings": True,
-                        "settings": all_settings.get(sid, self._get_default_settings(sid)),
-                    })
-            except Exception as e:
-                logger.debug("[source_settings] Impossible de lister les plugins natifs: %s", e)
+            for rec in native_plugin_manager.list_plugins().get("plugins", []):
+                if rec.get("kind") != "source" or rec.get("origin") == "remote":
+                    continue
+                sid = str(rec["id"]).lower()
+                sources_list.append({
+                    "id": sid,
+                    "name": rec.get("name") or sid,
+                    "type": "native",
+                    "lang": rec.get("lang") or "all",
+                    "icon": rec.get("iconUrl") or "",
+                    "baseUrl": rec.get("baseUrl") or "",
+                    "badge": str(rec.get("lang") or "").upper(),
+                    "description": rec.get("description") or "",
+                    "has_custom_settings": True,
+                    "settings": all_settings.get(sid, self._get_default_settings(sid)),
+                })
+        except Exception as e:
+            logger.debug("[source_settings] Impossible de lister les plugins natifs: %s", e)
 
         # 2. Extensions Aniyomi importées
         try:

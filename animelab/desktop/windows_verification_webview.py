@@ -25,7 +25,15 @@ from animelab.core.config import settings
 
 logger = logging.getLogger('animelab.desktop.windows_webview')
 
-_CLEARANCE_NAMES = frozenset({'cf_clearance', 'ddg_clearance', '__ddg2_', 'sucuri_cloudproxy'})
+_CLEARANCE_NAMES = frozenset({
+    'cf_clearance',
+    'ddg_clearance',
+    '__ddg2_',
+    'sucuri_cloudproxy',
+    'datadome',
+    'reese84',
+    '_abck',
+})
 _CHALLENGE_TITLES = (
     'just a moment',
     'attention required',
@@ -33,10 +41,93 @@ _CHALLENGE_TITLES = (
     'ddos-guard',
     'un instant',
     'vérification',
+    'verification',
     'cloudflare',
     'please wait',
     'access denied',
     'one more step',
+    'security check',
+    'verify you are human',
+    'robot check',
+    'bot verification',
+    'captcha',
+    'ddos protection',
+    '403 forbidden',
+    '503 service',
+)
+_LOGIN_OR_CONSENT_TITLES = (
+    'sign in',
+    'log in',
+    'login',
+    'connexion',
+    'se connecter',
+    'authenticate',
+    'before you continue',
+    "avant d'accéder",
+    'consent',
+)
+_CHALLENGE_URL_MARKERS = (
+    '/cdn-cgi/',
+    '/challenge',
+    '/captcha',
+    '/ddos',
+    '/bot-check',
+    '/security-check',
+    '/verify',
+    '/blocked',
+)
+_AUTH_URL_MARKERS = (
+    '/login',
+    '/log-in',
+    '/signin',
+    '/sign-in',
+    '/servicelogin',
+    '/auth/',
+    '/oauth',
+    '/sso',
+    '/accounts/',
+    '/account/login',
+    '/consent',
+    '/age-gate',
+    '/agecheck',
+)
+_AUTH_SUBDOMAIN_PREFIXES = (
+    'accounts.',
+    'account.',
+    'login.',
+    'signin.',
+    'sign-in.',
+    'auth.',
+    'oauth.',
+    'sso.',
+    'id.',
+    'passport.',
+    'consent.',
+)
+_NOISE_COOKIE_EXACT = frozenset({
+    '_ga',
+    '_gid',
+    '_gat',
+    '_fbp',
+    '__cf_bm',
+    '__ddg1_',
+    'pref',
+    'consent',
+    'socs',
+    'xsrf-token',
+    'csrftoken',
+    'csrf_token',
+    'phpsessid',
+})
+_NOISE_COOKIE_PREFIXES = (
+    '_ga_',
+    '_gat_',
+    '_ym_',
+    'cf_chl_',
+    'euconsent',
+    'didomi',
+    'optanon',
+    'cookieconsent',
 )
 
 
@@ -49,11 +140,128 @@ def same_or_subdomain(base_url: str, candidate_url: str | None) -> bool:
     return cand_host == base_host or cand_host == base_apex or cand_host.endswith('.' + base_apex)
 
 
-def is_challenge_title(title: str | None) -> bool:
+def _is_auth_subdomain(host: str) -> bool:
+    clean = (host or '').strip().lower()
+    return bool(clean) and any(clean.startswith(prefix) for prefix in _AUTH_SUBDOMAIN_PREFIXES)
+
+
+def is_blank_or_loading_title(title: str | None) -> bool:
     low = (title or '').strip().lower()
+    return not low or low == 'about:blank' or low.startswith(('http://', 'https://'))
+
+
+def is_explicit_challenge_title(title: str | None) -> bool:
+    low = (title or '').strip().lower()
+    if is_blank_or_loading_title(low):
+        return False
+    return any(marker in low for marker in _CHALLENGE_TITLES)
+
+
+def is_login_or_consent_title(title: str | None) -> bool:
+    low = (title or '').strip().lower()
+    if is_blank_or_loading_title(low):
+        return False
+    return any(marker in low for marker in _LOGIN_OR_CONSENT_TITLES)
+
+
+def is_challenge_url(url: str | None) -> bool:
+    parsed = urlsplit(url or '')
+    path_and_query = f'{parsed.path or ""}?{parsed.query or ""}'.lower()
+    return any(marker in path_and_query for marker in _CHALLENGE_URL_MARKERS)
+
+
+def is_auth_or_consent_url(url: str | None) -> bool:
+    parsed = urlsplit(url or '')
+    host = (parsed.hostname or '').lower()
+    if any(host.startswith(prefix) for prefix in _AUTH_SUBDOMAIN_PREFIXES):
+        return True
+    path = (parsed.path or '').lower()
+    return any(marker in path for marker in _AUTH_URL_MARKERS)
+
+
+def is_challenge_title(title: str | None) -> bool:
+    return is_blank_or_loading_title(title) or is_explicit_challenge_title(title)
+
+
+def _cookie_value_map(records: list[dict]) -> dict[tuple[str, str, str], str]:
+    out: dict[tuple[str, str, str], str] = {}
+    for item in records or []:
+        name = str(item.get('name') or '').strip()
+        if not name:
+            continue
+        domain = str(item.get('domain') or '').strip().lower().lstrip('.')
+        path = str(item.get('path') or '/')
+        out[(domain, path, name)] = str(item.get('value') or '')
+    return out
+
+
+def _is_noise_cookie(name: str) -> bool:
+    low = (name or '').strip().lower()
     if not low:
         return True
-    return any(marker in low for marker in _CHALLENGE_TITLES)
+    return low in _NOISE_COOKIE_EXACT or any(low.startswith(prefix) for prefix in _NOISE_COOKIE_PREFIXES)
+
+
+def _has_fresh_cookie_in_set(
+    initial_values: dict[tuple[str, str, str], str],
+    records: list[dict],
+    allowed_names: frozenset[str],
+) -> bool:
+    initial_by_name: dict[str, set[str]] = {}
+    for (_dom, _path, name), val in initial_values.items():
+        if name in allowed_names and val.strip():
+            initial_by_name.setdefault(name, set()).add(val)
+    for item in records:
+        name = str(item.get('name') or '').strip()
+        value = str(item.get('value') or '').strip()
+        if name not in allowed_names or not value:
+            continue
+        if value not in initial_by_name.get(name, set()):
+            return True
+    return False
+
+
+def _has_meaningful_cookie_change(
+    initial_values: dict[tuple[str, str, str], str],
+    records: list[dict],
+) -> bool:
+    for key, val in _cookie_value_map(records).items():
+        if _is_noise_cookie(key[2]) or not val.strip():
+            continue
+        if initial_values.get(key) != val:
+            return True
+    return False
+
+
+def evaluate_auto_close(
+    target_url: str,
+    cur_url: str | None,
+    cur_title: str | None,
+    initial_values: dict[tuple[str, str, str], str],
+    records: list[dict],
+    saw_challenge: bool,
+    *,
+    requires_auth: bool = False,
+    auth_cookies: frozenset[str] | set[str] | tuple[str, ...] = (),
+) -> tuple[bool, bool]:
+    """Return (should_auto_close, updated_saw_challenge)."""
+    if not same_or_subdomain(target_url, cur_url):
+        return False, saw_challenge
+    if is_explicit_challenge_title(cur_title) or is_challenge_url(cur_url):
+        return False, True
+    if is_blank_or_loading_title(cur_title) or is_login_or_consent_title(cur_title) or is_auth_or_consent_url(cur_url):
+        return False, saw_challenge
+    target_host = (urlsplit(target_url or '').hostname or '').lower()
+    auth_cookie_set = frozenset(str(c).strip() for c in auth_cookies if str(c).strip())
+    if auth_cookie_set:
+        return _has_fresh_cookie_in_set(initial_values, records, auth_cookie_set), saw_challenge
+    if requires_auth or _is_auth_subdomain(target_host):
+        return False, saw_challenge
+    if _has_fresh_cookie_in_set(initial_values, records, _CLEARANCE_NAMES):
+        return True, saw_challenge
+    if saw_challenge and _has_meaningful_cookie_change(initial_values, records):
+        return True, saw_challenge
+    return False, saw_challenge
 
 
 def is_allowed_verification_url(candidate_url: str | None) -> bool:
@@ -242,6 +450,8 @@ class WindowsWebView2VerificationWindow:
         *,
         cookies: list[dict] | None = None,
         auto_close: bool = True,
+        requires_auth: bool = False,
+        auth_cookies: list[str] | tuple[str, ...] | None = None,
         initial_dark: bool = True,
         icon_path: str | None = None,
     ) -> None:
@@ -250,6 +460,8 @@ class WindowsWebView2VerificationWindow:
         self._host_form = host_form
         self._initial_cookies = list(cookies or [])
         self._auto_close = bool(auto_close)
+        self._requires_auth = bool(requires_auth)
+        self._auth_cookies = frozenset(str(c).strip() for c in (auth_cookies or ()) if str(c).strip())
         self._initial_dark = bool(initial_dark)
         self._icon_path = icon_path
         self._lock = threading.Lock()
@@ -269,6 +481,7 @@ class WindowsWebView2VerificationWindow:
             for c in self._initial_cookies
             if c.get('name')
         }
+        self._initial_cookie_values = _cookie_value_map(self._initial_cookies)
 
         profiles_root = settings.CACHE_DIR / 'webview2_verify'
         profiles_root.mkdir(parents=True, exist_ok=True)
@@ -484,21 +697,18 @@ class WindowsWebView2VerificationWindow:
                         return
                     cur_uri = str(core.Source or '')
                     cur_title = str(core.DocumentTitle or '')
-                    if not same_or_subdomain(self.url, cur_uri):
+                    should_close, self._saw_challenge = evaluate_auto_close(
+                        self.url,
+                        cur_uri,
+                        cur_title,
+                        self._initial_cookie_values,
+                        cookies_now,
+                        self._saw_challenge,
+                        requires_auth=self._requires_auth,
+                        auth_cookies=self._auth_cookies,
+                    )
+                    if not should_close:
                         _cancel_auto_close()
-                        return
-                    if is_challenge_title(cur_title):
-                        self._saw_challenge = True
-                        _cancel_auto_close()
-                        return
-                    has_clearance = any(c.get('name') in _CLEARANCE_NAMES for c in cookies_now)
-                    now_keys = {
-                        (str(c.get('domain') or '').lower(), str(c.get('path') or '/'), str(c.get('name') or ''))
-                        for c in cookies_now
-                        if c.get('name')
-                    }
-                    changed = bool(now_keys) and now_keys != self._initial_cookie_keys
-                    if not has_clearance and not (self._saw_challenge and changed):
                         return
                     if self._auto_close_timer is not None:
                         return
@@ -510,7 +720,19 @@ class WindowsWebView2VerificationWindow:
                         try:
                             if form.IsDisposed or wv.CoreWebView2 is None:
                                 return
-                            if not is_challenge_title(str(wv.CoreWebView2.DocumentTitle or '')):
+                            latest_uri = str(wv.CoreWebView2.Source or '')
+                            latest_title = str(wv.CoreWebView2.DocumentTitle or '')
+                            still_ok, self._saw_challenge = evaluate_auto_close(
+                                self.url,
+                                latest_uri,
+                                latest_title,
+                                self._initial_cookie_values,
+                                self.get_cookie_records(),
+                                self._saw_challenge,
+                                requires_auth=self._requires_auth,
+                                auth_cookies=self._auth_cookies,
+                            )
+                            if still_ok:
                                 _close_after_snapshot()
                         except Exception:
                             pass
@@ -732,7 +954,14 @@ class WindowsWebView2VerificationOpener:
 
         return source_http.default_user_agent
 
-    def __call__(self, url: str, *, auto_close: bool = True) -> WindowsWebView2VerificationWindow:
+    def __call__(
+        self,
+        url: str,
+        *,
+        auto_close: bool = True,
+        requires_auth: bool = False,
+        auth_cookies: list[str] | tuple[str, ...] | None = None,
+    ) -> WindowsWebView2VerificationWindow:
         host_form = getattr(self._main_window, 'native', None)
         if host_form is None:
             raise RuntimeError('La fenêtre native Windows n’est pas encore prête.')
@@ -743,6 +972,8 @@ class WindowsWebView2VerificationOpener:
             host_form,
             cookies=cookies,
             auto_close=auto_close,
+            requires_auth=requires_auth,
+            auth_cookies=auth_cookies,
             initial_dark=initial_dark,
             icon_path=self._icon_path,
         )

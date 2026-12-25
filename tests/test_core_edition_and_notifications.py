@@ -104,7 +104,8 @@ def test_core_edition_disables_default_repos_and_bundled_sources(monkeypatch, tm
     assert mgr.get_active_sources() == {}
 
     settings_svc = SourceSettingsService(db_path=str(tmp_path / "core.sqlite3"))
-    assert settings_svc.get_all_sources_with_settings() == []
+    with patch("animelab.services.sources.plugins.native_plugin_manager", mgr):
+        assert settings_svc.get_all_sources_with_settings() == []
 
 
 def test_core_edition_detected_from_android_flavor_and_asset_selection(monkeypatch):

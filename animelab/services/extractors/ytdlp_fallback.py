@@ -1,3 +1,6 @@
+"""Generic yt-dlp fallback video extractor with session cookie reuse and format selection."""
+from __future__ import annotations
+
 import asyncio
 import http.cookiejar
 import io
@@ -5,28 +8,13 @@ import logging
 import re
 import shutil
 from typing import Any, Optional
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import urlparse
 
 from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 from animelab.services.network.http import VerificationRequired, source_http
 
 logger = logging.getLogger(__name__)
 
-_YOUTUBE_DOMAINS = (
-    "youtube.com",
-    "youtu.be",
-    "youtube-nocookie.com",
-)
-_YOUTUBE_AUTH_COOKIE_NAMES = frozenset({
-    "SAPISID",
-    "__Secure-3PAPISID",
-    "__Secure-1PAPISID",
-    "SID",
-    "HSID",
-    "SSID",
-    "LOGIN_INFO",
-})
-_VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 _HEIGHT_RE = re.compile(r"(\d{3,4})\s*p?", re.IGNORECASE)
 _STANDARD_HEIGHTS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 _SUBTITLE_EXT_PRIORITY = {"vtt": 3, "srt": 2, "ass": 1}
@@ -43,47 +31,6 @@ class _YtdlQuietLogger:
         pass
 
 
-def _is_youtube_url(url: str) -> bool:
-    if not url:
-        return False
-    try:
-        host = (urlparse(url).hostname or "").lower()
-    except Exception:
-        return False
-    return bool(host) and any(host == d or host.endswith("." + d) for d in _YOUTUBE_DOMAINS)
-
-
-def _canonical_youtube_url(url: str) -> str:
-    raw = (url or "").split("#", 1)[0].strip()
-    if not raw or not _is_youtube_url(raw):
-        return raw
-    try:
-        parsed = urlparse(raw)
-        host = (parsed.hostname or "").lower()
-        path = parsed.path or ""
-        if host == "youtu.be":
-            vid = path.strip("/").split("/", 1)[0]
-            if _VIDEO_ID_RE.match(vid):
-                return f"https://www.youtube.com/watch?v={vid}"
-        if "youtube.com" in host or "youtube-nocookie.com" in host:
-            if path.startswith(("/shorts/", "/live/", "/embed/", "/v/")):
-                parts = [p for p in path.split("/") if p]
-                if len(parts) >= 2 and _VIDEO_ID_RE.match(parts[1]):
-                    return f"https://www.youtube.com/watch?v={parts[1]}"
-            if path == "/watch":
-                vid = (parse_qs(parsed.query).get("v") or [""])[0]
-                if _VIDEO_ID_RE.match(vid):
-                    return f"https://www.youtube.com/watch?v={vid}"
-    except Exception:
-        pass
-    return raw
-
-
-def _is_no_formats_error(msg: str) -> bool:
-    norm = (msg or "").lower()
-    return "no video formats found" in norm or "requested format is not available" in norm
-
-
 def _is_bot_check_error(msg: str) -> bool:
     norm = (msg or "").replace("\u2019", "'").replace("\u2018", "'").lower()
     return (
@@ -92,12 +39,6 @@ def _is_bot_check_error(msg: str) -> bool:
         or "not a bot" in norm
         or "login_required" in norm
     )
-
-
-def _has_youtube_auth_cookies(jar: http.cookiejar.CookieJar | None) -> bool:
-    if jar is None:
-        return False
-    return any(cookie.name in _YOUTUBE_AUTH_COOKIE_NAMES for cookie in jar)
 
 
 def _detect_js_runtimes() -> dict[str, dict[str, str]]:
@@ -130,8 +71,12 @@ def _export_session_cookies(target_url: str) -> http.cookiejar.CookieJar | None:
         jar = http.cookiejar.CookieJar()
         seen: set[tuple[str, str, str]] = set()
         urls = [target_url]
-        if _is_youtube_url(target_url):
-            urls.extend(["https://www.youtube.com/", "https://youtube.com/"])
+        parsed = urlparse(target_url or "")
+        host = (parsed.hostname or "").lower()
+        labels = [p for p in host.split(".") if p]
+        if len(labels) >= 2 and parsed.scheme in ("http", "https"):
+            apex = ".".join(labels[-2:])
+            urls.extend([f"{parsed.scheme}://www.{apex}/", f"{parsed.scheme}://{apex}/"])
         for u in urls:
             state = source_http.state(u)
             with state.condition:
@@ -206,7 +151,7 @@ def _best_audio_format(formats: list[dict[str, Any]], video_ext: str = "mp4") ->
     return max(audio_candidates, key=_audio_score)
 
 
-def _select_youtube_video_format(
+def _select_video_format(
     formats: list[dict[str, Any]],
     preferred_quality: str | None,
 ) -> tuple[dict[str, Any] | None, str, dict[str, str]]:
@@ -254,30 +199,9 @@ def _select_youtube_video_format(
     return ordered_map[selected_label], selected_label, qualities
 
 
-def _has_playable_video(info: dict[str, Any] | None) -> bool:
-    if not isinstance(info, dict):
-        return False
-    if info.get("url"):
-        return True
-    if any(
-        isinstance(f, dict) and f.get("url") and f.get("vcodec") != "none"
-        for f in (info.get("requested_formats") or [])
-    ):
-        return True
-    return any(
-        isinstance(f, dict)
-        and f.get("url")
-        and f.get("vcodec") != "none"
-        and "mhtml" not in str(f.get("protocol") or "").lower()
-        for f in (info.get("formats") or [])
-    )
-
-
 def _extract_subtitles(
     info: dict[str, Any],
     base_headers: dict[str, str],
-    *,
-    filter_youtube: bool,
 ) -> list[dict[str, Any]]:
     subtitles: list[dict[str, Any]] = []
     seen: set[tuple[str, bool, str]] = set()
@@ -285,15 +209,13 @@ def _extract_subtitles(
         for lang, tracks in (info.get(key) or {}).items():
             if not isinstance(tracks, list) or not tracks:
                 continue
-            if filter_youtube:
-                usable = [
-                    t for t in tracks
-                    if isinstance(t, dict)
-                    and t.get("url")
-                    and str(t.get("ext") or "").lower() in _SUBTITLE_EXT_PRIORITY
-                ]
-                if not usable:
-                    continue
+            usable = [
+                t for t in tracks
+                if isinstance(t, dict)
+                and t.get("url")
+                and str(t.get("ext") or "").lower() in _SUBTITLE_EXT_PRIORITY
+            ]
+            if usable:
                 chosen = max(
                     usable,
                     key=lambda t: _SUBTITLE_EXT_PRIORITY.get(str(t.get("ext") or "").lower(), -1),
@@ -348,9 +270,10 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
         referer: Optional[str] = None,
         preferred_quality: Optional[str] = None,
     ) -> Optional[ExtractorResult]:
-        is_youtube = _is_youtube_url(url)
-        target_url = _canonical_youtube_url(url) if is_youtube else url
-        effective_referer = referer or ("https://www.youtube.com/" if is_youtube else None)
+        target_url = (url or "").strip()
+        if not target_url:
+            return None
+        effective_referer = referer or None
 
         try:
             import yt_dlp
@@ -381,16 +304,11 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
                     raise HTTPError(result)
                 return result
 
-            js_runtimes = _detect_js_runtimes() if is_youtube else {}
+            js_runtimes = _detect_js_runtimes()
             proxy_url = _active_proxy_url()
             session_cookies = _export_session_cookies(target_url)
-            has_yt_auth = is_youtube and _has_youtube_auth_cookies(session_cookies)
 
-            def _run_ydl(
-                *,
-                use_cookies: bool,
-                player_clients: list[str] | None = None,
-            ) -> dict[str, Any] | None:
+            def _extract_sync() -> dict[str, Any] | None:
                 ydl_opts: dict[str, Any] = {
                     "quiet": True,
                     "no_warnings": True,
@@ -403,77 +321,19 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
                     ydl_opts["http_headers"] = {"Referer": effective_referer}
                 if js_runtimes:
                     ydl_opts["js_runtimes"] = js_runtimes
-                    ydl_opts["remote_components"] = {"ejs:github"}
                 if proxy_url:
                     ydl_opts["proxy"] = proxy_url
-                if player_clients:
-                    ydl_opts["extractor_args"] = {"youtube": {"player_client": player_clients}}
 
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     cookiejar = getattr(ydl, "cookiejar", None)
-                    if use_cookies and session_cookies is not None and cookiejar is not None:
+                    if session_cookies is not None and cookiejar is not None:
                         for cookie in session_cookies:
                             try:
                                 cookiejar.set_cookie(cookie)
                             except Exception:
                                 pass
-                    # Preserve AnimeLab's source_http sessions & challenge detection for
-                    # generic/non-YouTube sites; on YouTube let yt-dlp manage InnerTube
-                    # client User-Agents and SAPISIDHASH headers cleanly.
-                    if not is_youtube:
-                        ydl.urlopen = shared_urlopen
+                    ydl.urlopen = shared_urlopen
                     return ydl.extract_info(target_url, download=False)
-
-            def _extract_sync() -> dict[str, Any] | None:
-                if not is_youtube:
-                    return _run_ydl(use_cookies=session_cookies is not None)
-
-                # On YouTube, yt-dlp disables cookie-free mobile clients (visionos,
-                # android_sdkless, android_vr) whenever cookies are loaded in cookiejar.
-                # Without a JS runtime (e.g. Android), web clients with cookies fail with
-                # "No video formats found!", so try cookie-free clients first when no JS
-                # runtime is present; only send cookies when genuine auth cookies exist.
-                attempts: list[tuple[bool, list[str] | None]] = []
-                if js_runtimes and has_yt_auth:
-                    attempts.append((True, None))
-                    attempts.append((False, None))
-                    attempts.append((False, ["android_sdkless"]))
-                    attempts.append((False, ["android_vr"]))
-                else:
-                    attempts.append((False, None))
-                    attempts.append((False, ["android_sdkless"]))
-                    attempts.append((False, ["android_vr"]))
-                    if has_yt_auth:
-                        attempts.append((True, None))
-
-                saw_bot_check = False
-                saw_no_formats = False
-                last_exc: Exception | None = None
-                for use_cookies, clients in attempts:
-                    try:
-                        candidate = _run_ydl(use_cookies=use_cookies, player_clients=clients)
-                        if _has_playable_video(candidate):
-                            return candidate
-                        saw_no_formats = True
-                    except VerificationRequired:
-                        raise
-                    except Exception as exc:
-                        last_exc = exc
-                        msg = str(exc)
-                        if _is_bot_check_error(msg):
-                            saw_bot_check = True
-                        elif _is_no_formats_error(msg):
-                            saw_no_formats = True
-                        else:
-                            # Non-recoverable / video-specific error (private, removed, etc.)
-                            # still allows trying the next client if available.
-                            pass
-
-                if saw_bot_check or (not has_yt_auth and saw_no_formats):
-                    raise VerificationRequired(target_url) from last_exc
-                if last_exc is not None:
-                    raise last_exc
-                return None
 
             info = await asyncio.to_thread(_extract_sync)
             if not info or not isinstance(info, dict):
@@ -487,17 +347,17 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
             selected_quality = "HD"
             qualities: dict[str, str] = {}
 
-            if is_youtube and formats:
-                yt_selected, yt_label, yt_qualities = _select_youtube_video_format(formats, preferred_quality)
-                if yt_selected is not None:
-                    selected = yt_selected
-                    selected_quality = yt_label
-                    qualities = yt_qualities
-
-            if selected is info:
+            if requested:
                 video_formats = [f for f in requested if isinstance(f, dict) and f.get("vcodec") != "none" and f.get("url")]
                 if video_formats:
                     selected = video_formats[0]
+
+            if selected is info and formats:
+                chosen_fmt, chosen_label, chosen_qualities = _select_video_format(formats, preferred_quality)
+                if chosen_fmt is not None:
+                    selected = chosen_fmt
+                    selected_quality = chosen_label
+                    qualities = chosen_qualities
 
             direct = selected.get("url")
             if not direct and formats:
@@ -536,16 +396,24 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
             headers.update(info.get("http_headers") or {})
             headers.update(selected.get("http_headers") or {})
 
-            subtitles = _extract_subtitles(
-                info,
-                headers,
-                filter_youtube=is_youtube or str(extractor_name).lower().startswith("youtube"),
-            )
+            subtitles = _extract_subtitles(info, headers)
 
-            audio: list[dict[str, Any]] = []
+            audio: list[dict[str, Any]] = [
+                dict(
+                    url=f["url"],
+                    lang=f.get("language") or "und",
+                    label=f.get("format_note") or f.get("format_id") or "Audio",
+                    format=f.get("ext", ""),
+                    required=True,
+                    headers={**headers, **(f.get("http_headers") or {})},
+                    provenance="yt-dlp",
+                )
+                for f in requested
+                if isinstance(f, dict) and f.get("url") and f.get("vcodec") == "none"
+            ]
             requirements: list[str] = []
             video_only = selected.get("acodec") in (None, "none")
-            if is_youtube and formats and video_only:
+            if video_only and not audio and formats:
                 best_audio = _best_audio_format(formats, video_ext=str(selected.get("ext") or "mp4").lower())
                 if best_audio and best_audio.get("url"):
                     audio_size = int(best_audio.get("filesize") or best_audio.get("filesize_approx") or 0)
@@ -562,37 +430,8 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
                             provenance="yt-dlp",
                         )
                     )
-                    requirements.append("separate_audio")
-                else:
-                    # Avoid returning a silent video-only stream when a progressive format exists.
-                    progressive = [
-                        f for f in formats
-                        if f.get("url")
-                        and f.get("vcodec") != "none"
-                        and f.get("acodec") not in (None, "none")
-                        and "mhtml" not in str(f.get("protocol") or "").lower()
-                    ]
-                    if progressive:
-                        selected = max(progressive, key=lambda f: (int(f.get("height") or 0), _format_score(f)))
-                        direct = str(selected["url"])
-                        sz = selected.get("filesize") or selected.get("filesize_approx") or -1
-                        headers.update(selected.get("http_headers") or {})
-            else:
-                audio = [
-                    dict(
-                        url=f["url"],
-                        lang=f.get("language") or "und",
-                        label=f.get("format_note") or f.get("format_id") or "Audio",
-                        format=f.get("ext", ""),
-                        required=True,
-                        headers={**headers, **(f.get("http_headers") or {})},
-                        provenance="yt-dlp",
-                    )
-                    for f in requested
-                    if isinstance(f, dict) and f.get("url") and f.get("vcodec") == "none"
-                ]
-                if selected.get("acodec") == "none":
-                    requirements.append("separate_audio")
+            if video_only:
+                requirements.append("separate_audio")
 
             return ExtractorResult(
                 video_url=direct,
@@ -608,8 +447,8 @@ class YtDlpFallbackExtractor(BaseVideoExtractor):
         except VerificationRequired:
             raise
         except Exception as e:
-            if is_youtube and _is_bot_check_error(str(e)):
-                logger.warning("YouTube sign-in / verification required for %s", target_url)
+            if _is_bot_check_error(str(e)):
+                logger.warning("Sign-in / verification required for %s", target_url)
                 raise VerificationRequired(target_url) from e
             logger.debug("Extraction yt-dlp échouée pour %s: %s", target_url, e)
             return None

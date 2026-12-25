@@ -51,6 +51,10 @@ class VerificationActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private var browserStopped = false
     private var autoCloseEnabled = true
+    private var requiresAuth = false
+    private var expectedAuthCookies: Set<String> = emptySet()
+    private var sawChallenge = false
+    private var sawAuthFlow = false
     private var targetHost = ""
     private var currentUrl = ""
     private var initialCookies: Map<String, String> = emptyMap()
@@ -66,6 +70,112 @@ class VerificationActivity : AppCompatActivity() {
         private const val MENU_SHARE = 2
         private const val MENU_OPEN_BROWSER = 3
         private const val MENU_CLEAR_COOKIES = 4
+
+        private val CLEARANCE_COOKIES = setOf(
+            "cf_clearance",
+            "ddg_clearance",
+            "__ddg2_",
+            "sucuri_cloudproxy",
+            "datadome",
+            "reese84",
+            "_abck",
+        )
+        private val CHALLENGE_TITLES = listOf(
+            "just a moment",
+            "attention required",
+            "checking your browser",
+            "ddos-guard",
+            "un instant",
+            "vérification",
+            "verification",
+            "cloudflare",
+            "please wait",
+            "access denied",
+            "one more step",
+            "security check",
+            "verify you are human",
+            "robot check",
+            "bot verification",
+            "captcha",
+            "ddos protection",
+        )
+        private val LOGIN_OR_CONSENT_TITLES = listOf(
+            "sign in",
+            "log in",
+            "login",
+            "connexion",
+            "se connecter",
+            "before you continue",
+            "avant de continuer",
+            "consent",
+            "consentement",
+            "authorize",
+            "autoriser",
+        )
+        private val CHALLENGE_URL_MARKERS = listOf(
+            "/cdn-cgi/",
+            "__cf_chl",
+            "/challenge",
+            "/captcha",
+            "/ddos",
+            "/bot-check",
+            "/security-check",
+            "/verify",
+            "/blocked",
+        )
+        private val AUTH_URL_MARKERS = listOf(
+            "/login",
+            "/log-in",
+            "/signin",
+            "/sign-in",
+            "/servicelogin",
+            "/auth/",
+            "/oauth",
+            "/sso",
+            "/accounts/",
+            "/account/login",
+            "/consent",
+            "/age-gate",
+            "/agecheck",
+        )
+        private val AUTH_SUBDOMAIN_PREFIXES = listOf(
+            "accounts.",
+            "account.",
+            "login.",
+            "signin.",
+            "sign-in.",
+            "auth.",
+            "oauth.",
+            "sso.",
+            "id.",
+            "passport.",
+            "consent.",
+        )
+        private val NOISE_COOKIE_EXACT = setOf(
+            "_ga",
+            "_gid",
+            "_gat",
+            "_fbp",
+            "__cf_bm",
+            "__ddg1_",
+            "pref",
+            "consent",
+            "socs",
+            "xsrf-token",
+            "csrftoken",
+            "csrf_token",
+            "phpsessid",
+        )
+        private val NOISE_COOKIE_PREFIXES = listOf(
+            "_ga_",
+            "_gat_",
+            "_ym_",
+            "cf_chl_",
+            "euconsent",
+            "didomi",
+            "optanon",
+            "cookieconsent",
+        )
 
         internal fun isAllowedUri(uri: Uri?): Boolean {
             if (uri == null) return false
@@ -134,21 +244,59 @@ class VerificationActivity : AppCompatActivity() {
         return out
     }
 
-    private fun isChallengeTitle(title: String): Boolean {
-        val low = title.trim().lowercase()
+    private fun isAuthSubdomain(host: String): Boolean {
+        val clean = host.trim().lowercase(Locale.ROOT)
+        if (clean.isEmpty()) return false
+        return AUTH_SUBDOMAIN_PREFIXES.any { clean.startsWith(it) }
+    }
+
+    private fun isBlankOrLoadingTitle(title: String?): Boolean {
+        val low = (title ?: "").trim().lowercase(Locale.ROOT)
+        return low.isEmpty() || low == "about:blank" || low.startsWith("http://") || low.startsWith("https://")
+    }
+
+    private fun isExplicitChallengeTitle(title: String?): Boolean {
+        val low = (title ?: "").trim().lowercase(Locale.ROOT)
+        if (isBlankOrLoadingTitle(low)) return false
+        return CHALLENGE_TITLES.any { it in low }
+    }
+
+    private fun isLoginOrConsentTitle(title: String?): Boolean {
+        val low = (title ?: "").trim().lowercase(Locale.ROOT)
+        if (isBlankOrLoadingTitle(low)) return false
+        return LOGIN_OR_CONSENT_TITLES.any { it in low }
+    }
+
+    private fun isChallengeUrl(url: String?): Boolean {
+        val uri = try { Uri.parse(url ?: "") } catch (_: Exception) { null } ?: return false
+        val pq = "${uri.path.orEmpty()}?${uri.query.orEmpty()}".lowercase(Locale.ROOT)
+        return CHALLENGE_URL_MARKERS.any { it in pq }
+    }
+
+    private fun isAuthOrConsentUrl(url: String?): Boolean {
+        val uri = try { Uri.parse(url ?: "") } catch (_: Exception) { null } ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+        if (isAuthSubdomain(host)) return true
+        val path = uri.path?.lowercase(Locale.ROOT).orEmpty()
+        return AUTH_URL_MARKERS.any { it in path }
+    }
+
+    private fun isNoiseCookie(name: String): Boolean {
+        val low = name.trim().lowercase(Locale.ROOT)
         if (low.isEmpty()) return true
-        return listOf(
-            "just a moment",
-            "attention required",
-            "checking your browser",
-            "ddos-guard",
-            "un instant",
-            "vérification",
-            "cloudflare",
-            "please wait",
-            "access denied",
-            "one more step",
-        ).any { it in low }
+        return low in NOISE_COOKIE_EXACT || NOISE_COOKIE_PREFIXES.any { low.startsWith(it) }
+    }
+
+    private fun hasFreshCookieInSet(current: Map<String, String>, allowed: Set<String>): Boolean {
+        return current.any { (k, v) ->
+            k in allowed && v.isNotBlank() && initialCookies[k] != v
+        }
+    }
+
+    private fun hasMeaningfulCookieChange(current: Map<String, String>): Boolean {
+        return current.any { (k, v) ->
+            !isNoiseCookie(k) && v.isNotBlank() && initialCookies[k] != v
+        }
     }
 
     private fun toolbarIcon(label: String, desc: String, widthDp: Int = 40, onClick: () -> Unit): TextView =
@@ -295,36 +443,77 @@ class VerificationActivity : AppCompatActivity() {
             if (::browser.isInitialized) browser.removeCallbacks(it)
         }
         pendingAutoClose = null
-        if (!autoCloseEnabled || browserStopped || !sameOrSubdomain(url)) return
-        val cleanTitle = (title ?: "").trim()
-        if (isChallengeTitle(cleanTitle)) return
+        if (!autoCloseEnabled || browserStopped) return
+
+        if (isExplicitChallengeTitle(title) || isChallengeUrl(url)) {
+            sawChallenge = true
+            return
+        }
+        if (isAuthOrConsentUrl(url) || isLoginOrConsentTitle(title)) {
+            sawAuthFlow = true
+            return
+        }
+        if (!sameOrSubdomain(url) || isBlankOrLoadingTitle(title)) return
 
         val current = parseCookies(VerificationBridge.cookies(verificationUrl))
-        val clearanceNames = setOf("cf_clearance", "ddg_clearance", "__ddg2_", "sucuri_cloudproxy")
-        val hasClearance = current.keys.any { it in clearanceNames }
-        val changed = current != initialCookies && current.isNotEmpty()
 
-        if (hasClearance || changed) {
-            val task = Runnable {
-                if (!browserStopped && !isFinishing && !isDestroyed) {
-                    val stillTitle = (browser.title ?: "").trim()
-                    if (!isChallengeTitle(stillTitle)) {
-                        finishAfterVerification()
+        // Plugin-declared authenticated-session verification: never auto-close until one of the
+        // declared auth cookies is freshly added or updated.
+        if (expectedAuthCookies.isNotEmpty()) {
+            if (hasFreshCookieInSet(current, expectedAuthCookies)) {
+                val task = Runnable {
+                    if (!browserStopped && !isFinishing && !isDestroyed) {
+                        val latestUrl = browser.url
+                        val latestTitle = browser.title
+                        if (
+                            sameOrSubdomain(latestUrl) &&
+                            !isAuthOrConsentUrl(latestUrl) &&
+                            !isLoginOrConsentTitle(latestTitle) &&
+                            hasFreshCookieInSet(parseCookies(VerificationBridge.cookies(verificationUrl)), expectedAuthCookies)
+                        ) {
+                            finishAfterVerification()
+                        }
                     }
                 }
+                pendingAutoClose = task
+                browser.postDelayed(task, 1800L)
             }
-            pendingAutoClose = task
-            browser.postDelayed(task, 1500L)
             return
         }
 
-        // Site may already pass cleanly in WebView with no challenge shown and no new cookies.
+        // Sites explicitly marked as requiring account sign-in (or auth subdomains) never auto-close
+        // on anonymous page loads; let the user finish sign-in and close manually (or auto-close
+        // once returning from an auth flow with a fresh non-noise session cookie).
+        if (requiresAuth || isAuthSubdomain(targetHost)) {
+            if (sawAuthFlow && hasMeaningfulCookieChange(current)) {
+                val task = Runnable {
+                    if (!browserStopped && !isFinishing && !isDestroyed) {
+                        val latestUrl = browser.url
+                        val latestTitle = browser.title
+                        if (
+                            sameOrSubdomain(latestUrl) &&
+                            !isAuthOrConsentUrl(latestUrl) &&
+                            !isLoginOrConsentTitle(latestTitle) &&
+                            hasMeaningfulCookieChange(parseCookies(VerificationBridge.cookies(verificationUrl)))
+                        ) {
+                            finishAfterVerification()
+                        }
+                    }
+                }
+                pendingAutoClose = task
+                browser.postDelayed(task, 1800L)
+            }
+            return
+        }
+
+        val hasFreshClearance = hasFreshCookieInSet(current, CLEARANCE_COOKIES)
+        val challengeCleared = sawChallenge && hasMeaningfulCookieChange(current)
         val probeScript = """
             (function() {
               try {
                 if (document.readyState !== 'complete') return false;
                 var blocker = document.querySelector(
-                  '[id*="cf-chl"], .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="hcaptcha.com"], iframe[src*="recaptcha"], input[type="password"]'
+                  '[id*="cf-chl"], .cf-turnstile, iframe[src*="challenges.cloudflare.com"], iframe[src*="hcaptcha.com"], iframe[src*="recaptcha"], iframe[src*="captcha-delivery"], iframe[src*="geetest"], input[type="password"]'
                 );
                 if (blocker) return false;
                 var text = (document.body && document.body.innerText ? document.body.innerText : '').trim();
@@ -334,11 +523,46 @@ class VerificationActivity : AppCompatActivity() {
               }
             })()
         """.trimIndent()
+
+        if (hasFreshClearance || challengeCleared) {
+            val task = Runnable {
+                if (browserStopped || isFinishing || isDestroyed) return@Runnable
+                val stillUrl = browser.url
+                val stillTitle = browser.title
+                if (
+                    !sameOrSubdomain(stillUrl) ||
+                    isBlankOrLoadingTitle(stillTitle) ||
+                    isExplicitChallengeTitle(stillTitle) ||
+                    isChallengeUrl(stillUrl) ||
+                    isAuthOrConsentUrl(stillUrl) ||
+                    isLoginOrConsentTitle(stillTitle)
+                ) return@Runnable
+                browser.evaluateJavascript(probeScript) { raw ->
+                    if (raw == "true") {
+                        finishAfterVerification()
+                    }
+                }
+            }
+            pendingAutoClose = task
+            browser.postDelayed(task, 1500L)
+            return
+        }
+
+        // Clean-page fallback: sites that already load normally in Android WebView with no
+        // challenge and no auth flow can auto-close once the DOM probe confirms real content.
+        if (sawChallenge || sawAuthFlow) return
         val task = Runnable {
             if (browserStopped || isFinishing || isDestroyed) return@Runnable
             val stillUrl = browser.url
-            val stillTitle = (browser.title ?: "").trim()
-            if (!sameOrSubdomain(stillUrl) || isChallengeTitle(stillTitle)) return@Runnable
+            val stillTitle = browser.title
+            if (
+                !sameOrSubdomain(stillUrl) ||
+                isBlankOrLoadingTitle(stillTitle) ||
+                isExplicitChallengeTitle(stillTitle) ||
+                isChallengeUrl(stillUrl) ||
+                isAuthOrConsentUrl(stillUrl) ||
+                isLoginOrConsentTitle(stillTitle)
+            ) return@Runnable
             browser.evaluateJavascript(probeScript) { raw ->
                 if (raw == "true") {
                     finishAfterVerification()
@@ -360,6 +584,12 @@ class VerificationActivity : AppCompatActivity() {
         currentUrl = verificationUrl
         targetHost = parsed.host.lowercase()
         autoCloseEnabled = intent.getBooleanExtra(VerificationBridge.EXTRA_AUTO_CLOSE, true)
+        requiresAuth = intent.getBooleanExtra(VerificationBridge.EXTRA_REQUIRES_AUTH, false)
+        expectedAuthCookies = (intent.getStringExtra(VerificationBridge.EXTRA_AUTH_COOKIES) ?: "")
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         initialCookies = parseCookies(VerificationBridge.cookies(verificationUrl))
         VerificationBridge.activity = this
 

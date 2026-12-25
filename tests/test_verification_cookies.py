@@ -458,23 +458,23 @@ def test_netscape_cookie_import_scopes_domains_and_mirrors_apex(transport):
     past = int(time.time()) - 3600
     content = '\n'.join([
         '# Netscape HTTP Cookie File',
-        f'#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t{future}\tSID\tsecret-yt-session',
+        f'#HttpOnly_.video.example\tTRUE\t/\tTRUE\t{future}\tSID\tsecret-demo-session',
         f'.bank.example\tTRUE\t/\tTRUE\t{future}\tAUTH\tshould-be-ignored',
-        f'.youtube.com\tTRUE\t/\tTRUE\t{past}\tOLD\texpired-value',
+        f'.video.example\tTRUE\t/\tTRUE\t{past}\tOLD\texpired-value',
     ])
-    summary = import_from_netscape_file(content, transport, {'youtube.com', 'www.youtube.com'})
+    summary = import_from_netscape_file(content, transport, {'video.example', 'www.video.example'})
     assert summary['imported'] == 1
-    assert summary['domains'] == ['youtube.com']
+    assert summary['domains'] == ['video.example']
 
-    yt_www = [c.name for c in transport.state('https://www.youtube.com').cookies]
-    yt_apex = [c.name for c in transport.state('https://youtube.com').cookies]
+    vid_www = [c.name for c in transport.state('https://www.video.example').cookies]
+    vid_apex = [c.name for c in transport.state('https://video.example').cookies]
     bank = list(transport.state('https://bank.example').cookies)
-    assert yt_www == ['SID']
-    assert yt_apex == ['SID']
+    assert vid_www == ['SID']
+    assert vid_apex == ['SID']
     assert bank == []
 
     assert clear_engine_cookies(transport) >= 2
-    assert list(transport.state('https://www.youtube.com').cookies) == []
+    assert list(transport.state('https://www.video.example').cookies) == []
 
 
 @pytest.mark.asyncio
@@ -529,7 +529,10 @@ async def test_cookie_import_endpoint_requires_explicit_opt_in(transport, tmp_pa
         future = int(time.time()) + 3600
         imported = await client.post(
             '/api/network/cookie-import/file',
-            json={'content': f'.youtube.com\tTRUE\t/\tTRUE\t{future}\tTEST_SID\tval123\n'},
+            json={
+                'content': f'.video.example\tTRUE\t/\tTRUE\t{future}\tTEST_SID\tval123\n',
+                'domain': 'video.example',
+            },
         )
         assert imported.status_code == 200
         assert imported.json()['imported'] == 1

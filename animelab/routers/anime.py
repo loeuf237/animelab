@@ -56,7 +56,7 @@ async def search_api(
         # cancelling them after 12 s turns a healthy source into an error.
         runtime_name = getattr(provider, 'runtime', '')
         timeout = 120 if runtime_name == 'android-apk' else (
-            45 if expands or source_id.endswith('.franime') else (
+            45 if expands else (
                 35 if runtime_name == 'seanime' else (
                     12 if runtime_name == 'recipe' else 25
                 )
@@ -436,11 +436,8 @@ async def api_home_feed(source: Optional[str] = Query(None)):
 
     async def fetch(provider):
         runtime_name = getattr(provider.service, "runtime", "")
-        pid = getattr(provider, "id", getattr(provider.service, "pkg", ""))
         if runtime_name == "android-apk":
             timeout = 90
-        elif pid.endswith(".franime"):
-            timeout = 45
         elif requested_source:
             timeout = 35
         else:

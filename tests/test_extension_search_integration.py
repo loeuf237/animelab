@@ -16,10 +16,10 @@ def client():
         yield c
 
 
-def test_animesama_heuristics_and_selector_deduction():
+def test_generic_dex_heuristics_deduce_selectors_without_hardcoded_site_profiles():
     recipe = SourceRecipe(
-        pkg="eu.kanade.tachiyomi.animeextension.fr.animesama",
-        base_url="https://anime-sama.to",
+        pkg="eu.kanade.tachiyomi.animeextension.fr.democatalog",
+        base_url="https://democatalog.example",
         raw_strings=[
             "#containerAjoutsAnimes > div",
             "#list_catalog > div a",
@@ -30,24 +30,26 @@ def test_animesama_heuristics_and_selector_deduction():
     )
     AniyomiDexParser._fill_heuristics(recipe)
 
-    assert "#list_catalog > div" in recipe.search_selector
-    assert "catalog-card" in recipe.search_selector
+    assert "#list_catalog > div a" in recipe.search_selector
     assert recipe.search_request_path == "/catalogue/?search={query}"
     assert recipe.search_query_param == "search"
-    assert "card-title" in recipe.item_title_selector or "img[alt]" in recipe.item_title_selector
+    assert "img[alt]" in recipe.item_title_selector
 
 
 @pytest.mark.asyncio
-async def test_animesama_html_search_parsing():
+async def test_declarative_html_search_and_section_expansion_parsing():
+    from animelab.services.extensions.recipes.plans import section_listing_plan
+
     recipe = SourceRecipe(
-        pkg="eu.kanade.tachiyomi.animeextension.fr.animesama",
-        name="Anime-Sama",
-        base_url="https://anime-sama.to",
+        pkg="eu.kanade.tachiyomi.animeextension.fr.democatalog",
+        name="DemoCatalog",
+        base_url="https://democatalog.example",
         search_request_path="/catalogue/?search={query}",
         search_selector="#list_catalog > div, #list_catalog > div a, .catalog-card",
         item_title_selector=".card-title, img[alt]",
         item_thumb_selector="img.card-image, img[src]",
         item_link_selector="a[href]",
+        runtime={"listing_expansion": section_listing_plan()},
     )
     source = AniyomiContainerSource(recipe)
 
@@ -56,14 +58,14 @@ async def test_animesama_html_search_parsing():
       <body>
         <div id="list_catalog">
           <div class="shrink-0 catalog-card card-base">
-            <a href="https://anime-sama.to/catalogue/naruto/">
+            <a href="https://democatalog.example/catalogue/naruto/">
               <div class="card-image-container">
                 <img alt="Naruto" class="card-image" src="https://cdn.example.com/naruto.webp" />
               </div>
             </a>
           </div>
           <div class="shrink-0 catalog-card card-base">
-            <a href="https://anime-sama.to/catalogue/boruto/">
+            <a href="https://democatalog.example/catalogue/boruto/">
               <div class="card-image-container">
                 <img alt="Boruto" class="card-image" src="https://cdn.example.com/boruto.webp" />
               </div>
@@ -84,22 +86,31 @@ async def test_animesama_html_search_parsing():
 
     assert len(results) == 2
     assert results[0].title == "Naruto — Saison 1"
-    assert results[0].url == "https://anime-sama.to/catalogue/naruto/saison1/vostfr"
+    assert results[0].url == "https://democatalog.example/catalogue/naruto/saison1/vostfr"
     assert results[1].title == "Boruto — Saison 1"
 
 
 @pytest.mark.asyncio
-async def test_animesama_detail_episodes_parsing():
+async def test_declarative_js_arrays_detail_episodes_parsing():
     recipe = SourceRecipe(
-        pkg="eu.kanade.tachiyomi.animeextension.fr.animesama",
-        name="Anime-Sama",
-        base_url="https://anime-sama.to",
+        pkg="eu.kanade.tachiyomi.animeextension.fr.democatalog",
+        name="DemoCatalog",
+        base_url="https://democatalog.example",
+        details_title_selector="#titreOeuvre, h1",
+        runtime={
+            "episodes": {
+                "kind": "js_arrays",
+                "array_pattern": r"(?:var|let|const)\s+(eps\w*)\s*=\s*\[([^\]]*)\]",
+                "pages_pattern": r"panneauAnime\([^,]+,\s*[\"']([^\"']+)[\"']\)",
+                "script_path": "episodes.js",
+            }
+        },
     )
     source = AniyomiContainerSource(recipe)
 
     mock_detail_html = """
     <html>
-      <head><title>Naruto :: Anime-Sama</title></head>
+      <head><title>Naruto :: DemoCatalog</title></head>
       <body>
         <h1 id="titreOeuvre">Naruto</h1>
         <script>
@@ -120,7 +131,7 @@ async def test_animesama_detail_episodes_parsing():
         return mock_detail_html
 
     with patch.object(source, "_fetch_html", side_effect=mock_fetch_side_effect):
-        detail = await source.get_anime_detail("https://anime-sama.to/catalogue/naruto/")
+        detail = await source.get_anime_detail("https://democatalog.example/catalogue/naruto/")
 
     assert detail is not None
     assert detail.title == "Naruto"

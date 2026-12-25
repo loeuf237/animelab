@@ -70,7 +70,7 @@ export function siteFaviconUrl(siteUrl?: string | null): string {
   try {
     const host = new URL(trimmed).hostname.toLowerCase()
     if (!host || host === 'localhost' || host.endsWith('.local')) return ''
-    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`
+    return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`
   } catch {
     return ''
   }

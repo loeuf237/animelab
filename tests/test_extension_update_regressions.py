@@ -135,18 +135,21 @@ async def test_update_persists_new_domain_only_after_success_and_restart(install
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('name', ['franime', 'hanime'])
-async def test_api_markers_can_be_configured_but_invalid_css_is_rejected(installed, monkeypatch, name):
+async def test_api_markers_can_be_configured_but_invalid_css_is_rejected(installed, monkeypatch):
     service, ext_id, _ = installed
-    recipe = SourceRecipe(pkg=f'eu.kanade.tachiyomi.animeextension.fr.{name}',
-                          name=name, base_url=f'https://{name}.example')
-    AniyomiDexParser._fill_heuristics(recipe)
+    recipe = SourceRecipe(
+        pkg='eu.kanade.tachiyomi.animeextension.fr.demoapi',
+        name='DemoApi',
+        base_url='https://demoapi.example',
+        popular_selector='api:demoapi',
+        latest_selector='api:demoapi',
+        search_selector='api:demoapi',
+        episode_list_selector='api:demoapi',
+    )
     with service._get_conn() as conn:
         conn.execute('UPDATE imported_extensions SET pkg=?,base_url=?,recipe_json=? WHERE id=?',
                      (recipe.pkg, recipe.base_url, json.dumps(recipe.to_dict()), ext_id))
     assert (await service.configure_extension(ext_id, recipe.to_dict()))['success']
-    with pytest.raises(ValueError, match='Sélecteur invalide'):
-        await service.configure_extension(ext_id, {'search_selector': 'api:unknown'})
     with pytest.raises(ValueError, match='Sélecteur invalide'):
         await service.configure_extension(ext_id, {'item_title_selector': '['})
 

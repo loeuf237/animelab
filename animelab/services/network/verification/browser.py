@@ -207,8 +207,17 @@ class BrowserVerificationService:
                 raise ValueError("Fermez une vérification avant d’en ouvrir une autre")
             if mode=='webview' and any(job['mode']=='webview' for job in self.jobs.values()):
                 raise ValueError('Fermez la WebView actuelle avant d’en ouvrir une autre.')
+            requires_auth = False
+            auth_cookies: tuple[str, ...] = ()
+            try:
+                from animelab.services.sources.plugins import native_plugin_manager
+
+                requires_auth, auth_cookies = native_plugin_manager.get_verification_auth_hints(domain)
+            except Exception:
+                pass
             job = {"id": uuid.uuid4().hex, "domain": domain, "url": target_url, "created": time.monotonic(),
-                   "mode": mode, "autoClose": bool(auto_close), "process": None, "window": None}
+                   "mode": mode, "autoClose": bool(auto_close), "requiresAuth": bool(requires_auth),
+                   "authCookies": list(auth_cookies), "process": None, "window": None}
             url = target_url
             mechanism = self.mechanisms[mode]
             job["routeProxy"] = state.proxy

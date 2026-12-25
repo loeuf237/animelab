@@ -710,7 +710,7 @@ class MediaPipeline:
         # without changing process cwd (critical for Android JNI).
         # Using a local HLS playlist preserves continuous MPEG-TS PTS across
         # segment boundaries, avoiding the cumulative PTS-gap drift (~70-125ms
-        # per segment on Lulustream/staggered A/V TS streams) that FFmpeg's
+        # per segment on staggered A/V TS streams) that FFmpeg's
         # `concat` demuxer introduces when stitching independent segment durations.
         output_path = Path(output_path).resolve()
         segments_dir = Path(segments_dir).resolve()

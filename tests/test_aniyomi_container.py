@@ -211,61 +211,69 @@ def test_api_extensions_routes(client):
     assert isinstance(data["extensions"], list)
 
 @pytest.mark.asyncio
-async def test_hanime_search_and_detail():
-    """Vérifie la recherche et les détails pour l'extension Hanime.tv via le catalogue API."""
+async def test_flat_json_catalogue_search_and_detail():
+    """Vérifie la recherche et les détails via une recette JSON catalogue déclarative générique."""
     from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
     recipe = SourceRecipe(
-        pkg="eu.kanade.tachiyomi.animeextension.en.hanime",
-        name="Hanime",
-        base_url="https://hanime.tv"
+        pkg="eu.kanade.tachiyomi.animeextension.en.demoflat",
+        name="DemoFlat",
+        base_url="https://demoflat.example",
+        runtime={
+            "catalogue": {
+                "url": "{base}/api/catalog.json",
+                "kind": "flat",
+                "aliases": {"title": ["name"], "poster": ["poster_url"], "genres": ["tags"]},
+                "entry_url": "{base}/videos/{slug}",
+                "version": "EN",
+                "search_fields": ["title", "name", "slug", "search_titles", "genres"],
+                "popular_order": "likes",
+                "latest_order": "created_at_unix",
+            }
+        },
     )
     source = AniyomiContainerSource(recipe)
 
     mock_catalog = [
         {
             "id": 1234,
-            "name": "Overflow Season 1",
-            "slug": "overflow-season-1",
-            "search_titles": "Overflow Season 1 hentai",
-            "poster_url": "https://hanime-cdn.com/images/posters/overflow.jpg",
-            "description": "<p>A nice bath experience.</p>",
+            "name": "Starlight Season 1",
+            "slug": "starlight-season-1",
+            "search_titles": "Starlight Season 1",
+            "poster_url": "https://cdn.demoflat.example/posters/starlight.jpg",
+            "description": "<p>A stellar adventure.</p>",
             "tags": ["romance", "comedy"],
-            "created_at_unix": 1600000000
+            "created_at_unix": 1600000000,
         },
         {
             "id": 5678,
             "name": "Another Show",
             "slug": "another-show",
-            "search_titles": "Another Show hentai",
-            "poster_url": "https://hanime-cdn.com/images/posters/another.jpg",
+            "search_titles": "Another Show",
+            "poster_url": "https://cdn.demoflat.example/posters/another.jpg",
             "description": "Another synopsis",
             "tags": ["action"],
-            "created_at_unix": 1500000000
-        }
+            "created_at_unix": 1500000000,
+        },
     ]
 
     with patch.object(source, "_fetch_html", new_callable=AsyncMock, return_value=json.dumps(mock_catalog)):
-
-        # Recherche
-        results = await source.search_anime("overflow")
+        results = await source.search_anime("starlight")
         assert len(results) == 1
-        assert results[0].title == "Overflow Season 1"
-        assert results[0].url == "https://hanime.tv/videos/hentai/overflow-season-1"
-        assert results[0].imageUrl == "https://hanime-cdn.com/images/posters/overflow.jpg"
-        assert results[0].source == "eu.kanade.tachiyomi.animeextension.en.hanime"
+        assert results[0].title == "Starlight Season 1"
+        assert results[0].url == "https://demoflat.example/videos/starlight-season-1"
+        assert results[0].imageUrl == "https://cdn.demoflat.example/posters/starlight.jpg"
+        assert results[0].source == "eu.kanade.tachiyomi.animeextension.en.demoflat"
 
-        # Dernières sorties
         latest = await source.get_latest_releases()
         assert len(latest) == 2
-        assert latest[0].title == "Overflow Season 1"
+        assert latest[0].title == "Starlight Season 1"
 
-        # Détails
-        detail = await source.get_anime_detail("https://hanime.tv/videos/hentai/overflow-season-1")
+        detail = await source.get_anime_detail("https://demoflat.example/videos/starlight-season-1")
         assert detail is not None
-        assert detail.title == "Overflow Season 1"
-        assert detail.synopsis == "A nice bath experience."
+        assert detail.title == "Starlight Season 1"
+        assert detail.synopsis == "A stellar adventure."
         assert len(detail.episodes) == 1
-        assert detail.episodes[0].downloadPageUrl == "https://hanime.tv/videos/hentai/overflow-season-1"
+        assert detail.episodes[0].downloadPageUrl == "https://demoflat.example/videos/starlight-season-1"
 
 @pytest.mark.asyncio
 async def test_resolve_imported_video_stream():
@@ -348,40 +356,14 @@ def test_download_task_source_propagation():
                 download_manager.task_order.remove(bt.id)
 
 
-def test_dex_parser_popular_tags_and_custom_feeds():
-    """Vérifie que chaque profil d'extension Aniyomi expose ses recettes de populaires, tags, groupes et flux dédiés."""
-    pkgs = [
-        "eu.kanade.tachiyomi.animeextension.fr.animesama",
-        "eu.kanade.tachiyomi.animeextension.fr.animevostfr",
-        "eu.kanade.tachiyomi.animeextension.fr.anisama",
-        "eu.kanade.tachiyomi.animeextension.fr.franime",
-        "eu.kanade.tachiyomi.animeextension.fr.jetanime",
-        "eu.kanade.tachiyomi.animeextension.fr.voiranime",
-        "eu.kanade.tachiyomi.animeextension.fr.vostfree",
-        "eu.kanade.tachiyomi.animeextension.de.aniworld",
-        "eu.kanade.tachiyomi.animeextension.en.hanime",
-        "eu.kanade.tachiyomi.animeextension.en.hentaihaven",
-    ]
-    for pkg in pkgs:
-        recipe = SourceRecipe(pkg=pkg)
-        AniyomiDexParser._fill_heuristics(recipe)
-        assert recipe.base_url.startswith("https://")
-        assert recipe.popular_request_path
-        assert recipe.popular_selector
-        assert recipe.latest_request_path
-        assert len(recipe.filter_tags) > 0
-        assert len(recipe.custom_feeds) > 0
-
-    animesama = SourceRecipe(pkg="eu.kanade.tachiyomi.animeextension.fr.animesama")
-    AniyomiDexParser._fill_heuristics(animesama)
-    feed_ids = {f["id"] for f in animesama.custom_feeds}
-    assert {"pepites", "classiques", "films"} <= feed_ids
-    assert len(animesama.filter_groups) == 2
-
-    vostfree = SourceRecipe(pkg="eu.kanade.tachiyomi.animeextension.fr.vostfree")
-    AniyomiDexParser._fill_heuristics(vostfree)
-    vf_feeds = {f["id"] for f in vostfree.custom_feeds}
-    assert {"animes_vostfr", "animes_vf", "films"} <= vf_feeds
+def test_dex_parser_heuristics_never_inject_hardcoded_third_party_urls():
+    """Vérifie que _fill_heuristics reste 100% générique sans aucune URL tierce codée en dur."""
+    recipe = SourceRecipe(pkg="eu.kanade.tachiyomi.animeextension.fr.unknownext")
+    AniyomiDexParser._fill_heuristics(recipe)
+    assert recipe.base_url == ""
+    assert recipe.search_request_path == "/?s={query}"
+    assert recipe.item_title_selector
+    assert recipe.item_link_selector == "a[href]"
 
 
 @pytest.mark.asyncio
@@ -392,17 +374,17 @@ async def test_extension_update_detection_and_user_triggered_upgrade(tmp_path, e
 
     repo_v1 = [
         {
-            "pkg": "eu.kanade.tachiyomi.animeextension.fr.animesama",
-            "name": "Aniyomi: Anime-Sama",
+            "pkg": "eu.kanade.tachiyomi.animeextension.fr.demoext",
+            "name": "Demo Extension",
             "lang": "fr",
             "version": "1.4.29",
-            "apk": "animesama-1.4.29.apk",
-            "sources": [{"baseUrl": "https://anime-sama.to"}],
+            "apk": "demoext-1.4.29.apk",
+            "sources": [{"baseUrl": "https://demoext.example"}],
         }
     ]
     mock_resp = MagicMock()
     mock_resp.status_code = 200
-    mock_resp.content = extension_apk('https://anime-sama.to')
+    mock_resp.content = extension_apk('https://demoext.example')
     mock_resp.json.side_effect = lambda: repo_v1
 
     with patch("animelab.services.network.http.AsyncSourceClient.get", new_callable=AsyncMock) as mock_get, \
@@ -421,14 +403,13 @@ async def test_extension_update_detection_and_user_triggered_upgrade(tmp_path, e
         assert installed_ext["installed_version"] == "1.4.29"
         assert installed_ext["available_version"] == "1.4.29"
         assert installed_ext["has_update"] is False
-        assert installed_ext["capabilities_summary"]["popular"] is True
-        assert installed_ext["capabilities_summary"]["tags_count"] > 50
+        assert installed_ext["capabilities_summary"]["search"] is True
 
         # Une nouvelle version 1.4.30 est publiée sur le dépôt
         repo_v1[0] = {
             **repo_v1[0],
             "version": "1.4.30",
-            "apk": "animesama-1.4.30.apk",
+            "apk": "demoext-1.4.30.apk",
         }
         check_res = await service.check_updates()
         assert check_res["success"] is True

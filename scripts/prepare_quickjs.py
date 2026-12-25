@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -49,18 +50,36 @@ def prepare(output,manifest=None,fetch=None):
         if fetch:
             data=fetch(url,record['size'])
         else:
-            chunks=[]
-            count=0
-            started=time.monotonic()
-            with urlopen(url,timeout=45) as response:
-                while chunk:=response.read(65536):
-                    count+=len(chunk)
-                    if count>record['size']:
-                        raise ValueError('Unexpected upstream source size')
-                    chunks.append(chunk)
-                    # Bound even the largest source fetch; no APK is downloaded.
-                    time.sleep(max(0,count/262144-(time.monotonic()-started)))
-            data=b''.join(chunks)
+            data=None
+            last_exc=None
+            for attempt in range(1,6):
+                chunks=[]
+                count=0
+                started=time.monotonic()
+                try:
+                    with urlopen(url,timeout=45) as response:
+                        while chunk:=response.read(65536):
+                            count+=len(chunk)
+                            if count>record['size']:
+                                raise ValueError('Unexpected upstream source size')
+                            chunks.append(chunk)
+                            # Bound even the largest source fetch; no APK is downloaded.
+                            time.sleep(max(0,count/262144-(time.monotonic()-started)))
+                    data=b''.join(chunks)
+                    break
+                except HTTPError as exc:
+                    last_exc=exc
+                    if exc.code not in (429,500,502,503,504) or attempt==5:
+                        raise
+                    time.sleep(min(2.0**attempt,16.0))
+                except (URLError,TimeoutError,OSError) as exc:
+                    last_exc=exc
+                    if attempt==5:
+                        raise
+                    time.sleep(min(2.0**attempt,16.0))
+            if data is None:
+                assert last_exc is not None
+                raise last_exc
         verified_bytes(data,record)
         target.parent.mkdir(parents=True,exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=target.parent,delete=False) as temporary:

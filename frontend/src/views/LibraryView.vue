@@ -827,9 +827,7 @@ function sourceShortTag(source?: string | null): string {
 
 function isLikelyNsfw(fav: FavoriteItem): boolean {
   const raw = `${fav.source || ''} ${fav.title || ''}`.toLowerCase()
-  return (
-    raw.includes('hentai') || raw.includes('18+') || raw.includes('nsfw') || raw.includes('hanime')
-  )
+  return raw.includes('18+') || raw.includes('nsfw') || raw.includes('adult')
 }
 
 function foldTitle(value: string) {
