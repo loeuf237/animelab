@@ -124,7 +124,7 @@ function onPointerDown(e: PointerEvent) {
       url: props.animeUrl!,
       title: props.title,
       imageUrl: props.imageUrl || '',
-      source: props.animeSource || 'french-manga',
+      source: props.animeSource || '',
     })
   }, LONG_PRESS_MS)
 }

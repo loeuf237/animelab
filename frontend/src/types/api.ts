@@ -59,7 +59,7 @@ export interface DownloadPreferences {
   globalSpeedLimit: number
   plexOrganization: boolean
   selectedUserAgent?: string
-  voiranimeDefaultServer?: string
+  defaultServer?: string
   networkProfile?: string
   ffmpegAvailable?: boolean
   proxy?: ProxySettings

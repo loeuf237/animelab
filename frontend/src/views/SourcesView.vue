@@ -85,6 +85,17 @@
         <button class="btn btn-secondary" @click="loadSources">{{ $t('ui.retry') }}</button>
       </p>
       <p v-if="listLoading" role="status">{{ $t('ui.loading_sources') }}</p>
+      <section
+        v-if="!listLoading && !listError && sources.length === 0 && isCoreEdition"
+        class="core-sources-invite"
+        data-testid="sources-core-invite"
+      >
+        <h2>{{ $t('ui.core_edition_empty_title') }}</h2>
+        <p>{{ $t('ui.core_edition_empty_desc') }}</p>
+        <router-link to="/extensions?ecosystem=native" class="btn btn-primary">
+          {{ $t('ui.core_edition_go_extensions_cta') }}
+        </router-link>
+      </section>
       <section v-for="group in groups" :key="group.type" class="source-group">
         <h2>{{ tx(group.label) }}</h2>
         <div v-if="group.sources.length" class="source-list anikku-compact-list">
@@ -96,7 +107,7 @@
             <div class="source-identity">
               <ExtensionAvatar
                 :name="item.name"
-                :src="item.iconUrl || siteFaviconUrl(item.baseUrl)"
+                :src="item.iconUrl ? resolveImageUrl(item.iconUrl) : siteFaviconUrl(item.baseUrl)"
               />
               <button
                 class="source-open anikku-row-copy"
@@ -389,7 +400,7 @@ import ExtensionFilterDialog from '@/components/ExtensionFilterDialog.vue'
 import SkeletonGrid from '@/components/SkeletonGrid.vue'
 import { tx } from '@/utils/locale'
 import { getLanguageInfo } from '@/utils/languages'
-import { siteFaviconUrl } from '@/utils/media'
+import { registerProxiedHosts, resolveImageUrl, siteFaviconUrl } from '@/utils/media'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { ref, computed, watch, onMounted, onUnmounted, onActivated, onDeactivated } from 'vue'
@@ -397,6 +408,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useSourcePreferences } from '@/stores/sourcePreferences'
 import { useLibraryStore } from '@/stores/library'
 import { api } from '@/api/client'
+import { useStartupStore } from '@/stores/startup'
 import { useVerificationStore, challengeFromError } from '@/stores/verification'
 import AnimeCard from '@/components/AnimeCard.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
@@ -426,6 +438,11 @@ async function handleTopRefresh() {
 const availableSourceLanguages = computed(() => sources.value.map((s) => s.lang || 'all'))
 const route = useRoute(),
   router = useRouter()
+const startupStore = useStartupStore()
+const isCoreEdition = computed(
+  () =>
+    startupStore.snapshot?.coreEdition === true || startupStore.snapshot?.androidFlavor === 'core',
+)
 const verification = useVerificationStore()
 const sources = ref<CatalogueSource[]>([]),
   sourceQuery = ref('')
@@ -528,6 +545,16 @@ async function loadSources() {
   listError.value = ''
   try {
     sources.value = (await api.getSources()).sources
+    for (const s of sources.value) {
+      const meta = s as unknown as {
+        baseUrl?: string
+        domains?: string[]
+        proxyImages?: boolean
+      }
+      if (meta.proxyImages) {
+        registerProxiedHosts([meta.baseUrl, ...(meta.domains || [])])
+      }
+    }
   } catch (exc) {
     listError.value = exc instanceof Error ? exc.message : 'Impossible de charger les sources.'
   } finally {
@@ -557,7 +584,7 @@ function applyFilters() {
   const selectedMode =
     (query.value.trim() || modifiedNativeFilters) &&
     !selectedTags.value.length &&
-    sourceId.value !== 'voir-anime'
+    !currentSource.value?.multiTags
       ? 'search'
       : mode.value
   const includeNativeFilters = modifiedNativeFilters && selectedMode === 'search'
@@ -899,6 +926,26 @@ select:focus {
 .source-identity p,
 .source-hint,
 .source-empty {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.core-sources-invite {
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px dashed var(--line-strong);
+  background: var(--panel);
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.core-sources-invite h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.core-sources-invite p {
+  margin: 0;
+  font-size: 13px;
   color: var(--muted);
   line-height: 1.5;
 }

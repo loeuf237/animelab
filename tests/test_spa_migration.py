@@ -1,5 +1,6 @@
 """Old bookmarks survive removal of Jinja, without rendering or source requests."""
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import AsyncMock
 
@@ -7,13 +8,14 @@ import pytest
 from fastapi.testclient import TestClient
 from run import app
 from animelab.routers.web import DESTINATIONS
+from animelab.services.sources.registry import source_registry
 
 
 @pytest.mark.parametrize('path,target', DESTINATIONS.items())
 def test_bookmarks_redirect_without_contacting_sources(path, target, monkeypatch):
-    from animelab.services.sources.french_manga import scraping_service
     source = AsyncMock(side_effect=AssertionError('A bookmark must not contact a source'))
-    monkeypatch.setattr(scraping_service, 'get_latest_releases', source)
+    demo_src = SimpleNamespace(name='Demo', lang='fr', base_url='https://demo.example', get_latest_releases=source)
+    monkeypatch.setattr(source_registry, '_natives', {'demo-source': demo_src})
     with TestClient(app, follow_redirects=False) as client:
         response = client.get(path)
     assert response.status_code == 303
@@ -25,10 +27,10 @@ def test_bookmarks_redirect_without_contacting_sources(path, target, monkeypatch
 def test_detail_and_search_links_preserve_encoded_query_parameters():
     with TestClient(app, follow_redirects=False) as client:
         url = 'https://source.example/anime?title=été&language=VF#episodes'
-        detail = client.get('/voiranime', params={'url': url, 'source': 'wrong', 'lang': 'en'})
+        detail = client.get('/anime', params={'url': url, 'source': 'demo-source', 'lang': 'en'})
         parsed = urlsplit(detail.headers['location'])
         assert parsed.path == '/app/anime'
-        assert parse_qs(parsed.query) == {'url': [url], 'source': ['voir-anime'], 'lang': ['en']}
+        assert parse_qs(parsed.query) == {'url': [url], 'source': ['demo-source'], 'lang': ['en']}
         search = client.get('/search', params={'q': 'été & héros', 'source': 'all', 'next': 'https://evil.example'})
         parsed = urlsplit(search.headers['location'])
         assert not parsed.netloc and parsed.path == '/app/'

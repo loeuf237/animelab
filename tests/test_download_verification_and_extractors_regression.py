@@ -9,8 +9,7 @@ from animelab.media import tools as media_tools
 from animelab.models.download_task import DownloadStatus, DownloadTask
 from animelab.services.downloads.backends import TransferPlanner
 from animelab.services.downloads.manager import download_manager
-from animelab.services.extractors.base import BaseVideoExtractor
-from animelab.services.extractors.lulustream import LulustreamExtractor
+from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
 from animelab.services.extractors.registry import extractor_registry
 from animelab.services.library.service import library_service
 from animelab.services.media.contracts import ResolvedMedia
@@ -208,15 +207,26 @@ async def _async_true() -> bool:
 
 
 @pytest.mark.asyncio
-async def test_android_webview_ua_propagates_to_extractors_and_lulustream(monkeypatch):
+async def test_android_webview_ua_propagates_to_extractors(monkeypatch):
     android_ua = (
         "Mozilla/5.0 (Linux; Android 10; SCV38) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.144 Mobile Safari/537.36"
     )
     monkeypatch.setattr(source_http, "default_user_agent", android_ua)
 
-    lulu = LulustreamExtractor()
-    base_headers = BaseVideoExtractor.get_headers(lulu, "https://lplaygo.com/e/demo123")
+    class DemoExtractor(BaseVideoExtractor):
+        name = "DemoHost"
+        domains = ["demo-host.example"]
+
+        async def extract(self, url: str, referer=None, preferred_quality=None):
+            hdrs = self.get_headers(url)
+            async with self.create_async_client(headers=hdrs) as client:
+                resp = await client.get(url)
+                assert resp.status_code == 200
+            return ExtractorResult(video_url="https://edge.example/hls/index.m3u8", server_name=self.name, headers=hdrs)
+
+    ext = DemoExtractor()
+    base_headers = BaseVideoExtractor.get_headers(ext, "https://demo-host.example/e/demo123")
     reg_headers = extractor_registry.get_headers_for_url("https://unmatched-ua-probe.example/video.mp4")
     assert base_headers["User-Agent"] == android_ua
     assert reg_headers["User-Agent"] == android_ua
@@ -225,18 +235,10 @@ async def test_android_webview_ua_propagates_to_extractors_and_lulustream(monkey
 
     def handler(request: httpx.Request) -> httpx.Response:
         sent_uas.append((str(request.url), request.headers.get("user-agent", "")))
-        if "lplaygo.com" in str(request.url):
-            return httpx.Response(
-                200,
-                text='<script>sources: [{file:"https://edge.tnmr.org/hls/master.m3u8"}]</script>',
-            )
-        return httpx.Response(
-            200,
-            text="#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1200000\nindex.m3u8\n",
-        )
+        return httpx.Response(200, text="ok")
 
     monkeypatch.setattr(
-        lulu,
+        ext,
         "create_async_client",
         lambda headers=None, **_kwargs: httpx.AsyncClient(
             transport=httpx.MockTransport(handler),
@@ -245,10 +247,9 @@ async def test_android_webview_ua_propagates_to_extractors_and_lulustream(monkey
         ),
     )
 
-    result = await lulu.extract("https://lplaygo.com/e/demo123")
+    result = await ext.extract("https://demo-host.example/e/demo123")
     assert result is not None
-    assert result.video_url == "https://edge.tnmr.org/hls/index.m3u8"
-    assert len(sent_uas) == 2
+    assert result.video_url == "https://edge.example/hls/index.m3u8"
+    assert len(sent_uas) == 1
     assert sent_uas[0][1] == android_ua
-    assert sent_uas[1][1] == android_ua
     assert result.headers["User-Agent"] == android_ua

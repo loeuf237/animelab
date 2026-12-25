@@ -9,7 +9,7 @@ DESTINATIONS = {
     '/': '', '/home': 'home', '/downloads': 'downloads', '/settings': 'settings',
     '/library': 'library', '/favorites': 'library', '/history': 'history',
     '/extensions': 'extensions', '/sources': 'sources',
-    '/search': '', '/anime': 'anime', '/voiranime': 'anime',
+    '/search': '', '/anime': 'anime',
 }
 
 
@@ -18,8 +18,6 @@ async def legacy_page(request: Request):
     query = list(request.query_params.multi_items())
     if path == '/search':
         query = [(key, value) for key, value in query if key != 'search'] + [('search', '1')]
-    if path == '/voiranime':
-        query = [(key, value) for key, value in query if key != 'source'] + [('source', 'voir-anime')]
     target = '/app/' + DESTINATIONS[path]
     if query:
         target += '?' + urlencode(query)

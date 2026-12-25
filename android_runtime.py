@@ -69,23 +69,147 @@ def _ensure_browser_verification_configured():
     _configured_bridges.add("browser_verification")
 
 
+def build_download_notification_snapshot(tasks, max_items: int = 6) -> dict:
+    """Build a compact 1DM-style notification snapshot for Android."""
+    from animelab.models.download_task import DownloadStatus, ExportStatus
+
+    active_statuses = {
+        DownloadStatus.DOWNLOADING,
+        DownloadStatus.MUXING,
+        DownloadStatus.RETRYING,
+        DownloadStatus.PENDING,
+    }
+    visible = []
+    active_count = 0
+    paused_count = 0
+    active_progress_sum = 0
+    paused_progress_sum = 0
+    aggregate_speed = 0
+    active_etas = []
+
+    for t in tasks:
+        if getattr(t, "cancelled", False) or t.status == DownloadStatus.CANCELLED:
+            continue
+        is_exporting = (
+            getattr(t, "exportStatus", None) == ExportStatus.EXPORTING
+            and not getattr(t, "paused", False)
+        )
+        if is_exporting:
+            state = "EXPORTING"
+            is_active = True
+        elif getattr(t, "paused", False) or t.status == DownloadStatus.PAUSED:
+            state = "PAUSED"
+            is_active = False
+        elif t.status in active_statuses:
+            state = t.status.value
+            is_active = True
+        else:
+            continue
+
+        pct = int(round(max(0.0, min(100.0, float(getattr(t, "progress", 0.0) or 0.0)))))
+        downloaded = int(getattr(t, "downloadedBytes", 0) or 0)
+        total = int(getattr(t, "totalBytes", 0) or 0)
+        speed = int(getattr(t, "speed", 0) or 0) if state == "DOWNLOADING" else 0
+
+        eta_seconds = -1
+        if state == "DOWNLOADING" and speed > 0:
+            if total > downloaded >= 0:
+                eta_seconds = max(1, min(86400 * 7, int(round((total - downloaded) / speed))))
+            elif 0 < pct < 100 and downloaded > 0:
+                est_total = downloaded / (pct / 100.0)
+                if est_total > downloaded:
+                    eta_seconds = max(1, min(86400 * 7, int(round((est_total - downloaded) / speed))))
+
+        anime_name = str(getattr(t, "animeName", "") or "").strip()
+        ep_num = int(getattr(t, "episodeNumber", 0) or 0)
+        file_name = str(getattr(t, "fileName", "") or "").strip()
+        if anime_name and ep_num > 0:
+            title = f"{anime_name} · Ep. {ep_num}"
+        else:
+            title = anime_name or file_name or str(t.id)
+
+        if is_active:
+            active_count += 1
+            active_progress_sum += pct
+            aggregate_speed += speed
+            if eta_seconds > 0:
+                active_etas.append(eta_seconds)
+        else:
+            paused_count += 1
+            paused_progress_sum += pct
+
+        sort_rank = (
+            0 if state in ("DOWNLOADING", "MUXING", "EXPORTING")
+            else 1 if state in ("RETRYING", "PENDING")
+            else 2
+        )
+        visible.append((
+            sort_rank,
+            {
+                "id": str(t.id),
+                "title": title,
+                "fileName": file_name,
+                "status": state,
+                "progress": pct,
+                "speedBytes": speed,
+                "etaSeconds": eta_seconds,
+                "downloadedBytes": downloaded,
+                "totalBytes": total,
+            },
+        ))
+
+    visible.sort(key=lambda pair: pair[0])
+    items = [entry for _rank, entry in visible[:max_items]]
+    hidden_count = max(0, len(visible) - len(items))
+    if active_count > 0:
+        agg_progress = int(round(active_progress_sum / active_count))
+    elif paused_count > 0:
+        agg_progress = int(round(paused_progress_sum / paused_count))
+    else:
+        agg_progress = 0
+    agg_eta = max(active_etas) if active_etas else -1
+
+    return {
+        "activeCount": active_count,
+        "pausedCount": paused_count,
+        "aggregateProgress": agg_progress,
+        "aggregateSpeedBytes": aggregate_speed,
+        "aggregateEtaSeconds": agg_eta,
+        "hiddenCount": hidden_count,
+        "items": items,
+    }
+
+
 def _ensure_download_hooks_configured():
     if "download_hooks" in _configured_bridges:
         return
     from java import jclass
     from animelab.core import platform_events
-    from animelab.models.download_task import DownloadStatus, ExportStatus
+    from animelab.models.download_task import ExportStatus
     from animelab.services.downloads.manager import download_manager
 
     hooks = jclass("com.animan.app.NativeHooks")
     storage = jclass("com.animan.app.StorageAccess")
 
     def notify(task):
-        active = [t for t in download_manager.get_all_tasks() if t.status in (
-            DownloadStatus.PENDING, DownloadStatus.DOWNLOADING, DownloadStatus.RETRYING, DownloadStatus.MUXING)
-            or (t.exportStatus == ExportStatus.EXPORTING and not t.paused and not t.cancelled)]
-        native_status = "CANCELLED" if task.cancelled else "PAUSED" if task.paused else "EXPORTING" if task.exportStatus == ExportStatus.EXPORTING else task.status.value
-        if not hooks.progress(len(active), int(task.progress), task.fileName, task.id, native_status) and active and _loop:
+        snapshot = build_download_notification_snapshot(download_manager.get_all_tasks())
+        native_status = (
+            "CANCELLED" if task.cancelled
+            else "PAUSED" if task.paused
+            else "EXPORTING" if task.exportStatus == ExportStatus.EXPORTING
+            else task.status.value
+        )
+        try:
+            allowed = bool(hooks.updateDownloads(json.dumps(snapshot, ensure_ascii=False), task.id, native_status))
+        except (AttributeError, TypeError):
+            allowed = bool(hooks.progress(
+                int(snapshot["activeCount"]),
+                int(task.progress),
+                task.fileName,
+                task.id,
+                native_status,
+            ))
+        if not allowed and snapshot["activeCount"] > 0 and _loop:
             _loop.call_soon_threadsafe(download_manager.pause_all_downloads)
 
     def export_completed(task):
@@ -291,6 +415,7 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     update_environment(
         ANIMELAB_RELEASE_VERSION=str(build_config.RELEASE_VERSION),
         ANIMELAB_ANDROID_FLAVOR=str(getattr(build_config, "DISTRIBUTION_FLAVOR", "full")),
+        ANIMELAB_CORE_EDITION="1" if bool(getattr(build_config, "CORE_EDITION", False)) else "0",
     )
     platform_events.storage_status_handler = lambda: json.loads(str(storage.status()))
     platform_events.storage_action_handler = lambda action: json.loads(str(storage.request(action)))
@@ -419,15 +544,28 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     run.start_embedded_server("127.0.0.1", port, data_dir)
 
 
-def command(action):
+def command(action, task_id=""):
     if _loop is None:
         return False
     from animelab.services.downloads.manager import download_manager
-    actions = {"pause": download_manager.pause_all_downloads, "resume": download_manager.resume_all_downloads}
-    if action not in actions:
-        raise ValueError("Unknown Android download action")
-    _loop.call_soon_threadsafe(actions[action])
-    return True
+    clean_action = str(action or "").strip().lower()
+    clean_task_id = str(task_id or "").strip()
+    if clean_action in ("pause", "pause_all"):
+        _loop.call_soon_threadsafe(download_manager.pause_all_downloads)
+        return True
+    if clean_action in ("resume", "resume_all"):
+        _loop.call_soon_threadsafe(download_manager.resume_all_downloads)
+        return True
+    if clean_action == "pause_task" and clean_task_id:
+        _loop.call_soon_threadsafe(download_manager.pause_download, clean_task_id)
+        return True
+    if clean_action == "resume_task" and clean_task_id:
+        _loop.call_soon_threadsafe(download_manager.resume_download, clean_task_id)
+        return True
+    if clean_action == "cancel_task" and clean_task_id:
+        _loop.call_soon_threadsafe(download_manager.cancel_download, clean_task_id)
+        return True
+    raise ValueError("Unknown Android download action")
 
 
 def native_probe(include_media=True):

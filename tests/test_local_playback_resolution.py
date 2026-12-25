@@ -1,7 +1,8 @@
 """Regressions for PC disk fallback, mirror/URL mismatches, and Android exported-copy playback."""
 import importlib
 import json
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -21,7 +22,7 @@ from animelab.services.extensions.service import extension_service
 from animelab.services.library.service import library_service
 from animelab.services.media.local import find_downloaded_file_on_disk, local_media
 from animelab.services.media.playback import PlaybackOpen, playback_service
-from animelab.services.sources.voiranime import voiranime_service
+from animelab.services.sources.registry import source_registry
 
 database_module = importlib.import_module("animelab.db.database")
 library_module = importlib.import_module("animelab.services.library.service")
@@ -38,7 +39,15 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setattr(database_module, "SessionLocal", factory)
     monkeypatch.setattr(library_module, "SessionLocal", factory)
     monkeypatch.setattr(app_config.settings, "DOWNLOAD_DIR", str(dl_dir))
-    monkeypatch.setattr(app_config.settings, "VOIR_ANIME_URL", "https://voiranime.cx")
+    fake_source = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        domains=["demo-source.example", "mirror-source.example"],
+        get_anime_detail=AsyncMock(return_value=None),
+        extract_download_info=MagicMock(side_effect=AssertionError("Must not scrape online")),
+    )
+    monkeypatch.setattr(source_registry, "_natives", {"demo-source": fake_source})
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path / "isolated-temp"))
     monkeypatch.setattr(download_manager, "tasks", {})
     with local_media._lock:
@@ -48,7 +57,7 @@ def isolated_env(tmp_path, monkeypatch):
     install_error_handlers(app)
     app.include_router(media.router)
     with TestClient(app) as client:
-        yield client, dl_dir
+        yield client, dl_dir, fake_source
 
     with local_media._lock:
         local_media._entries.clear()
@@ -57,7 +66,7 @@ def isolated_env(tmp_path, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_pc_cleaned_download_on_disk_resolves_and_streams_locally(isolated_env):
-    client, dl_dir = isolated_env
+    client, dl_dir, fake_source = isolated_env
     anime_dir = dl_dir / "One Punch Man (VF)"
     anime_dir.mkdir()
     video_file = anime_dir / "One Punch Man (VF) - Episode 1 [VF].mp4"
@@ -67,30 +76,30 @@ async def test_pc_cleaned_download_on_disk_resolves_and_streams_locally(isolated
 
     # Simulate WatchProgress left behind after cleaning download_tasks table.
     library_service.mark_as_downloaded(
-        "https://voir-anime.to/anime/one-punch-man-vf/", "One Punch Man (VF)", 1, "VF"
+        "https://mirror-source.example/anime/one-punch-man-vf/", "One Punch Man (VF)", 1, "VF"
     )
 
     detail = AnimeDetail(
         title="One Punch Man (VF)",
-        url="https://voiranime.cx/anime/one-punch-man-vf/",
+        url="https://demo-source.example/anime/one-punch-man-vf/",
         version="VF",
         episodes=[
             Episode(
                 number=1,
                 title="Épisode 1",
                 version="VF",
-                playerUrl="https://voiranime.cx/anime/one-punch-man-vf/ep-1/",
-                downloadPageUrl="https://voiranime.cx/anime/one-punch-man-vf/ep-1/",
+                playerUrl="https://demo-source.example/anime/one-punch-man-vf/ep-1/",
+                downloadPageUrl="https://demo-source.example/anime/one-punch-man-vf/ep-1/",
             )
         ],
     )
     with patch.object(anime, "is_safe_url", return_value=True), \
-         patch.object(anime, "detect_source_from_url", return_value="voir-anime"), \
-         patch.object(voiranime_service, "get_anime_detail", AsyncMock(return_value=detail)), \
+         patch.object(anime, "detect_source_from_url", return_value="demo-source"), \
+         patch.object(fake_source, "get_anime_detail", AsyncMock(return_value=detail)), \
          patch.object(anime.tmdb_service, "enrich_anime_detail", AsyncMock(return_value=detail)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None):
         enriched = await anime.fetch_enriched_anime_detail(
-            "https://voiranime.cx/anime/one-punch-man-vf/", "voir-anime"
+            "https://demo-source.example/anime/one-punch-man-vf/", "demo-source"
         )
 
     assert enriched is not None
@@ -101,22 +110,21 @@ async def test_pc_cleaned_download_on_disk_resolves_and_streams_locally(isolated
 
     # Playback session opening also supports disk-registered entries without DB rows.
     state = playback_service.open(PlaybackOpen(taskId=task_id))
-    assert state.source == "voir-anime"
+    assert state.source == "demo-source"
     assert state.episodeNumber == 1
 
-    with patch.object(media.voiranime_service, "extract_download_info", side_effect=AssertionError("Must not scrape online")):
-        resolved = client.get(
-            "/api/media/stream/resolve",
-            params={
-                "animeName": "One Punch Man (VF)",
-                "episodeNumber": 1,
-                "episodeUrl": "https://voiranime.cx/anime/one-punch-man-vf/ep-1/",
-                "animeUrl": "https://voiranime.cx/anime/one-punch-man-vf/",
-                "version": "VF",
-                "source": "voir-anime",
-                "taskId": task_id,
-            },
-        )
+    resolved = client.get(
+        "/api/media/stream/resolve",
+        params={
+            "animeName": "One Punch Man (VF)",
+            "episodeNumber": 1,
+            "episodeUrl": "https://demo-source.example/anime/one-punch-man-vf/ep-1/",
+            "animeUrl": "https://demo-source.example/anime/one-punch-man-vf/",
+            "version": "VF",
+            "source": "demo-source",
+            "taskId": task_id,
+        },
+    )
     assert resolved.status_code == 200
     body = resolved.json()
     assert body["isDownloaded"] is True
@@ -145,7 +153,7 @@ async def test_pc_cleaned_download_on_disk_resolves_and_streams_locally(isolated
 
 
 def test_disk_lookup_enforces_strict_version_and_prefers_hardsub(isolated_env):
-    _, dl_dir = isolated_env
+    _, dl_dir, _ = isolated_env
     anime_dir = dl_dir / "Frieren" / "Season 01"
     anime_dir.mkdir(parents=True)
     vf_orig = anime_dir / "Frieren - S01E01 [VF].mp4"
@@ -159,20 +167,20 @@ def test_disk_lookup_enforces_strict_version_and_prefers_hardsub(isolated_env):
 
 
 def test_mirror_domain_and_player_url_mismatch_match_db_task(isolated_env):
-    client, dl_dir = isolated_env
+    client, dl_dir, _ = isolated_env
     video = dl_dir / "opm_ep1.mp4"
     video.write_bytes(b"LOCAL_VIDEO_BYTES")
 
     task = DownloadTask(
         id="db-only-task-1",
         animeName="One Punch Man (VF)",
-        animeUrl="https://voir-anime.to/anime/one-punch-man-vf/",
+        animeUrl="https://mirror-source.example/anime/one-punch-man-vf/",
         episodeNumber=1,
         version="VF",
-        source="voir-anime",
+        source="demo-source",
         fileName="opm_ep1.mp4",
         savePath=str(video),
-        downloadPageUrl="https://voir-anime.to/anime/one-punch-man-vf/download-1/",
+        downloadPageUrl="https://mirror-source.example/anime/one-punch-man-vf/download-1/",
         status=DownloadStatus.COMPLETED,
     )
     library_service.save_task(task)
@@ -184,10 +192,10 @@ def test_mirror_domain_and_player_url_mismatch_match_db_task(isolated_env):
         params={
             "animeName": "One Punch Man (VF)",
             "episodeNumber": 1,
-            "episodeUrl": "https://voiranime.cx/anime/one-punch-man-vf/watch-1/",
-            "animeUrl": "https://voiranime.cx/anime/one-punch-man-vf/",
+            "episodeUrl": "https://demo-source.example/anime/one-punch-man-vf/watch-1/",
+            "animeUrl": "https://demo-source.example/anime/one-punch-man-vf/",
             "version": "VF",
-            "source": "voir-anime",
+            "source": "demo-source",
         },
     )
     assert resolved.status_code == 200
@@ -199,7 +207,7 @@ def test_mirror_domain_and_player_url_mismatch_match_db_task(isolated_env):
 
 
 def test_android_exported_content_uri_playback_without_private_copy(isolated_env, monkeypatch):
-    client, _ = isolated_env
+    client, _, _ = isolated_env
     exported_video = b"ANDROID_EXPORTED_MP4_STREAM_DATA"
     exported_sub = b"WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nAndroid SAF\n"
     storage = {
@@ -286,7 +294,7 @@ def test_android_exported_content_uri_playback_without_private_copy(isolated_env
 def test_delete_downloaded_episode_removes_files_tasks_and_flag_while_preserving_watched(
     isolated_env, monkeypatch
 ):
-    client, dl_dir = isolated_env
+    client, dl_dir, _ = isolated_env
     season_dir = dl_dir / "Frieren" / "Season 01"
     season_dir.mkdir(parents=True)
     video_file = season_dir / "Frieren - S01E01 [VF].mp4"

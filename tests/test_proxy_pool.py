@@ -372,34 +372,6 @@ def test_public_proxy_keeps_tls_verification_even_if_manual_option_disabled(pool
     assert service.instances[0].options['verify'] is True
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize('service_class', ['ScrapingService', 'VoirAnimeScrapingService', 'AnimepaheService'])
-async def test_cached_native_feed_waits_for_browser_without_rotation_when_challenged(pool, transport, monkeypatch, service_class):
-    import importlib
-    name = {
-        'ScrapingService': 'animelab.services.sources.french_manga',
-        'VoirAnimeScrapingService': 'animelab.services.sources.voiranime',
-        'AnimepaheService': 'animelab.services.sources.animepahe',
-    }[service_class]
-    module = importlib.import_module(name)
-    cls = getattr(module, service_class)
-    native = cls.__new__(cls)
-    native.base_url = 'https://source.example/'
-    native.latest_cache, native.last_cache_time = ['old'], time.time()
-    service = transport(lambda s, m, u, k: response(u))
-    service.state(native.base_url).blocked_url = native.base_url
-    monkeypatch.setattr(module, 'source_http', service)
-    pool.set_options({'automatic': True})
-    pool.entries = {'http://8.8.8.8:8080': entry()}
-    from unittest.mock import AsyncMock
-    async def refresh(): native.latest_cache = ['fresh']
-    native._safe_refresh_cache = AsyncMock(side_effect=refresh)
-    with pytest.raises(VerificationRequired):
-        await native.get_latest_releases()
-    assert service.state(native.base_url).proxy is None
-    native._safe_refresh_cache.assert_not_awaited()
-
-
 @pytest.mark.parametrize('code,body,headers', [
     (403, 'Forbidden', {}), (451, 'Unavailable for legal reasons', {}),
     (403, 'Not available in your country', {'cf-mitigated': 'challenge'}),

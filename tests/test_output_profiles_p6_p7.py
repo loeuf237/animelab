@@ -98,7 +98,7 @@ async def test_mkv_two_audio_two_subtitles_exact_selection_and_dispositions(outp
     manager, task, files, requests = output_case
     processor = manager.media_pipeline.output_processor
     inventory, _ = processor.inventory(task)
-    selections = [dict(trackId=t.id, default=(t.kind == 'audio' and t.lang == 'jpn') or (t.kind == 'subtitle' and t.lang in ('fra', 'fr')),
+    selections = [dict(trackId=t.id, default=(t.kind == 'audio' and t.lang == 'jpn') or (t.kind == 'subtitle' and t.lang in ('fra', 'fre', 'fr')),
                        forced=t.kind == 'subtitle' and t.lang == 'en') for t in inventory]
     task.outputProfileJson = snapshot({'mode': 'MKV_SOFT', 'selections': selections, 'keepOriginals': True})
     await manager._finalize_task(task)
@@ -106,7 +106,8 @@ async def test_mkv_two_audio_two_subtitles_exact_selection_and_dispositions(outp
     streams = probe(task.savePath)['streams']
     assert [s['codec_type'] for s in streams].count('audio') == 2
     subs = [s for s in streams if s['codec_type'] == 'subtitle']
-    assert [s['tags']['language'] for s in subs] == ['fra', 'eng']
+    from animelab.services.subtitles.service import subtitle_language
+    assert [subtitle_language(s['tags']['language']) for s in subs] == ['fra', 'eng']
     assert subs[0]['codec_name'] == 'ass' and subs[0]['disposition']['default']
     assert subs[1]['disposition']['forced'] and not subs[1]['disposition']['default']
     assert files['mkv'].exists() and len(requests) == 1

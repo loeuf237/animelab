@@ -100,29 +100,10 @@ class BrowserVerificationService:
     def _known_source_domains(self) -> set[str]:
         with self.transport._lock:
             known = {d.lower() for d in self.transport._domains.keys()}
-        for alias in (
-            "french-manga.net",
-            "w16.french-manga.net",
-            "fstream.net",
-            "fs016.lol",
-            "french-stream.net",
-            "voiranime.cx",
-            "voir-anime.to",
-            "voiranime.to",
-            "voiranime.io",
-            "voiranime.homes",
-            "animepahe.com",
-            "animepahe.pw",
-            "animepahe.si",
-            "animepahe.ru",
-            "animepahe.org",
-            "animepahe.su",
-        ):
-            known.add(alias)
         try:
-            from animelab.services.sources.registry import SourceRegistry
+            from animelab.services.sources.registry import source_registry
 
-            for entry in SourceRegistry().all():
+            for entry in source_registry.all():
                 host = (urlparse(entry.base_url or '').hostname or '').lower()
                 if host:
                     known.add(host)
@@ -130,6 +111,12 @@ class BrowserVerificationService:
                     extra_clean = str(extra or "").strip().lower()
                     if extra_clean:
                         known.add(extra_clean)
+                allowed_fn = getattr(entry.service, "get_allowed_domains", None)
+                if callable(allowed_fn):
+                    for d in allowed_fn() or ():
+                        d_clean = str(d or "").strip().lower()
+                        if d_clean:
+                            known.add(d_clean)
         except Exception:
             pass
         try:
@@ -152,13 +139,6 @@ class BrowserVerificationService:
         clean = (host or '').strip().lower()
         if not clean:
             return False
-        try:
-            from animelab.services.sources.french_stream import is_french_stream_host
-
-            if is_french_stream_host(clean):
-                return True
-        except Exception:
-            pass
         known = self._known_source_domains()
         if clean in known:
             return True

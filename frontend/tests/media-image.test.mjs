@@ -12,6 +12,8 @@ const mediaMod = await import(
 )
 
 const {
+  registerProxiedHosts,
+  clearProxiedHosts,
   isRemoteHttpUrl,
   proxyImageUrl,
   needsImageProxy,
@@ -19,18 +21,27 @@ const {
   canFallbackToImageProxy,
 } = mediaMod
 
-test('resolveImageUrl proxies hotlink-protected VoirAnime and AnimePahe hosts', () => {
-  const cx = 'https://voiranime.cx/wp-content/uploads/2026/09/poster-460x630.jpg'
-  assert.equal(needsImageProxy(cx), true)
-  assert.equal(resolveImageUrl(cx), `/api/media/image-proxy?url=${encodeURIComponent(cx)}`)
+test('resolveImageUrl dynamically proxies hosts registered by active source plugins', (t) => {
+  t.after(() => clearProxiedHosts())
+  clearProxiedHosts()
 
-  const legacy = 'https://voir-anime.to/wp-content/uploads/poster.jpg'
-  assert.equal(needsImageProxy(legacy), true)
-  assert.equal(resolveImageUrl(legacy), `/api/media/image-proxy?url=${encodeURIComponent(legacy)}`)
+  const pluginImg = 'https://cdn.example-source.test/posters/460x630.jpg'
+  assert.equal(needsImageProxy(pluginImg), false)
+  assert.equal(resolveImageUrl(pluginImg), pluginImg)
 
-  const pahe = 'https://i.animepahe.ru/snapshots/abc.jpg'
-  assert.equal(needsImageProxy(pahe), true)
-  assert.equal(resolveImageUrl(pahe), `/api/media/image-proxy?url=${encodeURIComponent(pahe)}`)
+  registerProxiedHosts(['https://example-source.test', 'cdn.example-source.test'])
+  assert.equal(needsImageProxy(pluginImg), true)
+  assert.equal(
+    resolveImageUrl(pluginImg),
+    `/api/media/image-proxy?url=${encodeURIComponent(pluginImg)}`,
+  )
+
+  const subHost = 'https://media.example-source.test/cover.jpg'
+  assert.equal(needsImageProxy(subHost), true)
+  assert.equal(
+    resolveImageUrl(subHost),
+    `/api/media/image-proxy?url=${encodeURIComponent(subHost)}`,
+  )
 })
 
 test('resolveImageUrl leaves TMDB, local, data, empty and already-proxied URLs intact', () => {
@@ -42,7 +53,7 @@ test('resolveImageUrl leaves TMDB, local, data, empty and already-proxied URLs i
   assert.equal(resolveImageUrl(''), '')
   assert.equal(resolveImageUrl(null), '')
 
-  const proxied = proxyImageUrl('https://voiranime.cx/cover.jpg')
+  const proxied = proxyImageUrl('https://cdn.example-source.test/cover.jpg')
   assert.equal(proxyImageUrl(proxied), proxied)
   assert.equal(resolveImageUrl(proxied), proxied)
 })

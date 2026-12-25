@@ -56,6 +56,7 @@ async def lifespan(app: FastAPI):
         logger.info("Application ready at http://localhost:%d and http://%s:%d (LAN / Mobile)", settings.PORT, lan_ip, settings.PORT)
 
     repair_task = None
+    ext_updater_task = None
     if getenv("ANIMAN_STARTUP_REFRESH", "true").lower() not in ("false", "0", "no"):
         async def _safe_repair_extensions() -> None:
             try:
@@ -67,14 +68,26 @@ async def lifespan(app: FastAPI):
             except Exception as exc:
                 logger.debug("Background extension repair skipped: %s", exc)
 
+        async def _safe_auto_update_native_extensions() -> None:
+            try:
+                from animelab.services.sources.plugins import native_extension_updater
+                await native_extension_updater.run_background_loop()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.debug("Background native extension updater stopped: %s", exc)
+
         repair_task = asyncio.create_task(_safe_repair_extensions())
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            ext_updater_task = asyncio.create_task(_safe_auto_update_native_extensions())
     yield
 
     logger.info("Stopping AnimeLab...")
-    if repair_task is not None and not repair_task.done():
-        repair_task.cancel()
-        with suppress(BaseException):
-            await repair_task
+    for bg_task in (repair_task, ext_updater_task):
+        if bg_task is not None and not bg_task.done():
+            bg_task.cancel()
+            with suppress(BaseException):
+                await bg_task
     await progressive_loader.shutdown()
 
 app = FastAPI(

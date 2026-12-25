@@ -36,33 +36,16 @@ lazy from animelab.services.media.external_player import (
 lazy from animelab.services.network.proxy import proxy_service
 lazy from animelab.services.library.service import library_service
 lazy from animelab.services.media.local import discover_sidecar_subtitles, local_media
-lazy from animelab.services.sources.voiranime import voiranime_service, normalize_voiranime_url
-lazy from animelab.services.sources.french_manga import scraping_service
-lazy from animelab.services.extractors.lulustream import is_lulu_cdn_url, is_lulu_url, lulu_cdn_headers
 lazy from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist
-lazy from animelab.services.sources.french_stream import (
-    french_stream_service,
-    is_french_stream_host,
-    is_french_stream_url,
-)
-lazy from animelab.services.sources.animepahe import animepahe_service
 lazy from animelab.services.extensions.service import extension_service
 lazy from animelab.services.extractors import extractor_registry
+lazy from animelab.services.sources.registry import source_registry
+lazy from animelab.services.sources.resolvers import _lookup_source_provider
 
 import hashlib
 
 logger = logging.getLogger("animelab.router.media")
 router = APIRouter(route_class=ContractRoute)
-
-
-def _active_builtin(source_id: str, fallback):
-    """Prefer a hot-installed SDK plugin override over the bundled singleton when available."""
-    try:
-        from animelab.services.sources.plugins import native_plugin_manager
-
-        return native_plugin_manager.get_source_by_id(source_id) or fallback
-    except Exception:
-        return fallback
 
 import os
 import weakref
@@ -283,7 +266,7 @@ def _validate_image_url_policy(url: str, *, require_dns: bool) -> None:
 async def proxy_image(url: str):
     if not url or not url.startswith("http"):
         raise HTTPException(status_code=400, detail="URL d'image invalide")
-    url = normalize_voiranime_url(url)
+    url = source_registry.normalize_url(url)
     # Enforce domain & literal policy before checking local caches so
     # unapproved shared-mode URLs never leak cached items offline.
     await asyncio.to_thread(_validate_image_url_policy, url, require_dns=False)
@@ -328,40 +311,30 @@ async def proxy_image(url: str):
 
             parsed_url = urllib.parse.urlparse(url)
             host = (parsed_url.hostname or "").lower()
-            is_animepahe = any(host == d or host.endswith("." + d) for d in [
-                "animepahe.com", "animepahe.org", "animepahe.pw", "animepahe.ru",
-                "animepahe.si", "animepahe.su", "kwik.cx", "kwik.si", "kwik.link",
-                "kwik.top", "pahe.win", "owocdn.top", "uwucdn.top", "nextcdn.org", "kwikcdn.com"
-            ])
-            va_host = (urllib.parse.urlparse(settings.VOIR_ANIME_URL).hostname or "").lower()
-            va_domains = ["voiranime.cx", "voir-anime.to", "voiranime.to", "voiranime.io", "voiranime.homes", "voembed.net", "vidmoly.to"]
-            if va_host and va_host not in va_domains:
-                va_domains.append(va_host)
+            matched_source = None
+            referer = f"{parsed_url.scheme}://{parsed_url.netloc}/" if parsed_url.scheme and parsed_url.netloc else ""
             if host in ("themoviedb.org", "image.tmdb.org", "api.themoviedb.org") or host.endswith(".tmdb.org") or host.endswith(".themoviedb.org"):
                 referer = "https://www.themoviedb.org/"
-            elif is_animepahe:
-                referer = f"{settings.ANIMEPAHE_URL}/"
-            elif any(host == d or host.endswith("." + d) for d in va_domains):
-                referer = f"{settings.VOIR_ANIME_URL.rstrip('/')}/"
-            elif is_french_stream_host(host):
-                referer = f"{_active_builtin('french-stream', french_stream_service).base_url.rstrip('/')}/"
             else:
-                referer = "https://french-manga.net/"
-                for cs in extension_service.get_enabled_container_sources():
-                    if cs.base_url:
-                        try:
-                            cs_host = (urllib.parse.urlparse(cs.base_url).hostname or "").lower()
-                            if cs_host and (host == cs_host or host.endswith("." + cs_host)):
-                                referer = cs.base_url.rstrip("/") + "/"
-                                break
-                        except VerificationRequired:
-                            raise
-                        except Exception:
-                            pass
+                for provider in source_registry.all():
+                    svc = provider.service
+                    extra_domains = list(getattr(svc, "domains", ()) or ()) + list(getattr(svc, "media_domains", ()) or ())
+                    base_host = (urllib.parse.urlparse(provider.base_url or "").hostname or "").lower()
+                    all_d = [d for d in [base_host, *extra_domains] if d]
+                    matches_fn = getattr(svc, "matches_url", None)
+                    matched_here = bool(callable(matches_fn) and matches_fn(url)) or any(
+                        host == d or host.endswith("." + d) for d in all_d
+                    )
+                    if matched_here:
+                        matched_source = svc
+                        if provider.base_url:
+                            referer = provider.base_url.rstrip("/") + "/"
+                        break
 
             async with _image_fetch_semaphore():
-                if is_animepahe and os.getenv('ANIMELAB_SHARED_WORKER') != '1':
-                    media_data = await _active_builtin("animepahe", animepahe_service).fetch_media_bytes(url, referer=referer)
+                fetch_bytes_fn = getattr(matched_source, "fetch_media_bytes", None) if matched_source is not None else None
+                if callable(fetch_bytes_fn) and os.getenv('ANIMELAB_SHARED_WORKER') != '1':
+                    media_data = await fetch_bytes_fn(url, referer=referer)
                     if media_data:
                         final_bytes, ctype = media_data
                         if len(final_bytes) > MAX_IMAGE_SIZE:
@@ -538,7 +511,7 @@ async def resolve_stream(
     episodeUrl: str = Query(""),
     animeUrl: Optional[str] = Query(""),
     version: Optional[str] = Query(""),
-    source: Optional[str] = Query("voir-anime"),
+    source: Optional[str] = Query(""),
     server: Optional[str] = Query(None),
     quality: Optional[str] = Query(None),
     taskId: Optional[str] = Query(None),
@@ -620,6 +593,7 @@ async def resolve_stream(
     # 2. Épisode non téléchargé -> Résolution du streaming direct sur les serveurs d'hébergement
     logger.info("Episode not downloaded on hard disk. Extracting remote stream...")
     video_url = ""
+    audio_stream_url = ""
     server_type = server or "auto"
     selected_quality = quality or "auto"
     qualities_dict: Dict[str, str] = {}
@@ -627,51 +601,90 @@ async def resolve_stream(
     tracks: List[Dict[str, Any]] = []
     native_media = None
 
-    container_source = None
-    if source not in ("voir-anime", "animepahe", "french-manga", "french-stream"):
-        container_source = extension_service.get_container_source_by_id(source)
-        if not container_source and source:
-            try:
-                from animelab.services.sources.plugins import native_plugin_manager
-                sdk_candidate = native_plugin_manager.get_source_by_id(source)
-                if sdk_candidate is not None and getattr(sdk_candidate, "runtime", "") in ("sdk-json", "sdk-python"):
-                    container_source = sdk_candidate
-            except Exception:
-                pass
-        if not container_source:
-            try:
-                from animelab.services.extensions.seanime.service import seanime_service
-                if source:
-                    container_source = seanime_service.get_source_by_id(source)
-                else:
-                    parsed_ep = urllib.parse.urlparse(episodeUrl)
-                    ep_host = (parsed_ep.hostname or "").lower()
-                    for s_src in seanime_service.get_enabled_sources():
-                        if s_src.has_reference(episodeUrl):
-                            container_source = s_src
-                            break
-                        s_host = (urllib.parse.urlparse(s_src.base_url).hostname or "").lower()
-                        if s_host and ep_host and (ep_host == s_host or ep_host.endswith("." + s_host)):
-                            container_source = s_src
-                            break
-            except Exception:
-                pass
-        if not container_source and not source:
-            try:
-                parsed_ep = urllib.parse.urlparse(episodeUrl)
-                ep_host = (parsed_ep.hostname or "").lower()
-                if ep_host:
-                    for src in extension_service.get_enabled_container_sources():
-                        source_host = (urllib.parse.urlparse(src.base_url).hostname or '').lower()
-                        if source_host and (ep_host == source_host or ep_host.endswith('.' + source_host)):
-                            container_source = src
-                            break
-            except VerificationRequired:
-                raise
-            except Exception:
-                pass
+    container_source = _lookup_source_provider(source or "", episodeUrl)
+    stream_resolved_headers: Dict[str, str] = {}
+    stream_is_hls_hint = False
 
-    if container_source:
+    if container_source and callable(getattr(container_source, "resolve_episode_stream", None)):
+        try:
+            resolved = await container_source.resolve_episode_stream(
+                episodeUrl,
+                preferred_server=server if (server and server != "auto") else None,
+                preferred_quality=quality if (quality and quality != "auto") else None,
+                for_playback=True,
+            )
+            if resolved and (resolved.get("playbackUrl") or resolved.get("videoUrl")):
+                video_url = resolved.get("playbackUrl") or resolved["videoUrl"]
+                server_type = resolved.get("serverType") or getattr(container_source, "name", None) or server_type
+                selected_quality = resolved.get("selectedQuality") or selected_quality
+                stream_resolved_headers = dict(resolved.get("headers") or {})
+                raw_q = resolved.get("videoQualities")
+                if isinstance(raw_q, str):
+                    try:
+                        qualities_dict = json.loads(raw_q)
+                    except Exception:
+                        qualities_dict = {}
+                elif isinstance(raw_q, dict):
+                    qualities_dict = raw_q
+                raw_avail = resolved.get("availableServers")
+                if isinstance(raw_avail, str):
+                    try:
+                        available_servers = json.loads(raw_avail)
+                    except Exception:
+                        available_servers = []
+                elif isinstance(raw_avail, list):
+                    available_servers = [str(s) for s in raw_avail if s]
+                raw_subs = resolved.get("subtitles")
+                parsed_subs = []
+                if isinstance(raw_subs, str):
+                    try:
+                        parsed_subs = json.loads(raw_subs)
+                    except Exception:
+                        parsed_subs = []
+                elif isinstance(raw_subs, list):
+                    parsed_subs = raw_subs
+                for idx, st in enumerate(parsed_subs):
+                    if isinstance(st, dict) and st.get("url"):
+                        tracks.append({
+                            "kind": "captions",
+                            "label": st.get("label") or "Français",
+                            "srclang": st.get("lang") or "fr",
+                            "src": f"/api/media/subtitle-proxy?url={urllib.parse.quote(st['url'])}",
+                            "default": idx == 0,
+                        })
+                if not tracks and resolved.get("subtitleUrl"):
+                    tracks.append({
+                        "kind": "captions",
+                        "label": "Français",
+                        "srclang": "fr",
+                        "src": f"/api/media/subtitle-proxy?url={urllib.parse.quote(resolved['subtitleUrl'])}",
+                        "default": True,
+                    })
+                if resolved.get("audioTracks") and "separate_audio" in (resolved.get("requirements") or ()):
+                    from animelab.services.extensions.media import extension_media
+                    v_headers = dict(stream_resolved_headers)
+                    video_url = extension_media.issue(video_url, v_headers)
+                    first_audio = next(
+                        (t for t in resolved["audioTracks"] if isinstance(t, dict) and t.get("url")),
+                        None,
+                    )
+                    if first_audio is not None:
+                        a_headers = {**v_headers, **dict(first_audio.get("headers") or {})}
+                        audio_stream_url = extension_media.issue(first_audio["url"], a_headers)
+                elif stream_resolved_headers and ".m3u8" in video_url.lower():
+                    from animelab.services.extensions.media import extension_media
+                    stream_is_hls_hint = True
+                    video_url = extension_media.issue(video_url, stream_resolved_headers)
+                    qualities_dict = {
+                        k: extension_media.issue(v, stream_resolved_headers) if isinstance(v, str) and v.startswith("http") else v
+                        for k, v in qualities_dict.items()
+                    }
+        except (VerificationRequired, APIProblem):
+            raise
+        except Exception as ex:
+            logger.debug("[media] Plugin resolve_episode_stream error: %s", ex)
+
+    if not video_url and container_source:
         try:
             if getattr(container_source, 'runtime', '') == 'seanime':
                 pref_srv = server if (server and server != "auto") else None
@@ -702,7 +715,6 @@ async def resolve_stream(
                     if srv_name and str(srv_name) not in available_servers:
                         available_servers.append(str(srv_name))
 
-            # Priorité au serveur demandé s'il est spécifié
             candidates = list(container_sources)
             from animelab.services.extensions.media import prioritize_candidates
             candidates = prioritize_candidates(candidates, server, quality)
@@ -728,6 +740,21 @@ async def resolve_stream(
                         video_url = resolved["videoUrl"]
                         server_type = resolved.get("serverType") or cand_srv
                         selected_quality = resolved.get("selectedQuality") or cand_q or "HD"
+                        if (
+                            native_media is None
+                            and resolved.get("audioTracks")
+                            and "separate_audio" in (resolved.get("requirements") or ())
+                        ):
+                            from animelab.services.extensions.media import extension_media
+                            v_headers = dict(resolved.get("headers") or {})
+                            video_url = extension_media.issue(video_url, v_headers)
+                            first_audio = next(
+                                (t for t in resolved["audioTracks"] if isinstance(t, dict) and t.get("url")),
+                                None,
+                            )
+                            if first_audio is not None:
+                                a_headers = {**v_headers, **dict(first_audio.get("headers") or {})}
+                                audio_stream_url = extension_media.issue(first_audio["url"], a_headers)
                         break
                 except VerificationRequired:
                     raise
@@ -738,150 +765,29 @@ async def resolve_stream(
             if not video_url and candidate_failures:
                 raise candidate_failures[0]
 
-        # Si toujours non résolu, tenter directement sur episodeUrl
-        if not video_url and episodeUrl and getattr(container_source, 'runtime', '') not in ('android-apk', 'seanime'):
-            try:
-                resolved = await download_manager.resolve_imported_video_stream(
-                    episodeUrl,
-                    referer=episodeUrl,
-                    preferred_quality=quality,
-                )
-                if resolved and resolved.get("videoUrl"):
-                    video_url = resolved["videoUrl"]
-                    server_type = resolved.get("serverType") or (container_source.name if container_source else "imported")
-                    selected_quality = resolved.get("selectedQuality") or "HD"
-            except VerificationRequired:
-                raise
-            except Exception as ex:
-                logger.debug("[media] Error resolving direct episodeUrl fallback: %s", ex)
-    elif source == "voir-anime":
-        pref_srv = server if (server and server != "auto") else None
-        pref_q = quality if (quality and quality != "auto") else None
-        info = await asyncio.to_thread(
-            _active_builtin("voir-anime", voiranime_service).extract_download_info,
-            episodeUrl,
-            preferred_server=pref_srv,
-            preferred_quality=pref_q,
-        )
-        video_url = info.get("videoUrl") or ""
-        server_type = info.get("serverType") or server_type
-        selected_quality = info.get("selectedQuality") or selected_quality
-        raw_qualities = info.get("videoQualities")
-        if isinstance(raw_qualities, str):
-            try:
-                qualities_dict = json.loads(raw_qualities)
-            except VerificationRequired:
-                raise
-            except Exception:
-                qualities_dict = {}
-        elif isinstance(raw_qualities, dict):
-            qualities_dict = raw_qualities
-
-        sub_url = info.get("subtitleUrl")
-        if sub_url:
-            tracks.append({
-                "kind": "captions",
-                "label": "Français",
-                "srclang": "fr",
-                "src": f"/api/media/subtitle-proxy?url={urllib.parse.quote(sub_url)}",
-                "default": True,
-            })
-    elif source == "animepahe" or "animepahe" in episodeUrl or "kwik." in episodeUrl or "pahe." in episodeUrl:
-        # AnimePahe
-        ap_service = _active_builtin("animepahe", animepahe_service)
-        server_type = "kwik"
-        pref_srv = server if (server and server != "auto") else None
-        pref_q = quality if (quality and quality != "auto") else None
-
-        if ("kwik." in episodeUrl or "pahe." in episodeUrl) and (
-            "/e/" in episodeUrl or "/f/" in episodeUrl or "/d/" in episodeUrl or "pahe.win" in episodeUrl
-        ):
-            extracted = await ap_service.extract_kwik_stream(episodeUrl)
-            if extracted:
-                video_url = extracted
-                selected_quality = pref_q or "HD"
-        elif pref_srv and ("kwik." in pref_srv or "pahe." in pref_srv):
-            extracted = await ap_service.extract_kwik_stream(pref_srv)
-            if extracted:
-                video_url = extracted
-                selected_quality = pref_q or "HD"
-        else:
-            sources = await ap_service.get_episode_sources(episodeUrl)
-            if sources:
-                target_src = None
-                for s in sources:
-                    q_label = s.get("name") or f"{s.get('quality', 'HD')} ({s.get('audio', 'sub')})"
-                    kwik_link = s.get("url", "")
-                    qualities_dict[q_label] = kwik_link
-                    if pref_q and (pref_q.lower() in q_label.lower() or pref_q.lower() in s.get("quality", "").lower()):
-                        if not target_src:
-                            target_src = s
-
-                if not target_src and sources:
-                    target_src = sources[0]
-
-                if target_src:
-                    selected_quality = target_src.get("name") or target_src.get("quality", "HD")
-                    target_kwik_url = target_src.get("url", "")
-                    if target_kwik_url:
-                        video_url = await ap_service.extract_kwik_stream(target_kwik_url) or ""
-    elif source == "french-stream" or is_french_stream_url(episodeUrl):
-        ep_lower = episodeUrl.lower()
-        if any(h in ep_lower for h in ("vidzy", "luluvdo")) or "/d/" in ep_lower:
-            info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, episodeUrl)
-            video_url = info.get("videoUrl") or info.get("directUrl") or ""
-            server_type = "vidzy"
-            sub_url = info.get("subtitleUrl")
-            if sub_url:
-                tracks.append({
-                    "kind": "captions",
-                    "label": "Français",
-                    "srclang": "fr",
-                    "src": f"/api/media/subtitle-proxy?url={urllib.parse.quote(sub_url)}",
-                    "default": True,
-                })
-        else:
-            try:
-                fs_service = _active_builtin("french-stream", french_stream_service)
-                resolved = await download_manager.resolve_imported_video_stream(
-                    episodeUrl,
-                    referer=f"{fs_service.base_url.rstrip('/')}/",
-                    preferred_quality=quality,
-                )
-                if resolved and resolved.get("videoUrl"):
-                    video_url = resolved["videoUrl"]
-                    server_type = resolved.get("serverType") or "french-stream"
-                    selected_quality = resolved.get("selectedQuality") or "HD"
-            except VerificationRequired:
-                raise
-            except Exception as ex:
-                logger.debug("[media] French-Stream resolve error: %s", ex)
-    elif source == "french-manga" or "french-manga" in episodeUrl or "vidzy" in episodeUrl.lower():
-        # french-manga
-        info = await asyncio.to_thread(_active_builtin("french-manga", scraping_service).extract_download_info, episodeUrl)
-        video_url = info.get("videoUrl") or info.get("directUrl") or ""
-        server_type = "Lulustream" if is_lulu_url(episodeUrl) else "vidzy"
-        sub_url = info.get("subtitleUrl")
-        if sub_url:
-            tracks.append({
-                "kind": "captions",
-                "label": "Français",
-                "srclang": "fr",
-                "src": f"/api/media/subtitle-proxy?url={urllib.parse.quote(sub_url)}",
-                "default": True,
-            })
-    else:
-        # Source générique ou importée non matchée par id
+    if not video_url and episodeUrl and getattr(container_source, 'runtime', '') not in ('android-apk', 'seanime'):
         try:
+            ref = (getattr(container_source, "base_url", "") or "").rstrip("/") + "/" if getattr(container_source, "base_url", "") else episodeUrl
             resolved = await download_manager.resolve_imported_video_stream(
                 episodeUrl,
-                referer=episodeUrl,
+                referer=ref,
                 preferred_quality=quality,
             )
             if resolved and resolved.get("videoUrl"):
                 video_url = resolved["videoUrl"]
-                server_type = resolved.get("serverType") or "imported"
+                server_type = resolved.get("serverType") or (container_source.name if container_source else "imported")
                 selected_quality = resolved.get("selectedQuality") or "HD"
+                if resolved.get("audioTracks") and "separate_audio" in (resolved.get("requirements") or ()):
+                    from animelab.services.extensions.media import extension_media
+                    v_headers = dict(resolved.get("headers") or {})
+                    video_url = extension_media.issue(video_url, v_headers)
+                    first_audio = next(
+                        (t for t in resolved["audioTracks"] if isinstance(t, dict) and t.get("url")),
+                        None,
+                    )
+                    if first_audio is not None:
+                        a_headers = {**v_headers, **dict(first_audio.get("headers") or {})}
+                        audio_stream_url = extension_media.issue(first_audio["url"], a_headers)
         except VerificationRequired:
             raise
         except Exception as ex:
@@ -900,9 +806,14 @@ async def resolve_stream(
             }
         )
 
-    is_hls = bool(video_url and ".m3u8" in video_url.lower())
+    is_hls = bool(
+        video_url
+        and (
+            ".m3u8" in video_url.lower()
+            or stream_is_hls_hint
+        )
+    )
 
-    # Si le flux provient de Kwik / Owocdn HLS, le router via le proxy HLS local
     if native_media:
         from animelab.services.extensions.media import extension_media
         if native_media.get('unsupportedArguments'):
@@ -915,11 +826,9 @@ async def resolve_stream(
         tracks = [{'kind':'captions', 'label':track['label'], 'srclang':track['lang'],
                    'src':extension_media.issue(track['url'], {**native_media['headers'], **track['headers']}, kind='subtitle'),
                    'default':index==0} for index, track in enumerate(native_media['subtitles'])]
-        qualities_dict = {}  # Selecting a new quality must rerun the actual source callback.
+        qualities_dict = {}
     elif video_url and (".m3u8" in video_url.lower()) and (
-        any(d in video_url for d in ["owocdn.top", "uwucdn.top", "kwik"]) or source == "animepahe"
-        # Lulustream tokens are bound to the scraper's User-Agent: a browser fetching the CDN directly gets 403.
-        or server_type == "Lulustream"
+        extractor_registry.is_cdn_url(video_url) or bool(extractor_registry.get_stream_headers_for_url(video_url))
     ):
         video_url = f"/api/media/hls-proxy/playlist.m3u8?url={urllib.parse.quote(video_url)}"
     elif (
@@ -927,11 +836,7 @@ async def resolve_stream(
         and video_url.startswith("http")
         and not video_url.lower().endswith(".m3u8")
         and ".m3u8" not in video_url.lower()
-        and source != "animepahe"
-        and not (source == "voir-anime" and server_type == "myTV")
     ):
-        # Router les flux vidéo distants (MP4, WebM...) via le proxy de streaming pour injecter les bons referers et headers
-        # et garantir le fonctionnement fluide des Range requests (seeking) sans blocage CORS / 403
         video_url = f"/api/media/stream-proxy?url={urllib.parse.quote(video_url)}&server={urllib.parse.quote(server_type or 'imported')}"
 
     payload: Dict[str, Any] = {
@@ -946,6 +851,8 @@ async def resolve_stream(
         "title": f"{animeName} - Épisode {episodeNumber}",
         "subtitles": tracks,
     }
+    if audio_stream_url:
+        payload["audioStreamUrl"] = audio_stream_url
     if available_servers:
         payload["availableServers"] = available_servers
     return payload
@@ -1115,20 +1022,13 @@ async def proxy_subtitle(url: str = Query(...)):
     """
     if not url or not url.startswith("http"):
         raise HTTPException(status_code=400, detail="URL de sous-titre invalide")
-    url = normalize_voiranime_url(url)
+    url = source_registry.normalize_url(url)
     await asyncio.to_thread(validate_media_url, url)
     if not await is_safe_url_async(url):
         logger.warning("SSRF blocked on subtitle-proxy: %s", url)
         raise HTTPException(status_code=400, detail="URL de sous-titre non autorisée")
 
-    is_va_sub = "voiranime" in url.lower() or "voir-anime" in url.lower()
-    if is_lulu_cdn_url(url):
-        headers = lulu_cdn_headers()
-    else:
-        headers = {
-            "User-Agent": proxy_service.get_user_agent(),
-            "Referer": f"{settings.VOIR_ANIME_URL.rstrip('/')}/" if is_va_sub else "https://vidzy.org/",
-        }
+    headers = extractor_registry.get_headers_for_url(url)
     try:
         async with _get_media_async_client(timeout=30.0) as client:
             resp = await client.get(url, headers=headers)
@@ -1160,12 +1060,8 @@ HLS_KEY_CACHE: Dict[str, bytes] = {}
 
 
 def _hls_proxy_headers(url: str) -> Dict[str, str]:
-    """Kwik needs its Referer/Origin; Lulustream needs the embed's User-Agent."""
-    if any(d in url for d in ("owocdn", "uwucdn", "nextcdn", "kwik")):
-        return {"Referer": "https://kwik.cx/", "Origin": "https://kwik.cx"}
-    if is_lulu_cdn_url(url):
-        return lulu_cdn_headers()
-    return {}
+    """Delegate HLS proxy headers to the active extractor/source plugin matching *url*."""
+    return extractor_registry.get_stream_headers_for_url(url)
 
 @router.api_route("/api/media/hls-proxy/playlist.m3u8", methods=["GET", "HEAD"])
 async def hls_proxy_playlist(request: Request, url: str = Query(...)):
@@ -1226,12 +1122,16 @@ async def hls_proxy_playlist(request: Request, url: str = Query(...)):
                     # Omission : déchiffrement transparent assuré par le proxy
                     continue
                 elif not s.startswith("#"):
-                    seg_abs = urllib.parse.urljoin(url, s)
+                    from animelab.services.media.hls import resolve_hls_uri
+                    seg_abs = resolve_hls_uri(url, s)
                     await asyncio.to_thread(validate_media_url, seg_abs)
-                    key_param = f"&key={urllib.parse.quote(key_url)}" if key_url else ""
-                    seg_proxy = f"/api/media/hls-proxy/segment.ts?url={urllib.parse.quote(seg_abs)}{key_param}&seq={seq}{ticket_param}"
-                    lines.append(seg_proxy)
-                    seq += 1
+                    if ".m3u8" in urllib.parse.urlparse(seg_abs).path.lower():
+                        lines.append(f"/api/media/hls-proxy/playlist.m3u8?url={urllib.parse.quote(seg_abs)}{ticket_param}")
+                    else:
+                        key_param = f"&key={urllib.parse.quote(key_url)}" if key_url else ""
+                        seg_proxy = f"/api/media/hls-proxy/segment.ts?url={urllib.parse.quote(seg_abs)}{key_param}&seq={seq}{ticket_param}"
+                        lines.append(seg_proxy)
+                        seq += 1
                 else:
                     lines.append(line)
 

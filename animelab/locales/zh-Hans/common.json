@@ -96,7 +96,7 @@
   "ext_filter_fr": "法语",
   "ext_filter_multi": "多语言",
   "ext_filter_placeholder": "筛选扩展...",
-  "ext_header_sub": "导入兼容的扩展仓库（Yuzono、Keiyoushi 等）并按需启用您喜欢的番剧源。",
+  "ext_header_sub": "导入兼容的扩展仓库并按需启用您喜欢的来源。",
   "ext_header_title": "Aniyomi 仓库与扩展",
   "ext_import_btn": "导入仓库",
   "ext_recommended_repos": "推荐仓库：",

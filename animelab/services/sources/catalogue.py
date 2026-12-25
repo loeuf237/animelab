@@ -10,9 +10,6 @@ lazy from bs4 import BeautifulSoup
 
 from animelab.models.anime import AnimeResult
 lazy from animelab.services.network.http import source_http
-lazy from animelab.services.sources.french_manga import scraping_service
-lazy from animelab.services.sources.voiranime import voiranime_service
-lazy from animelab.services.sources.animepahe import animepahe_service
 lazy from animelab.services.extensions.service import extension_service
 lazy from animelab.services.extensions.aniyomi.container import _safe_select, _safe_select_one, _item_title
 
@@ -164,69 +161,33 @@ class SourceCatalogueService:
                     if val and val not in existing_orders:
                         orders.append({'id': val, 'label': label})
                         existing_orders.add(val)
-        elif source_id == 'french-stream':
-            target = service.base_url + '/'
-            html, final_url = await self.html(service, target)
-            soup = BeautifulSoup(html, 'html.parser')
-            seen = set()
-            for link in soup.select('a[href]'):
-                href = urljoin(final_url, link['href'])
-                path = urlparse(href).path
-                label = link.get_text(' ', strip=True)
-                if urlparse(href).hostname != urlparse(final_url).hostname or not label or len(label) > 40:
-                    continue
-                if '/index.php' in path and 'do=cat' not in urlparse(href).query:
-                    continue
-                is_cat = (
-                    path in ('/films/', '/s-tv/', '/films/vf/', '/s-tv/s-vf/', '/s-tv/s-vostfr/', '/s-tv/s-vo/', '/films/animations/', '/animation-serie-/')
-                    or (path.startswith('/films/') and path.endswith('/'))
-                    or '-serie-' in path
-                    or '-series-' in path
-                    or '/series/' in path
-                    or '/xfsearch/' in path
-                )
-                if not is_cat or href in seen:
-                    continue
-                seen.add(href)
-                if path in ('/films/', '/s-tv/', '/films/top-film/', '/s-tv/sries-du-moment/'):
-                    group = 'Catalogue'
-                elif '/xfsearch/version-' in path or path in ('/films/vf/', '/s-tv/s-vf/', '/s-tv/s-vostfr/', '/s-tv/s-vo/'):
-                    group = 'Langue'
-                elif '/series/' in path:
-                    group = 'Statut'
-                elif '/xfsearch/ftagz/' in path or '/xfsearch/xx89/' in path or '/xfsearch/date-de-sortie/' in path:
-                    group = 'Tags'
-                else:
-                    group = 'Genres'
-                ident = hashlib.sha256(href.encode()).hexdigest()[:16]
-                tags.append({'id': ident, 'label': label, 'group': group, 'url': href,
-                             'value': path.rstrip('/').split('/')[-1]})
-        elif source_id != 'animepahe':
-            target = service.base_url + ('/?s=&post_type=wp-manga' if source_id == 'voir-anime' else '/')
-            html, final_url = await self.html(service, target)
-            soup = BeautifulSoup(html, 'html.parser')
-            seen = set()
-            for link in soup.select('a[href]'):
-                href = urljoin(final_url, link['href'])
-                path = urlparse(href).path
-                label = link.get_text(' ', strip=True)
-                if (urlparse(href).hostname != urlparse(final_url).hostname or not label or
-                    not any(marker in path for marker in ('/genre/', '/anime-genre/', '/manga-genre/', '/tag/', '/xfsearch/'))):
-                    continue
-                if href in seen:
-                    continue
-                seen.add(href)
-                group = 'Tags' if '/tag/' in path or '/tagz/' in path else 'Genres'
-                if '/version-serie/' in path: group = 'Langue'
-                if '/serie-statut/' in path: group = 'Statut'
-                ident = hashlib.sha256(href.encode()).hexdigest()[:16]
-                tags.append({'id': ident, 'label': label, 'group': group, 'url': href,
-                             'value': path.rstrip('/').split('/')[-1]})
-            if source_id == 'voir-anime':
-                # These values are exposed by VoirAnime's advanced search form.
-                orders = [{'id': value, 'label': label} for value, label in
-                          [('source', 'Ordre de la source'), ('latest', 'Date de mise à jour'), ('alphabet', 'Titre A → Z'),
-                           ('rating', 'Note'), ('trending', 'Populaires'), ('views', 'Plus vues'), ('new-manga', 'Nouveautés')]]
+        elif callable(getattr(service, 'get_catalogue_filters', None)):
+            plugin_filters = await service.get_catalogue_filters()
+            if isinstance(plugin_filters, dict):
+                tags = list(plugin_filters.get('tags') or [])
+                orders = list(plugin_filters.get('orders') or orders)
+        elif getattr(service, 'base_url', ''):
+            target = service.base_url.rstrip('/') + '/'
+            try:
+                html, final_url = await self.html(service, target)
+                soup = BeautifulSoup(html, 'html.parser')
+                seen = set()
+                for link in soup.select('a[href]'):
+                    href = urljoin(final_url, link['href'])
+                    path = urlparse(href).path
+                    label = link.get_text(' ', strip=True)
+                    if (urlparse(href).hostname != urlparse(final_url).hostname or not label or
+                        not any(marker in path for marker in ('/genre/', '/anime-genre/', '/manga-genre/', '/tag/', '/xfsearch/'))):
+                        continue
+                    if href in seen:
+                        continue
+                    seen.add(href)
+                    group = 'Tags' if '/tag/' in path or '/tagz/' in path else 'Genres'
+                    ident = hashlib.sha256(href.encode()).hexdigest()[:16]
+                    tags.append({'id': ident, 'label': label, 'group': group, 'url': href,
+                                 'value': path.rstrip('/').split('/')[-1]})
+            except Exception:
+                pass
         groups = [{'name': name, 'single': False} for name in dict.fromkeys(t['group'] for t in tags)]
         for group in (recipe.filter_groups if recipe else []) or []:
             name = group.get('label') or group.get('key') or 'Filtres'
@@ -285,7 +246,7 @@ class SourceCatalogueService:
         recipe = getattr(service, 'recipe', None)
         cards = _safe_select(soup, selector or (recipe.popular_selector if recipe else '') or
                              '.anime-card, .movie-poster, .page-item-detail, article, .item')
-        if not cards and service is animepahe_service:
+        if not cards:
             cards = soup.select('a[href*="/anime/"]')
         results, seen = [], set()
         for card in cards:
@@ -493,70 +454,22 @@ class SourceCatalogueService:
             if offset + 48 < len(items):
                 cursor = self.remember_cursor(context, offset=offset+48)
             items = items[offset:offset+48]
-        elif source_id == 'voir-anime':
-            params = [('s', query), ('post_type', 'wp-manga')]
-            if order != 'source': params.append(('m_orderby', order))
-            elif mode == 'popular': params.append(('m_orderby', 'trending'))
-            elif mode == 'latest': params.append(('m_orderby', 'latest'))
-            params += [('genre[]', t['value']) for t in selected]
-            if selected: params.append(('op', 'AND'))
-            url = url or service.base_url + '/?' + urlencode(params)
-            html, url = await self.html(service, url)
-            items = service.parse_cards(html)
-        elif source_id == 'french-manga':
-            if query and not selected and mode == 'search':
-                items = await service.search_anime(query)
-            else:
-                path = '/manga-streaming-1/coups-de-cur/' if mode == 'featured' else '/manga-streaming-1/'
-                url = url or (selected[0]['url'] if selected else service.base_url + path)
-                html, url = await self.html(service, url)
-                items = service.parse_search_results(html)
-                if query: items = [i for i in items if query.casefold() in i.title.casefold()]
-        elif source_id == 'french-stream':
-            if query and not selected and mode == 'search':
-                items = await service.search_anime(query)
-            else:
-                mode_paths = {
-                    'featured': '/films/top-film/',
-                    'popular': '/s-tv/sries-du-moment/',
-                    'catalogue': '/s-tv/',
-                    'latest': '/',
-                }
-                path = mode_paths.get(mode, '/')
-                url = url or (selected[0]['url'] if selected else service.base_url + path)
-                html, url = await self.html(service, url)
-                items = service.parse_search_results(html)
-                if query: items = [i for i in items if query.casefold() in i.title.casefold()]
-        elif source_id == 'animepahe':
-            if mode == 'search':
-                items = await service.search_anime(query)
-            elif mode == 'latest':
-                page = '1'
-                if url: page = parse_qs(urlparse(url).query).get('page', ['1'])[0]
-                data = await service._fetch_api('/api?' + urlencode({'m': 'airing', 'page': page}), timeout=12)
-                if data is None: raise CatalogueError('AnimePahe refuse l’accès ou est momentanément inaccessible')
-                items = [AnimeResult(id=str(row.get('anime_id', row.get('id', ''))), title=row['anime_title'],
-                         url=service.base_url + '/anime/' + row['anime_session'], imageUrl=row.get('snapshot') or '',
-                         version='VOST / Sub', episodeInfo=f"Épisode {row.get('episode', '')}")
-                         for row in data.get('data', []) if row.get('anime_title') and row.get('anime_session')]
-                next_url = data.get('next_page_url')
-                if next_url:
-                    # Only a page number from the source API is accepted.
-                    page_number = parse_qs(urlparse(next_url).query).get('page', [''])[0]
-                    if page_number.isdigit():
-                        target = service.base_url + '/api?' + urlencode({'m': 'airing', 'page': page_number})
-                        cursor = self.remember_cursor(context, target)
-                    else: cursor = None
-                else: cursor = None
-            else:
-                html, url = await self.html(service, url or service.base_url + '/anime')
-                items = self.parse_generic(html, url, service)
+        elif callable(getattr(service, 'browse_catalogue', None)):
+            plugin_page = await service.browse_catalogue(
+                mode=mode, query=query, tags=selected, order=order, cursor=cursor
+            )
+            items = list(plugin_page.get('results') or [])
+            cursor = plugin_page.get('nextCursor')
         else:
             if recipe is None:
-                if mode == 'search':
+                if mode == 'search' and query:
                     items = await service.search_anime(query)
-                elif mode == 'popular':
+                elif mode == 'popular' and hasattr(service, 'get_popular_anime'):
                     items = await service.get_popular_anime()
+                elif selected and selected[0].get('url'):
+                    html, url = await self.html(service, selected[0]['url'])
+                    parser = getattr(service, 'parse_search_results', None) or getattr(service, 'parse_cards', None)
+                    items = parser(html) if callable(parser) else self.parse_generic(html, url, service)
                 else:
                     items = await service.get_latest_releases()
             elif mode == 'search' and recipe.runtime.get('search') and not selected and not url:
@@ -569,7 +482,7 @@ class SourceCatalogueService:
                 items = await service.data_runtime.expand_listing(self.parse_generic(html, url, service, selector))
                 if query and selected and not any(t.get('param') for t in selected):
                     items = [i for i in items if query.casefold() in i.title.casefold()]
-        page_query = bool(query and source_id != 'voir-anime' and not api_catalogue and (selected or mode != 'search') and not any(t.get('param') for t in selected))
+        page_query = bool(query and not api_catalogue and (selected or mode != 'search') and not any(t.get('param') for t in selected))
         if page_query:
             items = [i for i in items if query.casefold() in i.title.casefold()]
         if order in ('title', 'title_desc') and not api_catalogue:
@@ -580,7 +493,7 @@ class SourceCatalogueService:
             if item.url not in seen:
                 seen.add(item.url)
                 results.append(item)
-        next_page = cursor if api_catalogue or source_id == 'animepahe' and mode == 'latest' else self.next_cursor(html, url, context, next_selector) if html else None
+        next_page = cursor if (api_catalogue or callable(getattr(service, 'browse_catalogue', None))) else self.next_cursor(html, url, context, next_selector) if html else None
         return {'source': source_id, 'results': results, 'nextCursor': next_page,
                 'queryScope': 'page' if page_query else 'catalogue'}
 
@@ -590,7 +503,6 @@ class SourceCatalogueService:
         recipe = getattr(service, 'recipe', None)
         is_script_expansion = (
             getattr(service, 'runtime', '') != 'android-apk'
-            and source_id not in ('voir-anime', 'french-manga', 'french-stream', 'animepahe')
             and bool(recipe and not recipe.runtime.get('catalogue') and recipe.runtime.get('listing_expansion', {}).get('kind') == 'script_sections')
             and order not in ('title', 'title_desc')
         )

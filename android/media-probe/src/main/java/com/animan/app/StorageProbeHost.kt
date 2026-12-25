@@ -11,8 +11,10 @@ object EngineHost {
     val extensionRuntimeEnabled: Boolean = false
     var ready = false
     var activeCount = 0
+    var pausedCount = 0
     var progress = 0
     var label = ""
+    var downloadSnapshotJson = ""
     val main = Handler(Looper.getMainLooper())
 }
 object DownloadService {

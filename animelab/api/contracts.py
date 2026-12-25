@@ -34,7 +34,7 @@ class DownloadRequest(URLRequest):
     version: str = Field(default='', max_length=40)
     subtitleUrl: str | None = Field(default=None, max_length=4096)
     downloadSubtitles: bool = False
-    source: str = Field(default='french-manga', max_length=255)
+    source: str = Field(default='', max_length=255)
     selectedServer: str | None = Field(default=None, max_length=100)
     selectedQuality: str | None = Field(default=None, max_length=100)
     scheduledTime: str | None = None
@@ -58,7 +58,7 @@ class BatchEpisode(URLRequest):
 
 class BatchRequest(WireModel):
     animeName: str = 'Unknown'
-    source: str = 'french-manga'
+    source: str = ''
     episodes: list[BatchEpisode] = Field(min_length=1, max_length=2000)
     preferredServer: str | None = None
     preferredQuality: str | None = None
@@ -77,7 +77,7 @@ class DownloadSettings(WireModel):
     globalSpeedLimit: int = Field(default=0, ge=0)
     plexOrganization: bool = False
     selectedUserAgent: str | None = None
-    voiranimeDefaultServer: str | None = None
+    defaultServer: str | None = None
 
 
 class ProxySettings(WireModel):
@@ -569,8 +569,6 @@ RESPONSES = {
     'get_translations': TranslationResponse, 'get_all_source_settings': SourcesSettings,
     'get_source_settings': SourceSettings, 'save_source_settings': SourceSettings,
     'check_favorite': FavoriteCheck, 'import_proxies': ProxyImport,
-    'search_voiranime': list[AnimeResult], 'get_voiranime_detail': AnimeDetail | None,
-    'get_voiranime_qualities': dict[str, str],
 }
 for name in ('public_proxies', 'proxy_pool_settings', 'refresh_proxies', 'check_proxies', 'clear_imported_proxies'):
     RESPONSES[name] = ProxyPool

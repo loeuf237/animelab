@@ -96,7 +96,7 @@
   "ext_filter_fr": "Français",
   "ext_filter_multi": "Multi",
   "ext_filter_placeholder": "Filtrer une extension...",
-  "ext_header_sub": "Importez vos dépôts d'extensions compatibles (Yuzono, Keiyoushi, etc.) et activez à la carte les sources anime de votre choix.",
+  "ext_header_sub": "Importez vos dépôts d'extensions compatibles et activez à la carte les sources de votre choix.",
   "ext_header_title": "Magasins & Extensions Aniyomi",
   "ext_import_btn": "Importer le magasin",
   "ext_recommended_repos": "Dépôts recommandés :",

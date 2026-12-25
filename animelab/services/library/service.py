@@ -15,27 +15,8 @@ from animelab.models.auto_download import AutoDownloadEpisode, episode_version
 from animelab.models.download_task import DownloadTask, DownloadTaskEntity, DownloadStatus, ExportStatus
 from sqlalchemy import or_, and_, func
 
-_VOIRANIME_MIRROR_HOSTS = frozenset({
-    "voir-anime.to",
-    "www.voir-anime.to",
-    "voiranime.to",
-    "www.voiranime.to",
-    "voiranime.cx",
-    "www.voiranime.cx",
-})
-
-_FRENCH_STREAM_MIRROR_RE = re.compile(r"^fs\d+\.[a-z0-9-]+$", re.IGNORECASE)
-_FRENCH_STREAM_HOSTS = frozenset({
-    "french-stream.net",
-    "www.french-stream.net",
-    "fstream.net",
-    "www.fstream.net",
-    "fs016.lol",
-})
-
-
 def equivalent_url_variants(url: str) -> list[str]:
-    """Return deduplicated URL variants handling trailing slashes and mirror hosts."""
+    """Return deduplicated URL variants handling trailing slashes and active plugin mirrors."""
     if not url or not isinstance(url, str):
         return []
     stripped = url.strip()
@@ -62,28 +43,25 @@ def equivalent_url_variants(url: str) -> list[str]:
         return variants
 
     host = (parsed.hostname or "").lower()
-    if parsed.scheme in ("http", "https") and host in _VOIRANIME_MIRROR_HOSTS:
-        active = urlparse((settings.VOIR_ANIME_URL or "").rstrip("/"))
-        mirror_targets: list[tuple[str, str]] = []
-        if active.scheme and active.netloc:
-            mirror_targets.append((active.scheme, active.netloc))
-        for mirror_host in ("voiranime.cx", "voir-anime.to", "voiranime.to"):
-            mirror_targets.append((parsed.scheme, mirror_host))
-        for scheme, netloc in mirror_targets:
-            rewritten = urlunparse(parsed._replace(scheme=scheme, netloc=netloc))
-            _add_slash_variants(rewritten)
-    elif parsed.scheme in ("http", "https") and (
-        host in _FRENCH_STREAM_HOSTS or _FRENCH_STREAM_MIRROR_RE.fullmatch(host)
-    ):
-        fs_active = urlparse((settings.FRENCH_STREAM_URL or "").rstrip("/"))
-        fs_targets: list[tuple[str, str]] = []
-        if fs_active.scheme and fs_active.netloc:
-            fs_targets.append((fs_active.scheme, fs_active.netloc))
-        for fs_host in ("fs016.lol", "french-stream.net", "fstream.net"):
-            fs_targets.append((parsed.scheme, fs_host))
-        for scheme, netloc in fs_targets:
-            rewritten = urlunparse(parsed._replace(scheme=scheme, netloc=netloc))
-            _add_slash_variants(rewritten)
+    if parsed.scheme in ("http", "https") and host:
+        try:
+            from animelab.services.sources.registry import source_registry
+
+            normalized = source_registry.normalize_url(stripped)
+            if normalized and normalized != stripped:
+                _add_slash_variants(normalized)
+            for provider in source_registry.all():
+                svc = provider.service
+                domains = list(getattr(svc, "domains", ()) or ())
+                base_host = (urlparse(provider.base_url or "").hostname or "").lower()
+                all_hosts = [h.lower() for h in [base_host, *domains] if h]
+                if host in all_hosts:
+                    for mirror_host in all_hosts:
+                        rewritten = urlunparse(parsed._replace(scheme=parsed.scheme, netloc=mirror_host))
+                        _add_slash_variants(rewritten)
+                    break
+        except Exception:
+            pass
 
     return variants
 
@@ -143,7 +121,7 @@ class LibraryService:
                 AnimeDetailSnapshot.id.in_(stale_ids)
             ).delete(synchronize_session=False)
 
-    def add_favorite(self, url: str, title: str, image_url: str = "", source: str = "french-manga",
+    def add_favorite(self, url: str, title: str, image_url: str = "", source: str = "",
                      auto_download_version: str = "") -> FavoriteAnime:
         with transaction(SessionLocal) as db:
             fav = db.query(FavoriteAnime).filter(FavoriteAnime.url == url).first()

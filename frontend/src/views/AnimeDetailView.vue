@@ -1661,7 +1661,7 @@ function fetchDetail() {
   epSubtitles.value = {}
   downloadingEpisodes.value.clear()
   const url = route.query.url as string
-  const source = (route.query.source as string) || 'french-manga'
+  const source = (route.query.source as string) || ''
   if (url) {
     animeStore.fetchAnimeDetail(url, source)
   }
@@ -1677,7 +1677,7 @@ function openSourceInWebView() {
 async function refreshDetail() {
   isOverflowMenuOpen.value = false
   const url = (route.query.url as string) || detail.value?.anime.url
-  const source = (route.query.source as string) || detail.value?.source || 'french-manga'
+  const source = (route.query.source as string) || detail.value?.source || ''
   if (!url) return
   if (typeof animeStore.refreshAnimeDetail !== 'function') {
     fetchDetail()

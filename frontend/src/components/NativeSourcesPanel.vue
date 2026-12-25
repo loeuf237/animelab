@@ -12,6 +12,19 @@
       </div>
 
       <div class="native-global-actions">
+        <label
+          class="native-auto-update-toggle"
+          :title="$t('ui.native_auto_update')"
+          data-testid="native-auto-update-toggle"
+        >
+          <input
+            type="checkbox"
+            :checked="autoUpdateEnabled"
+            :disabled="busy"
+            @change="onToggleAutoUpdate(($event.target as HTMLInputElement).checked)"
+          />
+          <span>{{ $t('ui.native_auto_update') }}</span>
+        </label>
         <a
           href="https://github.com/loeuf237/animelab/blob/main/docs/CREATING_SOURCES.md"
           target="_blank"
@@ -36,8 +49,34 @@
       </div>
     </header>
 
+    <!-- Core Edition Import Invitation (zero bundled extensions/repositories) -->
+    <section
+      v-if="isCoreEdition && sourcePlugins.length === 0"
+      class="native-core-invite"
+      data-testid="native-core-invite"
+    >
+      <div class="native-core-invite-copy">
+        <h3>{{ $t('ui.core_edition_empty_title') }}</h3>
+        <p>{{ $t('ui.core_edition_empty_desc') }}</p>
+      </div>
+      <div class="native-core-invite-actions">
+        <button type="button" class="btn btn-primary btn-sm" @click="focusRepositoriesDrawer">
+          <Plus :size="15" aria-hidden="true" />
+          {{ $t('ui.core_edition_add_repo_cta') }}
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="focusImportDrawer">
+          <Upload :size="15" aria-hidden="true" />
+          {{ $t('ui.core_edition_import_source_cta') }}
+        </button>
+      </div>
+    </section>
+
     <!-- Main Sources List (Anikku compact single-line rows) -->
-    <section class="native-section-card" data-testid="native-sources-section">
+    <section
+      v-if="sourcePlugins.length > 0 || !isCoreEdition"
+      class="native-section-card"
+      data-testid="native-sources-section"
+    >
       <header class="native-section-header">
         <div class="native-section-title">
           <h3>{{ $t('ui.native_sources_section') }}</h3>
@@ -134,16 +173,6 @@
                   <Settings :size="18" aria-hidden="true" />
                 </button>
                 <button
-                  type="button"
-                  class="anikku-native-icon-btn"
-                  :disabled="busy || plugin.pendingApproval"
-                  :title="$t('ui.native_test_button')"
-                  :aria-label="$t('ui.native_test_button')"
-                  @click="diagnosePlugin(plugin.id)"
-                >
-                  <Play :size="16" aria-hidden="true" />
-                </button>
-                <button
                   v-if="plugin.hasOverride && plugin.isBundled"
                   type="button"
                   class="anikku-native-icon-btn"
@@ -184,32 +213,12 @@
           <p v-if="plugin.error" class="native-error-banner" role="alert">
             {{ tx(plugin.error) }}
           </p>
-
-          <div v-if="diagnoseReports[plugin.id]" class="native-diagnose-box">
-            <div
-              v-for="step in diagnoseReports[plugin.id]!.steps"
-              :key="step.step"
-              class="native-diagnose-step"
-            >
-              <span class="native-pill" :class="step.ok ? 'ok' : 'danger'">
-                <CheckCircle2 v-if="step.ok" :size="12" />
-                <XCircle v-else :size="12" />
-                {{ step.ok ? 'OK' : 'FAIL' }}
-              </span>
-              <strong>{{ step.step }}</strong>
-              <span v-if="step.count !== undefined" class="muted">({{ step.count }})</span>
-              <span v-if="step.durationMs !== undefined" class="muted">
-                · {{ step.durationMs }} ms
-              </span>
-              <span v-if="step.error" class="native-diagnose-error">— {{ tx(step.error) }}</span>
-            </div>
-          </div>
         </article>
       </div>
     </section>
 
     <!-- Collapsible Local Import Drawer (.json / .py) -->
-    <details class="native-drawer" data-testid="native-import-drawer">
+    <details ref="importDrawerRef" class="native-drawer" data-testid="native-import-drawer">
       <summary class="native-drawer-summary">
         <span class="native-drawer-title">
           <Upload :size="16" />
@@ -271,6 +280,7 @@
 
     <!-- Collapsible Repositories Drawer -->
     <details
+      ref="reposDrawerRef"
       class="native-drawer"
       :open="repositories.length === 0"
       data-testid="native-repos-drawer"
@@ -449,7 +459,6 @@
       :extension="nativeSettingsTarget"
       @close="nativeSettingsTarget = null"
       @saved="fetchCatalog"
-      @test="handleTestFromNativeSettings"
       @uninstall="handleDeleteFromNativeSettings"
     />
   </section>
@@ -457,13 +466,11 @@
 
 <script setup lang="ts">
 import {
-  CheckCircle2,
   Download,
   ExternalLink,
   FileCode2,
   Globe,
   Package,
-  Play,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -472,7 +479,6 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
-  XCircle,
 } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -483,20 +489,43 @@ import ExtensionSettingsDialog, {
 } from '@/components/ExtensionSettingsDialog.vue'
 import { useAnimeStore } from '@/stores/anime'
 import { useNotifications } from '@/stores/notifications'
+import { useStartupStore } from '@/stores/startup'
 import { useVerificationStore } from '@/stores/verification'
-import type {
-  NativePluginDiagnoseResult,
-  NativePluginInfo,
-  NativePluginRepository,
-} from '@/types/extensions'
+import type { NativePluginInfo, NativePluginRepository } from '@/types/extensions'
 import { getLanguageInfo } from '@/utils/languages'
-import { siteFaviconUrl } from '@/utils/media'
+import { proxyImageUrl, registerProxiedHosts, resolveImageUrl, siteFaviconUrl } from '@/utils/media'
 import { tx } from '@/utils/locale'
 
 const { t } = useI18n()
 const animeStore = useAnimeStore()
 const notifications = useNotifications()
+const startupStore = useStartupStore()
 const verification = useVerificationStore()
+const importDrawerRef = ref<HTMLDetailsElement | null>(null)
+const reposDrawerRef = ref<HTMLDetailsElement | null>(null)
+const coreEditionFromCatalog = ref(false)
+const isCoreEdition = computed(
+  () =>
+    coreEditionFromCatalog.value ||
+    startupStore.snapshot?.coreEdition === true ||
+    startupStore.snapshot?.androidFlavor === 'core',
+)
+
+function focusRepositoriesDrawer() {
+  if (reposDrawerRef.value) {
+    reposDrawerRef.value.open = true
+    reposDrawerRef.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    const input = reposDrawerRef.value.querySelector('input[type="url"]') as HTMLInputElement | null
+    input?.focus()
+  }
+}
+
+function focusImportDrawer() {
+  if (importDrawerRef.value) {
+    importDrawerRef.value.open = true
+    importDrawerRef.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
+}
 
 const nativeSettingsTarget = ref<ExtensionSettingsTarget | null>(null)
 const nativeSettingsPlugin = ref<NativePluginInfo | null>(null)
@@ -511,14 +540,9 @@ function openNativeSettings(plugin: NativePluginInfo) {
     version: plugin.version,
     baseUrl: plugin.baseUrl || '',
     iconUrl: pluginIconUrl(plugin),
-    canTest: !plugin.pendingApproval,
+    canTest: false,
     canUninstall: Boolean(plugin.hasOverride && !plugin.isBundled),
   }
-}
-async function handleTestFromNativeSettings() {
-  const plugin = nativeSettingsPlugin.value
-  nativeSettingsTarget.value = null
-  if (plugin) await diagnosePlugin(plugin.id)
 }
 async function handleDeleteFromNativeSettings() {
   const plugin = nativeSettingsPlugin.value
@@ -530,6 +554,7 @@ const plugins = ref<NativePluginInfo[]>([])
 const repositories = ref<NativePluginRepository[]>([])
 const sdkApiVersion = ref(1)
 const pythonImportAllowed = ref(true)
+const autoUpdateEnabled = ref(true)
 const busy = ref(false)
 
 const importFormat = ref<'json' | 'python'>('json')
@@ -537,7 +562,6 @@ const importFilename = ref('')
 const importContent = ref('')
 const repoUrl = ref('')
 const repoPublicKey = ref('')
-const diagnoseReports = ref<Record<string, NativePluginDiagnoseResult>>({})
 
 const sourcePlugins = computed(() =>
   plugins.value
@@ -550,6 +574,9 @@ const sourcePlugins = computed(() =>
 const extractorPlugins = computed(() => plugins.value.filter((p) => p.kind === 'extractor'))
 
 function pluginIconUrl(plugin: NativePluginInfo): string {
+  if (plugin.iconUrl) {
+    return plugin.proxyImages ? proxyImageUrl(plugin.iconUrl) : resolveImageUrl(plugin.iconUrl)
+  }
   return siteFaviconUrl(plugin.baseUrl)
 }
 
@@ -589,9 +616,19 @@ function originLabel(origin: NativePluginInfo['origin']): string {
 async function fetchCatalog() {
   const data = await api.getNativePlugins()
   plugins.value = data.plugins || []
+  for (const plugin of plugins.value) {
+    if (plugin.proxyImages) {
+      registerProxiedHosts([
+        plugin.baseUrl,
+        ...(plugin.domains || []),
+        ...(plugin.mediaDomains || []),
+      ])
+    }
+  }
   repositories.value = data.repositories || []
   sdkApiVersion.value = data.sdkApiVersion || 1
   pythonImportAllowed.value = Boolean(data.pythonImportAllowed)
+  coreEditionFromCatalog.value = Boolean(data.coreEdition)
 }
 
 function onFileSelected(event: Event) {
@@ -663,12 +700,6 @@ async function deletePlugin(pluginId: string) {
   })
 }
 
-async function diagnosePlugin(pluginId: string) {
-  await runAction(async () => {
-    diagnoseReports.value[pluginId] = await api.diagnoseNativePlugin(pluginId)
-  })
-}
-
 async function togglePlugin(plugin: NativePluginInfo, enabled: boolean) {
   await runAction(async () => {
     await api.toggleNativePlugin(plugin.id, enabled)
@@ -696,8 +727,52 @@ async function removeRepository(url: string) {
   })
 }
 
+async function fetchAutoUpdateStatus() {
+  try {
+    const st = await api.getNativeAutoUpdateStatus()
+    autoUpdateEnabled.value = Boolean(st.enabled)
+  } catch {
+    /* ignore unavailable status */
+  }
+}
+
+async function onToggleAutoUpdate(enabled: boolean) {
+  await runAction(async () => {
+    const st = await api.updateNativeAutoUpdate({ enabled })
+    autoUpdateEnabled.value = Boolean(st.enabled)
+  })
+}
+
 async function refreshRepositories() {
   await runAction(async () => {
+    if (autoUpdateEnabled.value) {
+      const updateRes = await api.updateNativeAutoUpdate({ runNow: true })
+      await fetchCatalog()
+      const updatedCount = (updateRes.updated || []).length
+      const errs = updateRes.errors || []
+      if (updatedCount > 0) {
+        animeStore.homeFeed = null
+        notifications.notify(t('ui.native_auto_update_updated', { p0: updatedCount }), 'success')
+        return
+      }
+      if (errs.length > 0) {
+        for (const err of errs) {
+          notifications.notify(`${err.id}: ${err.error}`, 'error')
+        }
+        return
+      }
+      const updatesCount = plugins.value.filter((p) => p.updateAvailable).length
+      const availableCount = plugins.value.filter((p) => p.origin === 'remote').length
+      if (updatesCount > 0 || availableCount > 0) {
+        notifications.notify(
+          `${updatesCount + availableCount} ${t('ui.update_s_available')}`,
+          'success',
+        )
+      } else {
+        notifications.notify(t('ui.list_refreshed'), 'info')
+      }
+      return
+    }
     const data = await api.refreshNativePlugins()
     plugins.value = data.plugins || []
     repositories.value = data.repositories || []
@@ -723,6 +798,7 @@ async function refreshRepositories() {
 
 onMounted(() => {
   void fetchCatalog().catch(() => {})
+  void fetchAutoUpdateStatus()
 })
 </script>
 
@@ -731,6 +807,34 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.native-core-invite {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px dashed var(--line-strong);
+  background: var(--panel);
+}
+
+.native-core-invite-copy h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.native-core-invite-copy p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.native-core-invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .native-status-bar {
@@ -758,6 +862,26 @@ onMounted(() => {
 .native-title-row h2 {
   margin: 0;
   font-size: 1.15rem;
+}
+
+.native-auto-update-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+}
+
+.native-auto-update-toggle input {
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
 }
 
 .native-subtitle {

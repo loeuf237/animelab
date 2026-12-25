@@ -3090,21 +3090,6 @@ html[data-theme='light'] .palette-preview-backdrop {
   text-transform: uppercase;
   letter-spacing: 0.3px;
 }
-.source-tag-voir-anime {
-  background: rgba(124, 58, 237, 0.2);
-  color: #c4b5fd;
-  border: 1px solid rgba(124, 58, 237, 0.35);
-}
-.source-tag-animepahe {
-  background: rgba(225, 29, 72, 0.2);
-  color: #fda4af;
-  border: 1px solid rgba(225, 29, 72, 0.35);
-}
-.source-tag-french-manga {
-  background: rgba(37, 99, 235, 0.2);
-  color: #93c5fd;
-  border: 1px solid rgba(37, 99, 235, 0.35);
-}
 .source-tag-imported {
   background: rgba(16, 185, 129, 0.2);
   color: #6ee7b7;
@@ -4415,14 +4400,6 @@ html[data-theme='light'] .palette-preview-backdrop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-.autocomplete-group-header.source-french-manga span {
-  color: #3b82f6;
-}
-
-.autocomplete-group-header.source-voir-anime span {
-  color: #a855f7;
 }
 
 /* ==========================================================================

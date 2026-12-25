@@ -4,6 +4,10 @@ from animelab.services.sources.plugins.manager import (
     native_plugin_manager,
     resolve_catalog_dir,
 )
+from animelab.services.sources.plugins.updater import (
+    NativeExtensionUpdater,
+    native_extension_updater,
+)
 from animelab.services.sources.plugins.trust import (
     TrustStore,
     compute_bytes_sha256,
@@ -16,6 +20,7 @@ from animelab.services.sources.plugins.trust import (
 )
 
 __all__ = [
+    "NativeExtensionUpdater",
     "NativePluginManager",
     "TrustStore",
     "compute_bytes_sha256",
@@ -23,6 +28,7 @@ __all__ = [
     "extract_manifest_from_python_ast",
     "generate_ed25519_keypair",
     "is_python_import_allowed",
+    "native_extension_updater",
     "native_plugin_manager",
     "resolve_catalog_dir",
     "sign_digest",

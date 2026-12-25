@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { language, readPreference, writePreference } from '@/utils/locale'
-const defaults = ['french-manga', 'french-stream', 'voir-anime', 'animepahe']
+import { readPreference, writePreference } from '@/utils/locale'
+const defaults: string[] = []
 function readPinned(): string[] {
   try {
     const saved = JSON.parse(readPreference('pinned_sources') || 'null')
@@ -33,9 +33,7 @@ export const useSourcePreferences = defineStore('source-preferences', () => {
     /* Storage is optional. */
   }
   const preferred = ref(saved || '')
-  const defaultSource = computed(
-    () => preferred.value || (language.value === 'en' ? 'animepahe' : 'french-manga'),
-  )
+  const defaultSource = computed(() => preferred.value || 'all')
   function setDefault(id: string) {
     preferred.value = id
     try {

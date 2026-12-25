@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 lazy from animelab.models.download_task import DownloadStatus
 lazy from animelab.services.downloads.manager import download_manager
 lazy from animelab.services.network.proxy import proxy_service
-lazy from animelab.services.sources.voiranime import voiranime_service
+lazy from animelab.services.sources.resolvers import _lookup_source_provider
 lazy from animelab.core import platform_events
 from animelab.services.media.output_profiles import OutputProfile
 
@@ -40,7 +40,7 @@ async def start_download(request: Request):
     download_subtitles = str(body.get("downloadSubtitles", "false")).lower() == "true"
     selected_server = body.get("selectedServer")
     selected_quality = body.get("selectedQuality")
-    source = body.get("source", "french-manga")
+    source = body.get("source", "")
 
     scheduled_time_str = body.get("scheduledTime")
     scheduled_time = None
@@ -123,7 +123,7 @@ async def start_batch_download(request: Request):
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     anime_name = body.get("animeName", "Unknown")
-    source = body.get("source", "french-manga")
+    source = body.get("source", "")
     episodes = body.get("episodes", [])
     if not episodes:
         return JSONResponse(status_code=400, content={"error": "Aucun épisode sélectionné"})
@@ -302,9 +302,9 @@ async def save_settings(request: Request):
         global_limit = int(body.get("globalSpeedLimit", 0))
         plex_org = bool(body.get("plexOrganization", False))
         user_agent = body.get("selectedUserAgent")
-        voiranime_default_server = body.get("voiranimeDefaultServer")
+        default_server = body.get("defaultServer") or body.get("voiranimeDefaultServer")
         download_manager.update_settings(
-            max_concurrent, global_limit, plex_org, user_agent, voiranime_default_server
+            max_concurrent, global_limit, plex_org, user_agent, default_server
         )
         return {"success": True, "message": "Paramètres mis à jour"}
     except Exception as e:
@@ -360,14 +360,14 @@ async def get_episode_servers(url: str = Query(...), source: Optional[str] = Que
             candidates=await selected.get_episode_sources(url)
             return {'success':True,'servers':list(dict.fromkeys(item['server'] for item in candidates)),
                     'qualities':list(dict.fromkeys(item['quality'] for item in candidates)), 'defaultServer':'auto'}
-        is_voir_anime = ("voir-anime" in url) or ("voiranime" in url)
-        if is_voir_anime:
-            data = await asyncio.to_thread(voiranime_service.get_episode_servers, url)
+        matched = _lookup_source_provider(source or "", url)
+        if matched is not None and callable(getattr(matched, "get_episode_servers", None)):
+            data = await asyncio.to_thread(matched.get_episode_servers, url)
             servers = data.get("servers", []) if isinstance(data, dict) else data
             return {
                 "success": True,
                 "servers": servers,
-                "defaultServer": download_manager.voiranime_default_server,
+                "defaultServer": download_manager.default_server,
             }
         return {
             "success": True,

@@ -84,7 +84,7 @@ onMounted(() => {
 function openAnime(fav: FavoriteItem) {
   router.push({
     path: '/anime',
-    query: { url: fav.url, source: fav.source || 'french-manga' },
+    query: { url: fav.url, source: fav.source || '' },
   })
 }
 

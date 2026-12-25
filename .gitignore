@@ -98,6 +98,11 @@ verification_profiles/
 android/keystore/
 android/wheels/
 
+# Release-merged remote extensions (fetched from loeuf237/animelab-sources at build time)
+# Release-merged signed extensions (never committed)
+animelab/sources_catalog/*
+!animelab/sources_catalog/.gitkeep
+
 # Local IDE workspace
 .idea/
 

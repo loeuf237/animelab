@@ -526,6 +526,29 @@ class NativePluginToggleRequest(BaseModel):
     enabled: bool
 
 
+class NativePluginAutoUpdateRequest(BaseModel):
+    enabled: Optional[bool] = None
+    runNow: bool = False
+
+
+@router.get("/api/extensions/native/auto-update")
+async def get_native_auto_update_api():
+    from animelab.services.sources.plugins import native_extension_updater
+
+    return native_extension_updater.get_status()
+
+
+@router.post("/api/extensions/native/auto-update")
+async def update_native_auto_update_api(body: NativePluginAutoUpdateRequest):
+    from animelab.services.sources.plugins import native_extension_updater
+
+    if body.enabled is not None:
+        native_extension_updater.set_enabled(body.enabled)
+    if body.runNow:
+        return await native_extension_updater.check_and_apply_updates(force=True)
+    return native_extension_updater.get_status()
+
+
 @router.get("/api/extensions/native")
 async def list_native_plugins_api():
     from animelab.services.sources.plugins import native_plugin_manager

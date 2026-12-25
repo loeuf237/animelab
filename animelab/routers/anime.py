@@ -13,13 +13,11 @@ lazy from animelab.security.policy import is_safe_url
 lazy from animelab.services.library.service import equivalent_url_variants, library_service
 lazy from animelab.services.media.local import local_media
 lazy from animelab.services.sources.tmdb import tmdb_service
-lazy from animelab.services.sources.french_stream import normalize_french_stream_url
-lazy from animelab.services.sources.voiranime import normalize_voiranime_url
 
 logger = logging.getLogger("animelab.router.anime")
 router = APIRouter(route_class=ContractRoute)
 
-def detect_source_from_url(url: str, fallback: str = "french-manga") -> str:
+def detect_source_from_url(url: str, fallback: str = "") -> str:
     return source_registry.detect(url, fallback)
 
 
@@ -110,7 +108,7 @@ def _resolve_detail_context(url: str, source: str):
     fetch_url = (
         (url or "").strip()
         if is_seanime
-        else normalize_french_stream_url(normalize_voiranime_url(url))
+        else source_registry.normalize_url(url)
     )
     lookup_urls = list(dict.fromkeys([
         *equivalent_url_variants(url),
@@ -219,7 +217,7 @@ def _build_enriched_detail_payload(
 
 async def fetch_enriched_anime_detail(
     url: str,
-    source: str = "french-manga",
+    source: str = "",
     *,
     refresh: bool = False,
 ) -> Optional[Dict[str, Any]]:
@@ -341,7 +339,7 @@ async def fetch_enriched_anime_detail(
 @router.get("/api/anime")
 async def api_anime_detail(
     url: str = Query(..., alias="url"),
-    source: str = Query("french-manga", alias="source"),
+    source: str = Query("", alias="source"),
     refresh: bool = Query(False, alias="refresh"),
 ):
     """Retourne la fiche anime complète avec épisodes et métadonnées en JSON pur."""
@@ -484,11 +482,6 @@ async def api_home_feed(source: Optional[str] = Query(None)):
                     return match._identify(raw_cache)
         return []
 
-    latest_fm = _safe_items("french-manga")
-    latest_fs = _safe_items("french-stream")
-    latest_va = _safe_items("voir-anime")
-    latest_ap = _safe_items("animepahe")
-
     ext_releases = {}
     for sid, provider in [(p.id, p) for p in registered]:
         if not provider.imported:
@@ -523,10 +516,6 @@ async def api_home_feed(source: Optional[str] = Query(None)):
         "success": True,
         "challenges": challenges, "errors": errors,
         "latestReleases": releases_map,
-        "latestFrenchManga": [r.model_dump() for r in latest_fm],
-        "latestFrenchStream": [r.model_dump() for r in latest_fs],
-        "latestVoirAnime": [r.model_dump() for r in latest_va],
-        "latestAnimePahe": [r.model_dump() for r in latest_ap],
         "extensionsReleases": ext_releases,
         "favorites": favorites,
         "recentHistory": history_items,
@@ -536,6 +525,9 @@ async def api_home_feed(source: Optional[str] = Query(None)):
                 "name": provider.name,
                 "lang": provider.language,
                 "baseUrl": provider.base_url,
+                "iconUrl": getattr(provider.service, "icon_url", "") or "",
+                "proxyImages": bool(getattr(provider.service, "proxy_images", False)),
+                "domains": list(getattr(provider.service, "domains", ()) or ()),
                 "supportsLatest": provider.capabilities.latest,
             }
             for provider in registered

@@ -64,8 +64,10 @@ object EngineHost {
         }
     @Volatile var error: String? = null
     @Volatile var activeCount = 0
+    @Volatile var pausedCount = 0
     @Volatile var progress = 0
     @Volatile var label = ""
+    @Volatile var downloadSnapshotJson = ""
     private var started = false
     private val foregroundActivityRef = AtomicReference<WeakReference<Activity>?>(null)
     val main = Handler(Looper.getMainLooper())
@@ -214,9 +216,16 @@ object EngineHost {
         }
     }
 
-    fun command(action: String) {
+    fun command(action: String, taskId: String = "") {
         thread(name = "AnimanNotificationAction") {
-            if (Python.isStarted()) Python.getInstance().getModule("android_runtime").callAttr("command", action)
+            if (Python.isStarted()) {
+                val mod = Python.getInstance().getModule("android_runtime")
+                if (taskId.isNotBlank()) {
+                    mod.callAttr("command", action, taskId)
+                } else {
+                    mod.callAttr("command", action)
+                }
+            }
         }
     }
 }

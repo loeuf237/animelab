@@ -49,15 +49,28 @@ async def test_android_verification_service_prefers_webview_and_accepts_known_ur
             "animelab.services.network.verification.browser.is_safe_url",
             lambda url: url.startswith("https://"),
         )
+        from animelab.services.sources.registry import source_registry
+        monkeypatch.setattr(
+            source_registry,
+            "_natives",
+            {
+                "demo-source": SimpleNamespace(
+                    name="DemoSource",
+                    lang="fr",
+                    base_url="https://demo-source.example",
+                    domains=["demo-source.example"],
+                )
+            },
+        )
 
         options = browser.options(client_local=True)
         assert options["platform"] == "android"
         assert options["webviewAvailable"] is True
         assert options["preferredMode"] == "webview"
 
-        job = await browser.open_url("https://fs016.lol/anime")
+        job = await browser.open_url("https://demo-source.example/anime")
         assert job["mode"] == "webview"
-        assert opener_calls == [("https://fs016.lol/anime", False)]
+        assert opener_calls == [("https://demo-source.example/anime", False)]
         await browser.close()
 
         with pytest.raises(ValueError):
@@ -283,26 +296,8 @@ async def test_slow_connection_home_summary_and_single_source_feed(monkeypatch):
 @pytest.mark.asyncio
 async def test_native_source_preserves_stale_cache_on_network_error_and_warmup_skips_fresh(monkeypatch):
     from animelab.models.anime import AnimeResult
-    from animelab.services.sources.french_manga import ScrapingService
 
-    svc = ScrapingService()
     cached_item = AnimeResult(id="c1", title="Cached", imageUrl="https://example.test/1.jpg", url="https://example.test/1")
-    svc.latest_cache = [cached_item]
-    svc.last_cache_time = 0.0
-    monkeypatch.setattr(svc, "_ensure_persistent_cache_loaded", lambda: None)
-
-    async def fail_timeout():
-        raise TimeoutError("10 KB/s link timed out")
-
-    monkeypatch.setattr(svc, "refresh_cache", fail_timeout)
-    assert await svc.get_latest_releases() == [cached_item]
-
-    async def fail_verification():
-        raise VerificationRequired("https://w16.french-manga.net/")
-
-    monkeypatch.setattr(svc, "refresh_cache", fail_verification)
-    with pytest.raises(VerificationRequired):
-        await svc.get_latest_releases()
 
     # Warmup skips sources whose disk cache is <= 15 minutes old.
     fresh_refresh = AsyncMock()

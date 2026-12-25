@@ -5,7 +5,21 @@
     <string name="engine_timeout">Le démarrage a dépassé le délai prévu</string>
     <string name="download_channel">Téléchargements des épisodes</string>
     <string name="active_downloads">%1$d téléchargement(s) en cours</string>
+    <string name="paused_downloads">%1$d téléchargement(s) en pause</string>
     <string name="pause_downloads">Mettre en pause</string>
+    <string name="pause_all_downloads">Tout pauser</string>
+    <string name="resume_all_downloads">Tout reprendre</string>
+    <string name="pause_download">Pause</string>
+    <string name="resume_download">Reprendre</string>
+    <string name="cancel_download">Annuler</string>
+    <string name="download_paused">En pause</string>
+    <string name="download_queued">En attente…</string>
+    <string name="download_retrying">Nouvelle tentative…</string>
+    <string name="download_finalizing">Finalisation…</string>
+    <string name="download_more_items">autres</string>
+    <string name="unit_mb_s">Mo/s</string>
+    <string name="unit_kb_s">Ko/s</string>
+    <string name="unit_b_s">o/s</string>
     <string name="return_to_animan">Revenir à AnimeLab</string>
     <string name="storage_permission_error">Accès au stockage impossible. Autorisez un dossier dans Paramètres → Stockage.</string>
 </resources>

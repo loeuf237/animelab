@@ -145,6 +145,8 @@ jobs:
           "ANIMAN_FFPROBE_BINARY=$ffprobe" >> $env:GITHUB_ENV
       - name: Install pinned desktop dependencies
         run: python -m pip install -r requirements-desktop.txt
+      - name: Fetch and merge signed official extensions from animelab-sources
+        run: python scripts/sync_release_extensions.py
       - name: Record versions and tool licenses
         run: python scripts/desktop_release.py prepare
       - name: Build Python app including Vue and media tools

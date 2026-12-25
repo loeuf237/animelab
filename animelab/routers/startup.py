@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from animelab import __version__
 from animelab.core import platform_events
 from animelab.api.contracts import ContractRoute
-from animelab.core.config import settings, IS_ANDROID
+from animelab.core.config import settings, IS_ANDROID, is_core_edition
 from animelab.core.environment import getenv
 from animelab.security.request_origin import is_local
 from animelab.security.policy import anonymize_path
@@ -44,7 +44,7 @@ class Directory(BaseModel):
 class UpdateInstallRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     url: str | None = Field(default=None, max_length=4096)
-    targetFlavor: Literal['full', 'standard'] | None = None
+    targetFlavor: Literal['full', 'standard', 'core'] | None = None
 
 
 def _public_install_status(status: dict, local: bool) -> dict:
@@ -67,11 +67,16 @@ async def startup_status(request: Request):
     local = is_local(request)
     desktop = bool(getenv('ANIMAN_DESKTOP_PREFERENCES'))
     raw_flavor = (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '').strip().lower()
-    android_flavor = ('standard' if raw_flavor == 'standard' else 'full') if IS_ANDROID else None
+    android_flavor = (
+        'core' if raw_flavor == 'core'
+        else 'standard' if raw_flavor == 'standard'
+        else 'full'
+    ) if IS_ANDROID else None
     return {'preferences': visible_preferences(await asyncio.to_thread(app_preferences.load)),
             'currentVersion': current_version(),
             'runtime': 'android' if IS_ANDROID else 'desktop' if desktop else 'web',
             'androidFlavor': android_flavor,
+            'coreEdition': is_core_edition(),
             'os': 'android' if IS_ANDROID else platform.system().lower(), 'architecture': platform.machine().lower(),
             'cpuCores': max(1, os.cpu_count() or 1),
             'storageEditable': local and not IS_ANDROID, 'native': native,

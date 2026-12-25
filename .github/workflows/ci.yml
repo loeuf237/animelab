@@ -188,4 +188,4 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:processFullDebugResources :app:processStandardDebugResources :media-probe:compileDebugKotlin --no-daemon --max-workers=2
+          ./gradlew :app:processFullDebugResources :app:processStandardDebugResources :app:processCoreDebugResources :media-probe:compileDebugKotlin --no-daemon --max-workers=2

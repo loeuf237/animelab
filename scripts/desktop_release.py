@@ -250,11 +250,14 @@ def checksums():
             legacy_android_manifest.rename(android_manifest)
         apk = f'AnimeLab-{tag}-Android-arm64.apk'
         standard_apk = f'AnimeLab-{tag}-Android-standard-arm64.apk'
+        core_apk = f'AnimeLab-{tag}-Android-core-arm64.apk'
         manifests = {f'build-info-{label}.json' for label in
                      ('Windows-x64', 'Linux-x64', 'macOS-arm64', 'macOS-x64')}
         expected_files = {p.name for p in archives} | manifests | {apk, 'build-info-Android.json'}
         if (root / standard_apk).is_file():
             expected_files.add(standard_apk)
+        if (root / core_apk).is_file():
+            expected_files.add(core_apk)
         actual_files = {p.name for p in root.iterdir() if p.name != 'SHA256SUMS.txt'}
         if actual_files != expected_files:
             raise RuntimeError('Unified release is incomplete or contains unexpected files')

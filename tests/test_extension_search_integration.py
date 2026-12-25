@@ -1,7 +1,3 @@
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.sources.french_stream import french_stream_service
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
@@ -11,6 +7,7 @@ from animelab.models.anime import AnimeResult
 from animelab.services.extensions.aniyomi.dex_parser import AniyomiDexParser, SourceRecipe
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions.service import extension_service
+from animelab.services.sources.registry import source_registry
 
 
 @pytest.fixture
@@ -134,9 +131,7 @@ async def test_animesama_detail_episodes_parsing():
 
 
 def test_api_search_includes_extensions(client, monkeypatch):
-    from animelab.routers import anime
-    for source in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-        monkeypatch.setattr(source, "search_anime", AsyncMock(return_value=[]))
+    monkeypatch.setattr(source_registry, "_natives", {})
     mock_source = MagicMock()
     mock_source.pkg = "eu.kanade.tachiyomi.animeextension.fr.mockext"
     mock_source.name = "MockExtension"

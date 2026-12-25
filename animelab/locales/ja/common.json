@@ -96,7 +96,7 @@
   "ext_filter_fr": "フランス語",
   "ext_filter_multi": "多言語",
   "ext_filter_placeholder": "拡張機能を絞り込み...",
-  "ext_header_sub": "互換性のある拡張機能リポジトリ (Yuzono、Keiyoushi など) をインポートし、使用するアニメソースを個別に有効化します。",
+  "ext_header_sub": "互換性のある拡張機能リポジトリをインポートし、お好みのソースを個別に有効化します。",
   "ext_header_title": "Aniyomi リポジトリ & 拡張機能",
   "ext_import_btn": "リポジトリをインポート",
   "ext_recommended_repos": "おすすめのリポジトリ:",

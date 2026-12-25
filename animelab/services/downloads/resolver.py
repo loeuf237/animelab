@@ -1,4 +1,4 @@
-"""Episode stream resolution, remote file sizing, and HLS size estimation."""
+"""Episode stream resolution, remote file sizing, and HLS size estimation (source-agnostic)."""
 from __future__ import annotations
 
 import asyncio
@@ -14,8 +14,7 @@ from animelab.models.download_task import format_bytes
 from animelab.services.extractors import extractor_registry
 from animelab.services.media.contracts import merge_stream_metadata
 from animelab.services.media.hls import parse_hls_master, select_hls_variant
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
+from animelab.services.sources.resolvers import _lookup_source_provider
 from animelab.services.subtitles.service import normalize_subtitles
 
 logger = logging.getLogger("animelab.download_manager")
@@ -42,24 +41,11 @@ class ResolvedVideoInfo:
 def needs_scraping_resolution(url: str) -> bool:
     if not url:
         return False
-    if re.search(r"\.(mp4|mkv|avi|webm|m3u8)(\?.*)?$", url):
+    if re.search(r"\.(mp4|mkv|avi|webm|ts|m4v|m3u8)(\?.*)?$", url, re.IGNORECASE):
         return False
     if extractor_registry.is_known_embed(url):
         return False
-    from animelab.services.sources.french_stream import is_french_stream_url
-
-    if (
-        "vidzy.live" in url
-        or "vidzy.org" in url
-        or "vidzy.lol" in url
-        or "luluvdo." in url
-        or "french-manga.net" in url
-        or is_french_stream_url(url)
-    ):
-        return True
-    if "vidzy.cc" in url and any(x in url for x in ["/e/", "/d/", "embed-"]):
-        return True
-    return not bool(re.search(r"\.(mp4|mkv|avi|webm|ts|m4v|m3u8)(\?.*)?$", url))
+    return True
 
 
 async def get_remote_file_size(
@@ -91,7 +77,6 @@ async def get_remote_file_size(
             except Exception:
                 pass
 
-            # Essai Range: bytes=0-0 pour les serveurs rejetant HEAD (ex: Sibnet)
             try:
                 range_resp = await client.get(url, headers={"Range": "bytes=0-0"})
                 cr = range_resp.headers.get("Content-Range")
@@ -123,7 +108,7 @@ async def estimate_hls_size(
 ) -> int:
     if not m3u8_url:
         return -1
-    req_headers = headers or manager.get_headers_for_url(m3u8_url, server_type or "myTV")
+    req_headers = headers or manager.get_headers_for_url(m3u8_url, server_type)
 
     try:
         async with manager._create_async_client(
@@ -139,7 +124,6 @@ async def estimate_hls_size(
             target_variant_url = m3u8_url
             est_bandwidth = bandwidth or 0
 
-            # Cas 1: Master playlist (#EXT-X-STREAM-INF)
             if "#EXT-X-STREAM-INF:" in text:
                 variants, _ = parse_hls_master(text, m3u8_url)
                 chosen = select_hls_variant(variants, preferred_quality=preferred_quality)
@@ -151,10 +135,9 @@ async def estimate_hls_size(
                     if v_resp.status_code == 200:
                         text = v_resp.text
 
-            # Cas 2: Analyse de la variante
             durations = [float(d) for d in re.findall(r"#EXTINF:([\d.]+)", text)]
             total_duration = sum(durations)
-            segs = [l.strip() for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+            segs = [line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("#")]
 
             if not segs:
                 return -1
@@ -167,7 +150,6 @@ async def estimate_hls_size(
             if est_bandwidth > 0 and total_duration > 0:
                 return int((est_bandwidth * total_duration) / 8)
 
-            # Fallback: échantillonnage parallèle HEAD de 2 à 3 segments
             sample_indices = list(set([0, len(segs) // 2, max(0, len(segs) - 2)]))
 
             async def sample_seg(idx: int) -> int:
@@ -209,16 +191,12 @@ async def resolve_imported_video_stream(
     preferred_quality: Optional[str] = None,
     source_info: Optional[Dict[str, Any]] = None,
 ) -> Optional[Dict[str, Any]]:
-    """
-    Résout l'URL directe (m3u8 ou mp4) pour les sources importées et hébergeurs vidéo
-    en déléguant au hub modulaire d'extracteurs vidéo.
-    """
+    """Resolve direct video stream (m3u8/mp4) using active extractor plugins + yt-dlp fallback."""
     if not url:
         return None
 
     clean_url = url.split("#")[0].strip()
 
-    # 1. Si l'URL est déjà un flux vidéo direct (mp4, m3u8, webm, mkv ou format explicite)
     explicit_fmt = str((source_info or {}).get("format") or "").lower()
     if explicit_fmt in ("hls", "mp4") or re.search(r"\.(mp4|m3u8|webm|mkv)(\?.*)?$", clean_url, re.IGNORECASE):
         is_hls = ".m3u8" in clean_url.lower() or explicit_fmt == "hls"
@@ -245,7 +223,6 @@ async def resolve_imported_video_stream(
             referer or clean_url,
         )
 
-    # 2. Délégation aux extracteurs dédiés
     res = await extractor_registry.extract(clean_url, referer=referer, preferred_quality=preferred_quality)
     if res and res.video_url:
         info = res.to_download_info()
@@ -272,7 +249,7 @@ async def get_or_resolve_episode_info(
 ) -> Optional[ResolvedVideoInfo]:
     if not download_page_url:
         return None
-    eff_server_key = preferred_server or manager.voiranime_default_server
+    eff_server_key = preferred_server or getattr(manager, "default_server", "auto")
     cache_key = f"{download_page_url}::{source or ''}::{eff_server_key}::{preferred_quality or ''}"
     if cache_key in manager.resolved_info_cache:
         return manager.resolved_info_cache[cache_key]
@@ -284,95 +261,68 @@ async def get_or_resolve_episode_info(
         try:
             info = ResolvedVideoInfo()
             parsed_u = urlparse(download_page_url)
-            u_host = (parsed_u.hostname or "").lower()
             clean_page_url = download_page_url.split("#")[0].strip()
-            norm_source = (source or "").strip().lower()
-            is_builtin_source = norm_source in ("french-manga", "french-stream", "voir-anime", "animepahe")
             is_known_embed = extractor_registry.is_known_embed(clean_page_url)
-            is_imported = bool(norm_source and not is_builtin_source) or (
-                is_known_embed
-                and norm_source not in ("animepahe", "voir-anime")
-                and "animepahe" not in clean_page_url.lower()
+            matched = _lookup_source_provider(source or "", download_page_url)
+
+            dl_info: Dict[str, Any] = {}
+            avail_servers: List[str] = []
+
+            # 1. SDK Python plugin with async `resolve_episode_stream`
+            resolve_fn = getattr(matched, "resolve_episode_stream", None) if matched is not None else None
+            extract_fn = getattr(matched, "extract_download_info", None) if matched is not None else None
+            has_explicit_extract = (
+                callable(extract_fn)
+                and (
+                    not callable(getattr(matched, "get_episode_sources", None))
+                    or "extract_download_info" in getattr(matched, "__dict__", {})
+                    or "extract_download_info" in type(matched).__dict__
+                )
             )
-
-            matched_container = None
-            try:
-                from animelab.services.extensions.service import extension_service
-
-                if source and source not in ("french-manga", "french-stream", "voir-anime", "animepahe"):
-                    matched_container = extension_service.get_container_source_by_id(source)
-                if not matched_container and not source and u_host:
-                    for cs in extension_service.get_enabled_container_sources():
-                        source_host = (urlparse(cs.base_url).hostname or "").lower()
-                        if source_host and (u_host == source_host or u_host.endswith("." + source_host)):
-                            matched_container = cs
-                            break
-            except VerificationRequired:
-                raise
-            except Exception:
-                pass
-            if not matched_container and source not in ("french-manga", "french-stream", "voir-anime", "animepahe"):
-                try:
-                    from animelab.services.extensions.seanime.service import seanime_service
-
-                    if source:
-                        matched_container = seanime_service.get_source_by_id(source)
-                    elif download_page_url:
-                        for s_src in seanime_service.get_enabled_sources():
-                            if s_src.has_reference(download_page_url):
-                                matched_container = s_src
-                                break
-                            source_host = (urlparse(s_src.base_url).hostname or "").lower()
-                            if source_host and u_host and (u_host == source_host or u_host.endswith("." + source_host)):
-                                matched_container = s_src
-                                break
-                except VerificationRequired:
-                    raise
-                except Exception:
-                    pass
-
-            if matched_container:
-                is_imported = True
-
-            dl_url_lower = download_page_url.lower()
-            is_voir_anime = not is_imported and (
-                source == "voir-anime" or "voir-anime" in dl_url_lower or "voiranime" in dl_url_lower
-            )
-            is_animepahe = not is_imported and (
-                source == "animepahe" or any(k in download_page_url for k in ["animepahe", "kwik.", "pahe."])
-            )
-
-            if is_imported:
+            if inspect.iscoroutinefunction(resolve_fn):
+                dl_info = await resolve_fn(
+                    download_page_url,
+                    preferred_server=preferred_server,
+                    preferred_quality=preferred_quality,
+                    for_playback=False,
+                ) or {}
+            # 2. Plugin with synchronous `extract_download_info`
+            elif has_explicit_extract:
+                fn = extract_fn
+                sig_params = inspect.signature(fn).parameters
+                call_kwargs: Dict[str, Any] = {}
+                if "preferred_server" in sig_params:
+                    call_kwargs["preferred_server"] = preferred_server
+                if "preferred_quality" in sig_params:
+                    call_kwargs["preferred_quality"] = preferred_quality
+                dl_info = await asyncio.to_thread(fn, download_page_url, **call_kwargs) or {}
+            # 3. Candidate-based source / imported extension / known embed
+            else:
                 target_url = download_page_url
-                avail_servers = []
-                qualities = {}
                 video_sources = []
                 target = None
-                if matched_container and (
+                if matched and (
                     not is_known_embed
                     or parsed_u.fragment
-                    or getattr(matched_container, "runtime", "") in ("android-apk", "seanime")
+                    or getattr(matched, "runtime", "") in ("android-apk", "seanime")
                 ):
                     try:
-                        if getattr(matched_container, "runtime", "") == "seanime":
-                            video_sources = await matched_container.get_episode_sources(
-                                download_page_url,
-                                preferred_server=preferred_server,
+                        if getattr(matched, "runtime", "") == "seanime":
+                            video_sources = await matched.get_episode_sources(
+                                download_page_url, preferred_server=preferred_server
                             )
                         else:
-                            video_sources = await matched_container.get_episode_sources(download_page_url)
+                            video_sources = await matched.get_episode_sources(download_page_url)
                     except VerificationRequired:
                         raise
                     except Exception as e:
                         logger.debug("[download_manager] Error getting episode sources: %s", e)
                         video_sources = []
 
-                    if video_sources:
-                        for vs in video_sources:
-                            s_name = vs.get("server") or vs.get("name")
-                            if s_name and s_name not in avail_servers:
-                                avail_servers.append(s_name)
-                            qualities[s_name or "Serveur"] = vs.get("url", "")
+                    for vs in video_sources:
+                        s_name = vs.get("server") or vs.get("name")
+                        if s_name and s_name not in avail_servers:
+                            avail_servers.append(s_name)
 
                     from animelab.services.extensions.media import prioritize_candidates
 
@@ -382,15 +332,14 @@ async def get_or_resolve_episode_info(
                     if target and target.get("url"):
                         target_url = target.get("url", "")
 
-                # Résolution du flux direct via resolve_imported_video_stream avec repli
                 resolved = None
                 candidates = ([target] if target else []) + [row for row in video_sources if row is not target]
-                if not candidates and getattr(matched_container, "runtime", "") not in ("android-apk", "seanime"):
+                if not candidates and getattr(matched, "runtime", "") not in ("android-apk", "seanime"):
                     candidates = [{"url": target_url}]
                 for candidate in candidates:
                     try:
-                        if matched_container and getattr(matched_container, "runtime", "") in ("android-apk", "seanime"):
-                            cand_res = await matched_container.resolve_candidate(candidate)
+                        if matched and getattr(matched, "runtime", "") in ("android-apk", "seanime"):
+                            cand_res = await matched.resolve_candidate(candidate)
                         else:
                             cand_res = await manager.resolve_imported_video_stream(
                                 candidate["url"], referer=download_page_url, preferred_quality=preferred_quality
@@ -406,132 +355,35 @@ async def get_or_resolve_episode_info(
                 if resolved and resolved.get("videoUrl"):
                     dl_info = resolved
                 else:
-                    raise ValueError("Aucun flux vidéo résolu pour cette extension.")
-                info.server_type = dl_info.get("serverType", "imported")
-                info.available_servers = avail_servers if avail_servers else [info.server_type]
-                info.video_qualities_json = dl_info.get("videoQualities", "{}")
-                info.selected_server = info.server_type
-                info.selected_quality = dl_info.get("selectedQuality", "HD")
-                if dl_info.get("size"):
-                    info.size = dl_info["size"]
-            elif is_voir_anime:
-                eff_server = preferred_server or manager.voiranime_default_server
-                dl_info = await asyncio.to_thread(
-                    voiranime_service.extract_download_info,
-                    download_page_url,
-                    preferred_server=eff_server,
-                    preferred_quality=preferred_quality,
-                )
-                info.server_type = dl_info.get("serverType", "unknown")
-                info.video_chunks_json = dl_info.get("videoChunks", "[]")
-                info.video_qualities_json = dl_info.get("videoQualities", "{}")
-                raw_avail = dl_info.get("availableServers", "[]")
-                if isinstance(raw_avail, str):
-                    try:
-                        info.available_servers = json.loads(raw_avail)
-                    except VerificationRequired:
-                        raise
-                    except Exception:
-                        info.available_servers = []
-                elif isinstance(raw_avail, list):
-                    info.available_servers = raw_avail
-                info.selected_server = dl_info.get("serverType", "")
-                info.selected_quality = dl_info.get("selectedQuality", "")
-                info.qualities_sizes_json = dl_info.get("qualitiesSizes", "{}")
+                    raise ValueError("Aucun flux vidéo résolu pour cette source.")
 
-                if dl_info.get("size") and int(dl_info.get("size", -1)) > 0:
-                    info.size = int(dl_info["size"])
-            elif is_animepahe:
-                from animelab.services.sources.animepahe import animepahe_service
-
-                info.server_type = "kwik"
-                info.available_servers = ["kwik"]
-
-                if ("kwik." in download_page_url or "pahe." in download_page_url) and (
-                    "/e/" in download_page_url or "/d/" in download_page_url
-                ):
-                    direct_url = await animepahe_service.extract_kwik_stream(download_page_url)
-                    dl_info = {
-                        "videoUrl": direct_url or "",
-                        "serverType": "kwik",
-                        "selectedQuality": preferred_quality or "HD",
-                        "videoQualities": json.dumps({preferred_quality or "HD": download_page_url}),
-                    }
-                elif preferred_server and ("kwik." in preferred_server or "pahe." in preferred_server):
-                    direct_url = await animepahe_service.extract_kwik_stream(preferred_server)
-                    dl_info = {
-                        "videoUrl": direct_url or "",
-                        "serverType": "kwik",
-                        "selectedQuality": preferred_quality or "HD",
-                    }
-                else:
-                    sources = await animepahe_service.get_episode_sources(download_page_url)
-                    qualities = {}
-                    qualities_sizes = {}
-                    target = None
-                    for s in sources:
-                        q_name = s.get("name") or f"{s.get('quality', 'HD')} ({s.get('audio', 'sub')})"
-                        raw_q = (s.get("quality") or "").lower()
-                        qualities[q_name] = s.get("url", "")
-
-                        if "360" in raw_q or "360" in q_name:
-                            est_bytes = 95 * 1024 * 1024
-                        elif "1080" in raw_q or "1080" in q_name:
-                            est_bytes = 420 * 1024 * 1024
-                        else:
-                            est_bytes = 220 * 1024 * 1024
-                        qualities_sizes[q_name] = format_bytes(est_bytes)
-
-                        if preferred_quality and (
-                            preferred_quality.lower() in q_name.lower() or preferred_quality.lower() in raw_q
-                        ):
-                            if not target:
-                                target = s
-                    if not target and sources:
-                        target = sources[0]
-
-                    sel_q = preferred_quality or "HD"
-                    target_url = ""
-                    target_size = 220 * 1024 * 1024
-                    if target:
-                        sel_q = target.get("name") or target.get("quality", "HD")
-                        target_url = target.get("url", "")
-                        raw_tq = (target.get("quality") or "").lower()
-                        if "360" in raw_tq or "360" in sel_q:
-                            target_size = 95 * 1024 * 1024
-                        elif "1080" in raw_tq or "1080" in sel_q:
-                            target_size = 420 * 1024 * 1024
-                        else:
-                            target_size = 220 * 1024 * 1024
-
-                    dl_info = {
-                        "videoUrl": target_url,
-                        "serverType": "kwik",
-                        "selectedQuality": sel_q,
-                        "videoQualities": json.dumps(qualities),
-                        "qualitiesSizes": json.dumps(qualities_sizes),
-                        "size": target_size,
-                    }
-                info.video_qualities_json = dl_info.get("videoQualities", "{}")
-                info.qualities_sizes_json = dl_info.get("qualitiesSizes", "{}")
-                info.selected_server = "kwik"
-                info.selected_quality = dl_info.get("selectedQuality", "")
-                if dl_info.get("size"):
-                    info.size = dl_info["size"]
+            info.server_type = dl_info.get("serverType") or "unknown"
+            info.video_chunks_json = dl_info.get("videoChunks", "[]")
+            raw_qualities = dl_info.get("videoQualities", "{}")
+            info.video_qualities_json = (
+                json.dumps(raw_qualities) if isinstance(raw_qualities, dict) else str(raw_qualities or "{}")
+            )
+            raw_avail = dl_info.get("availableServers", "[]")
+            if isinstance(raw_avail, str):
+                try:
+                    info.available_servers = json.loads(raw_avail)
+                except Exception:
+                    info.available_servers = avail_servers or [info.server_type]
+            elif isinstance(raw_avail, list):
+                info.available_servers = raw_avail
             else:
-                if "preferred_quality" in inspect.signature(scraping_service.extract_download_info).parameters:
-                    dl_info = await asyncio.to_thread(
-                        scraping_service.extract_download_info,
-                        download_page_url,
-                        preferred_quality=preferred_quality,
-                    )
-                else:
-                    dl_info = await asyncio.to_thread(scraping_service.extract_download_info, download_page_url)
-                info.server_type = "vidzy"
-                if dl_info.get("videoQualities"):
-                    info.video_qualities_json = dl_info["videoQualities"]
-                if dl_info.get("selectedQuality"):
-                    info.selected_quality = dl_info["selectedQuality"]
+                info.available_servers = avail_servers or [info.server_type]
+            if not info.available_servers:
+                info.available_servers = [info.server_type]
+
+            info.selected_server = dl_info.get("serverType") or info.server_type
+            info.selected_quality = dl_info.get("selectedQuality") or preferred_quality or "HD"
+            raw_qsizes = dl_info.get("qualitiesSizes", "{}")
+            info.qualities_sizes_json = (
+                json.dumps(raw_qsizes) if isinstance(raw_qsizes, dict) else str(raw_qsizes or "{}")
+            )
+            if dl_info.get("size") and int(dl_info.get("size", -1)) > 0:
+                info.size = int(dl_info["size"])
 
             info.media_json = json.dumps(
                 {key: dl_info.get(key, default) for key, default in (("audioTracks", []), ("requirements", []))}
@@ -542,7 +394,7 @@ async def get_or_resolve_episode_info(
             info.subtitles_json = json.dumps(normalize_subtitles(dl_info.get("subtitles", []), download_page_url))
 
             if info.size <= 0 and info.direct_url:
-                if ".m3u8" in info.direct_url.lower() or info.server_type == "myTV":
+                if ".m3u8" in info.direct_url.lower():
                     info.size = await manager.estimate_hls_size(
                         info.direct_url,
                         headers=info.headers,

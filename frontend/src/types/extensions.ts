@@ -197,7 +197,10 @@ export interface NativePluginInfo {
   apiVersion: number
   lang: string
   baseUrl: string
+  iconUrl?: string
+  proxyImages?: boolean
   domains: string[]
+  mediaDomains?: string[]
   description: string
   author: string
   origin: 'bundled' | 'installed' | 'local' | 'remote'
@@ -222,6 +225,7 @@ export interface NativePluginRepository {
 export interface NativePluginCatalogResponse {
   sdkApiVersion: number
   pythonImportAllowed: boolean
+  coreEdition?: boolean
   plugins: NativePluginInfo[]
   repositories: NativePluginRepository[]
   errors?: { url: string; error: string }[]
@@ -243,4 +247,27 @@ export interface NativePluginDiagnoseResult {
   id: string
   ok: boolean
   steps: NativePluginDiagnoseStep[]
+}
+
+export interface NativePluginAutoUpdateRecord {
+  id: string
+  name: string
+  kind: string
+  reason?: string
+  fromVersion: string
+  toVersion: string
+  updatedAt: number
+}
+
+export interface NativePluginAutoUpdateStatus {
+  enabled: boolean
+  running: boolean
+  intervalSeconds: number
+  lastCheckAt: number | null
+  lastSuccessAt: number | null
+  lastError: string
+  lastUpdatedPlugins: NativePluginAutoUpdateRecord[]
+  checked?: boolean
+  updated?: NativePluginAutoUpdateRecord[]
+  errors?: { id: string; error: string }[]
 }

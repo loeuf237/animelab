@@ -113,14 +113,25 @@ def test_resolve_stream_remote_playback(stream_fixture):
         "selectedQuality": "1080p",
     }
 
-    with patch("animelab.services.sources.voiranime.voiranime_service.extract_download_info", return_value=mock_info):
+    from types import SimpleNamespace
+    from animelab.services.sources.registry import source_registry
+
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        domains=["demo-source.example"],
+        resolve_episode_stream=AsyncMock(return_value=mock_info),
+    )
+
+    with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
         resp = c.get(
             "/api/media/stream/resolve",
             params={
                 "animeName": "Test Anime Stream",
                 "episodeNumber": 3,
-                "episodeUrl": "https://voir-anime.to/anime/test-anime-stream/ep-03-vostfr/",
-                "source": "voir-anime",
+                "episodeUrl": "https://demo-source.example/anime/test-anime-stream/ep-03-vostfr/",
+                "source": "demo-source",
                 "server": "myTV",
                 "quality": "1080p",
             }

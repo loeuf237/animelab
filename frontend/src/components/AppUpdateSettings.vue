@@ -85,7 +85,11 @@
           <span class="update-row-label">{{ $t('ui.android_edition') }}</span>
           <p class="update-version-text" style="margin: 2px 0 0">
             {{
-              isStandardAndroid ? $t('ui.android_edition_standard') : $t('ui.android_edition_full')
+              isCoreAndroid
+                ? $t('ui.android_edition_core')
+                : isStandardAndroid
+                  ? $t('ui.android_edition_standard')
+                  : $t('ui.android_edition_full')
             }}
           </p>
         </div>
@@ -96,7 +100,7 @@
           @click="switchEdition"
         >
           {{
-            isStandardAndroid
+            isCoreAndroid || isStandardAndroid
               ? $t('ui.switch_to_full_edition')
               : $t('ui.switch_to_standard_edition')
           }}
@@ -177,10 +181,15 @@ const error = ref('')
 const channelSheetOpen = ref(false)
 const switchingEdition = ref(false)
 
+const isCoreAndroid = computed(
+  () => flow.snapshot?.androidFlavor === 'core' || flow.snapshot?.coreEdition === true,
+)
+
 const isStandardAndroid = computed(
   () =>
-    flow.snapshot?.androidFlavor === 'standard' ||
-    flow.snapshot?.native?.apkInstallSupported === false,
+    !isCoreAndroid.value &&
+    (flow.snapshot?.androidFlavor === 'standard' ||
+      flow.snapshot?.native?.apkInstallSupported === false),
 )
 
 const currentChannelLabel = computed(() =>
@@ -201,7 +210,8 @@ async function switchEdition() {
   switchingEdition.value = true
   error.value = ''
   try {
-    const target: 'full' | 'standard' = isStandardAndroid.value ? 'full' : 'standard'
+    const target: 'full' | 'standard' =
+      isCoreAndroid.value || isStandardAndroid.value ? 'full' : 'standard'
     await flow.installUpdate(undefined, target)
   } finally {
     switchingEdition.value = false

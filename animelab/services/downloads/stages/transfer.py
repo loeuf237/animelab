@@ -25,14 +25,12 @@ from animelab.core.config import settings
 from animelab.models.download_task import DownloadTask, DownloadStatus, format_bytes
 from animelab.services.library.service import library_service
 from animelab.services.network.proxy import proxy_service
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
 from animelab.services.media.integrity import verification_service
 from animelab.services.extractors import extractor_registry
 from animelab.errors.base import MediaUnavailableError
 from animelab.errors import SubtitleError
 from animelab.services.media.contracts import ProtocolRedirect, merge_stream_metadata, UnsupportedMedia, validate_hls_capabilities
-from animelab.services.media.hls import parse_hls_master, select_hls_variant
+from animelab.services.media.hls import parse_hls_master, resolve_hls_uri, select_hls_variant
 from animelab.services.downloads.resume import (RESUME_OVERLAP, ResumeMismatch, read_metadata,
     valid_cached_segment, commit_segment, publish_file, media_resource,
                                             write_metadata, representation, response_range, prepare_hls_cache)
@@ -692,7 +690,7 @@ class TransferWorker:
         ctx = self.manager
         task.phase = "video"
         ctx.broadcast_update(task)
-        logger.info("myTV: %d chunk(s) to download for %s", len(chunks), task.fileName)
+        logger.info("Chunks: %d chunk(s) to download for %s", len(chunks), task.fileName)
         base_path = re.sub(r"\.(mp4|mkv)$", "", task.savePath)
         chunk_files = []
         total_all_chunks = 0
@@ -708,7 +706,9 @@ class TransferWorker:
             ctx.broadcast_update(task)
 
         downloaded_total = 0
-        headers = {"User-Agent": proxy_service.get_user_agent(), "Referer": "https://vidzy.live/"}
+        headers = extractor_registry.get_headers_for_url(chunks[0] if chunks else "", server_type=task.selectedServer)
+        if task.requestHeaders:
+            headers.update(task.requestHeaders)
         proxy = proxy_service.get_random_proxy()
 
         async with ctx._create_async_client(headers=headers, proxy=proxy, timeout=settings.READ_TIMEOUT) as client:
@@ -839,7 +839,7 @@ class TransferWorker:
                     for line in playlist_text.splitlines():
                         line = line.strip()
                         if line and not line.startswith("#"):
-                            sub_url = urljoin(m3u8_url, line)
+                            sub_url = resolve_hls_uri(m3u8_url, line)
                             break
 
                 if sub_url != m3u8_url:
@@ -876,7 +876,7 @@ class TransferWorker:
                     if method == "NONE":
                         current_key = None
                     elif method == "AES-128" and attrs.get("URI"):
-                        key_url = urljoin(sub_url, attrs["URI"].strip('"'))
+                        key_url = resolve_hls_uri(sub_url, attrs["URI"].strip('"'))
                         iv = bytes.fromhex(attrs["IV"].removeprefix("0x").zfill(32)) if attrs.get("IV") else None
                         if iv is not None and len(iv) != 16:
                             raise ValueError("IV AES-128 HLS invalide")
@@ -889,7 +889,7 @@ class TransferWorker:
                     if pending_discontinuity and segments:
                         discontinuities.append(len(segments))
                     pending_discontinuity = False
-                    segments.append(urljoin(sub_url, line))
+                    segments.append(resolve_hls_uri(sub_url, line))
                     segment_durations.append(pending_duration if pending_duration is not None else 10.0)
                     pending_duration = None
                     encryption.append((current_key[0], current_key[1] or sequence.to_bytes(16, "big")) if current_key else None)

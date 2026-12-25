@@ -117,6 +117,11 @@ def _is_standard_android_apk(name: str) -> bool:
     return lower.endswith('.apk') and ('-standard-' in lower or '-standard.apk' in lower)
 
 
+def _is_core_android_apk(name: str) -> bool:
+    lower = name.lower()
+    return lower.endswith('.apk') and ('-core-' in lower or '-core.apk' in lower)
+
+
 def select_platform_asset(assets, runtime=None, os_name=None, arch=None, android_flavor=None):
     if not assets:
         return None
@@ -128,10 +133,18 @@ def select_platform_asset(assets, runtime=None, os_name=None, arch=None, android
         if apks:
             raw_flavor = android_flavor if android_flavor is not None else (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '')
             flavor = raw_flavor.strip().lower()
-            want_standard = flavor == 'standard'
-            for asset in apks:
-                if _is_standard_android_apk(asset['name']) == want_standard:
-                    return asset
+            if flavor == 'core':
+                for asset in apks:
+                    if _is_core_android_apk(asset['name']):
+                        return asset
+            elif flavor == 'standard':
+                for asset in apks:
+                    if _is_standard_android_apk(asset['name']):
+                        return asset
+            else:
+                for asset in apks:
+                    if not _is_standard_android_apk(asset['name']) and not _is_core_android_apk(asset['name']):
+                        return asset
             return apks[0]
     for asset in assets:
         lower = asset['name'].lower()
@@ -370,13 +383,21 @@ PENDING_APK_MANIFEST = 'pending-apk.json'
 
 def current_android_flavor() -> str:
     raw = (getenv('ANIMELAB_ANDROID_FLAVOR', '') or '').strip().lower()
-    return 'standard' if raw == 'standard' else 'full'
+    if raw == 'core':
+        return 'core'
+    if raw == 'standard':
+        return 'standard'
+    return 'full'
 
 
 def _infer_apk_flavor(asset_name: str | None) -> str | None:
     if not asset_name or not asset_name.lower().endswith('.apk'):
         return None
-    return 'standard' if _is_standard_android_apk(asset_name) else 'full'
+    if _is_core_android_apk(asset_name):
+        return 'core'
+    if _is_standard_android_apk(asset_name):
+        return 'standard'
+    return 'full'
 
 
 class AppUpdates:

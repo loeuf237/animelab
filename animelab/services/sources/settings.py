@@ -2,7 +2,7 @@ from animelab.db.database import init_db, sqlite_connection
 import json
 import logging
 from typing import Dict, Any, Optional, List
-from animelab.core.config import settings
+from animelab.core.config import is_core_edition, settings
 
 logger = logging.getLogger("animelab.source_settings")
 
@@ -22,12 +22,6 @@ class SourceSettingsService:
 
     def _get_default_settings(self, source_id: str) -> Dict[str, Any]:
         """Retourne les paramètres par défaut pour une source donnée."""
-        sid = (source_id or "").strip().lower()
-        if sid in ["voir-anime", "voiranime"]:
-            return {
-                "quality_strategy": "highest",  # "highest" ou "lowest"
-                "default_server": "auto",
-            }
         return {}
 
     def get_source_settings(self, source_id: str) -> Dict[str, Any]:
@@ -76,36 +70,15 @@ class SourceSettingsService:
         return current
 
     def get_source_capabilities(self, source_id: str) -> Dict[str, Any]:
-        """Retourne les options (langues/voix, lecteurs, qualités) réellement supportées par la source."""
+        """Retourne les options (langues/voix, lecteurs, qualités) déclarées dynamiquement par la source."""
         sid = (source_id or "").strip().lower()
-        native_caps: Dict[str, Dict[str, Any]] = {
-            "voir-anime": {
-                "supportedVoices": ["VOSTFR", "VF"],
-                "supportedServers": ["myTV", "VOE", "Streamtape", "FHD1", "MOON"],
-                "supportedQualities": ["1080p", "720p", "480p", "360p"],
-                "supportsCustomBaseUrl": True,
-            },
-            "french-manga": {
-                "supportedVoices": ["VOSTFR", "VF"],
-                "supportedServers": ["Vidzy", "VOE", "Lulustream", "VidMoly"],
-                "supportedQualities": ["1080p", "720p", "480p"],
-                "supportsCustomBaseUrl": True,
-            },
-            "french-stream": {
-                "supportedVoices": ["VOSTFR", "VF"],
-                "supportedServers": ["VidMoly", "VOE", "Lulustream", "Sibnet"],
-                "supportedQualities": ["1080p", "720p", "480p"],
-                "supportsCustomBaseUrl": True,
-            },
-            "animepahe": {
-                "supportedVoices": ["SUB", "ENG"],
-                "supportedServers": ["Kwik"],
-                "supportedQualities": ["1080p", "720p", "360p"],
-                "supportsCustomBaseUrl": True,
-            },
-        }
-        if sid in native_caps:
-            return native_caps[sid]
+        if not sid:
+            return {
+                "supportedVoices": [],
+                "supportedServers": [],
+                "supportedQualities": [],
+                "supportsCustomBaseUrl": False,
+            }
 
         # Extensions APK Android / Anikku fournissent leurs propres préférences natives
         if sid.startswith("aniyomi:") or sid.startswith("eu.kanade.tachiyomi."):
@@ -116,7 +89,28 @@ class SourceSettingsService:
                 "supportsCustomBaseUrl": False,
             }
 
-        # Sources plugins dynamiques : lire directement les métadonnées déclarées par le provider
+        # 1. Métadonnées issues du manifest du plugin natif (bundled / installed / local)
+        try:
+            from animelab.services.sources.plugins import native_plugin_manager
+
+            catalog = native_plugin_manager.list_plugins()
+            rec = next((p for p in catalog.get("plugins", []) if str(p.get("id", "")).lower() == sid), None)
+            if rec:
+                voices = [str(v) for v in (rec.get("supportedVoices") or []) if v]
+                servers = [str(s) for s in (rec.get("supportedServers") or []) if s]
+                qualities = [str(q) for q in (rec.get("supportedQualities") or []) if q]
+                custom_url = bool(rec.get("supportsCustomBaseUrl")) or bool(rec.get("baseUrl"))
+                if voices or servers or qualities or "supportsCustomBaseUrl" in rec:
+                    return {
+                        "supportedVoices": voices,
+                        "supportedServers": servers,
+                        "supportedQualities": qualities,
+                        "supportsCustomBaseUrl": bool(rec.get("supportsCustomBaseUrl", custom_url)),
+                    }
+        except Exception:
+            pass
+
+        # 2. Métadonnées déclarées dynamiquement par le provider enregistré
         try:
             from animelab.services.sources.registry import source_registry
 
@@ -139,13 +133,16 @@ class SourceSettingsService:
                 or getattr(service, "supported_qualities", None)
                 or []
             )
+            supports_custom = getattr(service, "supports_custom_base_url", None)
+            if supports_custom is None:
+                supports_custom = bool(
+                    getattr(provider, "base_url", None) or getattr(service, "base_url", None)
+                )
             return {
                 "supportedVoices": [str(v) for v in voices if v],
                 "supportedServers": [str(s) for s in servers if s],
                 "supportedQualities": [str(q) for q in qualities if q],
-                "supportsCustomBaseUrl": bool(
-                    getattr(provider, "base_url", None) or getattr(service, "base_url", None)
-                ),
+                "supportsCustomBaseUrl": bool(supports_custom),
             }
         except Exception:
             return {
@@ -156,54 +153,8 @@ class SourceSettingsService:
             }
 
     def get_all_sources_with_settings(self) -> List[Dict[str, Any]]:
-        """Retourne l'ensemble des sources disponibles (natives et extensions importées)
-        avec leurs métadonnées et paramètres actuels.
-        """
+        """Retourne l'ensemble des sources disponibles (plugins natifs actifs et extensions importées)."""
         sources_list: List[Dict[str, Any]] = []
-
-        # 1. Sources natives d'Animan
-        native_sources = [
-            {
-                "id": "voir-anime",
-                "name": "VoirAnime",
-                "type": "native",
-                "lang": "fr",
-                "icon": f"{settings.VOIR_ANIME_URL.rstrip('/')}/favicon.ico",
-                "badge": "Français (VF / VOSTFR)",
-                "description": "Source francophone avec multiples lecteurs (myTV, VOE, Streamtape, FHD1, MOON).",
-                "has_custom_settings": True,
-            },
-            {
-                "id": "animepahe",
-                "name": "AnimePahe",
-                "type": "native",
-                "lang": "en",
-                "icon": "https://animepahe.ru/favicon.ico",
-                "badge": "Multilingue (Kwik)",
-                "description": "Plateforme ultra-rapide avec flux encodés légers Kwik.",
-                "has_custom_settings": False,
-            },
-            {
-                "id": "french-manga",
-                "name": "French-Manga",
-                "type": "native",
-                "lang": "fr",
-                "icon": "https://french-manga.net/favicon.ico",
-                "badge": "Français (VF / VOSTFR)",
-                "description": "Catalogue anime historique Vidzy et lecteurs directs.",
-                "has_custom_settings": False,
-            },
-            {
-                "id": "french-stream",
-                "name": "French-Stream",
-                "type": "native",
-                "lang": "fr",
-                "icon": f"{settings.FRENCH_STREAM_URL.rstrip('/')}/favicon.ico",
-                "badge": "Français (VF / VOSTFR)",
-                "description": "Films, séries et animés en streaming (VF / VOSTFR) via le miroir officiel.",
-                "has_custom_settings": False,
-            },
-        ]
 
         all_settings: Dict[str, Dict[str, Any]] = {}
         try:
@@ -219,10 +170,29 @@ class SourceSettingsService:
         except Exception as e:
             logger.debug("[source_settings] Impossible de charger les paramètres de sources: %s", e)
 
-        for s in native_sources:
-            sid = s["id"].lower()
-            s["settings"] = all_settings.get(sid, self._get_default_settings(sid))
-            sources_list.append(s)
+        # 1. Sources plugins natifs chargés dynamiquement (aucune source codée en dur dans le cœur)
+        if not is_core_edition():
+            try:
+                from animelab.services.sources.plugins import native_plugin_manager
+
+                for rec in native_plugin_manager.list_plugins().get("plugins", []):
+                    if rec.get("kind") != "source" or rec.get("origin") == "remote":
+                        continue
+                    sid = str(rec["id"]).lower()
+                    sources_list.append({
+                        "id": sid,
+                        "name": rec.get("name") or sid,
+                        "type": "native",
+                        "lang": rec.get("lang") or "all",
+                        "icon": rec.get("iconUrl") or "",
+                        "baseUrl": rec.get("baseUrl") or "",
+                        "badge": str(rec.get("lang") or "").upper(),
+                        "description": rec.get("description") or "",
+                        "has_custom_settings": True,
+                        "settings": all_settings.get(sid, self._get_default_settings(sid)),
+                    })
+            except Exception as e:
+                logger.debug("[source_settings] Impossible de lister les plugins natifs: %s", e)
 
         # 2. Extensions Aniyomi importées
         try:
@@ -230,12 +200,21 @@ class SourceSettingsService:
                 from animelab.services.extensions import android as android_extensions
                 if android_extensions.available():
                     for saved in conn.execute('SELECT s.*,e.is_enabled FROM extension_sources s JOIN imported_extensions e ON e.id=s.ext_id ORDER BY s.name'):
-                        sid=saved['source_key']
-                        sources_list.append({'id':sid,'pkg':saved['pkg'],'name':saved['name'],'type':'imported','lang':saved['lang'],
-                                             'icon':'','baseUrl':saved['base_url'],'badge':'APK Android',
-                                             'isEnabled':bool(saved['is_enabled'] and saved['enabled'] and json.loads(saved['metadata_json']).get('installed')),
-                                             'has_custom_settings':False,'settings':all_settings.get(sid,{}),
-                                             'preferencesLocation':'extensions'})
+                        sid = saved['source_key']
+                        sources_list.append({
+                            'id': sid,
+                            'pkg': saved['pkg'],
+                            'name': saved['name'],
+                            'type': 'imported',
+                            'lang': saved['lang'],
+                            'icon': '',
+                            'baseUrl': saved['base_url'],
+                            'badge': 'APK Android',
+                            'isEnabled': bool(saved['is_enabled'] and saved['enabled'] and json.loads(saved['metadata_json']).get('installed')),
+                            'has_custom_settings': False,
+                            'settings': all_settings.get(sid, {}),
+                            'preferencesLocation': 'extensions',
+                        })
                     return sources_list
                 cursor = conn.cursor()
                 cursor.execute("""
@@ -256,9 +235,9 @@ class SourceSettingsService:
                         "version": ext["version"],
                         "icon": ext["icon_url"] or "",
                         "baseUrl": ext["base_url"] or "",
-                        "badge": f"Extension Aniyomi ({ext['lang'].upper()})",
+                        "badge": f"Extension ({ext['lang'].upper()})",
                         "isEnabled": bool(ext["is_enabled"]),
-                        "description": f"Extension Aniyomi importée ({ext['pkg']}).",
+                        "description": f"Extension importée ({ext['pkg']}).",
                         "has_custom_settings": False,
                         "settings": all_settings.get(sid_lower, self._get_default_settings(sid_lower)),
                     })

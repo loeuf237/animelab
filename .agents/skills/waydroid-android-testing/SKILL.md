@@ -53,10 +53,30 @@ waydroid status
 
 ## 3. Build Validation & Test APKs
 
-### Full & Standard App (`:app` isolated validation `.a11test`)
-Matches `.github/workflows/android-extensions.yml` `full-app` job (`full` includes Anikku/Animiru APK runtime; `standard` omits it). Build one flavor per Gradle invocation with `--max-workers=1` on developer laptops to avoid simultaneous R8/Chaquopy memory spikes:
+### Full, Standard & Core App (`:app` isolated validation `.a11test`)
+Matches `.github/workflows/release-android.yml`:
+- `core`: clean store/donation-friendly edition (includes Anikku runtime, zero bundled `sources_catalog`, zero preconfigured repos, zero hardcoded repository URLs). Always build `core` **first** with `-Panimelab.excludeBundledExtensions=true` before syncing `animelab-sources`!
+- `full` & `standard`: run `uv run --locked python scripts/sync_release_extensions.py` first so the latest signed extensions from `loeuf237/animelab-sources` are merged into `animelab/sources_catalog/`, then clean afterward with `git clean -fdx animelab/sources_catalog`.
+
+Build one flavor per Gradle invocation with `--max-workers=1` on developer laptops to avoid simultaneous R8/Chaquopy memory spikes:
 
 ```bash
+# 1. Core (zero bundled extensions)
+cd android && \
+ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
+ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
+./gradlew :app:assembleCoreValidation \
+  -Panimelab.isolatedValidation=true -Panimelab.excludeBundledExtensions=true \
+  --no-daemon --no-parallel --max-workers=1 && cd .. && \
+uv run --locked python scripts/android_release.py \
+  android/app/build/outputs/apk/core/validation/app-core-validation.apk /tmp/core-check \
+  --validation --optimized --flavor core
+
+# 2. Sync official signed extensions for Full & Standard
+uv run --locked python scripts/sync_release_extensions.py
+
+# 3. Standard & Full
 cd android && \
 ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15 \
 ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
@@ -67,10 +87,12 @@ ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86
 ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip \
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
 ./gradlew :app:assembleFullValidation :app:assembleFullValidationAndroidTest \
-  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=1
+  -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=1 && cd .. && \
+git clean -fdx animelab/sources_catalog
 ```
 
 Outputs:
+- `android/app/build/outputs/apk/core/validation/app-core-validation.apk`
 - `android/app/build/outputs/apk/full/validation/app-full-validation.apk`
 - `android/app/build/outputs/apk/androidTest/full/validation/app-full-validation-androidTest.apk`
 - `android/app/build/outputs/apk/standard/validation/app-standard-validation.apk`

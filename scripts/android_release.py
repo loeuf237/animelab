@@ -24,7 +24,7 @@ STANDARD_FORBIDDEN_DEX_MARKERS = (
 )
 
 
-def inspect_apk(path, require_optimized=False, flavor=None):
+def inspect_apk(path, require_optimized=False, flavor=None, require_bundled_extensions=False):
     names, native = [], []
     def inspect_zip(data, prefix="", depth=0):
         if depth > 3:
@@ -115,14 +115,27 @@ def inspect_apk(path, require_optimized=False, flavor=None):
                 for perm in STANDARD_FORBIDDEN_PERMISSIONS:
                     if perm.encode("utf-8") in raw_manifest or perm.encode("utf-16le") in raw_manifest:
                         raise ValueError("Standard APK must not request permission: " + perm)
+        catalog_entries = [n for n in names if "animelab/sources_catalog/" in n]
+        if flavor == "core":
+            if catalog_entries:
+                raise ValueError("Core APK must not bundle any sources_catalog extensions")
+        elif require_bundled_extensions:
+            if not any(n.endswith("animelab/sources_catalog/bundle_meta.json") for n in catalog_entries):
+                raise ValueError("Release APK is missing synced animelab-sources bundle_meta.json")
     return {"embedded_spa": True, "embedded_python_engine": True, "abi": "arm64-v8a",
             "native_16kb_alignment": True, "native_libraries": native,
             "a11_optimized_packaging_checked": require_optimized,
+            "bundled_extensions_present": any("animelab/sources_catalog/" in n for n in names),
             "distribution_flavor": flavor or "full"}
 
 
-def manifest(apk, output, validation=False, optimized=False, flavor=None):
-    report = inspect_apk(apk, require_optimized=optimized, flavor=flavor)
+def manifest(apk, output, validation=False, optimized=False, flavor=None, require_bundled_extensions=False):
+    report = inspect_apk(
+        apk,
+        require_optimized=optimized,
+        flavor=flavor,
+        require_bundled_extensions=require_bundled_extensions,
+    )
     root = Path(__file__).resolve().parents[1]
     output.mkdir(parents=True, exist_ok=True)
     configuration = (root / "android/app/build.gradle.kts").read_text()
@@ -135,9 +148,13 @@ def manifest(apk, output, validation=False, optimized=False, flavor=None):
                    "physical_device_tested": False, "validation_key_only": validation,
                    "ffmpeg": "dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:6.0.4",
                    "python": "3.15", "curl_cffi": "0.17.1"})
-    info_name = "Android-standard-build-info.json" if flavor == "standard" else "Android-build-info.json"
+    info_name = (
+        "Android-core-build-info.json" if flavor == "core"
+        else "Android-standard-build-info.json" if flavor == "standard"
+        else "Android-build-info.json"
+    )
     (output / info_name).write_text(json.dumps(report, indent=2))
-    if flavor != "standard":
+    if flavor not in ("standard", "core"):
         (output / "SHA256SUMS.txt").write_text(hashlib.file_digest(apk.open("rb"), "sha256").hexdigest() + "  " + apk.name + "\n")
     if not validation and not os.getenv("ANIMAN_ANDROID_KEYSTORE"):
         raise RuntimeError("Publication requires the dedicated Android release signing identity")
@@ -150,6 +167,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--validation", action="store_true")
     parser.add_argument("--optimized", action="store_true")
-    parser.add_argument("--flavor", choices=["full", "standard"], default=None)
+    parser.add_argument("--flavor", choices=["full", "standard", "core"], default=None)
+    parser.add_argument("--require-bundled-extensions", action="store_true")
     args = parser.parse_args()
-    manifest(args.apk, args.output, args.validation, args.optimized, args.flavor)
+    manifest(args.apk, args.output, args.validation, args.optimized, args.flavor, args.require_bundled_extensions)

@@ -17,8 +17,7 @@ from animelab.sdk import SDK_API_VERSION
 from animelab.services.extractors.registry import ExtractorRegistry
 from animelab.services.sources.plugins.manager import (
     NativePluginManager,
-    OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM,
-    OFFICIAL_REPOSITORY_URL,
+    default_repositories,
     resolve_catalog_dir,
 )
 from animelab.services.sources.plugins.trust import (
@@ -52,7 +51,7 @@ def _json_recipe(plugin_id: str = "demo-json", base_url: str = "https://demo.exa
     )
 
 
-def _python_source(plugin_id: str = "french-manga", version: str = "2.0.0", title_prefix: str = "Override") -> str:
+def _python_source(plugin_id: str = "demo-source", version: str = "2.0.0", title_prefix: str = "Override") -> str:
     return f'''
 from animelab.sdk import AnimeDetail, AnimeResult, Episode, SourcePlugin
 
@@ -81,15 +80,89 @@ class Plugin(SourcePlugin):
 '''
 
 
+def _python_extractor(plugin_id: str = "demo-ext", domain: str = "demo-host.example", version: str = "1.0.0") -> str:
+    return f'''
+from animelab.sdk import ExtractorPlugin, ExtractorResult
+
+MANIFEST = {{
+    "id": "{plugin_id}",
+    "name": "Extractor {plugin_id}",
+    "version": "{version}",
+    "apiVersion": {SDK_API_VERSION},
+    "kind": "extractor",
+    "format": "python",
+    "lang": "all",
+    "domains": ["{domain}"],
+}}
+
+class Plugin(ExtractorPlugin):
+    async def extract(self, url: str, referer=None, preferred_quality=None):
+        return ExtractorResult(video_url="https://cdn.example/bundled.m3u8", server_name=self.name)
+'''
+
+
+def _create_test_catalog(base_dir: Path) -> Path:
+    catalog = base_dir / "catalog"
+    for sid, name in (("demo-source", "Demo Source"), ("second-source", "Second Source")):
+        sdir = catalog / "sources" / sid
+        sdir.mkdir(parents=True, exist_ok=True)
+        (sdir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "id": sid,
+                    "name": name,
+                    "version": "1.0.0",
+                    "apiVersion": SDK_API_VERSION,
+                    "kind": "source",
+                    "format": "python",
+                    "entry": "source.py",
+                    "lang": "fr",
+                    "baseUrl": f"https://{sid}.example",
+                    "domains": [f"{sid}.example"],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (sdir / "source.py").write_text(_python_source(sid, "1.0.0", "Bundled"), encoding="utf-8")
+
+    for eid, domain in (("demo-ext", "demo-host.example"), ("second-ext", "second-host.example")):
+        edir = catalog / "extractors" / eid
+        edir.mkdir(parents=True, exist_ok=True)
+        (edir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "id": eid,
+                    "name": f"Extractor {eid}",
+                    "version": "1.0.0",
+                    "apiVersion": SDK_API_VERSION,
+                    "kind": "extractor",
+                    "format": "python",
+                    "entry": "extractor.py",
+                    "lang": "all",
+                    "domains": [domain],
+                }
+            ),
+            encoding="utf-8",
+        )
+        (edir / "extractor.py").write_text(_python_extractor(eid, domain), encoding="utf-8")
+    return catalog
+
+
 def test_bundled_catalog_loads_all_sources_and_extractors(tmp_path: Path) -> None:
-    mgr = NativePluginManager(plugins_dir=tmp_path, catalog_dir=resolve_catalog_dir())
+    # Clean source tree (Core edition) has zero hardcoded bundled plugins or repositories.
+    core_mgr = NativePluginManager(plugins_dir=tmp_path / "core_plugins", catalog_dir=resolve_catalog_dir())
+    assert core_mgr.list_plugins()["repositories"] == []
+
+    # Release-merged catalog loads all bundled sources and extractors dynamically.
+    catalog_dir = _create_test_catalog(tmp_path)
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     listing = mgr.list_plugins()
     assert listing["sdkApiVersion"] == SDK_API_VERSION
     ids = {p["id"] for p in listing["plugins"]}
-    assert {"french-manga", "voir-anime", "animepahe", "french-stream"}.issubset(ids)
-    assert {"lulustream", "vidmoly", "sibnet", "kwik"}.issubset(ids)
+    assert {"demo-source", "second-source"}.issubset(ids)
+    assert {"demo-ext", "second-ext"}.issubset(ids)
     active = mgr.get_active_sources()
-    assert set(active.keys()) == {"french-manga", "voir-anime", "animepahe", "french-stream"}
+    assert set(active.keys()) == {"demo-source", "second-source"}
 
 
 def test_local_json_import_activates_without_trust_gate(tmp_path: Path) -> None:
@@ -145,16 +218,17 @@ def test_python_ast_import_trust_approval_tamper_revocation_and_shared_block(
 
 @pytest.mark.asyncio
 async def test_precedence_hot_override_automatic_rollback_and_manual_rollback(tmp_path: Path) -> None:
-    mgr = NativePluginManager(plugins_dir=tmp_path, catalog_dir=resolve_catalog_dir())
+    catalog_dir = _create_test_catalog(tmp_path)
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
 
-    # Installed layer overrides bundled `french-manga`
-    installed_dir = mgr.installed_dir / "french-manga"
+    # Installed layer overrides bundled `demo-source`
+    installed_dir = mgr.installed_dir / "demo-source"
     installed_dir.mkdir(parents=True)
     (installed_dir / "manifest.json").write_text(
         json.dumps(
             {
-                "id": "french-manga",
-                "name": "French-Manga",
+                "id": "demo-source",
+                "name": "Demo Source",
                 "version": "1.1.0",
                 "apiVersion": SDK_API_VERSION,
                 "kind": "source",
@@ -165,31 +239,31 @@ async def test_precedence_hot_override_automatic_rollback_and_manual_rollback(tm
         ),
         encoding="utf-8",
     )
-    (installed_dir / "source.py").write_text(_python_source("french-manga", "1.1.0", "Installed"), encoding="utf-8")
-    mgr.trust_store.approve("french-manga", compute_directory_sha256(installed_dir), fmt="python", origin="installed")
+    (installed_dir / "source.py").write_text(_python_source("demo-source", "1.1.0", "Installed"), encoding="utf-8")
+    mgr.trust_store.approve("demo-source", compute_directory_sha256(installed_dir), fmt="python", origin="installed")
     mgr.reload()
-    assert (await mgr.get_source_by_id("french-manga").search_anime("test"))[0].title == "Installed test"
+    assert (await mgr.get_source_by_id("demo-source").search_anime("test"))[0].title == "Installed test"
 
     # Local layer overrides installed layer (`local > installed > bundled`)
-    rec_local = mgr.import_local_python(_python_source("french-manga", "1.2.0", "Local"), auto_approve=True)
+    rec_local = mgr.import_local_python(_python_source("demo-source", "1.2.0", "Local"), auto_approve=True)
     assert rec_local["origin"] == "local"
-    assert (await mgr.get_source_by_id("french-manga").search_anime("test"))[0].title == "Local test"
+    assert (await mgr.get_source_by_id("demo-source").search_anime("test"))[0].title == "Local test"
 
     # Broken local override triggers automatic rollback to bundled without crashing
-    (mgr.local_dir / "french-manga" / "source.py").write_text("raise RuntimeError('broken source')\n", encoding="utf-8")
-    mgr.trust_store.approve("french-manga", compute_directory_sha256(mgr.local_dir / "french-manga"), fmt="python", origin="local")
+    (mgr.local_dir / "demo-source" / "source.py").write_text("raise RuntimeError('broken source')\n", encoding="utf-8")
+    mgr.trust_store.approve("demo-source", compute_directory_sha256(mgr.local_dir / "demo-source"), fmt="python", origin="local")
     mgr.reload()
-    rec_err = next(p for p in mgr.list_plugins()["plugins"] if p["id"] == "french-manga")
+    rec_err = next(p for p in mgr.list_plugins()["plugins"] if p["id"] == "demo-source")
     assert rec_err["status"] == "rolled_back"
     assert rec_err["origin"] == "bundled"
     assert "RuntimeError" in rec_err["error"]
 
     # Incompatible SDK apiVersion also triggers rollback
-    (mgr.local_dir / "french-manga" / "manifest.json").write_text(
+    (mgr.local_dir / "demo-source" / "manifest.json").write_text(
         json.dumps(
             {
-                "id": "french-manga",
-                "name": "French-Manga",
+                "id": "demo-source",
+                "name": "Demo Source",
                 "version": "9.0.0",
                 "apiVersion": 99,
                 "kind": "source",
@@ -199,12 +273,12 @@ async def test_precedence_hot_override_automatic_rollback_and_manual_rollback(tm
         encoding="utf-8",
     )
     mgr.reload()
-    rec_compat = next(p for p in mgr.list_plugins()["plugins"] if p["id"] == "french-manga")
+    rec_compat = next(p for p in mgr.list_plugins()["plugins"] if p["id"] == "demo-source")
     assert rec_compat["status"] == "rolled_back"
     assert rec_compat["origin"] == "bundled"
 
     # Explicit rollback removes overrides cleanly
-    rolled = mgr.rollback_to_bundled("french-manga")
+    rolled = mgr.rollback_to_bundled("demo-source")
     assert rolled["origin"] == "bundled"
     assert rolled["hasOverride"] is False
 
@@ -218,6 +292,7 @@ def test_ed25519_signing_and_repo_builder(tmp_path: Path) -> None:
 
     # Build a static repository using scripts/build_sources_repo.py
     build_script = importlib.import_module("scripts.build_sources_repo")
+    catalog_dir = _create_test_catalog(tmp_path)
     keys_dir = tmp_path / "keys"
     repo_out = tmp_path / "repo"
     assert build_script.main(["keygen", "--out-dir", str(keys_dir)]) == 0
@@ -226,7 +301,7 @@ def test_ed25519_signing_and_repo_builder(tmp_path: Path) -> None:
             [
                 "build",
                 "--catalog",
-                str(resolve_catalog_dir()),
+                str(catalog_dir),
                 "--out",
                 str(repo_out),
                 "--base-url",
@@ -238,7 +313,7 @@ def test_ed25519_signing_and_repo_builder(tmp_path: Path) -> None:
         == 0
     )
     index = json.loads((repo_out / "index.json").read_text(encoding="utf-8"))
-    assert len(index["plugins"]) >= 16
+    assert len(index["plugins"]) == 4
     assert "publicKeyPem" in index
     pub_pem = index["publicKeyPem"].encode("utf-8")
     for entry in index["plugins"]:
@@ -252,34 +327,48 @@ def test_ed25519_signing_and_repo_builder(tmp_path: Path) -> None:
     assert verify_ed25519_signature(min_sha, sig_path.read_text(encoding="utf-8").strip(), pub_pem)
 
 
-def test_official_repository_preconfigured_and_removal_persists(tmp_path: Path) -> None:
-    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+def test_bundled_repository_preconfigured_and_removal_persists(tmp_path: Path) -> None:
+    _, pub = generate_ed25519_keypair()
+    pub_pem = pub.decode("utf-8")
+    repo_url = "https://repo.example/index.min.json"
+    catalog_dir = tmp_path / "catalog"
+    catalog_dir.mkdir(parents=True)
+    # Without repositories.json (Core edition), no repository is preconfigured.
+    assert default_repositories(catalog_dir) == []
+
+    # With repositories.json merged during release build, repository is preconfigured and removal persists.
+    (catalog_dir / "repositories.json").write_text(
+        json.dumps([{"url": repo_url, "name": "Test Official", "publicKeyPem": pub_pem}]),
+        encoding="utf-8",
+    )
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     repos = mgr.list_plugins()["repositories"]
     assert len(repos) == 1
-    assert repos[0]["url"] == OFFICIAL_REPOSITORY_URL
-    assert repos[0]["publicKeyPem"].strip() == OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM.strip()
+    assert repos[0]["url"] == repo_url
+    assert repos[0]["publicKeyPem"].strip() == pub_pem.strip()
 
-    mgr.remove_repository(OFFICIAL_REPOSITORY_URL)
-    mgr2 = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    mgr.remove_repository(repo_url)
+    mgr2 = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     assert mgr2.list_plugins()["repositories"] == []
 
 
 @pytest.mark.asyncio
 async def test_extractor_plugin_hot_override_in_extractor_registry(tmp_path: Path) -> None:
     reg = ExtractorRegistry()
-    mgr = NativePluginManager(plugins_dir=tmp_path, catalog_dir=resolve_catalog_dir())
+    catalog_dir = _create_test_catalog(tmp_path)
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     extractor_code = f'''
 from animelab.sdk import ExtractorPlugin, ExtractorResult
 
 MANIFEST = {{
-    "id": "lulustream",
-    "name": "LulustreamOverride",
+    "id": "demo-ext",
+    "name": "DemoExtOverride",
     "version": "1.5.0",
     "apiVersion": {SDK_API_VERSION},
     "kind": "extractor",
     "format": "python",
     "lang": "all",
-    "domains": ["lulustream.com", "customlulu.test"],
+    "domains": ["demo-host.example", "custom-host.test"],
 }}
 
 class Plugin(ExtractorPlugin):
@@ -290,17 +379,18 @@ class Plugin(ExtractorPlugin):
     with patch("animelab.services.extractors.extractor_registry", reg):
         rec = mgr.import_local_python(extractor_code, filename="extractor.py", auto_approve=True)
         assert rec["status"] == "active"
-        found = reg.find_extractor("https://customlulu.test/e/abc")
+        found = reg.find_extractor("https://custom-host.test/e/abc")
         assert found is not None
-        assert found.name == "LulustreamOverride"
-        result = await reg.extract("https://lulustream.com/e/xyz")
+        assert found.name == "DemoExtOverride"
+        result = await reg.extract("https://demo-host.example/e/xyz")
         assert result is not None
         assert result.video_url == "https://cdn.example/override.m3u8"
 
 
 @pytest.mark.asyncio
 async def test_native_plugin_rest_api_and_cli_tools(tmp_path: Path) -> None:
-    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    catalog_dir = _create_test_catalog(tmp_path)
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     app = FastAPI()
     app.router.route_class = ContractRoute
     app.include_router(extensions_router)
@@ -309,7 +399,7 @@ async def test_native_plugin_rest_api_and_cli_tools(tmp_path: Path) -> None:
         with TestClient(app) as client:
             res = client.get("/api/extensions/native")
             assert res.status_code == 200
-            assert len(res.json()["plugins"]) >= 16
+            assert len(res.json()["plugins"]) == 4
 
             imp = client.post(
                 "/api/extensions/native/import",
@@ -352,56 +442,57 @@ async def test_native_plugin_rest_api_and_cli_tools(tmp_path: Path) -> None:
 def test_native_source_disable_persists_across_reloads_and_catalogue(tmp_path: Path) -> None:
     from animelab.services.sources.catalogue import SourceCatalogueService
 
+    catalog_dir = _create_test_catalog(tmp_path)
     plugins_dir = tmp_path / "plugins"
-    mgr = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=resolve_catalog_dir())
-    assert "french-manga" in mgr.get_active_sources()
+    mgr = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=catalog_dir)
+    assert "demo-source" in mgr.get_active_sources()
 
-    disabled = mgr.set_enabled("french-manga", False)
+    disabled = mgr.set_enabled("demo-source", False)
     assert disabled["enabled"] is False
     assert disabled["status"] == "disabled"
-    assert "french-manga" not in mgr.get_active_sources()
+    assert "demo-source" not in mgr.get_active_sources()
 
     # Persisted across fresh manager instances
-    mgr_reloaded = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=resolve_catalog_dir())
-    assert "french-manga" not in mgr_reloaded.get_active_sources()
-    rec = next(p for p in mgr_reloaded.list_plugins()["plugins"] if p["id"] == "french-manga")
+    mgr_reloaded = NativePluginManager(plugins_dir=plugins_dir, catalog_dir=catalog_dir)
+    assert "demo-source" not in mgr_reloaded.get_active_sources()
+    rec = next(p for p in mgr_reloaded.list_plugins()["plugins"] if p["id"] == "demo-source")
     assert rec["enabled"] is False
     assert rec["status"] == "disabled"
 
     with patch("animelab.services.sources.plugins.native_plugin_manager", mgr_reloaded):
         reg = SourceRegistry()
-        assert "french-manga" not in [s.id for s in reg.all()]
-        assert reg.get("french-manga").id == "french-manga"
+        assert "demo-source" not in [s.id for s in reg.all()]
+        assert reg.get("demo-source").id == "demo-source"
 
         cat = SourceCatalogueService()
-        assert "french-manga" not in [s["id"] for s in cat.sources()]
+        assert "demo-source" not in [s["id"] for s in cat.sources()]
 
-        # Disabling all 4 built-in sources must leave zero built-in entries in catalogue
-        for sid in ("french-stream", "voir-anime", "animepahe"):
-            mgr_reloaded.set_enabled(sid, False)
+        # Disabling all bundled sources must leave zero native entries in catalogue
+        mgr_reloaded.set_enabled("second-source", False)
         native_entries = [s for s in cat.sources() if s.get("type") == "native"]
         assert native_entries == []
 
-    reenabled = mgr_reloaded.set_enabled("french-manga", True)
+    reenabled = mgr_reloaded.set_enabled("demo-source", True)
     assert reenabled["enabled"] is True
     assert reenabled["status"] == "active"
-    assert "french-manga" in mgr_reloaded.get_active_sources()
+    assert "demo-source" in mgr_reloaded.get_active_sources()
 
 
 def test_native_source_toggle_rest_endpoint(tmp_path: Path) -> None:
-    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=resolve_catalog_dir())
+    catalog_dir = _create_test_catalog(tmp_path)
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=catalog_dir)
     app = FastAPI()
     app.router.route_class = ContractRoute
     app.include_router(extensions_router)
 
     with patch("animelab.services.sources.plugins.native_plugin_manager", mgr):
         with TestClient(app) as client:
-            res_off = client.post("/api/extensions/native/french-manga/toggle", json={"enabled": False})
+            res_off = client.post("/api/extensions/native/demo-source/toggle", json={"enabled": False})
             assert res_off.status_code == 200
             assert res_off.json()["enabled"] is False
             assert res_off.json()["status"] == "disabled"
 
-            res_on = client.post("/api/extensions/native/french-manga/toggle", json={"enabled": True})
+            res_on = client.post("/api/extensions/native/demo-source/toggle", json={"enabled": True})
             assert res_on.status_code == 200
             assert res_on.json()["enabled"] is True
             assert res_on.json()["status"] == "active"

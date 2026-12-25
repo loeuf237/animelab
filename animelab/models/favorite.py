@@ -9,7 +9,7 @@ class FavoriteAnime(Base):
     url = Column(String, unique=True, nullable=False, index=True)
     title = Column(String, nullable=False)
     imageUrl = Column(String, default="")
-    source = Column(String, default="french-manga")
+    source = Column(String, default="")
     lastKnownEpisode = Column(Integer, default=0)
     autoDownload = Column(Boolean, default=False)
     autoDownloadVersion = Column(String, default="")

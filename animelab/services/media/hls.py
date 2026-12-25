@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import urljoin
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
 _ATTR_RE = re.compile(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 _RES_RE = re.compile(r"(\d+)\s*x\s*(\d+)", re.IGNORECASE)
@@ -31,6 +31,59 @@ class HlsVariant:
     label: str = "HD"
     codecs: str = ""
     frame_rate: float = 0.0
+    audio_group: str = ""
+
+
+@dataclass(frozen=True)
+class HlsAudioTrack:
+    url: str
+    lang: str = "und"
+    label: str = "Audio"
+    group_id: str = ""
+    default: bool = False
+    autoselect: bool = False
+
+
+def resolve_hls_uri(base_url: str, uri: str) -> str:
+    """Resolve a relative HLS URI against *base_url*, inheriting parent auth query params.
+
+    Several HLS CDNs (e.g. Vidzy `/hls/.../master.m3u8?s=...&e=...`) sign the
+    master playlist URL and expect every relative child playlist and segment on
+    the same host to carry the same query parameters.
+    """
+    resolved = urljoin(base_url, uri)
+    if not base_url or not uri:
+        return resolved
+    try:
+        base_parts = urlparse(base_url)
+        res_parts = urlparse(resolved)
+        if (
+            base_parts.query
+            and not res_parts.query
+            and base_parts.scheme == res_parts.scheme
+            and (base_parts.hostname or "").lower() == (res_parts.hostname or "").lower()
+            and base_parts.port == res_parts.port
+        ):
+            return urlunparse(res_parts._replace(query=base_parts.query))
+        if (
+            base_parts.query
+            and res_parts.query
+            and base_parts.scheme == res_parts.scheme
+            and (base_parts.hostname or "").lower() == (res_parts.hostname or "").lower()
+            and base_parts.port == res_parts.port
+        ):
+            existing_keys = {k for k, _ in parse_qsl(res_parts.query, keep_blank_values=True)}
+            parent_params = [
+                (k, v)
+                for k, v in parse_qsl(base_parts.query, keep_blank_values=True)
+                if k not in existing_keys and k in ("s", "e", "token", "sig", "expires", "exp", "hdnts")
+            ]
+            if parent_params:
+                merged = parse_qsl(res_parts.query, keep_blank_values=True) + parent_params
+                return urlunparse(res_parts._replace(query=urlencode(merged)))
+    except Exception:
+        pass
+    return resolved
 
 
 def _parse_attrs(line: str) -> Dict[str, str]:
@@ -52,22 +105,37 @@ def _derive_label(width: int, height: int, name: str, bandwidth: int) -> str:
     return "HD"
 
 
-def parse_hls_master(text: str, master_url: str) -> Tuple[List[HlsVariant], List[Dict[str, str]]]:
-    """Parse an HLS master playlist into sorted variants (best first) and subtitle tracks."""
+def parse_hls_master_full(
+    text: str, master_url: str
+) -> Tuple[List[HlsVariant], List[Dict[str, str]], List[HlsAudioTrack]]:
+    """Parse an HLS master playlist into (variants, subtitles, audio_tracks)."""
     variants: List[HlsVariant] = []
     subtitles: List[Dict[str, str]] = []
+    audio_tracks: List[HlsAudioTrack] = []
     lines = [line.strip() for line in (text or "").splitlines()]
 
     for index, line in enumerate(lines):
         if line.startswith("#EXT-X-MEDIA:"):
             attrs = _parse_attrs(line)
-            if attrs.get("TYPE") == "SUBTITLES" and attrs.get("URI"):
+            media_type = attrs.get("TYPE")
+            if media_type == "SUBTITLES" and attrs.get("URI"):
                 subtitles.append({
-                    "url": urljoin(master_url, attrs["URI"]),
+                    "url": resolve_hls_uri(master_url, attrs["URI"]),
                     "label": attrs.get("NAME") or "Sous-titres",
                     "lang": attrs.get("LANGUAGE") or "und",
                     "default": attrs.get("DEFAULT") == "YES",
                 })
+            elif media_type == "AUDIO" and attrs.get("URI"):
+                audio_tracks.append(
+                    HlsAudioTrack(
+                        url=resolve_hls_uri(master_url, attrs["URI"]),
+                        lang=attrs.get("LANGUAGE") or "und",
+                        label=attrs.get("NAME") or attrs.get("LANGUAGE") or "Audio",
+                        group_id=attrs.get("GROUP-ID") or "",
+                        default=attrs.get("DEFAULT") == "YES",
+                        autoselect=attrs.get("AUTOSELECT") == "YES",
+                    )
+                )
         elif line.startswith("#EXT-X-STREAM-INF:"):
             attrs = _parse_attrs(line)
             uri = next((cand for cand in lines[index + 1:] if cand and not cand.startswith("#")), "")
@@ -97,17 +165,24 @@ def parse_hls_master(text: str, master_url: str) -> Tuple[List[HlsVariant], List
             label = _derive_label(width, height, name, bandwidth)
             variants.append(
                 HlsVariant(
-                    url=urljoin(master_url, uri),
+                    url=resolve_hls_uri(master_url, uri),
                     bandwidth=bandwidth,
                     width=width,
                     height=height,
                     label=label,
                     codecs=attrs.get("CODECS") or "",
                     frame_rate=fps,
+                    audio_group=attrs.get("AUDIO") or "",
                 )
             )
 
     variants.sort(key=lambda v: (v.height, v.bandwidth), reverse=True)
+    return variants, subtitles, audio_tracks
+
+
+def parse_hls_master(text: str, master_url: str) -> Tuple[List[HlsVariant], List[Dict[str, str]]]:
+    """Parse an HLS master playlist into sorted variants (best first) and subtitle tracks."""
+    variants, subtitles, _audio = parse_hls_master_full(text, master_url)
     return variants, subtitles
 
 

@@ -80,7 +80,7 @@ export const useLongPressLibraryStore = defineStore('long-press-library', () => 
         url: payload.url,
         title: payload.title,
         imageUrl: payload.imageUrl || '',
-        source: payload.source || 'french-manga',
+        source: payload.source || '',
       })
     } finally {
       busy.value = false
@@ -96,7 +96,7 @@ export const useLongPressLibraryStore = defineStore('long-press-library', () => 
         url: target.url,
         title: target.title,
         imageUrl: target.imageUrl || '',
-        source: target.source || 'french-manga',
+        source: target.source || '',
       })
       pendingRemove.value = null
     } finally {

@@ -9,7 +9,6 @@ from animelab.db.migrations import migrate, MIGRATIONS
 from animelab.services.downloads import preferences as download_preferences
 from animelab.services.downloads.manager import DownloadManagerService
 from animelab.services.network.proxy import proxy_service
-from animelab.services.sources.voiranime import voiranime_service
 
 
 @pytest.fixture
@@ -18,7 +17,6 @@ def database(tmp_path, monkeypatch):
     init_db(path)
     monkeypatch.setattr(settings, 'DATABASE_PATH', str(path))
     monkeypatch.setattr(proxy_service, 'selected_user_agent', 'Random (Rotator)')
-    monkeypatch.setattr(voiranime_service, 'default_server', 'auto')
     monkeypatch.setattr(DownloadManagerService, '_trigger_process_queue', lambda self: None)
     return path
 
@@ -32,7 +30,7 @@ def test_download_options_survive_a_new_manager(database):
     assert restored.max_concurrent_downloads == 2
     assert restored.global_speed_limit == 4096
     assert restored.plex_organization is True
-    assert restored.voiranime_default_server == voiranime_service.default_server == 'sibnet'
+    assert restored.default_server == 'sibnet'
     assert proxy_service.get_selected_user_agent() == 'Chrome'
 
 
@@ -45,7 +43,7 @@ def test_separate_speed_control_retains_other_options_and_persists_unlimited(dat
     assert restored.global_speed_limit == 0
     assert restored.max_concurrent_downloads == 2
     assert restored.plex_organization is True
-    assert restored.voiranime_default_server == 'sibnet'
+    assert restored.default_server == 'sibnet'
 
 
 @pytest.mark.parametrize('change', ['all', 'speed'])

@@ -435,18 +435,18 @@ async def test_media_policy_checks_every_redirect_even_when_source_cache_is_warm
         return response(url)
     service = transport(handle)
     if not streaming:
-        service.client().get('https://voir-anime.to/start')  # Shared cache populated without media policy.
+        service.client().get('https://allowed-source.example/start')  # Shared cache populated without media policy.
         visited.clear()
-    with patch.dict('os.environ', {'ANIMELAB_SHARED_WORKER': '1'}):
+    with patch.dict('os.environ', {'ANIMELAB_SHARED_WORKER': '1', 'ANIMELAB_MEDIA_DOMAINS': 'allowed-source.example'}):
         client = service.async_client(url_validator=validate_media_url)
         with pytest.raises(HTTPException) as error:
             if streaming:
-                async with client.stream('GET', 'https://voir-anime.to/start'):
+                async with client.stream('GET', 'https://allowed-source.example/start'):
                     pytest.fail('A forbidden destination must not be opened')
             else:
-                await client.get('https://voir-anime.to/start')
+                await client.get('https://allowed-source.example/start')
         assert error.value.status_code == 400
-    assert visited == ['https://voir-anime.to/start']
+    assert visited == ['https://allowed-source.example/start']
     assert all(state.leased == 0 for state in service._domains.values())
 
 

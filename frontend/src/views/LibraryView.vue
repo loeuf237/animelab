@@ -158,7 +158,7 @@
             <router-link
               :to="{
                 path: '/anime',
-                query: { url: fav.url, source: fav.source || 'french-manga' },
+                query: { url: fav.url, source: fav.source || '' },
               }"
               class="lib-list-link"
               @click="onCardLinkClick"
@@ -236,7 +236,7 @@
             <router-link
               :to="{
                 path: '/anime',
-                query: { url: fav.url, source: fav.source || 'french-manga' },
+                query: { url: fav.url, source: fav.source || '' },
               }"
               class="lib-card-link"
               @click="onCardLinkClick"
@@ -802,25 +802,7 @@ function inferSourceLang(source?: string | null): string {
   const raw = (source || '').trim().toLowerCase()
   const pkgMatch = raw.match(/animeextension\.([a-z]{2}(?:-[a-z0-9]+)?|all)\./)
   if (pkgMatch?.[1]) return pkgMatch[1]
-  if (
-    raw.includes('french') ||
-    raw.includes('voiranime') ||
-    raw.includes('voir-anime') ||
-    raw.includes('animesama') ||
-    raw.includes('anime-sama') ||
-    raw.includes('jetanime')
-  ) {
-    return 'fr'
-  }
-  if (
-    raw.includes('animepahe') ||
-    raw.includes('hianime') ||
-    raw.includes('aniwatch') ||
-    raw.includes('gogo') ||
-    raw.includes('youtube')
-  ) {
-    return 'en'
-  }
+  if (raw.includes('french')) return 'fr'
   return 'all'
 }
 
@@ -829,13 +811,13 @@ function sourceLangInfo(source?: string | null) {
 }
 
 function sourceDisplayName(source?: string | null): string {
-  const raw = (source || 'french-manga').trim()
+  const raw = (source || '').trim()
   const parts = raw.split('.')
   if (parts.length >= 4 && raw.includes('animeextension')) {
     const slug = parts[parts.length - 1] || raw
     return slug.charAt(0).toUpperCase() + slug.slice(1)
   }
-  return raw
+  return raw || '—'
 }
 
 function sourceShortTag(source?: string | null): string {
@@ -947,7 +929,7 @@ function onCardPointerDown(e: PointerEvent, fav: FavoriteItem) {
       url: fav.url,
       title: fav.title,
       imageUrl: fav.imageUrl || '',
-      source: fav.source || 'french-manga',
+      source: fav.source || '',
     })
   }, LONG_PRESS_MS)
 }

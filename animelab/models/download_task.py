@@ -164,7 +164,7 @@ class DownloadTaskEntity(Base):
     scheduledStartTime = Column(DateTime, nullable=True)
     createdAt = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     completedAt = Column(DateTime, nullable=True)
-    source = Column(String, default="french-manga")
+    source = Column(String, default="")
     verificationStatus = Column(String, default="UNVERIFIED", nullable=False)
     videoDuration = Column(Float, nullable=True)
     verifiedAt = Column(DateTime, nullable=True)
@@ -248,7 +248,7 @@ class DownloadTask:
         scheduledStartTime: Optional[datetime] = None,
         createdAt: Optional[datetime] = None,
         completedAt: Optional[datetime] = None,
-        source: str = "french-manga",
+        source: str = "",
         verificationStatus: str = "UNVERIFIED",
         videoDuration: Optional[float] = None,
         verifiedAt: Optional[datetime] = None,
