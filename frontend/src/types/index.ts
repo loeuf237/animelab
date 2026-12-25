@@ -212,7 +212,7 @@ export interface DownloadSettings {
   globalSpeedLimit: number
   plexOrganization?: boolean
   selectedUserAgent?: string
-  voiranimeDefaultServer?: string
+  defaultServer?: string
 }
 
 export interface DownloadStats {
@@ -319,10 +319,6 @@ export interface HomeFeedResponse {
   errors?: { source: string; message: string; url?: string; domain?: string }[]
   success: boolean
   latestReleases?: Record<string, AnimeResult[]>
-  latestFrenchManga?: AnimeResult[]
-  latestFrenchStream?: AnimeResult[]
-  latestVoirAnime?: AnimeResult[]
-  latestAnimePahe?: AnimeResult[]
   extensionsReleases?: Record<string, { name: string; releases: AnimeResult[] }>
   favorites: FavoriteItem[]
   recentHistory: HistoryItem[]

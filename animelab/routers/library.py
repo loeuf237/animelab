@@ -38,7 +38,7 @@ class AutoDownloadRequest(BaseModel):
 class FavoriteRequest(AutoDownloadRequest):
     title: str = ""
     imageUrl: str = ""
-    source: str = "french-manga"
+    source: str = ""
 
 
 # -------------------------------------------------------------------------
@@ -160,39 +160,6 @@ async def clear_history(
             pass
         dm.purge_private_task_artifacts(task)
     return {"success": True, "message": "Historique nettoyé"}
-
-# -------------------------------------------------------------------------
-# voiranime.cx API
-# -------------------------------------------------------------------------
-
-@router.get("/api/voiranime/search")
-async def search_voiranime(q: str = Query(...)):
-    from animelab.services.sources.voiranime import voiranime_service
-    return await voiranime_service.search_anime(q)
-
-@router.get("/api/voiranime/anime")
-async def get_voiranime_detail(url: str = Query(...)):
-    from animelab.services.sources.voiranime import voiranime_service
-    return await voiranime_service.get_anime_detail(url)
-
-@router.get("/api/voiranime/download-info")
-async def get_voiranime_download_info(
-    episodeUrl: str = Query(...),
-    server: Optional[str] = Query(None),
-    quality: Optional[str] = Query(None),
-):
-    from animelab.services.sources.voiranime import voiranime_service
-    return await asyncio.to_thread(
-        voiranime_service.extract_download_info,
-        episodeUrl,
-        preferred_server=server,
-        preferred_quality=quality,
-    )
-
-@router.get("/api/voiranime/qualities")
-async def get_voiranime_qualities(episodeUrl: str = Query(...)):
-    from animelab.services.sources.voiranime import voiranime_service
-    return await asyncio.to_thread(voiranime_service.extract_video_qualities, episodeUrl)
 
 # -------------------------------------------------------------------------
 # Système & Stockage API

@@ -34,8 +34,6 @@ from animelab.models.download_task import DownloadTask, DownloadStatus, ExportSt
 lazy from animelab.services.library.service import library_service
 lazy from animelab.services.downloads import preferences as download_preferences
 lazy from animelab.services.network.proxy import proxy_service
-lazy from animelab.services.sources.french_manga import scraping_service
-lazy from animelab.services.sources.voiranime import voiranime_service
 lazy from animelab.services.media.integrity import verification_service, VerificationResult
 lazy from animelab.services.extractors import extractor_registry
 lazy from animelab.services.subtitles.service import normalize_subtitles, subtitle_extension, subtitle_language
@@ -57,7 +55,7 @@ class DownloadManagerService:
         self.max_concurrent_downloads: int = settings.MAX_CONCURRENT_DOWNLOADS
         self.global_speed_limit: int = 0
         self.plex_organization: bool = False
-        self.voiranime_default_server: str = settings.VOIRANIME_DEFAULT_SERVER
+        self.default_server: str = "auto"
 
         self.tasks: Dict[str, DownloadTask] = {}
         self.task_order: List[str] = []
@@ -216,7 +214,7 @@ class DownloadManagerService:
     def _preferences(self):
         return dict(max_concurrent=self.max_concurrent_downloads, global_limit=self.global_speed_limit,
                     plex_org=self.plex_organization, user_agent=proxy_service.get_selected_user_agent(),
-                    default_server=self.voiranime_default_server)
+                    default_server=self.default_server)
 
     def _load_preferences(self):
         saved = download_preferences.load()
@@ -224,8 +222,7 @@ class DownloadManagerService:
             self.max_concurrent_downloads = saved['max_concurrent']
             self.global_speed_limit = saved['global_limit']
             self.plex_organization = bool(saved['plex_org'])
-            self.voiranime_default_server = saved['default_server']
-            voiranime_service.default_server = self.voiranime_default_server
+            self.default_server = saved['default_server']
             proxy_service.set_selected_user_agent(saved['user_agent'])
 
     def get_settings(self) -> Dict[str, Any]:
@@ -237,7 +234,7 @@ class DownloadManagerService:
             "plexOrganization": self.plex_organization,
             "selectedUserAgent": proxy_service.get_selected_user_agent(),
             "networkProfile": PROFILE,
-            "voiranimeDefaultServer": self.voiranime_default_server,
+            "defaultServer": self.default_server,
             "ffmpegAvailable": self.is_ffmpeg_available(),
             "proxy": proxy_service.get_proxy_settings(),
         }
@@ -248,25 +245,22 @@ class DownloadManagerService:
         global_limit: int,
         plex_org: bool,
         user_agent: Optional[str] = None,
-        voiranime_default_server: Optional[str] = None,
+        default_server: Optional[str] = None,
     ):
-        # Commit first: a failed write must not appear as a successful setting
-        # change, and a single transaction preserves all preferences together.
         values = self._preferences()
         values.update(max_concurrent=max(1, max_concurrent), global_limit=max(0, global_limit), plex_org=plex_org)
         if user_agent:
             values['user_agent'] = user_agent.strip() or 'Random (Rotator)'
-        if voiranime_default_server:
-            values['default_server'] = voiranime_default_server
+        if default_server:
+            values['default_server'] = default_server
         download_preferences.save(values)
         self.max_concurrent_downloads = values['max_concurrent']
         self.set_global_speed_limit(values['global_limit'], persist=False)
         self.plex_organization = plex_org
         if user_agent:
             proxy_service.set_selected_user_agent(user_agent)
-        if voiranime_default_server:
-            self.voiranime_default_server = voiranime_default_server
-            voiranime_service.default_server = voiranime_default_server
+        if default_server:
+            self.default_server = default_server
         self._trigger_process_queue()
 
     def set_global_speed_limit(self, limit_bytes_per_sec: int, *, persist=True):
@@ -413,7 +407,7 @@ class DownloadManagerService:
         download_subtitles: bool = False,
         selected_server: Optional[str] = None,
         selected_quality: Optional[str] = None,
-        source: str = "french-manga",
+        source: str = "",
         version: str = "",
         anime_url: str = "",
         output_profile: Optional[dict] = None,
@@ -426,7 +420,7 @@ class DownloadManagerService:
             return existing_task
         self._cancel_conflicted_paused_tasks(download_page_url, source)
         file_name = self._versioned_filename(file_name, version)
-        cache_key = f"{download_page_url}::{source}::{selected_server or self.voiranime_default_server}::{selected_quality or ''}"
+        cache_key = f"{download_page_url}::{source}::{selected_server or self.default_server}::{selected_quality or ''}"
         cached = self.resolved_info_cache.get(cache_key)
         if not cached and not (selected_server or selected_quality):
             cached = self.resolved_info_cache.get(download_page_url)
@@ -495,7 +489,7 @@ class DownloadManagerService:
         self.broadcast_update(task)
         return task
 
-    def start_batch_download(self, anime_name: str, episodes: List[Dict[str, Any]], source: str = "french-manga") -> List[DownloadTask]:
+    def start_batch_download(self, anime_name: str, episodes: List[Dict[str, Any]], source: str = "") -> List[DownloadTask]:
         # Validate the whole batch before allocating paths or queue entries.
         profiles = [snapshot(ep.get("outputProfile"), legacy_subtitles=str(ep.get("downloadSubtitles", "false")).lower() == "true") for ep in episodes]
         for profile in profiles:
@@ -543,7 +537,7 @@ class DownloadManagerService:
                         library_service.mark_as_downloaded(ep.get("animeUrl") or url, anime_name, ep_num, version)
                         continue
 
-                cache_key = f"{url}::{ep_source}::{sel_server or self.voiranime_default_server}::{sel_quality or ''}"
+                cache_key = f"{url}::{ep_source}::{sel_server or self.default_server}::{sel_quality or ''}"
                 cached = self.resolved_info_cache.get(cache_key)
                 if not cached and not (sel_server or sel_quality):
                     cached = self.resolved_info_cache.get(url)
@@ -565,7 +559,7 @@ class DownloadManagerService:
                 except Exception:
                     pass
 
-            cache_key = f"{url}::{ep_source}::{sel_server or self.voiranime_default_server}::{sel_quality or ''}"
+            cache_key = f"{url}::{ep_source}::{sel_server or self.default_server}::{sel_quality or ''}"
             cached = self.resolved_info_cache.get(cache_key)
             if not cached and not (sel_server or sel_quality):
                 cached = self.resolved_info_cache.get(url)

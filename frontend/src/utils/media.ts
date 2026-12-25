@@ -1,27 +1,28 @@
-export const PROXIED_IMAGE_HOSTS = [
-  'french-manga.net',
-  'fstream.net',
-  'fs016.lol',
-  'french-stream.net',
-  'voiranime.cx',
-  'voir-anime.to',
-  'voiranime.to',
-  'voiranime.io',
-  'voiranime.homes',
-  'animepahe.com',
-  'animepahe.org',
-  'animepahe.pw',
-  'animepahe.ru',
-  'animepahe.si',
-  'animepahe.su',
-  'kwik.cx',
-  'kwik.si',
-  'kwik.link',
-  'kwik.top',
-  'pahe.win',
-  'owocdn.top',
-  'kwikcdn.com',
-] as const
+const dynamicProxiedHosts = new Set<string>()
+
+export function registerProxiedHosts(hosts: Iterable<string | null | undefined>): void {
+  for (const raw of hosts) {
+    const clean = String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\.+/, '')
+    if (!clean) continue
+    if (clean.includes('://')) {
+      try {
+        const parsedHost = new URL(clean).hostname.toLowerCase()
+        if (parsedHost) dynamicProxiedHosts.add(parsedHost)
+      } catch {
+        /* ignore malformed URL */
+      }
+    } else {
+      dynamicProxiedHosts.add(clean)
+    }
+  }
+}
+
+export function clearProxiedHosts(): void {
+  dynamicProxiedHosts.clear()
+}
 
 export function isRemoteHttpUrl(url?: string | null): boolean {
   const trimmed = (url || '').trim()
@@ -40,7 +41,10 @@ export function needsImageProxy(url?: string | null): boolean {
   if (!isRemoteHttpUrl(url)) return false
   try {
     const host = new URL((url || '').trim()).hostname.toLowerCase()
-    return PROXIED_IMAGE_HOSTS.some((domain) => host === domain || host.endsWith('.' + domain))
+    for (const domain of dynamicProxiedHosts) {
+      if (host === domain || host.endsWith('.' + domain)) return true
+    }
+    return false
   } catch {
     return false
   }

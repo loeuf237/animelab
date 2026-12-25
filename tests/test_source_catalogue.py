@@ -1,7 +1,4 @@
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.sources.french_stream import french_stream_service
-from animelab.services.sources.french_manga import scraping_service
-from animelab.services.sources.voiranime import voiranime_service
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlparse
 
@@ -11,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from run import app
 from animelab.models.anime import AnimeResult
-from animelab.routers import anime as anime_router
 from animelab.services.sources.catalogue import SourceCatalogueService, CatalogueError
+from animelab.services.sources.registry import source_registry
 from animelab.services.network.http import VerificationRequired
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
@@ -51,30 +48,33 @@ def test_catalogue_preserves_source_failure_details(monkeypatch, endpoint, failu
 
 @pytest.fixture
 def providers(monkeypatch):
-    for service in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-        monkeypatch.setattr(service, 'search_anime', AsyncMock(return_value=[]))
+    alpha = SimpleNamespace(name='Alpha', lang='fr', base_url='https://alpha.example', search_anime=AsyncMock(return_value=[]))
+    beta = SimpleNamespace(name='Beta', lang='fr', base_url='https://beta.example', search_anime=AsyncMock(return_value=[]))
+    monkeypatch.setattr(source_registry, '_natives', {'alpha': alpha, 'beta': beta})
     monkeypatch.setattr(extension_service, 'get_enabled_container_sources', lambda: [])
     monkeypatch.setattr(extension_service, 'get_container_source_by_id', lambda sid: None)
     monkeypatch.setattr(seanime_service, 'get_enabled_sources', lambda: [])
     monkeypatch.setattr(seanime_service, 'get_source_by_id', lambda sid: None)
-    return TestClient(app)
+    return TestClient(app), alpha, beta
 
 
 def test_global_search_keeps_results_and_exposes_challenges(providers, monkeypatch):
-    challenge = VerificationRequired('https://voir-anime.to/?s=naruto')
-    voiranime_service.search_anime.side_effect = challenge
-    scraping_service.search_anime.return_value = [AnimeResult(id='1', title='Naruto', url='https://fm.example/1')]
-    response = providers.get('/api/search', params={'q': 'naruto', 'source': 'all', 'include_challenges': 'true'})
+    client, alpha, beta = providers
+    challenge = VerificationRequired('https://beta.example/?s=naruto')
+    beta.search_anime.side_effect = challenge
+    alpha.search_anime.return_value = [AnimeResult(id='1', title='Naruto', url='https://alpha.example/1')]
+    response = client.get('/api/search', params={'q': 'naruto', 'source': 'all', 'include_challenges': 'true'})
     assert response.status_code == 200
     data = response.json()
-    assert data['results'][0]['source'] == 'french-manga'
-    assert data['challenges'] == [{**challenge.to_dict(), 'source': 'voir-anime'}]
+    assert data['results'][0]['source'] == 'alpha'
+    assert data['challenges'] == [{**challenge.to_dict(), 'source': 'beta'}]
     assert not data['errors']
     # Legacy callers must receive a real error rather than an empty result set.
-    assert providers.get('/api/search?q=naruto&source=all').status_code == 409
+    assert client.get('/api/search?q=naruto&source=all').status_code == 409
 
 
 def test_targeted_search_challenge_and_cookie_validation_retry(providers, monkeypatch, tmp_path):
+    client, _, beta = providers
     from curl_cffi.requests import Cookies
     from animelab.services.network.http import SourceHTTPService
     from animelab.services.network.verification.browser import BrowserVerificationService
@@ -98,24 +98,28 @@ def test_targeted_search_challenge_and_cookie_validation_retry(providers, monkey
     async def search(q):
         response = await transport.async_client().get(url)
         return [AnimeResult(id='1', title=response.text, url='https://source.example/anime/1')]
-    monkeypatch.setattr(voiranime_service, 'search_anime', search)
+    monkeypatch.setattr(beta, 'search_anime', search)
     try:
-        initial = providers.get('/api/search?q=naruto&source=voir-anime&include_challenges=true').json()
+        initial = client.get('/api/search?q=naruto&source=beta&include_challenges=true').json()
         assert initial['challenges'][0]['domain'] == 'source.example' and not initial['results']
-        verified = providers.post('/api/network/verification/job/complete')
+        verified = client.post('/api/network/verification/job/complete')
         assert verified.status_code == 200 and verified.json()['domain'] == 'source.example'
-        retried = providers.get('/api/search?q=naruto&source=voir-anime&include_challenges=true').json()
+        retried = client.get('/api/search?q=naruto&source=beta&include_challenges=true').json()
         assert not retried['challenges'] and retried['results'][0]['title'] == 'Naruto'
     finally: transport.close()
 
 
 def test_unknown_source_does_not_search_another_catalogue(providers):
-    assert providers.get('/api/search?q=naruto&source=missing').status_code == 404
-    scraping_service.search_anime.assert_not_called()
+    client, alpha, _ = providers
+    assert client.get('/api/search?q=naruto&source=missing').status_code == 404
+    alpha.search_anime.assert_not_called()
 
 
 @pytest.fixture
 def catalogue(monkeypatch):
+    alpha = SimpleNamespace(name='Alpha', lang='fr', base_url='https://alpha.example', search_anime=AsyncMock(return_value=[]))
+    beta = SimpleNamespace(name='Beta', lang='fr', base_url='https://beta.example', search_anime=AsyncMock(return_value=[]))
+    monkeypatch.setattr(source_registry, '_natives', {'alpha': alpha, 'beta': beta})
     service = SourceCatalogueService()
     monkeypatch.setattr(extension_service, 'get_visible_extensions', lambda: [])
     monkeypatch.setattr(extension_service, 'get_enabled_container_sources', lambda: [])
@@ -132,40 +136,23 @@ def test_source_list_includes_compiled_extensions_only(catalogue, monkeypatch):
         {'pkg':'disabled','name':'Disabled','lang':'fr','recipe_json':'{}'},
     ])
     sources = catalogue.sources()
-    assert len(sources) == 6
-    assert any(s['id'] == 'french-stream' for s in sources)
+    assert len(sources) == 4
+    assert any(s['id'] == 'alpha' for s in sources)
     assert not any(s['id'] == 'available' for s in sources)
     assert next(s for s in sources if s['id'] == 'disabled')['isEnabled'] is False
     assert 'popular' in [v['id'] for v in next(s for s in sources if s['id'] == 'installed')['views']]
-    assert 'popular' not in [view['id'] for source in sources if source['id']=='french-manga' for view in source['views']]
+    assert 'popular' not in [view['id'] for source in sources if source['id']=='alpha' for view in source['views']]
 
 
 @pytest.mark.asyncio
 async def test_empty_search_does_not_request_the_site(catalogue, monkeypatch):
     fetch = AsyncMock()
-    search = AsyncMock()
     monkeypatch.setattr(catalogue, 'html', fetch)
-    monkeypatch.setattr(scraping_service, 'search_anime', search)
-    page = await catalogue.browse('french-manga', 'search')
+    alpha = source_registry.natives()['alpha']
+    page = await catalogue.browse('alpha', 'search')
     assert not page['results'] and page['nextCursor'] is None
     fetch.assert_not_called()
-    search.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_voiranime_combines_remote_genres_query_and_sort(catalogue, monkeypatch):
-    html = '<a href="/anime-genre/action/">Action</a><a href="/anime-genre/comedy/">Comedy</a><a href="https://private.example/genre/hack">External</a>'
-    requests = []
-    async def fetch(service, url, *args): requests.append(url); return html, url
-    monkeypatch.setattr(catalogue, 'html', fetch)
-    filters = await catalogue.filters('voir-anime')
-    assert len(filters['tags']) == 2
-    tags = [t['id'] for t in filters['tags']]
-    await catalogue.browse('voir-anime', 'popular', 'Naruto & Boruto', tags, 'views')
-    params = parse_qs(urlparse(requests[-1]).query)
-    assert params['s'] == ['Naruto & Boruto']
-    assert params['genre[]'] == ['action', 'comedy'] and params['op'] == ['AND']
-    assert params['m_orderby'] == ['views']
+    alpha.search_anime.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -190,10 +177,10 @@ async def test_recipe_popular_pagination_is_bound_to_criteria(catalogue, monkeyp
 
 @pytest.mark.asyncio
 async def test_filters_reject_unknown_ids_and_foreign_pagination(catalogue, monkeypatch):
-    fetch = AsyncMock(return_value=('<a href="/xfsearch/tagz/magic/">Magie</a>', 'https://w16.french-manga.net/'))
+    fetch = AsyncMock(return_value=('<a href="/xfsearch/tagz/magic/">Magie</a>', 'https://alpha.example/'))
     monkeypatch.setattr(catalogue, 'html', fetch)
     with pytest.raises(CatalogueError, match='Filtre inconnu'):
-        await catalogue.browse('french-manga', tags=['http://127.0.0.1/private'])
+        await catalogue.browse('alpha', tags=['http://127.0.0.1/private'])
     assert fetch.await_count == 1
     assert not catalogue.next_cursor('<a rel="next" href="http://127.0.0.1/private">Next</a>', 'https://source.example/', ('source',))
     assert not catalogue.next_cursor('<a rel="next" href="#">Next</a>', 'https://source.example/', ('source',))

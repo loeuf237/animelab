@@ -1,41 +1,12 @@
-"""Video extractor registry and host adapters loaded lazily via PEP 810."""
-lazy from . import (
-    base,
-    doodstream,
-    filemoon,
-    kwik,
-    lulustream,
-    mailru,
-    mp4upload,
-    registry,
-    sendvid,
-    sibnet,
-    streamtape,
-    unpacking,
-    uqload,
-    vidmoly,
-    voe,
-    ytdlp_fallback,
-)
+"""Generic video extractor registry and base abstractions (plugins loaded dynamically)."""
+lazy from . import base, registry, unpacking, ytdlp_fallback
 lazy from .base import BaseVideoExtractor, ExtractorResult, resolve_effective_user_agent
 lazy from .registry import ExtractorRegistry, extractor_registry
 
 __all__ = [
     "base",
-    "doodstream",
-    "filemoon",
-    "kwik",
-    "lulustream",
-    "mailru",
-    "mp4upload",
     "registry",
-    "sendvid",
-    "sibnet",
-    "streamtape",
     "unpacking",
-    "uqload",
-    "vidmoly",
-    "voe",
     "ytdlp_fallback",
     "BaseVideoExtractor",
     "ExtractorResult",

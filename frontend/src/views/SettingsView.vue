@@ -504,51 +504,8 @@
               </div>
             </div>
 
-            <!-- Sous-onglets sources -->
-            <div class="source-tabs-container">
-              <button
-                type="button"
-                class="source-tab-btn"
-                :class="{ active: activeSourceTab === 'voir-anime' }"
-                @click="activeSourceTab = 'voir-anime'"
-              >
-                <span>VoirAnime</span>
-                <span class="source-tab-badge">FR</span>
-              </button>
-
-              <button
-                type="button"
-                class="source-tab-btn"
-                :class="{ active: activeSourceTab === 'animepahe' }"
-                @click="activeSourceTab = 'animepahe'"
-              >
-                <span>AnimePahe</span>
-                <span class="source-tab-badge">VOST</span>
-              </button>
-
-              <button
-                type="button"
-                class="source-tab-btn"
-                :class="{ active: activeSourceTab === 'french-manga' }"
-                @click="activeSourceTab = 'french-manga'"
-              >
-                <span>French-Manga</span>
-                <span class="source-tab-badge">FR</span>
-              </button>
-
-              <button
-                type="button"
-                class="source-tab-btn"
-                :class="{ active: activeSourceTab === 'french-stream' }"
-                @click="activeSourceTab = 'french-stream'"
-              >
-                <span>French-Stream</span>
-                <span class="source-tab-badge">FR</span>
-              </button>
-            </div>
-
-            <!-- VoirAnime -->
-            <div v-show="activeSourceTab === 'voir-anime'" style="padding: 10px 0">
+            <!-- Réglage serveur vidéo par défaut & accès aux extensions -->
+            <div style="padding: 10px 0">
               <div class="setting-row-pro">
                 <div class="setting-meta-pro">
                   <label class="setting-title-pro" style="display: block; cursor: pointer">{{
@@ -559,53 +516,27 @@
                   </div>
                 </div>
                 <div class="setting-ctrl-pro">
-                  <select v-model="voiranimeDefaultServer" class="input-premium setting-select-pro">
-                    <option value="auto">{{ $t('ui.auto_default') }}</option>
-                    <option value="myTV">myTV (HLS)</option>
-                    <option value="stape">Streamtape (Direct MP4)</option>
-                    <option value="voe">VOE</option>
-                    <option value="fhd1">FHD1</option>
-                    <option value="moon">MOON</option>
-                  </select>
+                  <input
+                    v-model="defaultServer"
+                    type="text"
+                    class="input-premium setting-select-pro"
+                    placeholder="auto"
+                  />
                 </div>
               </div>
-            </div>
-
-            <!-- AnimePahe -->
-            <div
-              v-show="activeSourceTab === 'animepahe'"
-              style="padding: 28px 24px; text-align: center; color: var(--muted)"
-            >
-              <div style="font-weight: 600; color: var(--text); margin-bottom: 6px">
-                AnimePahe (Kwik Stream)
+              <div class="setting-row-pro">
+                <div class="setting-meta-pro">
+                  <div class="setting-title-pro">{{ $t('ui.extensions') }}</div>
+                  <div class="setting-desc-pro">
+                    {{ $t('ui.install_and_enable_third_party_extensions_to_add') }}
+                  </div>
+                </div>
+                <div class="setting-ctrl-pro">
+                  <router-link to="/extensions?ecosystem=native" class="btn btn-secondary">
+                    {{ $t('ui.manage_extensions') }}
+                  </router-link>
+                </div>
               </div>
-              <p>
-                {{ $t('ui.fast_compact_video_streams_no_additional_setting') }}
-              </p>
-            </div>
-
-            <!-- French-Manga -->
-            <div
-              v-show="activeSourceTab === 'french-manga'"
-              style="padding: 28px 24px; text-align: center; color: var(--muted)"
-            >
-              <div style="font-weight: 600; color: var(--text); margin-bottom: 6px">
-                French-Manga (Vidzy)
-              </div>
-              <p>{{ $t('ui.direct_vidzy_streams_with_synchronized_french_su') }}</p>
-            </div>
-
-            <!-- French-Stream -->
-            <div
-              v-show="activeSourceTab === 'french-stream'"
-              style="padding: 28px 24px; text-align: center; color: var(--muted)"
-            >
-              <div style="font-weight: 600; color: var(--text); margin-bottom: 6px">
-                French-Stream (fstream.net)
-              </div>
-              <p>
-                {{ $t('ui.movies_tv_series_and_anime_in_vf_vostfr_linked_w') }}
-              </p>
             </div>
           </section>
         </div>
@@ -1311,9 +1242,6 @@ const platformLabel = computed(() => {
   return parts.length ? parts.join(' · ') : 'web'
 })
 const isAndroidRuntime = computed(() => startupStore.snapshot?.runtime === 'android')
-const activeSourceTab = ref<'voir-anime' | 'animepahe' | 'french-manga' | 'french-stream'>(
-  'voir-anime',
-)
 
 const uaSelection = ref('Random (Rotator)')
 const customUa = ref('')
@@ -1323,7 +1251,7 @@ const maxConcurrentDownloads = ref(3)
 const globalSpeedKb = ref(0)
 const cpuAllocationPercent = ref(80)
 const hardwareAcceleration = ref(true)
-const voiranimeDefaultServer = ref('auto')
+const defaultServer = ref('auto')
 const ffmpegAvailable = ref(true)
 
 const detectedCpuCores = computed(() => {
@@ -1406,7 +1334,7 @@ function buildEditableSnapshot(): string {
     globalSpeedKb: globalSpeedKb.value,
     cpuAllocationPercent: cpuAllocationPercent.value,
     hardwareAcceleration: hardwareAcceleration.value,
-    voiranimeDefaultServer: voiranimeDefaultServer.value,
+    defaultServer: defaultServer.value,
     proxy: proxySettings.value,
   })
 }
@@ -1427,7 +1355,7 @@ function discardUnsavedChanges() {
     globalSpeedKb.value = prev.globalSpeedKb
     cpuAllocationPercent.value = prev.cpuAllocationPercent
     hardwareAcceleration.value = prev.hardwareAcceleration
-    voiranimeDefaultServer.value = prev.voiranimeDefaultServer
+    defaultServer.value = prev.defaultServer
     proxySettings.value = { ...prev.proxy }
   } catch {
     // ignore malformed snapshot
@@ -1469,7 +1397,7 @@ const mobileHubSections = computed(() => {
       id: 'sources' as SettingsTab,
       title: 'Sources',
       icon: Film,
-      summary: `${voiranimeDefaultServer.value} · VoirAnime · AnimePahe · French-Manga`,
+      summary: defaultServer.value || 'auto',
     },
     {
       id: 'storage' as SettingsTab,
@@ -1544,7 +1472,7 @@ const filteredSettingHits = computed(() => {
       tab: 'sources' as SettingsTab,
       icon: Film,
       title: t('ui.source_settings'),
-      subtitle: 'Sources · VoirAnime / French-Manga / AnimePahe',
+      subtitle: t('ui.source_settings'),
     },
     {
       id: 'storage_dir',
@@ -1599,7 +1527,7 @@ async function loadSettings() {
       maxConcurrentDownloads.value = dl.maxConcurrentDownloads || 3
       globalSpeedKb.value = dl.globalSpeedLimit ? Math.round(dl.globalSpeedLimit / 1024) : 0
       plexOrganization.value = Boolean(dl.plexOrganization)
-      voiranimeDefaultServer.value = dl.voiranimeDefaultServer || 'auto'
+      defaultServer.value = dl.defaultServer || 'auto'
       ffmpegAvailable.value = dl.ffmpegAvailable !== false
 
       const ua = dl.selectedUserAgent || 'Random (Rotator)'
@@ -1696,7 +1624,7 @@ async function saveAll() {
       globalSpeedLimit: globalBytes,
       plexOrganization: plexOrganization.value,
       selectedUserAgent: finalUa,
-      voiranimeDefaultServer: voiranimeDefaultServer.value,
+      defaultServer: defaultServer.value.trim() || 'auto',
     })
 
     await startupStore.save({

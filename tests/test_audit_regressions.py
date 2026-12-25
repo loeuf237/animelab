@@ -1,5 +1,5 @@
 from animelab.services.extensions.service import extension_service
-from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.registry import source_registry
 """Regressions for progress, episode identity, byte ranges and proxy redirects."""
 import importlib
 import socket
@@ -59,11 +59,18 @@ async def test_detail_restores_progress_flags(isolated_db, version):
     library_service.mark_as_watched(url, "Test", 1, version)
     detail = AnimeDetail(title="Test", url=url, version=version,
                          episodes=[Episode(number=1, title="One", version=version)])
+    fake_source = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://example.com",
+        domains=["example.com"],
+        get_anime_detail=AsyncMock(return_value=detail),
+    )
     with patch.object(anime, "is_safe_url", return_value=True), \
-         patch.object(scraping_service, "get_anime_detail", AsyncMock(return_value=detail)), \
+         patch.object(source_registry, "_natives", {"demo-source": fake_source}), \
          patch.object(anime.tmdb_service, "enrich_anime_detail", AsyncMock(return_value=detail)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None):
-        result = await anime.fetch_enriched_anime_detail(url)
+        result = await anime.fetch_enriched_anime_detail(url, source="demo-source")
     assert result["anime"]["episodes"][0]["isDownloaded"] is True
     assert result["anime"]["episodes"][0]["isWatched"] is True
     assert result["downloadedCount"] == result["watchedCount"] == 1
@@ -95,11 +102,18 @@ async def test_specific_unwatch_overrides_legacy_progress(isolated_db):
         Episode(number=1, title="One VF", version="VF"),
         Episode(number=1, title="One VOSTFR", version="VOSTFR"),
     ])
+    fake_source = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://example.com",
+        domains=["example.com"],
+        get_anime_detail=AsyncMock(return_value=detail),
+    )
     with patch.object(anime, "is_safe_url", return_value=True), \
-         patch.object(scraping_service, "get_anime_detail", AsyncMock(return_value=detail)), \
+         patch.object(source_registry, "_natives", {"demo-source": fake_source}), \
          patch.object(anime.tmdb_service, "enrich_anime_detail", AsyncMock(return_value=detail)), \
          patch.object(extension_service, "get_container_source_by_id", return_value=None):
-        result = await anime.fetch_enriched_anime_detail(url)
+        result = await anime.fetch_enriched_anime_detail(url, source="demo-source")
     assert result["anime"]["episodes"][0]["isWatched"] is True
     assert result["anime"]["episodes"][1]["isWatched"] is False
 

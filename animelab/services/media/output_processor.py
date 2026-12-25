@@ -22,6 +22,7 @@ from animelab.errors import SubtitleError
 from animelab.services.library.service import library_service
 from animelab.services.media.contracts import normalize_tracks
 from animelab.services.media.execution import MediaInterrupted
+from animelab.services.media.hls import resolve_hls_uri
 from animelab.services.media.output_profiles import OutputProfile
 from animelab.services.subtitles.service import (
     fetch_hls_webvtt,
@@ -375,10 +376,7 @@ class OutputProcessor:
                     continue
             url = row['url']
             url_path_lower = urlparse(url).path.lower()
-            if not is_safe_url(url) or (
-                url_path_lower.endswith('.mpd')
-                or (url_path_lower.endswith('.m3u8') and track.kind != 'subtitle')
-            ):
+            if not is_safe_url(url) or url_path_lower.endswith('.mpd'):
                 raise OutputError('Cette piste externe nécessite un transfert segmenté non encore disponible')
             limit = 10 * 1024 * 1024 if track.kind == 'subtitle' else 2 * 1024 ** 3
             headers = dict(row.get('headers') or {})
@@ -398,45 +396,109 @@ class OutputProcessor:
                     task.throttleStartTimeMs = 0
                     self.manager.broadcast_update(task)
                     client.event_hooks.setdefault('request', []).append(validate)
-                    async with client.stream('GET', url) as response:
-                        response.raise_for_status()
-                        if 'text/html' in response.headers.get('content-type', ''):
-                            raise OutputError('La piste reçue est une page HTML')
+                    if track.kind == 'audio' and url_path_lower.endswith('.m3u8'):
+                        pl_resp = await client.get(url)
+                        pl_resp.raise_for_status()
+                        pl_text = pl_resp.text
+                        if not pl_text.lstrip().startswith('#EXTM3U'):
+                            raise OutputError('Playlist audio HLS invalide')
+                        pl_base = str(pl_resp.url or url)
+                        seg_urls: list[str] = []
+                        seg_keys: list[tuple[str, bytes] | None] = []
+                        cur_key: tuple[str, bytes | None] | None = None
+                        seq_num = 0
+                        for raw_line in pl_text.splitlines():
+                            line = raw_line.strip()
+                            if line.startswith('#EXT-X-MEDIA-SEQUENCE:'):
+                                try:
+                                    seq_num = int(line.split(':', 1)[1].strip())
+                                except ValueError:
+                                    pass
+                            elif line.startswith('#EXT-X-KEY:'):
+                                import re as _re
+                                attrs = dict(_re.findall(r'(\w+)=("[^"\n]*"|[^,\n]*)', line.split(':', 1)[1]))
+                                method = attrs.get('METHOD', 'NONE')
+                                if method == 'NONE':
+                                    cur_key = None
+                                elif method == 'AES-128' and attrs.get('URI'):
+                                    k_url = resolve_hls_uri(pl_base, attrs['URI'].strip('"'))
+                                    iv = bytes.fromhex(attrs['IV'].removeprefix('0x').zfill(32)) if attrs.get('IV') else None
+                                    cur_key = (k_url, iv)
+                                else:
+                                    raise OutputError('Chiffrement audio HLS non pris en charge')
+                            elif line and not line.startswith('#'):
+                                seg_urls.append(resolve_hls_uri(pl_base, line))
+                                seg_keys.append((cur_key[0], cur_key[1] or seq_num.to_bytes(16, 'big')) if cur_key else None)
+                                seq_num += 1
+                        if not seg_urls:
+                            raise OutputError('Aucun segment audio trouvé dans la playlist HLS')
+                        key_cache: dict[str, bytes] = {}
                         size = 0
                         fingerprint = hashlib.sha256()
                         with staging.open('wb') as output:
-                            async for block in response.aiter_bytes(65536):
+                            for seg_url, seg_enc in zip(seg_urls, seg_keys):
                                 if task.paused or task.cancelled:
                                     raise MediaInterrupted('Récupération de piste interrompue')
-                                size += len(block)
+                                seg_resp = await client.get(seg_url)
+                                seg_resp.raise_for_status()
+                                seg_data = seg_resp.content
+                                if seg_enc is not None:
+                                    k_url, iv_bytes = seg_enc
+                                    k_bytes = key_cache.get(k_url)
+                                    if k_bytes is None:
+                                        kr = await client.get(k_url)
+                                        kr.raise_for_status()
+                                        k_bytes = kr.content
+                                        key_cache[k_url] = k_bytes
+                                    seg_data = media_tools.decrypt_aes_cbc(seg_data, k_bytes, iv_bytes)
+                                size += len(seg_data)
                                 if size > limit:
                                     raise OutputError('Piste externe trop volumineuse')
-                                output.write(block)
-                                fingerprint.update(block)
-                                await self.manager._apply_throttle(task, len(block))
+                                output.write(seg_data)
+                                fingerprint.update(seg_data)
+                                await self.manager._apply_throttle(task, len(seg_data))
                             output.flush()
                             os.fsync(output.fileno())
-                    if track.kind == 'subtitle' and size > 0:
-                        raw_bytes = staging.read_bytes()
-                        if is_hls_playlist(raw_bytes):
-                            vtt_text = await fetch_hls_webvtt(
-                                client,
-                                raw_bytes.decode('utf-8-sig', errors='replace'),
-                                url,
-                                headers=headers,
-                                cancel_check=lambda: bool(task.paused or task.cancelled),
-                            )
-                            if task.paused or task.cancelled:
-                                raise MediaInterrupted('Récupération de piste interrompue')
-                            merged_bytes = vtt_text.encode('utf-8')
-                            size = len(merged_bytes)
-                            if size > limit:
-                                raise OutputError('Piste externe trop volumineuse')
-                            fingerprint = hashlib.sha256(merged_bytes)
+                    else:
+                        async with client.stream('GET', url) as response:
+                            response.raise_for_status()
+                            if 'text/html' in response.headers.get('content-type', ''):
+                                raise OutputError('La piste reçue est une page HTML')
+                            size = 0
+                            fingerprint = hashlib.sha256()
                             with staging.open('wb') as output:
-                                output.write(merged_bytes)
+                                async for block in response.aiter_bytes(65536):
+                                    if task.paused or task.cancelled:
+                                        raise MediaInterrupted('Récupération de piste interrompue')
+                                    size += len(block)
+                                    if size > limit:
+                                        raise OutputError('Piste externe trop volumineuse')
+                                    output.write(block)
+                                    fingerprint.update(block)
+                                    await self.manager._apply_throttle(task, len(block))
                                 output.flush()
                                 os.fsync(output.fileno())
+                        if track.kind == 'subtitle' and size > 0:
+                            raw_bytes = staging.read_bytes()
+                            if is_hls_playlist(raw_bytes):
+                                vtt_text = await fetch_hls_webvtt(
+                                    client,
+                                    raw_bytes.decode('utf-8-sig', errors='replace'),
+                                    url,
+                                    headers=headers,
+                                    cancel_check=lambda: bool(task.paused or task.cancelled),
+                                )
+                                if task.paused or task.cancelled:
+                                    raise MediaInterrupted('Récupération de piste interrompue')
+                                merged_bytes = vtt_text.encode('utf-8')
+                                size = len(merged_bytes)
+                                if size > limit:
+                                    raise OutputError('Piste externe trop volumineuse')
+                                fingerprint = hashlib.sha256(merged_bytes)
+                                with staging.open('wb') as output:
+                                    output.write(merged_bytes)
+                                    output.flush()
+                                    os.fsync(output.fileno())
                 if size == 0:
                     raise OutputError('Piste externe vide')
                 extension = subtitle_extension(staging.read_bytes()) if track.kind == 'subtitle' else '.audio'

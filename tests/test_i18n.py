@@ -13,13 +13,8 @@ from animelab.services.i18n_service import (
 
 @pytest.fixture(autouse=True)
 def mock_source_feeds(monkeypatch):
-    from unittest.mock import AsyncMock
-    from animelab.services.sources.french_manga import scraping_service
-    from animelab.services.sources.voiranime import voiranime_service
-    from animelab.services.sources.animepahe import animepahe_service
-    from animelab.services.sources.french_stream import french_stream_service
-    for service in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-        monkeypatch.setattr(service, "get_latest_releases", AsyncMock(return_value=[]))
+    from animelab.services.sources.registry import source_registry
+    monkeypatch.setattr(source_registry, "_natives", {})
 
 @pytest.fixture(scope="module")
 def client():

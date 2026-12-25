@@ -269,56 +269,47 @@ async def test_hanime_search_and_detail():
 
 @pytest.mark.asyncio
 async def test_resolve_imported_video_stream():
-    """Vérifie la résolution de flux directs pour les hébergeurs embed vidéo (Vidmoly, Sibnet)."""
+    """Vérifie la résolution de flux directs via les extracteurs enregistrés (HLS et MP4)."""
     from animelab.services.downloads.manager import download_manager
+    from animelab.services.extractors.base import BaseVideoExtractor, ExtractorResult
+    from animelab.services.extractors.registry import extractor_registry
 
-    # Test Vidmoly/Ansembed
-    mock_html_vidmoly = """
-    <html><body><script>
-    var player = jwplayer("vplayer").setup({
-        sources: [{ file: "https://cdn.example.com/hls/master.m3u8" }]
-    });
-    </script></body></html>
-    """
-    with patch("animelab.services.extractors.base.source_http.async_client") as mock_client_ctx:
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.text = mock_html_vidmoly
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_resp
-        mock_client_ctx.return_value.__aenter__.return_value = mock_client
+    class StubHlsExtractor(BaseVideoExtractor):
+        name = "DemoHls"
+        domains = ["demo-hls.example"]
 
+        async def extract(self, url: str, referer=None, preferred_quality=None):
+            return ExtractorResult(
+                video_url="https://cdn.example.com/hls/master.m3u8",
+                server_name=self.name,
+            )
+
+    class StubMp4Extractor(BaseVideoExtractor):
+        name = "DemoMp4"
+        domains = ["demo-mp4.example"]
+
+        async def extract(self, url: str, referer=None, preferred_quality=None):
+            return ExtractorResult(
+                video_url="https://cdn.example.com/v/abcdef12345/123456.mp4",
+                server_name=self.name,
+            )
+
+    with patch.object(extractor_registry, "_loaded", True), \
+         patch.object(extractor_registry, "_extractors", [StubHlsExtractor(), StubMp4Extractor()]):
         with patch.object(download_manager, "estimate_hls_size", new_callable=AsyncMock) as mock_est:
             mock_est.return_value = 150_000_000
-            res = await download_manager.resolve_imported_video_stream("https://ansembed.net/embed-test.html")
+            res = await download_manager.resolve_imported_video_stream("https://demo-hls.example/embed-test.html")
             assert res is not None
             assert res["videoUrl"] == "https://cdn.example.com/hls/master.m3u8"
-            assert res["serverType"] == "Vidmoly"
+            assert res["serverType"] == "DemoHls"
             assert res["size"] == 150_000_000
-
-    # Test Sibnet
-    mock_html_sibnet = """
-    <html><body>
-    <script>
-    player.src([ { type: "video/mp4", src: "/v/abcdef12345/123456.mp4" } ]);
-    </script>
-    </body></html>
-    """
-    with patch("animelab.services.extractors.base.source_http.async_client") as mock_client_ctx:
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.text = mock_html_sibnet
-        mock_resp.headers = {}
-        mock_client = AsyncMock()
-        mock_client.get.return_value = mock_resp
-        mock_client_ctx.return_value.__aenter__.return_value = mock_client
 
         with patch.object(download_manager, "get_remote_file_size", new_callable=AsyncMock) as mock_sz:
             mock_sz.return_value = 250_000_000
-            res = await download_manager.resolve_imported_video_stream("https://video.sibnet.ru/shell.php?videoid=123456")
+            res = await download_manager.resolve_imported_video_stream("https://demo-mp4.example/shell.php?videoid=123456")
             assert res is not None
-            assert res["videoUrl"] == "https://video.sibnet.ru/v/abcdef12345/123456.mp4"
-            assert res["serverType"] == "Sibnet"
+            assert res["videoUrl"] == "https://cdn.example.com/v/abcdef12345/123456.mp4"
+            assert res["serverType"] == "DemoMp4"
             assert res["size"] == 250_000_000
 
 def test_download_task_source_propagation():

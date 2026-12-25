@@ -67,7 +67,7 @@ test('browser language detection respects explicit preferences and restricted st
   assert.equal(locale.resolveClientLanguage(), 'fr')
 })
 
-test('default source follows language until an explicit choice is saved', (t) => {
+test('default source defaults to all until an explicit choice is saved', (t) => {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const values = new Map()
   Object.defineProperty(globalThis, 'localStorage', {
@@ -85,14 +85,14 @@ test('default source follows language until an explicit choice is saved', (t) =>
   locale.language.value = 'en'
   setActivePinia(createPinia())
   const prefs = useSourcePreferences()
-  assert.equal(prefs.defaultSource, 'animepahe')
+  assert.equal(prefs.defaultSource, 'all')
   locale.language.value = 'fr'
-  assert.equal(prefs.defaultSource, 'french-manga')
-  prefs.setDefault('voir-anime')
+  assert.equal(prefs.defaultSource, 'all')
+  prefs.setDefault('custom-source')
   locale.language.value = 'en'
-  assert.equal(prefs.defaultSource, 'voir-anime')
+  assert.equal(prefs.defaultSource, 'custom-source')
   setActivePinia(createPinia())
-  assert.equal(useSourcePreferences().defaultSource, 'voir-anime')
+  assert.equal(useSourcePreferences().defaultSource, 'custom-source')
 })
 
 test('English covers labels, parameterized notifications and genuine decoder failures', () => {

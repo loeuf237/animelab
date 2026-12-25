@@ -31,8 +31,8 @@ test('Seanime ecosystem tab manages marketplaces, streaming providers, config, d
       repositories = [
         {
           id: 1,
-          url: 'https://raw.githubusercontent.com/Bas1874/Seanime-Marketplace/refs/heads/main/Marketplace/Main.json',
-          name: 'Bas1874/Seanime-Marketplace',
+          url: 'https://example.org/seanime-marketplace/Main.json',
+          name: 'Demo Seanime Marketplace',
           kind: 'marketplace',
           is_active: true,
           extension_count: 2,
@@ -43,7 +43,7 @@ test('Seanime ecosystem tab manages marketplaces, streaming providers, config, d
         {
           id: 101,
           repo_id: 1,
-          repo_name: 'Bas1874/Seanime-Marketplace',
+          repo_name: 'Demo Seanime Marketplace',
           ext_id: 'demo-stream',
           source_id: null,
           name: 'Demo Stream FR',
@@ -88,7 +88,7 @@ test('Seanime ecosystem tab manages marketplaces, streaming providers, config, d
         {
           id: 102,
           repo_id: 1,
-          repo_name: 'Bas1874/Seanime-Marketplace',
+          repo_name: 'Demo Seanime Marketplace',
           ext_id: 'demo-manga',
           source_id: null,
           name: 'Demo Manga Reader',
@@ -204,8 +204,11 @@ test('Seanime ecosystem tab manages marketplaces, streaming providers, config, d
   await expect(page).toHaveURL(/ecosystem=seanime/)
   await expect(page.getByTestId('seanime-engine-badge')).toContainText('mini-racer')
 
-  // Import Bas1874 marketplace via 1-click preset button
-  await page.getByTestId('seanime-import-bas1874-btn').click()
+  // Import a custom Seanime marketplace URL via the form
+  await page
+    .getByTestId('seanime-repo-url-input')
+    .fill('https://example.org/seanime-marketplace/Main.json')
+  await page.getByTestId('seanime-import-repo-btn').click()
   await expect(page.getByTestId('seanime-ext-demo-stream')).toBeVisible()
 
   // Install streaming provider

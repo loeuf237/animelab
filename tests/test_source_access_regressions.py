@@ -1,46 +1,39 @@
-from animelab.services.extensions.service import extension_service
 """Source failures must remain distinguishable from a successful empty catalogue."""
-import asyncio
 from unittest.mock import AsyncMock
 from types import SimpleNamespace
 
 import httpx
 import pytest
-from bs4 import BeautifulSoup
 
 from animelab.models.anime import AnimeResult
 from animelab.routers import anime as router
+from animelab.services.extensions.service import extension_service
 from animelab.services.network.http import VerificationRequired
-from animelab.services.sources.voiranime import voiranime_service
-from animelab.services.sources.animepahe import animepahe_service
-from animelab.services.sources.french_stream import french_stream_service
-from animelab.services.sources.french_manga import scraping_service
+from animelab.services.sources.registry import source_registry
 from animelab.services.extensions.aniyomi.container import AniyomiContainerSource
 from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('original', [voiranime_service, animepahe_service, scraping_service])
-async def test_empty_cache_refresh_runs_once_and_returns_first_results(original):
-    service = object.__new__(type(original))
-    service.latest_cache, service.last_cache_time, service.is_refreshing = [], 0, False
-    service.base_url = "https://cache-source.example"
-    async def refresh():
-        await asyncio.sleep(0)
-        service.latest_cache = [AnimeResult(id='one', title='One', url='https://source.example/one')]
-    service.refresh_cache = AsyncMock(side_effect=refresh)
-    results = await asyncio.gather(*(service.get_latest_releases() for _ in range(3)))
-    assert all(result[0].title == 'One' for result in results)
-    service.refresh_cache.assert_awaited_once()
-    assert not service.is_refreshing
-
-
-@pytest.mark.asyncio
 async def test_home_feed_reports_protections_and_loads_more_than_four_extensions(monkeypatch):
-    for service in (scraping_service, voiranime_service, animepahe_service, french_stream_service):
-        monkeypatch.setattr(service, 'get_latest_releases', AsyncMock(return_value=[]))
-    challenge = VerificationRequired('https://animepahe.pw/api?m=airing')
-    animepahe_service.get_latest_releases.side_effect = challenge
+    challenge = VerificationRequired('https://blocked-native.example/api?m=airing')
+    blocked_native = SimpleNamespace(
+        name='BlockedNative',
+        lang='en',
+        base_url='https://blocked-native.example',
+        get_latest_releases=AsyncMock(side_effect=challenge),
+    )
+    ok_native = SimpleNamespace(
+        name='OkNative',
+        lang='fr',
+        base_url='https://ok-native.example',
+        get_latest_releases=AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        source_registry,
+        '_natives',
+        {'ok-native': ok_native, 'blocked-native': blocked_native},
+    )
     extensions = [SimpleNamespace(pkg=f'ext{i}', name=f'Extension {i}', base_url=f'https://ext{i}.example',
         get_latest_releases=AsyncMock(return_value=[AnimeResult(id=str(i),title=f'Anime {i}',url=f'https://ext{i}.example/anime')])) for i in range(6)]
     extensions[1].get_latest_releases.side_effect = VerificationRequired('https://ext1.example/latest')
@@ -50,17 +43,10 @@ async def test_home_feed_reports_protections_and_loads_more_than_four_extensions
     monkeypatch.setattr(router.library_service, 'get_history', lambda: [])
     feed = await router.api_home_feed()
     assert feed['latestReleases']['ext5'][0]['title'] == 'Anime 5'
-    assert {item['source'] for item in feed['challenges']} == {'animepahe', 'ext1'}
+    assert {item['source'] for item in feed['challenges']} == {'blocked-native', 'ext1'}
     assert feed['challenges'][0]['url'] == challenge.url
     assert feed['errors'][0]['source'] == 'ext2'
     assert all(ext.get_latest_releases.await_count == 1 for ext in extensions)
-
-
-@pytest.mark.asyncio
-async def test_animepahe_search_does_not_swallow_request_failure(monkeypatch):
-    monkeypatch.setattr(animepahe_service, '_fetch_api', AsyncMock(side_effect=ValueError('Invalid API response')))
-    with pytest.raises(ValueError, match='Invalid API'):
-        await animepahe_service.search_anime('One Piece')
 
 
 @pytest.mark.asyncio
@@ -74,29 +60,6 @@ async def test_extension_request_failure_is_not_an_empty_catalogue(monkeypatch):
     monkeypatch.setattr(aniyomi_container.source_http, 'async_client', lambda **kwargs: Context())
     with pytest.raises(httpx.ConnectError):
         await source.get_latest_releases()
-
-
-def test_voiranime_current_madara_cards_prefer_title_and_lazy_image():
-    html = '''<div class="page-listing-item"><div class="row">
-      <div class="page-item-detail video"><div class="item-thumb"><a href="/anime/one/" title="One"><img src="placeholder.svg" data-src="/one.jpg"></a></div>
-        <div class="item-summary"><div class="post-title font-title"><h3 class="h5"><a href="/anime/one/">One</a></h3></div><div class="list-chapter"><div class="chapter-item"><span class="chapter"><a class="btn-link" href="/anime/one/one-01-vostfr/">01</a></span></div></div></div></div>
-      <div class="page-item-detail video"><div class="post-title"><h3 class="h5"><a href="/anime/two-vf/">Two (VF)</a></h3></div></div>
-    </div></div>'''
-    results = voiranime_service.parse_cards(html)
-    assert [item.title for item in results] == ['One', 'Two (VF)']
-    assert results[0].imageUrl.endswith('/one.jpg')
-    assert results[0].episodeInfo == 'Ep 01'
-    assert results[1].version == 'VF'
-
-
-@pytest.mark.asyncio
-async def test_voiranime_chapter_dropdown_and_current_player_scripts():
-    soup = BeautifulSoup('''<select class="single-chapter-select"><option data-redirect="/anime/one/one-02-vostfr/">02</option><option data-redirect="/anime/one/one-01-vostfr/">01</option></select>''', 'html.parser')
-    episodes = await voiranime_service.fetch_episodes('https://voiranime.cx/anime/one/', soup)
-    assert [ep.number for ep in episodes] == [1, 2]
-    assert all(ep.playerUrl.startswith('https://voiranime.cx/anime/one/') for ep in episodes)
-    html = '''<script>const thisChapterSources = {"LECTEUR myTV":"<iframe data-src=\\"https://voembed.net/embed-1.html\\"></iframe>"} ;</script>'''
-    assert voiranime_service._parse_episode_sources(html)['myTV'] == 'https://voembed.net/embed-1.html'
 
 
 def test_manual_retry_keeps_blocked_state_until_transport_accepts(monkeypatch):
@@ -134,18 +97,3 @@ async def test_imported_voiranime_old_recipe_reads_current_cards(monkeypatch):
     assert '.page-item-detail.video' in legacy.recipe.popular_selector
     custom = AniyomiContainerSource(SourceRecipe(pkg='custom.voiranime', base_url=source.base_url, latest_selector='.custom-card'))
     assert custom.recipe.latest_selector == '.custom-card'
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('original', [voiranime_service, animepahe_service, scraping_service])
-async def test_known_protection_is_reported_even_with_a_fresh_cache(original, monkeypatch):
-    import time
-    from animelab.services.network.http import source_http
-    service = object.__new__(type(original))
-    service.base_url = 'https://source.example'
-    service.latest_cache = [AnimeResult(id='old',title='Cached anime',url='https://source.example/old')]
-    service.last_cache_time = time.time()
-    monkeypatch.setattr(source_http, 'state', lambda url: SimpleNamespace(blocked_url='https://source.example/blocked'))
-    with pytest.raises(VerificationRequired) as error:
-        await service.get_latest_releases()
-    assert error.value.url == 'https://source.example/blocked'

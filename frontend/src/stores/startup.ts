@@ -276,7 +276,7 @@ export const useStartupStore = defineStore('startup', () => {
       installing.value = false
     }
   }
-  async function installUpdate(url?: string, targetFlavor?: 'full' | 'standard') {
+  async function installUpdate(url?: string, targetFlavor?: 'full' | 'standard' | 'core') {
     installing.value = true
     error.value = ''
     try {

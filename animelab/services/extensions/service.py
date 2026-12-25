@@ -113,7 +113,7 @@ class ExtensionService:
 
         repo_name = str(metadata.get('name') or repo_name)
         # Racine relative pour les APKs
-        # Ex: https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json -> https://raw.githubusercontent.com/yuzono/anime-repo/repo/apk/
+        # Ex: https://example.org/repo/index.min.json -> https://example.org/repo/apk/
         repo_base = clean_url.rsplit("/", 1)[0]
         apk_base_dir = f"{repo_base}/apk"
 

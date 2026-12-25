@@ -146,8 +146,20 @@ async def test_episode_recipe_js_array_extraction():
         assert detail.episodes[1].number == 2
         assert detail.episodes[1].playerUrl.startswith("https://video.sibnet.ru/shell.php?videoid=222")
 
-    # Test sources d'un épisode direct
-    sources = await container.get_episode_sources("https://video.sibnet.ru/shell.php?videoid=111")
+    # Test sources d'un épisode direct (extracteur enregistré dynamiquement)
+    from animelab.services.extractors.base import BaseVideoExtractor
+    from animelab.services.extractors.registry import extractor_registry
+
+    class StubSibnet(BaseVideoExtractor):
+        name = "Sibnet"
+        domains = ["sibnet.ru"]
+
+        async def extract(self, url, referer=None, preferred_quality=None):
+            return None
+
+    with patch.object(extractor_registry, "_loaded", True), \
+         patch.object(extractor_registry, "_extractors", [StubSibnet()]):
+        sources = await container.get_episode_sources("https://video.sibnet.ru/shell.php?videoid=111")
     assert len(sources) == 1
     assert sources[0]["server"] == "Sibnet"
     assert sources[0]["url"].startswith("https://video.sibnet.ru/shell.php?videoid=111")
@@ -247,17 +259,29 @@ async def test_animesama_inline_lien_bdd_and_oe_panneau_resolution():
                 return json.dumps({"u": "https://movearnpre.com/embed/dead.html"})
         return ""
 
-    with patch.object(container, "_fetch_html", side_effect=fake_fetch):
-        detail = await container.get_anime_detail("https://anime-sama.to/catalogue/kpop-demon-hunter/film/vostfr/")
-        assert detail is not None
-        assert detail.title == "Kpop Demon Hunter — Film"
-        assert len(detail.episodes) == 1
-        assert "l=87071" in detail.episodes[0].playerUrl.split("#", 1)[0]
+    from animelab.services.extractors.base import BaseVideoExtractor
+    from animelab.services.extractors.registry import extractor_registry
 
-        sources = await container.get_episode_sources(detail.episodes[0].playerUrl)
-        assert len(sources) == 2
-        assert sources[0]["url"] == "https://ansembed.net/embed-z7afc32pdkcf.html"
-        assert sources[0]["server"] == "Vidmoly"
+    class StubVidmoly(BaseVideoExtractor):
+        name = "Vidmoly"
+        domains = ["ansembed.net"]
+
+        async def extract(self, url, referer=None, preferred_quality=None):
+            return None
+
+    with patch.object(extractor_registry, "_loaded", True), \
+         patch.object(extractor_registry, "_extractors", [StubVidmoly()]):
+        with patch.object(container, "_fetch_html", side_effect=fake_fetch):
+            detail = await container.get_anime_detail("https://anime-sama.to/catalogue/kpop-demon-hunter/film/vostfr/")
+            assert detail is not None
+            assert detail.title == "Kpop Demon Hunter — Film"
+            assert len(detail.episodes) == 1
+            assert "l=87071" in detail.episodes[0].playerUrl.split("#", 1)[0]
+
+            sources = await container.get_episode_sources(detail.episodes[0].playerUrl)
+            assert len(sources) == 2
+            assert sources[0]["url"] == "https://ansembed.net/embed-z7afc32pdkcf.html"
+            assert sources[0]["server"] == "Vidmoly"
 
 
 @pytest.mark.asyncio

@@ -260,7 +260,7 @@ async def test_archive_selection_confirmation_persistence_and_actual_mkv(output_
     assert task.status == DownloadStatus.COMPLETED, task.error
     streams = reference.probe(task.savePath)['streams']
     subs = [stream for stream in streams if stream['codec_type'] == 'subtitle']
-    assert len(subs) == 1 and subs[0]['tags']['title'] == 'Import français' and subs[0]['tags']['language'] == 'fra'
+    assert len(subs) == 1 and subs[0]['tags']['title'] == 'Import français' and subs[0]['tags']['language'] in ('fra', 'fre')
     assert not requests
 
 

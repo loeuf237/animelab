@@ -96,7 +96,7 @@
   "ext_filter_fr": "Francese",
   "ext_filter_multi": "Multi",
   "ext_filter_placeholder": "Filtra un'estensione...",
-  "ext_header_sub": "Importa repository di estensioni compatibili (Yuzono, Keiyoushi, ecc.) e abilita selettivamente le fonti anime.",
+  "ext_header_sub": "Importa repository di estensioni compatibili e abilita selettivamente le sorgenti che preferisci.",
   "ext_header_title": "Repository ed estensioni Aniyomi",
   "ext_import_btn": "Importa repository",
   "ext_recommended_repos": "Repository consigliati:",

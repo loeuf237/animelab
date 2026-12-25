@@ -4,7 +4,7 @@
 -dontobfuscate
 
 # Python resolves these names and methods with java.jclass, outside R8's call graph.
--keep class com.animan.app.BuildConfig { public static boolean EXTENSION_RUNTIME_ENABLED; public static java.lang.String DISTRIBUTION_FLAVOR; public static java.lang.String RELEASE_VERSION; }
+-keep class com.animan.app.BuildConfig { public static boolean EXTENSION_RUNTIME_ENABLED; public static boolean CORE_EDITION; public static java.lang.String DISTRIBUTION_FLAVOR; public static java.lang.String RELEASE_VERSION; }
 -keep class com.animan.app.MediaBridge { *; }
 -keep class com.animan.app.CryptoBridge { *; }
 -keep class com.animan.app.NativeHooks { *; }
@@ -13,6 +13,7 @@
 -keep class com.animan.app.ExtensionBridge { *; }
 -keep class com.animan.app.ExtensionResponsePipe { *; }
 -keep class com.animan.app.ExtensionInstallReceiver { *; }
+-keep class com.animan.app.DownloadNotificationReceiver { *; }
 -keep class com.animan.app.SeanimeJsBridge { *; }
 -keepclassmembers class com.animan.app.SeanimeJsBridge$* { @android.webkit.JavascriptInterface <methods>; }
 -keep class com.animan.app.NativeUiBridge { *; }

@@ -12,6 +12,7 @@ import time
 from urllib.parse import urljoin, urlsplit
 
 from animelab.media.policy import validate_media_url
+from animelab.services.media.hls import resolve_hls_uri
 
 
 def prioritize_candidates(candidates, server=None, quality=None):
@@ -78,7 +79,7 @@ class ExtensionMedia:
         if '#EXT-X-CONTENT-STEERING:' in text:
             raise ValueError('Le pilotage externe HLS n’est pas encore pris en charge.')
         def child(relative):
-            absolute = urljoin(final_url, relative)
+            absolute = resolve_hls_uri(final_url, relative)
             headers = resource.headers
             if self.origin(absolute) != self.origin(resource.url):
                 headers = {k: v for k, v in headers.items() if k.lower() not in ('authorization', 'cookie', 'origin')}

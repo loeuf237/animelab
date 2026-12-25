@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from fastapi.testclient import TestClient
@@ -5,6 +6,7 @@ from pathlib import Path
 
 from run import app
 from animelab.models.anime import AnimeDetail, Episode, AnimeResult
+from animelab.services.sources.registry import source_registry
 
 @pytest.fixture
 def client():
@@ -51,22 +53,27 @@ async def test_api_anime_detail_success(client):
         ],
     )
 
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        domains=["demo-source.example"],
+        get_anime_detail=AsyncMock(return_value=mock_detail),
+    )
     with patch("animelab.services.extensions.service.extension_service.get_container_source_by_id", return_value=None):
-        with patch("animelab.services.sources.french_manga.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
-            mock_get.return_value = mock_detail
-
+        with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
             resp = client.get(
                 "/api/anime/detail",
                 params={
-                    "url": "https://french-manga.net/anime/solo-leveling",
-                    "source": "french-manga",
+                    "url": "https://demo-source.example/anime/solo-leveling",
+                    "source": "demo-source",
                 },
             )
 
             assert resp.status_code == 200
             data = resp.json()
             assert data["success"] is True
-            assert data["source"] == "french-manga"
+            assert data["source"] == "demo-source"
             assert data["anime"]["title"] == "Solo Leveling"
             assert data["totalEpisodes"] == 2
             assert len(data["anime"]["episodes"]) == 2
@@ -78,14 +85,19 @@ async def test_api_anime_detail_success(client):
 
 @pytest.mark.asyncio
 async def test_api_anime_detail_not_found(client):
-    with patch("animelab.services.sources.french_manga.scraping_service.get_anime_detail", new_callable=AsyncMock) as mock_get:
-        mock_get.return_value = None
-
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        domains=["demo-source.example"],
+        get_anime_detail=AsyncMock(return_value=None),
+    )
+    with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
         resp = client.get(
             "/api/anime/detail",
             params={
-                "url": "https://french-manga.net/anime/introuvable",
-                "source": "french-manga",
+                "url": "https://demo-source.example/anime/introuvable",
+                "source": "demo-source",
             },
         )
         assert resp.status_code == 404
@@ -97,35 +109,40 @@ async def test_api_home_feed(client):
         AnimeResult(
             id="1",
             title="Dandadan",
-            url="https://french-manga.net/anime/dandadan",
-            imageUrl="https://french-manga.net/dandadan.jpg",
+            url="https://demo-source.example/anime/dandadan",
+            imageUrl="https://demo-source.example/dandadan.jpg",
             episodeInfo="Épisode 01",
-            source="french-manga",
+            source="demo-source",
         )
     ]
 
-    with patch("animelab.services.sources.french_manga.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
-        with patch("animelab.services.sources.voiranime.voiranime_service.get_latest_releases", new_callable=AsyncMock) as m_va:
-            with patch("animelab.services.sources.animepahe.animepahe_service.get_latest_releases", new_callable=AsyncMock) as m_ap:
-                with patch("animelab.services.sources.french_stream.french_stream_service.get_latest_releases", new_callable=AsyncMock) as m_fs:
-                    m_fm.return_value = mock_releases
-                    m_va.return_value = []
-                    m_ap.return_value = []
-                    m_fs.return_value = []
-
-                    resp = client.get("/api/home/feed")
-                    assert resp.status_code == 200
-                    data = resp.json()
-                    assert data["success"] is True
-                    assert len(data["latestFrenchManga"]) == 1
-                    assert data["latestFrenchManga"][0]["title"] == "Dandadan"
-                    assert "favorites" in data
-                    assert "enabledExtensions" in data
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        get_latest_releases=AsyncMock(return_value=mock_releases),
+    )
+    with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
+        resp = client.get("/api/home/feed")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is True
+        assert len(data["latestReleases"]["demo-source"]) == 1
+        assert data["latestReleases"]["demo-source"][0]["title"] == "Dandadan"
+        assert "favorites" in data
+        assert "enabledExtensions" in data
 
 
 @pytest.mark.asyncio
 async def test_api_home_summary_skips_remote_scraping(client):
-    with patch("animelab.services.sources.french_manga.scraping_service.get_latest_releases", new_callable=AsyncMock) as m_fm:
+    m_demo = AsyncMock(return_value=[])
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        get_latest_releases=m_demo,
+    )
+    with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
         resp = client.get("/api/home/summary")
         assert resp.status_code == 200
         data = resp.json()
@@ -135,7 +152,7 @@ async def test_api_home_summary_skips_remote_scraping(client):
         assert "enabledNativeSources" in data
         assert "enabledExtensions" in data
         assert "cachedReleases" in data
-        m_fm.assert_not_called()
+        m_demo.assert_not_called()
 
 @pytest.mark.asyncio
 async def test_api_source_feed(client):
@@ -143,21 +160,25 @@ async def test_api_source_feed(client):
         AnimeResult(
             id="1",
             title="Bleach TYBW",
-            url="https://voir-anime.to/anime/bleach",
-            imageUrl="https://voir-anime.to/bleach.jpg",
+            url="https://demo-source.example/anime/bleach",
+            imageUrl="https://demo-source.example/bleach.jpg",
             episodeInfo="Épisode 27",
-            source="voir-anime",
+            source="demo-source",
         )
     ]
 
-    with patch("animelab.services.sources.voiranime.voiranime_service.get_latest_releases", new_callable=AsyncMock) as mock_va:
-        mock_va.return_value = mock_releases
-
-        resp = client.get("/api/sources/voir-anime/feed")
+    demo_src = SimpleNamespace(
+        name="DemoSource",
+        lang="fr",
+        base_url="https://demo-source.example",
+        get_latest_releases=AsyncMock(return_value=mock_releases),
+    )
+    with patch.object(source_registry, "_natives", {"demo-source": demo_src}):
+        resp = client.get("/api/sources/demo-source/feed")
         assert resp.status_code == 200
         data = resp.json()
         assert data["success"] is True
-        assert data["source"] == "voir-anime"
+        assert data["source"] == "demo-source"
         assert len(data["releases"]) == 1
         assert data["releases"][0]["title"] == "Bleach TYBW"
 

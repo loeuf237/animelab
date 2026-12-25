@@ -3,10 +3,9 @@ from dataclasses import dataclass
 import time
 import asyncio
 from pathlib import Path
-from animelab.core.diagnostics import telemetry,domain
-from typing import Protocol, runtime_checkable
 from urllib.parse import urlparse
 
+from animelab.core.diagnostics import telemetry, domain
 from animelab.errors import APIProblem
 from animelab.models.anime import AnimeResult, AnimeDetail
 from animelab.ports.source import SourceProvider
@@ -14,8 +13,8 @@ from animelab.services.extensions.aniyomi.dex_parser import SourceRecipe
 
 
 def source_identity(service, fallback):
-    value=getattr(service,'source_id',None)
-    return value if isinstance(value,str) and value else fallback
+    value = getattr(service, 'source_id', None)
+    return value if isinstance(value, str) and value else fallback
 
 
 @dataclass(frozen=True)
@@ -29,8 +28,13 @@ class SourceCapabilities:
     multi_tags: bool = False
 
     def views(self) -> list[dict[str, str]]:
-        labels = {'latest': 'Dernières sorties', 'popular': 'Populaires',
-                  'featured': 'Coups de cœur', 'catalogue': 'Catalogue', 'search': 'Recherche'}
+        labels = {
+            'latest': 'Dernières sorties',
+            'popular': 'Populaires',
+            'featured': 'Coups de cœur',
+            'catalogue': 'Catalogue',
+            'search': 'Recherche',
+        }
         return [{'id': mode, 'label': label} for mode, label in labels.items() if getattr(self, mode)]
 
 
@@ -53,11 +57,11 @@ class RegisteredSource:
 
     async def search_anime(self, query: str) -> list[AnimeResult]:
         self.require('search')
-        return self._identify(await self.observe("search",self.service.search_anime(query)))
+        return self._identify(await self.observe("search", self.service.search_anime(query)))
 
     async def get_latest_releases(self) -> list[AnimeResult]:
         self.require('latest')
-        return self._identify(await self.observe("latest",self.service.get_latest_releases()))
+        return self._identify(await self.observe("latest", self.service.get_latest_releases()))
 
     async def get_popular_anime(self, page: int = 1) -> list[AnimeResult]:
         self.require('popular')
@@ -68,40 +72,60 @@ class RegisteredSource:
 
     async def get_anime_detail(self, url: str) -> AnimeDetail | None:
         self.require('detail')
-        detail = await self.observe("detail",self.service.get_anime_detail(url))
+        detail = await self.observe("detail", self.service.get_anime_detail(url))
         if detail is not None:
             detail = detail.model_copy(deep=True, update={'source': self.id})
         return detail
 
-    async def observe(self,operation,work):
+    async def observe(self, operation, work):
         from animelab.services.extensions.observability import extension_observability
-        started=time.monotonic()
-        revision=getattr(self.service,'_diagnostics_recipe_revision',None)
-        error=None;count=0
+        started = time.monotonic()
+        revision = getattr(self.service, '_diagnostics_recipe_revision', None)
+        error = None
+        count = 0
         try:
-            result=await work
-            count=(len(result.episodes) if isinstance(result,AnimeDetail) else len(result['results'])
-                   if isinstance(result,dict) and isinstance(result.get('results'),list) else len(result) if result is not None else 0)
+            result = await work
+            count = (
+                len(result.episodes)
+                if isinstance(result, AnimeDetail)
+                else len(result['results'])
+                if isinstance(result, dict) and isinstance(result.get('results'), list)
+                else len(result)
+                if result is not None
+                else 0
+            )
             return result
         except BaseException as exc:
-            error=exc
+            error = exc
             raise
         finally:
-            duration=(time.monotonic()-started)*1000
-            telemetry.event('source_request',source=self.id,domain=domain(self.base_url),operation=operation,
-                            durationMs=duration,status='failed' if error else 'completed',count=count)
+            duration = (time.monotonic() - started) * 1000
+            telemetry.event(
+                'source_request',
+                source=self.id,
+                domain=domain(self.base_url),
+                operation=operation,
+                durationMs=duration,
+                status='failed' if error else 'completed',
+                count=count,
+            )
             if self.imported and not isinstance(error, asyncio.CancelledError):
                 try:
-                    path=getattr(self.service,'_diagnostics_db_path',None)
-                    extension_observability.record(self.id,operation,count=count,error=error,duration_ms=duration,
-                        db_path=path if isinstance(path,(str,Path)) else None,base_url=self.base_url,
-                        recipe_revision=revision if isinstance(revision,int) else None)
+                    path = getattr(self.service, '_diagnostics_db_path', None)
+                    extension_observability.record(
+                        self.id,
+                        operation,
+                        count=count,
+                        error=error,
+                        duration_ms=duration,
+                        db_path=path if isinstance(path, (str, Path)) else None,
+                        base_url=self.base_url,
+                        recipe_revision=revision if isinstance(revision, int) else None,
+                    )
                 except Exception:
-                    # A diagnostic failure must not replace the source result.
-                    telemetry.event('extension_health_unavailable',source=self.id,operation=operation)
+                    telemetry.event('extension_health_unavailable', source=self.id, operation=operation)
 
     def _identify(self, items: list[AnimeResult]) -> list[AnimeResult]:
-        # Do not modify provider cache entries when annotating a response.
         return [item.model_copy(update={'source': self.id}) for item in items or []]
 
     def descriptor(self) -> dict:
@@ -114,11 +138,27 @@ class RegisteredSource:
                 if feed.get('id') and feed.get('label') and fid not in existing_ids:
                     views.append({'id': fid, 'label': feed['label']})
                     existing_ids.add(fid)
-        return {'id': self.id, 'name': self.name, 'baseUrl': self.base_url,
-                'lang': self.language, 'type': 'imported' if self.imported else 'native',
-                'runtime': getattr(self.service, 'runtime', '') or ('native' if not self.imported else 'recipe'),
-                'isEnabled': True, 'views': views, 'multiTags': self.capabilities.multi_tags,
-                'capabilities': {key: getattr(self.capabilities, key) for key in self.capabilities.__dataclass_fields__}}
+        icon_url = str(getattr(self.service, 'icon_url', '') or '')
+        proxy_images = bool(getattr(self.service, 'proxy_images', False))
+        raw_domains = list(getattr(self.service, 'domains', ()) or ())
+        media_domains = list(getattr(self.service, 'media_domains', ()) or ())
+        base_host = (urlparse(self.base_url or '').hostname or '').lower()
+        all_domains = list(dict.fromkeys([d for d in [base_host, *raw_domains, *media_domains] if d]))
+        return {
+            'id': self.id,
+            'name': self.name,
+            'baseUrl': self.base_url,
+            'iconUrl': icon_url,
+            'proxyImages': proxy_images,
+            'domains': all_domains,
+            'lang': self.language,
+            'type': 'imported' if self.imported else 'native',
+            'runtime': getattr(self.service, 'runtime', '') or ('native' if not self.imported else 'recipe'),
+            'isEnabled': True,
+            'views': views,
+            'multiTags': self.capabilities.multi_tags,
+            'capabilities': {key: getattr(self.capabilities, key) for key in self.capabilities.__dataclass_fields__},
+        }
 
 
 class SourceRegistry:
@@ -149,20 +189,12 @@ class SourceRegistry:
         return extension_service
 
     def describe(self, source_id: str, service: SourceProvider) -> RegisteredSource:
-        builtin_ids = ('french-manga', 'french-stream', 'voir-anime', 'animepahe')
-        native_names = {
-            'french-manga': 'French-Manga',
-            'french-stream': 'French-Stream',
-            'voir-anime': 'VoirAnime',
-            'animepahe': 'AnimePahe',
-        }
         runtime_name = getattr(service, 'runtime', '')
-        imported = source_id not in self.natives() or runtime_name in ('sdk-json', 'sdk-python')
-        if source_id in builtin_ids:
-            imported = False
+        in_natives = source_id in self.natives()
+        imported = (not in_natives) and runtime_name not in ('sdk-json', 'sdk-python')
         recipe = getattr(service, 'recipe', None)
         explicit_caps = getattr(service, 'capabilities', None)
-        if runtime_name == 'sdk-python' and explicit_caps is not None:
+        if explicit_caps is not None and not isinstance(explicit_caps, dict):
             capabilities = SourceCapabilities(
                 search=bool(getattr(explicit_caps, 'search', True)),
                 detail=bool(getattr(explicit_caps, 'detail', True)),
@@ -173,12 +205,16 @@ class SourceRegistry:
                 multi_tags=bool(getattr(explicit_caps, 'multi_tags', False)),
             )
         elif imported and runtime_name == 'android-apk':
-            capabilities = SourceCapabilities(search=True, detail=True, latest=service.supports_latest,
-                                              popular=True, catalogue=True, multi_tags=True)
+            capabilities = SourceCapabilities(
+                search=True, detail=True, latest=service.supports_latest,
+                popular=True, catalogue=True, multi_tags=True,
+            )
         elif imported and runtime_name == 'seanime':
-            capabilities = SourceCapabilities(search=True, detail=True, latest=False,
-                                              popular=False, catalogue=False, multi_tags=False)
-        elif (imported or runtime_name == 'sdk-json') and isinstance(recipe, SourceRecipe):
+            capabilities = SourceCapabilities(
+                search=True, detail=True, latest=False,
+                popular=False, catalogue=False, multi_tags=False,
+            )
+        elif isinstance(recipe, SourceRecipe):
             api_catalogue = bool(recipe.runtime.get('catalogue'))
             popular = bool(
                 (recipe.popular_request_path and recipe.popular_selector)
@@ -195,71 +231,101 @@ class SourceRegistry:
                 multi_tags=bool(api_catalogue or recipe.multi_tags),
             )
         else:
-            capabilities = SourceCapabilities(search=True, detail=True, latest=True,
-                popular=source_id in ('voir-anime', 'french-stream'), catalogue=not imported,
-                featured=source_id in ('french-manga', 'french-stream'), multi_tags=source_id == 'voir-anime')
-        if source_id in builtin_ids:
-            is_imported_flag = False
-        elif runtime_name in ('sdk-json', 'sdk-python'):
-            is_imported_flag = False
-        else:
-            is_imported_flag = imported
-        return RegisteredSource(source_id, native_names.get(source_id) or getattr(service, 'name', source_id),
-                                getattr(service, 'lang', 'en' if source_id == 'animepahe' else 'fr'),
-                                is_imported_flag, service, capabilities)
+            capabilities = SourceCapabilities(
+                search=True,
+                detail=True,
+                latest=True,
+                popular=hasattr(service, 'get_popular_anime'),
+                catalogue=not imported,
+                featured=False,
+                multi_tags=False,
+            )
+        return RegisteredSource(
+            source_id,
+            getattr(service, 'name', None) or source_id,
+            getattr(service, 'lang', 'fr'),
+            imported,
+            service,
+            capabilities,
+        )
 
     def all(self) -> list[RegisteredSource]:
         providers = dict(self.natives())
-        providers.update({source_identity(source,source.pkg): source for source in self.extensions().get_enabled_container_sources()})
+        providers.update({source_identity(source, source.pkg): source for source in self.extensions().get_enabled_container_sources()})
         seanime_svc = self.seanime()
         if seanime_svc is not None:
             providers.update({source.source_id: source for source in seanime_svc.get_enabled_sources()})
         return [self.describe(sid, service) for sid, service in providers.items()]
 
+    def default_source_id(self) -> str:
+        natives = self.natives()
+        if natives:
+            return next(iter(natives.keys()))
+        providers = self.all()
+        return providers[0].id if providers else ''
+
     def get(self, source_id: str) -> RegisteredSource:
-        source_id = source_id.strip().lower()
-        service = self.natives().get(source_id)
-        if service is None and self._natives is None:
+        source_id = (source_id or '').strip().lower()
+        if not source_id:
+            source_id = self.default_source_id()
+        service = self.natives().get(source_id) if source_id else None
+        if service is None and source_id and self._natives is None:
             from animelab.services.sources.plugins import native_plugin_manager
 
             service = native_plugin_manager.get_source_by_id(source_id, include_disabled=True)
-        if service is None:
+        if service is None and source_id:
             service = self.extensions().get_container_source_by_id(source_id)
-        if service is None:
+        if service is None and source_id:
             seanime_svc = self.seanime()
             if seanime_svc is not None:
                 service = seanime_svc.get_source_by_id(source_id)
         if service is None:
             raise APIProblem('source_not_found', status=404, category='not_found')
-        return self.describe(source_identity(service,source_id), service)
+        return self.describe(source_identity(service, source_id), service)
 
-    def detect(self, url: str, fallback: str = 'french-manga') -> str:
-        from animelab.services.sources.french_stream import is_french_stream_host
+    def normalize_url(self, url: str) -> str:
+        if not url or not isinstance(url, str):
+            return url
+        current = url
+        for provider in self.all():
+            fn = getattr(provider.service, 'normalize_url', None)
+            if callable(fn):
+                try:
+                    updated = fn(current)
+                    if isinstance(updated, str) and updated:
+                        current = updated
+                except Exception:
+                    continue
+        return current
+
+    def detect(self, url: str, fallback: str = '') -> str:
         host = (urlparse(url).hostname or '').lower()
         if not host:
-            return fallback
-        aliases = {'animepahe': ('animepahe.com', 'animepahe.pw', 'animepahe.si', 'kwik.cx', 'kwik.si', 'pahe.win'),
-                   'voir-anime': ('voiranime.cx', 'voir-anime.to', 'voiranime.to', 'voiranime.io', 'voiranime.homes'),
-                   'french-manga': ('french-manga.net',),
-                   'french-stream': ('fstream.net', 'fs016.lol', 'french-stream.net')}
+            return fallback or self.default_source_id()
         providers = self.all()
-        preferred_id = fallback.strip().lower()
-        if not any(provider.id == preferred_id for provider in providers):
+        preferred_id = (fallback or '').strip().lower()
+        if preferred_id and not any(provider.id == preferred_id for provider in providers):
             resolve_alias = getattr(self.extensions(), 'get_container_source_by_id', None)
             selected = resolve_alias(preferred_id) if resolve_alias is not None else None
             if selected is not None:
                 preferred_id = source_identity(selected, preferred_id)
-        # Several runtimes can serve the same site. Keep the selected source
-        # when its origin matches, before considering automatic detection.
         providers.sort(key=lambda provider: provider.id != preferred_id)
         for provider in providers:
+            matches_fn = getattr(provider.service, 'matches_url', None)
+            if callable(matches_fn):
+                try:
+                    if matches_fn(url):
+                        return provider.id
+                except Exception:
+                    pass
             extra_domains = list(getattr(provider.service, 'domains', ()) or ())
-            domains = [urlparse(provider.base_url).hostname or ''] + list(aliases.get(provider.id, ())) + extra_domains
-            if any(domain and (host == domain or host.endswith('.' + domain)) for domain in domains):
+            media_domains = list(getattr(provider.service, 'media_domains', ()) or ())
+            allowed_fn = getattr(provider.service, 'get_allowed_domains', None)
+            allowed_domains = list(allowed_fn() or ()) if callable(allowed_fn) else []
+            domains = [urlparse(provider.base_url or '').hostname or ''] + extra_domains + media_domains + allowed_domains
+            if any(d and (host == d or host.endswith('.' + d)) for d in domains):
                 return provider.id
-            if provider.id == 'french-stream' and is_french_stream_host(host):
-                return provider.id
-        return fallback
+        return fallback or self.default_source_id()
 
 
 source_registry = SourceRegistry()

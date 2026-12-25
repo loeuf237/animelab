@@ -48,10 +48,17 @@ class PluginManifest(BaseModel):
     baseUrl: str = ""
     entry: str = ""
     domains: list[str] = Field(default_factory=list)
+    mediaDomains: list[str] = Field(default_factory=list)
     description: str = ""
     author: str = ""
     homepage: str = ""
     icon: str = ""
+    iconUrl: str = ""
+    proxyImages: bool = False
+    supportedVoices: list[str] = Field(default_factory=list)
+    supportedServers: list[str] = Field(default_factory=list)
+    supportedQualities: list[str] = Field(default_factory=list)
+    supportsCustomBaseUrl: bool = False
     sha256: str = ""
     signature: str = ""
     capabilities: PluginCapabilities = Field(default_factory=PluginCapabilities)

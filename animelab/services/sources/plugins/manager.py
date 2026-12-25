@@ -16,7 +16,8 @@ import time
 from typing import Any
 import zipfile
 
-from animelab.core.config import HOME_DIR, IS_ANDROID
+from animelab.core.config import HOME_DIR, IS_ANDROID, is_core_edition
+from urllib.parse import urlparse
 from animelab.ports.source import SourceProvider
 from animelab.sdk.base import ExtractorPlugin, SourcePlugin
 from animelab.sdk.context import build_plugin_context
@@ -41,26 +42,32 @@ logger = logging.getLogger("animelab.source_plugins")
 
 _MAX_PLUGIN_ARCHIVE_BYTES = 5 * 1024 * 1024
 _SLUG_SANITIZE_RE = re.compile(r"[^a-z0-9_-]+")
-_BUILTIN_SOURCE_ORDER = ("french-manga", "french-stream", "voir-anime", "animepahe")
-
-OFFICIAL_REPOSITORY_NAME = "AnimeLab Official Sources"
-OFFICIAL_REPOSITORY_URL = "https://raw.githubusercontent.com/loeuf237/animelab-sources/repo/index.min.json"
-OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM = (
-    "-----BEGIN PUBLIC KEY-----\n"
-    "MCowBQYDK2VwAyEAxfVHkmX4qLfmiul2zzxRDByiF1XStSEE4wgpUMLh32Y=\n"
-    "-----END PUBLIC KEY-----"
-)
 
 
-def default_repositories() -> list[dict[str, str]]:
-    """Return the preconfigured official signed sources repository."""
-    return [
-        {
-            "url": OFFICIAL_REPOSITORY_URL,
-            "name": OFFICIAL_REPOSITORY_NAME,
-            "publicKeyPem": OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM,
-        }
-    ]
+def default_repositories(catalog_dir: Path | None = None) -> list[dict[str, str]]:
+    """Return preconfigured repositories bundled at release time (empty in Core or clean source tree)."""
+    if is_core_edition():
+        return []
+    root = catalog_dir or resolve_catalog_dir()
+    bundled_repos = root / "repositories.json"
+    if not bundled_repos.is_file():
+        return []
+    try:
+        raw = json.loads(bundled_repos.read_text(encoding="utf-8"))
+        if not isinstance(raw, list):
+            return []
+        return [
+            {
+                "url": str(item.get("url", "")).strip(),
+                "name": str(item.get("name", "")).strip(),
+                "publicKeyPem": str(item.get("publicKeyPem", "")).strip(),
+            }
+            for item in raw
+            if isinstance(item, dict) and str(item.get("url", "")).strip()
+        ]
+    except Exception as exc:
+        logger.warning("Failed to read bundled repositories.json: %s", exc)
+        return []
 
 
 def resolve_catalog_dir() -> Path:
@@ -85,26 +92,6 @@ def default_plugins_dir() -> Path:
 
         return APP_STORAGE_DIR / "source_plugins"
     return HOME_DIR / ".animan" / "source_plugins"
-
-
-def _load_builtin_source(source_id: str) -> SourceProvider:
-    if source_id == "french-manga":
-        from animelab.services.sources.french_manga import scraping_service
-
-        return scraping_service
-    if source_id == "french-stream":
-        from animelab.services.sources.french_stream import french_stream_service
-
-        return french_stream_service
-    if source_id == "voir-anime":
-        from animelab.services.sources.voiranime import voiranime_service
-
-        return voiranime_service
-    if source_id == "animepahe":
-        from animelab.services.sources.animepahe import animepahe_service
-
-        return animepahe_service
-    raise KeyError(f"Unknown built-in source '{source_id}'")
 
 
 class NativePluginManager:
@@ -207,7 +194,7 @@ class NativePluginManager:
                 logger.warning("Failed to read plugin repositories: %s", exc)
                 self._repositories = []
         else:
-            self._repositories = default_repositories()
+            self._repositories = default_repositories(self.catalog_dir)
 
         cache_file = self._index_cache_file()
         if cache_file.is_file():
@@ -231,8 +218,10 @@ class NativePluginManager:
         tmp.write_text(json.dumps(self._remote_index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         tmp.replace(self._index_cache_file())
 
-    def _scan_bundled(self) -> dict[str, PluginManifest]:
-        found: dict[str, PluginManifest] = {}
+    def _scan_bundled_dirs(self) -> dict[str, tuple[Path, PluginManifest]]:
+        if is_core_edition():
+            return {}
+        found: dict[str, tuple[Path, PluginManifest]] = {}
         for sub in ("sources", "extractors"):
             root = self.catalog_dir / sub
             if not root.is_dir():
@@ -241,10 +230,44 @@ class NativePluginManager:
                 try:
                     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
                     manifest = PluginManifest.model_validate(raw)
-                    found[manifest.id] = manifest
+                    found[manifest.id] = (manifest_path.parent, manifest)
                 except Exception as exc:
                     logger.warning("Invalid bundled manifest %s: %s", manifest_path, exc)
         return found
+
+    def _scan_bundled(self) -> dict[str, PluginManifest]:
+        return {pid: manifest for pid, (_p, manifest) in self._scan_bundled_dirs().items()}
+
+    def _instantiate_bundled(
+        self,
+        plugin_dir: Path,
+        manifest: PluginManifest,
+    ) -> SourceProvider | ExtractorPlugin | None:
+        """Load a bundled plugin from release-merged `sources_catalog`."""
+        entry_rel = manifest.resolved_entry()
+        entry_path = (plugin_dir / entry_rel).resolve()
+        has_bundled_entry = (
+            str(entry_path).startswith(str(plugin_dir.resolve())) and entry_path.is_file()
+        )
+        if not has_bundled_entry:
+            return None
+        try:
+            if manifest.format == "json" and manifest.kind == "source":
+                raw_recipe = json.loads(entry_path.read_text(encoding="utf-8"))
+                if isinstance(raw_recipe, dict):
+                    return JsonRecipeSourcePlugin(
+                        raw_recipe, manifest, ctx=build_plugin_context(manifest.id)
+                    )
+            elif manifest.format == "python":
+                return self._instantiate_python_plugin(plugin_dir, manifest)
+        except Exception as exc:
+            logger.warning(
+                "Failed to load bundled plugin '%s' from %s: %s",
+                manifest.id,
+                entry_path,
+                exc,
+            )
+        return None
 
     def _scan_override_layer(self, layer_dir: Path) -> dict[str, tuple[Path, PluginManifest | None, str | None]]:
         entries: dict[str, tuple[Path, PluginManifest | None, str | None]] = {}
@@ -335,6 +358,22 @@ class NativePluginManager:
             instance.lang = manifest.lang or instance.lang
             instance.base_url = manifest.baseUrl or instance.base_url
             instance.version = manifest.version
+            if manifest.domains:
+                instance.domains = tuple(dict.fromkeys([*getattr(instance, "domains", ()), *manifest.domains]))
+            if manifest.mediaDomains:
+                instance.media_domains = tuple(dict.fromkeys([*getattr(instance, "media_domains", ()), *manifest.mediaDomains]))
+            if manifest.iconUrl or manifest.icon:
+                instance.icon_url = manifest.iconUrl or manifest.icon
+            if manifest.proxyImages:
+                instance.proxy_images = True
+            if manifest.supportedVoices:
+                instance.supported_voices = tuple(manifest.supportedVoices)
+            if manifest.supportedServers:
+                instance.supported_servers = tuple(manifest.supportedServers)
+            if manifest.supportedQualities:
+                instance.supported_qualities = tuple(manifest.supportedQualities)
+            if manifest.supportsCustomBaseUrl:
+                instance.supports_custom_base_url = True
         return instance
 
     def _instantiate_override(
@@ -389,14 +428,13 @@ class NativePluginManager:
             self.trust_store.load()
             self._load_state()
             self._load_repositories_and_index()
-            self._bundled_manifests = self._scan_bundled()
+            bundled_dirs = self._scan_bundled_dirs()
+            self._bundled_manifests = {pid: m for pid, (_d, m) in bundled_dirs.items()}
             installed = self._scan_override_layer(self.installed_dir)
             local = self._scan_override_layer(self.local_dir)
 
             raw_ids = set(self._bundled_manifests) | set(installed) | set(local)
-            all_ids = [sid for sid in _BUILTIN_SOURCE_ORDER if sid in raw_ids] + sorted(
-                raw_ids - set(_BUILTIN_SOURCE_ORDER)
-            )
+            all_ids = sorted(raw_ids)
             new_sources: dict[str, SourceProvider] = {}
             new_all_sources: dict[str, SourceProvider] = {}
             new_extractors: dict[str, ExtractorPlugin] = {}
@@ -463,11 +501,17 @@ class NativePluginManager:
 
                 if active_origin == "bundled" and bundled_manifest is not None:
                     active_manifest = active_manifest or bundled_manifest
+                    bundled_dir = bundled_dirs[pid][0]
                     if bundled_manifest.kind == "source" and pid not in new_all_sources:
-                        builtin_inst = _load_builtin_source(pid)
-                        new_all_sources[pid] = builtin_inst
-                        if pid not in self._disabled_ids:
-                            new_sources[pid] = builtin_inst
+                        builtin_inst = self._instantiate_bundled(bundled_dir, bundled_manifest)
+                        if builtin_inst is not None:
+                            new_all_sources[pid] = builtin_inst  # type: ignore[assignment]
+                            if pid not in self._disabled_ids:
+                                new_sources[pid] = builtin_inst  # type: ignore[assignment]
+                    elif bundled_manifest.kind == "extractor" and pid not in new_extractors:
+                        bundled_ext = self._instantiate_bundled(bundled_dir, bundled_manifest)
+                        if isinstance(bundled_ext, ExtractorPlugin) and pid not in self._disabled_ids:
+                            new_extractors[pid] = bundled_ext
 
                 if active_manifest is None:
                     continue
@@ -492,7 +536,14 @@ class NativePluginManager:
                     "apiVersion": active_manifest.apiVersion,
                     "lang": active_manifest.lang,
                     "baseUrl": active_manifest.baseUrl,
+                    "iconUrl": active_manifest.iconUrl or active_manifest.icon,
+                    "proxyImages": bool(active_manifest.proxyImages),
                     "domains": list(active_manifest.domains),
+                    "mediaDomains": list(active_manifest.mediaDomains),
+                    "supportedVoices": list(active_manifest.supportedVoices),
+                    "supportedServers": list(active_manifest.supportedServers),
+                    "supportedQualities": list(active_manifest.supportedQualities),
+                    "supportsCustomBaseUrl": bool(active_manifest.supportsCustomBaseUrl),
                     "description": active_manifest.description,
                     "author": active_manifest.author,
                     "origin": active_origin,
@@ -532,7 +583,10 @@ class NativePluginManager:
                     "apiVersion": r_api,
                     "lang": str(remote.get("lang") or "all"),
                     "baseUrl": str(remote.get("baseUrl") or ""),
+                    "iconUrl": str(remote.get("iconUrl") or remote.get("icon") or ""),
+                    "proxyImages": bool(remote.get("proxyImages", False)),
                     "domains": list(remote.get("domains") or []),
+                    "mediaDomains": list(remote.get("mediaDomains") or []),
                     "description": str(remote.get("description") or ""),
                     "author": str(remote.get("author") or ""),
                     "origin": "remote",
@@ -565,6 +619,39 @@ class NativePluginManager:
         self._ensure_loaded()
         with self._lock:
             return dict(self._active_sources)
+
+    def get_all_allowed_domains(self) -> set[str]:
+        """Collect all domains & media domains declared by active source and extractor plugins."""
+        self._ensure_loaded()
+        domains: set[str] = set()
+        with self._lock:
+            for rec in self._records.values():
+                if rec.get("origin") == "remote":
+                    continue
+                for d in rec.get("domains") or ():
+                    if d:
+                        domains.add(str(d).strip().lower())
+                for d in rec.get("mediaDomains") or ():
+                    if d:
+                        domains.add(str(d).strip().lower())
+                base_host = (urlparse(str(rec.get("baseUrl") or "")).hostname or "").lower()
+                if base_host:
+                    domains.add(base_host)
+            for src in self._all_sources.values():
+                base_host = (urlparse(str(getattr(src, "base_url", "") or "")).hostname or "").lower()
+                if base_host:
+                    domains.add(base_host)
+                fn = getattr(src, "get_allowed_domains", None)
+                if callable(fn):
+                    try:
+                        domains.update(str(d).strip().lower() for d in (fn() or ()) if d)
+                    except Exception:
+                        pass
+            for ext in self._active_extractors.values():
+                for d in getattr(ext, "domains", ()) or ():
+                    if d:
+                        domains.add(str(d).strip().lower())
+        return domains
 
     def get_source_by_id(
         self, source_id: str, *, include_disabled: bool = False
@@ -601,6 +688,7 @@ class NativePluginManager:
             return {
                 "sdkApiVersion": SDK_API_VERSION,
                 "pythonImportAllowed": is_python_import_allowed(),
+                "coreEdition": is_core_edition(),
                 "plugins": list(self._records.values()),
                 "repositories": list(self._repositories),
             }
@@ -687,12 +775,17 @@ class NativePluginManager:
         plugin_id: str,
         *,
         _install_companions: bool = True,
+        _retried_refresh: bool = False,
     ) -> dict[str, Any]:
         self._ensure_loaded()
         import httpx
 
         pid = plugin_id.strip().lower()
         entry = self._remote_index.get(pid)
+        if (not isinstance(entry, dict) or not entry.get("downloadUrl")) and not _retried_refresh:
+            await self.refresh_repositories()
+            entry = self._remote_index.get(pid)
+            _retried_refresh = True
         if not isinstance(entry, dict) or not entry.get("downloadUrl"):
             raise KeyError(f"Plugin '{pid}' introuvable dans les dépôts configurés")
         api_ver = int(entry.get("apiVersion", SDK_API_VERSION))
@@ -703,6 +796,18 @@ class NativePluginManager:
 
         async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
             resp = await client.get(str(entry["downloadUrl"]))
+            if resp.status_code == 404 and not _retried_refresh:
+                logger.info(
+                    "Archive 404 for '%s' (%s); refreshing repository index and retrying once",
+                    pid,
+                    entry["downloadUrl"],
+                )
+                await self.refresh_repositories()
+                return await self.install_from_repository(
+                    pid,
+                    _install_companions=_install_companions,
+                    _retried_refresh=True,
+                )
             resp.raise_for_status()
             archive_bytes = resp.content
         if len(archive_bytes) > _MAX_PLUGIN_ARCHIVE_BYTES:
@@ -711,6 +816,13 @@ class NativePluginManager:
         actual_sha = compute_bytes_sha256(archive_bytes)
         expected_sha = str(entry.get("sha256") or "").strip().lower()
         if expected_sha and actual_sha != expected_sha:
+            if not _retried_refresh:
+                await self.refresh_repositories()
+                return await self.install_from_repository(
+                    pid,
+                    _install_companions=_install_companions,
+                    _retried_refresh=True,
+                )
             raise ValueError(f"Empreinte SHA-256 invalide pour '{pid}'")
 
         pub_pem = str(entry.get("publicKeyPem") or "").strip().encode("utf-8")
@@ -1005,9 +1117,6 @@ native_plugin_manager = NativePluginManager()
 
 __all__ = [
     "NativePluginManager",
-    "OFFICIAL_REPOSITORY_NAME",
-    "OFFICIAL_REPOSITORY_PUBLIC_KEY_PEM",
-    "OFFICIAL_REPOSITORY_URL",
     "default_plugins_dir",
     "default_repositories",
     "native_plugin_manager",

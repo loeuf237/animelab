@@ -268,7 +268,7 @@ test('export failures and rotation preserve readable text, settings and working 
     .toBe(true)
   await page.goto('/app/settings')
   await page.locator('.m3-hub-row').nth(2).click()
-  await page.locator('.source-tab-btn').nth(2).click()
+  await expect(page.locator('.settings-tab-pane.active')).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.evaluate(
     () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
