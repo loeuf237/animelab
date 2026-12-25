@@ -86,14 +86,12 @@ def test_manual_retry_keeps_blocked_state_until_transport_accepts(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_imported_voiranime_old_recipe_reads_current_cards(monkeypatch):
-    source = AniyomiContainerSource(SourceRecipe(pkg='imported.voiranime', base_url='https://voiranime.cx',
-        search_selector='div.c-tabs-item__content, article', popular_selector='div.c-tabs-item__content, article'))
+async def test_imported_recipe_reads_cards_and_preserves_custom_selectors(monkeypatch):
+    source = AniyomiContainerSource(SourceRecipe(pkg='imported.demo', base_url='https://demo.example',
+        search_selector='div.page-item-detail, article', popular_selector='div.page-item-detail, article',
+        latest_selector='div.page-item-detail, article'))
     monkeypatch.setattr(source, '_fetch_html', AsyncMock(return_value='<div class="page-item-detail video"><div class="post-title"><h3 class="h5"><a href="/anime/one/">One</a></h3></div><img src="/one.jpg"></div>'))
     results = await source.get_latest_releases()
     assert results[0].title == 'One' and results[0].source == source.pkg
-    legacy = AniyomiContainerSource(SourceRecipe(pkg='legacy.voiranime', base_url='https://voir-anime.to',
-        search_selector='div.c-tabs-item__content, article', popular_selector='div.c-tabs-item__content, article'))
-    assert '.page-item-detail.video' in legacy.recipe.popular_selector
-    custom = AniyomiContainerSource(SourceRecipe(pkg='custom.voiranime', base_url=source.base_url, latest_selector='.custom-card'))
+    custom = AniyomiContainerSource(SourceRecipe(pkg='custom.demo', base_url=source.base_url, latest_selector='.custom-card'))
     assert custom.recipe.latest_selector == '.custom-card'

@@ -36,7 +36,8 @@ lazy from animelab.services.media.external_player import (
 lazy from animelab.services.network.proxy import proxy_service
 lazy from animelab.services.library.service import library_service
 lazy from animelab.services.media.local import discover_sidecar_subtitles, local_media
-lazy from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist
+lazy from animelab.services.subtitles.service import fetch_hls_webvtt, is_hls_playlist, subtitle_language
+lazy from animelab.media import tools as media_tools
 lazy from animelab.services.extensions.service import extension_service
 lazy from animelab.services.extractors import extractor_registry
 lazy from animelab.services.sources.registry import source_registry
@@ -458,6 +459,272 @@ def _read_exported_bytes(uri: str, offset: int, total_bytes: int, chunk_size: in
         yield data
 
 
+_LOCAL_TRACKS_CACHE: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
+_MAX_LOCAL_TRACKS_CACHE = 128
+_TEXT_SUBTITLE_CODECS = frozenset({"subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "utf8"})
+_MP4_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "opus"})
+_LANG_DISPLAY_NAMES = {
+    "fra": "Français",
+    "fre": "Français",
+    "fr": "Français",
+    "jpn": "Japonais",
+    "ja": "Japonais",
+    "eng": "Anglais",
+    "en": "Anglais",
+    "deu": "Allemand",
+    "ger": "Allemand",
+    "de": "Allemand",
+    "spa": "Espagnol",
+    "es": "Espagnol",
+    "ita": "Italien",
+    "it": "Italien",
+    "por": "Portugais",
+    "pt": "Portugais",
+    "ara": "Arabe",
+    "ar": "Arabe",
+    "rus": "Russe",
+    "ru": "Russe",
+    "zho": "Chinois",
+    "chi": "Chinois",
+    "zh": "Chinois",
+    "kor": "Coréen",
+    "ko": "Coréen",
+}
+
+
+def _display_track_label(title: str, lang: str, fallback_prefix: str, ordinal: int) -> str:
+    clean_title = (title or "").strip()
+    norm_lang = subtitle_language(lang) if lang else "und"
+    lang_name = _LANG_DISPLAY_NAMES.get(norm_lang, "")
+    if clean_title:
+        if lang_name and lang_name.lower() not in clean_title.lower() and norm_lang != "und":
+            return f"{clean_title} ({lang_name})"
+        return clean_title
+    if lang_name:
+        return lang_name
+    if norm_lang and norm_lang != "und":
+        return f"{fallback_prefix} ({norm_lang.upper()})"
+    return f"{fallback_prefix} {ordinal}"
+
+
+def _probe_local_media_tracks(file_path: Path) -> dict[str, Any]:
+    """Inspect embedded audio & text subtitle streams of a local MKV/MP4 file via ffprobe (cached)."""
+    container = file_path.suffix.lstrip(".").lower()
+    empty: dict[str, Any] = {"container": container, "audioTracks": [], "embeddedSubtitles": []}
+    if not file_path.is_file():
+        return empty
+    try:
+        st = file_path.stat()
+    except OSError:
+        return empty
+    if st.st_size <= 0:
+        return empty
+
+    cache_key = (str(file_path), st.st_mtime_ns, st.st_size)
+    cached = _LOCAL_TRACKS_CACHE.get(cache_key)
+    if cached is not None:
+        _LOCAL_TRACKS_CACHE.move_to_end(cache_key)
+        return cached
+
+    ffprobe = media_tools.which("ffprobe")
+    if not ffprobe:
+        return empty
+
+    try:
+        proc = media_tools.run(
+            [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(file_path)],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if proc.returncode != 0 or not (proc.stdout or "").strip():
+            return empty
+        payload = json.loads(proc.stdout)
+    except Exception:
+        return empty
+
+    streams = payload.get("streams") or []
+    audio_tracks: list[dict[str, Any]] = []
+    embedded_subs: list[dict[str, Any]] = []
+    audio_idx = 0
+    sub_idx = 0
+    for stream in streams:
+        if not isinstance(stream, dict):
+            continue
+        codec_type = str(stream.get("codec_type") or "").lower()
+        codec_name = str(stream.get("codec_name") or "").lower()
+        stream_index = stream.get("index")
+        if not isinstance(stream_index, int):
+            continue
+        tags = stream.get("tags") if isinstance(stream.get("tags"), dict) else {}
+        disp = stream.get("disposition") if isinstance(stream.get("disposition"), dict) else {}
+        raw_lang = str(tags.get("language") or tags.get("LANGUAGE") or "und")
+        norm_lang = subtitle_language(raw_lang)
+        raw_title = str(tags.get("title") or tags.get("TITLE") or "")
+        is_default = bool(disp.get("default"))
+        is_forced = bool(disp.get("forced"))
+
+        if codec_type == "audio":
+            audio_tracks.append({
+                "index": audio_idx,
+                "streamIndex": stream_index,
+                "kind": "audio",
+                "srclang": norm_lang,
+                "label": _display_track_label(raw_title, raw_lang, "Audio", audio_idx + 1),
+                "codec": codec_name,
+                "channels": int(stream.get("channels") or 0),
+                "default": is_default,
+            })
+            audio_idx += 1
+        elif codec_type == "subtitle" and codec_name in _TEXT_SUBTITLE_CODECS:
+            label = _display_track_label(raw_title, raw_lang, "Sous-titres", sub_idx + 1)
+            if is_forced and "forc" not in label.lower():
+                label = f"{label} (Forcés)"
+            embedded_subs.append({
+                "index": sub_idx,
+                "streamIndex": stream_index,
+                "kind": "captions",
+                "srclang": norm_lang,
+                "label": label,
+                "codec": codec_name,
+                "default": is_default,
+                "forced": is_forced,
+                "embedded": True,
+            })
+            sub_idx += 1
+
+    if audio_tracks and not any(t["default"] for t in audio_tracks):
+        audio_tracks[0]["default"] = True
+
+    result = {
+        "container": container,
+        "audioTracks": audio_tracks,
+        "embeddedSubtitles": embedded_subs,
+    }
+    _LOCAL_TRACKS_CACHE[cache_key] = result
+    while len(_LOCAL_TRACKS_CACHE) > _MAX_LOCAL_TRACKS_CACHE:
+        _LOCAL_TRACKS_CACHE.popitem(last=False)
+    return result
+
+
+def _local_task_file_path(task) -> Optional[Path]:
+    save_path = getattr(task, "savePath", None)
+    if not save_path:
+        return None
+    candidate = Path(save_path)
+    if is_safe_path(candidate) and candidate.is_file():
+        return candidate
+    return None
+
+
+def _extract_embedded_subtitle_vtt(file_path: Path, stream_index: int) -> bytes:
+    ffmpeg = media_tools.which("ffmpeg")
+    if not ffmpeg:
+        raise HTTPException(status_code=503, detail="FFmpeg indisponible pour extraire les sous-titres embarqués")
+
+    st = file_path.stat()
+    cache_dir = Path(settings.CACHE_DIR) / "local_subtitles"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(f"{file_path}:{st.st_mtime_ns}:{st.st_size}:{stream_index}".encode()).hexdigest()[:32]
+    target = cache_dir / f"{digest}.vtt"
+    if target.is_file() and target.stat().st_size > 0:
+        return target.read_bytes()
+
+    tmp_out = cache_dir / f".tmp-{digest}-{os.getpid()}.vtt"
+    try:
+        proc = media_tools.run(
+            [
+                ffmpeg,
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(file_path),
+                "-map",
+                f"0:{stream_index}",
+                "-c:s",
+                "webvtt",
+                "-f",
+                "webvtt",
+                str(tmp_out),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        if proc.returncode != 0 or not tmp_out.is_file():
+            raise HTTPException(status_code=500, detail="Impossible d'extraire la piste de sous-titres embarquée")
+        data = tmp_out.read_bytes()
+        tmp_out.replace(target)
+        # Prune oldest cached VTTs beyond 200 entries
+        try:
+            existing = sorted(cache_dir.glob("*.vtt"), key=lambda p: p.stat().st_mtime)
+            for stale in existing[:-200]:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return data
+    finally:
+        tmp_out.unlink(missing_ok=True)
+
+
+def _remux_local_audio_track(file_path: Path, audio_index: int, audio_codec: str = "") -> Path:
+    ffmpeg = media_tools.which("ffmpeg")
+    if not ffmpeg:
+        raise HTTPException(status_code=503, detail="FFmpeg indisponible pour basculer la piste audio")
+
+    st = file_path.stat()
+    cache_dir = Path(settings.CACHE_DIR) / "local_audio_remux"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(f"{file_path}:{st.st_mtime_ns}:{st.st_size}:a{audio_index}".encode()).hexdigest()[:32]
+    target = cache_dir / f"{digest}.mp4"
+    if target.is_file() and target.stat().st_size > 0:
+        try:
+            os.utime(target, None)
+        except OSError:
+            pass
+        return target
+
+    tmp_out = cache_dir / f".tmp-{digest}-{os.getpid()}.mp4"
+    a_codec = "copy" if (audio_codec or "").lower() in _MP4_COPY_AUDIO_CODECS else "aac"
+    cmd = [
+        ffmpeg,
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        str(file_path),
+        "-map",
+        "0:v:0",
+        "-map",
+        f"0:a:{audio_index}",
+        "-sn",
+        "-c:v",
+        "copy",
+        "-c:a",
+        a_codec,
+    ]
+    if a_codec == "aac":
+        cmd.extend(["-b:a", "192k"])
+    cmd.extend(["-movflags", "+faststart", str(tmp_out)])
+
+    try:
+        proc = media_tools.run(cmd, capture_output=True, text=True, timeout=60)
+        if proc.returncode != 0 or not tmp_out.is_file() or tmp_out.stat().st_size <= 0:
+            raise HTTPException(status_code=500, detail="Impossible de préparer la piste audio sélectionnée")
+        tmp_out.replace(target)
+        # Keep at most 6 remuxed audio files cached on disk
+        try:
+            existing = sorted(cache_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+            for stale in existing[:-6]:
+                stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return target
+    finally:
+        tmp_out.unlink(missing_ok=True)
+
+
 def _serve_byte_stream(
     *,
     request: Request,
@@ -554,7 +821,7 @@ async def resolve_stream(
 
     if local_task:
         logger.info("Episode found locally: %s (task_id=%s)", local_task.savePath or local_task.fileName, local_task.id)
-        # Récupérer les sous-titres locaux s'ils existent
+        # Récupérer les sous-titres locaux (sidecars + pistes embarquées MKV/MP4)
         subtitles = []
         try:
             subtitles = await get_subtitles_list(local_task.id)
@@ -562,6 +829,20 @@ async def resolve_stream(
             raise
         except Exception:
             pass
+
+        local_file = _local_task_file_path(local_task)
+        probed = await asyncio.to_thread(_probe_local_media_tracks, local_file) if local_file else {
+            "container": "",
+            "audioTracks": [],
+            "embeddedSubtitles": [],
+        }
+        audio_tracks = [
+            {
+                **track,
+                "src": f"/api/media/stream/{local_task.id}?audioTrack={track['index']}",
+            }
+            for track in probed.get("audioTracks") or []
+        ]
 
         return {
             "success": True,
@@ -571,8 +852,10 @@ async def resolve_stream(
             "taskId": local_task.id,
             "streamUrl": f"/api/media/stream/{local_task.id}",
             "filePath": local_task.savePath or "",
+            "container": probed.get("container") or "",
             "title": f"{animeName} - Épisode {episodeNumber}",
             "subtitles": subtitles,
+            "audioTracks": audio_tracks,
             "serverType": "Disque dur (Local)",
             "selectedQuality": "Original (Local)",
             "qualities": {},
@@ -858,7 +1141,12 @@ async def resolve_stream(
     return payload
 
 @router.api_route("/api/media/stream/{task_id}", methods=["GET", "HEAD"])
-async def stream_video(task_id: str, request: Request, range: Optional[str] = Header(None)):
+async def stream_video(
+    task_id: str,
+    request: Request,
+    range: Optional[str] = Header(None),
+    audioTrack: Optional[int] = Query(None, ge=0),
+):
     task = _resolve_local_media_record(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Vidéo introuvable")
@@ -868,16 +1156,29 @@ async def stream_video(task_id: str, request: Request, range: Optional[str] = He
         file_path = Path(task.savePath)
         safe_disk = is_safe_path(file_path)
         if safe_disk and file_path.is_file():
-            file_size = file_path.stat().st_size
-            content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+            target_path = file_path
+            selected_audio = audioTrack if isinstance(audioTrack, int) else None
+            if selected_audio is not None:
+                probed = await asyncio.to_thread(_probe_local_media_tracks, file_path)
+                audio_list = probed.get("audioTracks") or []
+                if selected_audio >= len(audio_list):
+                    raise HTTPException(status_code=404, detail="Piste audio introuvable")
+                if len(audio_list) > 1 or selected_audio > 0 or file_path.suffix.lower() == ".mkv":
+                    selected_codec = str(audio_list[selected_audio].get("codec") or "")
+                    target_path = await asyncio.to_thread(
+                        _remux_local_audio_track, file_path, selected_audio, selected_codec
+                    )
+
+            file_size = target_path.stat().st_size
+            content_type = mimetypes.guess_type(target_path.name)[0] or "application/octet-stream"
 
             def iter_full():
-                with open(file_path, "rb") as f:
+                with open(target_path, "rb") as f:
                     while chunk := f.read(65536):
                         yield chunk
 
             def iter_range(start: int, content_length: int):
-                with open(file_path, "rb") as f:
+                with open(target_path, "rb") as f:
                     f.seek(start)
                     remaining = content_length
                     chunk_size = 65536
@@ -922,6 +1223,53 @@ async def stream_video(task_id: str, request: Request, range: Optional[str] = He
     raise HTTPException(status_code=404, detail="Fichier vidéo introuvable sur le disque")
 
 
+@router.get("/api/media/stream/{task_id}/embedded-subtitle/{stream_idx}")
+async def stream_embedded_subtitle(task_id: str, stream_idx: int):
+    task = _resolve_local_media_record(task_id)
+    if not task or stream_idx < 0:
+        raise HTTPException(status_code=404, detail="Sous-titre embarqué introuvable")
+    file_path = _local_task_file_path(task)
+    if file_path is None:
+        raise HTTPException(status_code=404, detail="Fichier vidéo local introuvable")
+    probed = await asyncio.to_thread(_probe_local_media_tracks, file_path)
+    valid_indices = {s["streamIndex"] for s in probed.get("embeddedSubtitles") or []}
+    if stream_idx not in valid_indices:
+        raise HTTPException(status_code=404, detail="Piste de sous-titres embarquée invalide")
+    vtt_bytes = await asyncio.to_thread(_extract_embedded_subtitle_vtt, file_path, stream_idx)
+    return Response(
+        content=vtt_bytes,
+        media_type="text/vtt; charset=utf-8",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@router.get("/api/media/tracks/{task_id}")
+async def get_local_media_tracks(task_id: str):
+    """Return embedded audio tracks, container type, and subtitles (sidecar + embedded) for a local task."""
+    task = _resolve_local_media_record(task_id)
+    if not task:
+        return {"container": "", "audioTracks": [], "subtitles": []}
+    subtitles = await get_subtitles_list(task_id)
+    file_path = _local_task_file_path(task)
+    probed = await asyncio.to_thread(_probe_local_media_tracks, file_path) if file_path else {
+        "container": "",
+        "audioTracks": [],
+        "embeddedSubtitles": [],
+    }
+    audio_tracks = [
+        {
+            **track,
+            "src": f"/api/media/stream/{task_id}?audioTrack={track['index']}",
+        }
+        for track in probed.get("audioTracks") or []
+    ]
+    return {
+        "container": probed.get("container") or "",
+        "audioTracks": audio_tracks,
+        "subtitles": subtitles,
+    }
+
+
 @router.get("/api/media/subtitles/{task_id}")
 async def get_subtitles_list(task_id: str):
     task = _resolve_local_media_record(task_id)
@@ -930,50 +1278,64 @@ async def get_subtitles_list(task_id: str):
 
     paths = parse_subtitle_paths(getattr(task, "savePathSubtitle", None))
     sidecar_exports = _exported_android_uris(task)[1:]
-    if not paths and not sidecar_exports:
-        return []
-
     result = []
-    video_stem = (
-        Path(task.savePath).stem
-        if getattr(task, "savePath", None)
-        else (Path(task.fileName).stem if getattr(task, "fileName", None) else "")
-    )
-    try:
-        media_payload = json.loads(getattr(task, "mediaJson", "{}") or "{}")
-    except (TypeError, ValueError):
-        media_payload = {}
-    metadata = {
-        item["path"]: item
-        for item in media_payload.get("outputState", {}).get("sidecarTracks", [])
-        if isinstance(item, dict) and "path" in item
-    }
-
-    total_slots = max(len(paths), len(sidecar_exports))
-    for idx in range(total_slots):
-        raw_path = paths[idx] if idx < len(paths) else ""
-        sf = Path(raw_path) if raw_path else None
-        disk_ok = sf is not None and is_safe_path(sf) and sf.is_file()
-        export_ok = (
-            not disk_ok
-            and idx < len(sidecar_exports)
-            and platform_events.exported_copy_exists(sidecar_exports[idx]) is True
+    if paths or sidecar_exports:
+        video_stem = (
+            Path(task.savePath).stem
+            if getattr(task, "savePath", None)
+            else (Path(task.fileName).stem if getattr(task, "fileName", None) else "")
         )
-        if not disk_ok and not export_ok:
-            continue
+        try:
+            media_payload = json.loads(getattr(task, "mediaJson", "{}") or "{}")
+        except (TypeError, ValueError):
+            media_payload = {}
+        metadata = {
+            item["path"]: item
+            for item in media_payload.get("outputState", {}).get("sidecarTracks", [])
+            if isinstance(item, dict) and "path" in item
+        }
 
-        lbl = sf.name.replace(video_stem, "").strip(".") if sf is not None else ""
-        if not lbl:
-            lbl = f"Sous-titres {idx + 1}"
-        track = metadata.get(str(sf), {}) if sf is not None else {}
-        lbl = track.get("label") or lbl
-        lang = track.get("lang") or ("fr" if "fr" in lbl.lower() else "und")
-        result.append({
-            "label": lbl,
-            "srclang": lang,
-            "src": f"/api/media/subtitle/{task_id}/{idx}",
-            "default": bool(track.get("default")) or (len(result) == 0 and idx == 0 and not paths),
-        })
+        total_slots = max(len(paths), len(sidecar_exports))
+        for idx in range(total_slots):
+            raw_path = paths[idx] if idx < len(paths) else ""
+            sf = Path(raw_path) if raw_path else None
+            disk_ok = sf is not None and is_safe_path(sf) and sf.is_file()
+            export_ok = (
+                not disk_ok
+                and idx < len(sidecar_exports)
+                and platform_events.exported_copy_exists(sidecar_exports[idx]) is True
+            )
+            if not disk_ok and not export_ok:
+                continue
+
+            lbl = sf.name.replace(video_stem, "").strip(".") if sf is not None else ""
+            if not lbl:
+                lbl = f"Sous-titres {idx + 1}"
+            track = metadata.get(str(sf), {}) if sf is not None else {}
+            lbl = track.get("label") or lbl
+            lang = track.get("lang") or ("fr" if "fr" in lbl.lower() else "und")
+            result.append({
+                "label": lbl,
+                "srclang": lang,
+                "src": f"/api/media/subtitle/{task_id}/{idx}",
+                "default": bool(track.get("default")) or (len(result) == 0 and idx == 0 and not paths),
+            })
+
+    # Append embedded text subtitle tracks from local MKV/MP4 files (extracted to WebVTT on demand)
+    file_path = _local_task_file_path(task)
+    if file_path is not None:
+        probed = await asyncio.to_thread(_probe_local_media_tracks, file_path)
+        for sub in probed.get("embeddedSubtitles") or []:
+            result.append({
+                "kind": "captions",
+                "label": sub["label"],
+                "srclang": sub["srclang"],
+                "codec": sub["codec"],
+                "embedded": True,
+                "forced": bool(sub.get("forced")),
+                "default": bool(sub.get("default")) and not any(r.get("default") for r in result),
+                "src": f"/api/media/stream/{task_id}/embedded-subtitle/{sub['streamIndex']}",
+            })
 
     return result
 
@@ -1243,7 +1605,7 @@ async def stream_proxy(
     Proxy universel de flux vidéo distant :
     - Injecte les en-têtes requis (Referer, User-Agent) via extractor_registry
     - Gère les requêtes HTTP Range pour le scrubbing / seeking fluide dans le lecteur
-    - Évite les blocages CORS et 403 Forbidden des hébergeurs vidéo (Sibnet, Sendvid, Vidmoly, etc.)
+    - Évite les blocages CORS et 403 Forbidden des hébergeurs vidéo distants.
     """
     await asyncio.to_thread(validate_media_url, url)
     if request.method == "OPTIONS":
@@ -1284,7 +1646,7 @@ async def stream_proxy(
         try:
             head_resp = await client.head(url, headers=upstream_headers)
             if head_resp.status_code not in (200, 206):
-                # Certains hébergeurs (ex: Sibnet) refusent HEAD -> repli Range: bytes=0-0
+                # Certains hébergeurs distants refusent HEAD -> repli Range: bytes=0-0
                 head_resp = await client.get(url, headers={**upstream_headers, "Range": "bytes=0-0"})
         except HTTPException:
             raise

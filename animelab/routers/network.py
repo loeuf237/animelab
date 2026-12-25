@@ -222,12 +222,20 @@ def _cookie_import_domains(requested_domain: str | None) -> set[str]:
     if requested_domain and requested_domain.strip():
         clean = requested_domain.strip().lower()
         domains = {clean}
-        if 'youtube.com' in clean or clean == 'youtu.be':
-            domains |= {'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'}
+        labels = [part for part in clean.split('.') if part]
+        if len(labels) >= 2:
+            apex = '.'.join(labels[-2:])
+            domains |= {apex, f'www.{apex}', f'm.{apex}'}
+        try:
+            from animelab.services.sources.plugins import native_plugin_manager
+
+            for d in native_plugin_manager.get_all_allowed_domains():
+                if d == clean or (len(labels) >= 2 and (d == '.'.join(labels[-2:]) or d.endswith('.' + '.'.join(labels[-2:])))):
+                    domains.add(d)
+        except Exception:
+            pass
         return domains
-    return browser_verification._known_source_domains() | {
-        'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be',
-    }
+    return browser_verification._known_source_domains()
 
 
 def _resume_imported_domains(result: dict, requested_domain: str | None) -> int:

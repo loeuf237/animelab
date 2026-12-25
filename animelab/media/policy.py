@@ -9,8 +9,8 @@ from animelab.security.policy import get_all_allowed_domains, is_safe_url
 
 def media_domains():
     domains = get_all_allowed_domains()
-    # Extractors also contain loose matching fragments such as 'vidmoly'. Those
-    # are not domain grants: accept only complete DNS hostnames here.
+    # Extractors may also contain loose matching fragments rather than full hostnames.
+    # Those are not domain grants: accept only complete DNS hostnames here.
     from animelab.services.extractors import extractor_registry
     domains.update(domain for domain in extractor_registry.domains()
                    if re.fullmatch(r'(?:[a-z0-9-]+\.)+[a-z]{2,}', domain))

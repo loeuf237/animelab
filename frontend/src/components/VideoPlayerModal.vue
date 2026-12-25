@@ -4,7 +4,7 @@
       <!-- Player Header -->
       <div class="player-header">
         <div class="header-info">
-          <div style="display: flex; align-items: center; gap: 8px">
+          <div class="header-title-row">
             <h2 class="anime-title">{{ tx(playerStore.animeTitle) }}</h2>
             <span
               v-if="playerStore.isDownloaded"
@@ -13,6 +13,9 @@
             >
               <HardDrive :size="13" aria-hidden="true" />
               <span>Local</span>
+            </span>
+            <span v-if="localMediaSummary" class="mkv-tracks-pill" data-testid="player-media-pill">
+              {{ localMediaSummary }}
             </span>
           </div>
           <span class="episode-title">
@@ -23,68 +26,22 @@
           </span>
         </div>
 
-        <!-- Controls: Server, Quality, Subtitles & Close -->
+        <!-- Controls: Tracks/Settings Popover, System/External Player & Close -->
         <div class="header-actions">
-          <!-- Subtitle Selector -->
-          <div v-if="playerStore.subtitles.length > 0" class="select-group">
-            <label style="display: inline-flex; align-items: center; gap: 5px">
+          <div class="tracks-trigger-wrap" @click.stop>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm player-tracks-btn"
+              :class="{ active: isTracksSheetOpen }"
+              data-testid="player-tracks-btn"
+              :aria-expanded="isTracksSheetOpen"
+              :title="$t('ui.audio_and_subtitles')"
+              @click="isTracksSheetOpen = !isTracksSheetOpen"
+            >
               <Subtitles :size="15" aria-hidden="true" />
-              <span>{{ $t('ui.subtitles') }}</span>
-            </label>
-            <select
-              :value="playerStore.selectedSubtitle || ''"
-              class="header-select"
-              @change="onSubtitleChange($event)"
-            >
-              <option value="">{{ $t('ui.disabled_2') }}</option>
-              <option v-for="sub in playerStore.subtitles" :key="sub.src" :value="sub.src">
-                {{ sub.label ? tx(sub.label) : $t('ui.french_lang') }}
-              </option>
-            </select>
-          </div>
-
-          <div v-if="playerStore.audioTracks.length > 1" class="select-group">
-            <label>{{ $t('ui.audio') }}</label>
-            <select
-              class="header-select"
-              :value="playerStore.selectedAudio || ''"
-              @change="onAudioChange"
-            >
-              <option
-                v-for="track in playerStore.audioTracks"
-                :key="playbackTrackKey(track)"
-                :value="playbackTrackKey(track)"
-              >
-                {{ track.label || track.srclang }}
-              </option>
-            </select>
-          </div>
-          <!-- Server Selector -->
-          <div v-if="playerStore.availableServers.length > 1" class="select-group">
-            <label>{{ $t('ui.server') }}</label>
-            <select
-              :value="playerStore.selectedServer"
-              class="header-select"
-              @change="onServerChange($event)"
-            >
-              <option v-for="srv in playerStore.availableServers" :key="srv" :value="srv">
-                {{ tx(srv) }}
-              </option>
-            </select>
-          </div>
-
-          <!-- Quality Selector -->
-          <div v-if="hasQualities" class="select-group">
-            <label>{{ $t('ui.quality') }}</label>
-            <select
-              :value="playerStore.selectedQuality"
-              class="header-select"
-              @change="onQualityChange($event)"
-            >
-              <option v-for="q in Object.keys(playerStore.availableQualities)" :key="q" :value="q">
-                {{ tx(q) }}
-              </option>
-            </select>
+              <span class="player-tracks-label">{{ tracksButtonSummary }}</span>
+              <ChevronDown :size="14" class="player-tracks-caret" aria-hidden="true" />
+            </button>
           </div>
 
           <button
@@ -99,7 +56,7 @@
             @click="openInExternalPlayer"
           >
             <ExternalLink :size="15" aria-hidden="true" />
-            <span class="player-external-label">{{ $t('ui.external_player') }}</span>
+            <span class="player-external-label">{{ externalPlayerButtonLabel }}</span>
           </button>
 
           <button
@@ -111,6 +68,187 @@
           >
             <X :size="18" aria-hidden="true" />
           </button>
+        </div>
+      </div>
+
+      <!-- Tracks, Subtitles, Speed & Quality Panel (Desktop Popover / Mobile Material 3 Bottom Sheet) -->
+      <div
+        v-if="isTracksSheetOpen"
+        class="tracks-sheet-backdrop"
+        data-testid="player-tracks-backdrop"
+        @click.self="isTracksSheetOpen = false"
+      >
+        <div
+          class="tracks-sheet-panel"
+          role="dialog"
+          aria-modal="false"
+          :aria-label="$t('ui.audio_and_subtitles')"
+          data-testid="player-tracks-sheet"
+          :style="tracksSheetStyle"
+          @click.stop
+          @touchstart.passive="onTracksTouchStart"
+          @touchmove.passive="onTracksTouchMove"
+          @touchend="onTracksTouchEnd"
+          @touchcancel="onTracksTouchEnd"
+        >
+          <div class="tracks-sheet-handle" aria-hidden="true"></div>
+          <div class="tracks-sheet-header">
+            <div class="tracks-sheet-title-wrap">
+              <SlidersHorizontal :size="15" aria-hidden="true" />
+              <h3>{{ $t('ui.audio_and_subtitles') }}</h3>
+            </div>
+            <button
+              type="button"
+              class="tracks-sheet-close"
+              :aria-label="$t('ui.close')"
+              @click="isTracksSheetOpen = false"
+            >
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div class="tracks-sheet-body">
+            <!-- Audio Tracks -->
+            <section v-if="playerStore.audioTracks.length > 0" class="tracks-section">
+              <div class="tracks-section-title">
+                <Volume2 :size="14" aria-hidden="true" />
+                <span>{{ $t('ui.audio_tracks') }}</span>
+              </div>
+              <div class="tracks-list">
+                <button
+                  v-for="track in playerStore.audioTracks"
+                  :key="playbackTrackKey(track)"
+                  type="button"
+                  class="track-option-row"
+                  :class="{ active: playerStore.selectedAudio === playbackTrackKey(track) }"
+                  :data-testid="`audio-track-option-${track.audioIndex ?? playbackTrackKey(track)}`"
+                  @click="selectAudioTrack(track)"
+                >
+                  <span class="track-option-main">
+                    <span class="track-option-label">{{ track.label || track.srclang }}</span>
+                    <span v-if="track.codec" class="track-meta-chip">
+                      {{ track.codec.toUpperCase()
+                      }}{{
+                        track.channels
+                          ? ` ${track.channels === 6 ? '5.1' : `${track.channels}.0`}`
+                          : ''
+                      }}
+                    </span>
+                  </span>
+                  <Check
+                    v-if="playerStore.selectedAudio === playbackTrackKey(track)"
+                    :size="16"
+                    class="track-check-icon"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </section>
+
+            <!-- Subtitles -->
+            <section v-if="playerStore.subtitles.length > 0" class="tracks-section">
+              <div class="tracks-section-title">
+                <Subtitles :size="14" aria-hidden="true" />
+                <span>{{ $t('ui.subtitles') }}</span>
+              </div>
+              <div class="tracks-list">
+                <button
+                  type="button"
+                  class="track-option-row"
+                  :class="{ active: !playerStore.selectedSubtitle }"
+                  data-testid="subtitle-track-off"
+                  @click="selectSubtitleTrack(null)"
+                >
+                  <span class="track-option-label">{{ $t('ui.disabled_2') }}</span>
+                  <Check
+                    v-if="!playerStore.selectedSubtitle"
+                    :size="16"
+                    class="track-check-icon"
+                    aria-hidden="true"
+                  />
+                </button>
+                <button
+                  v-for="(sub, idx) in playerStore.subtitles"
+                  :key="sub.src || idx"
+                  type="button"
+                  class="track-option-row"
+                  :class="{ active: playerStore.selectedSubtitle === sub.src }"
+                  :data-testid="`subtitle-track-option-${idx}`"
+                  @click="selectSubtitleTrack(sub.src)"
+                >
+                  <span class="track-option-main">
+                    <span class="track-option-label">{{
+                      sub.label ? tx(sub.label) : $t('ui.french_lang')
+                    }}</span>
+                    <span v-if="sub.embedded" class="track-meta-chip">
+                      MKV{{ sub.codec ? ` • ${sub.codec.toUpperCase()}` : '' }}
+                    </span>
+                  </span>
+                  <Check
+                    v-if="playerStore.selectedSubtitle === sub.src"
+                    :size="16"
+                    class="track-check-icon"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            </section>
+
+            <!-- Playback Speed -->
+            <section class="tracks-section">
+              <div class="tracks-section-title">
+                <Gauge :size="14" aria-hidden="true" />
+                <span>{{ $t('ui.playback_speed') }}</span>
+              </div>
+              <div class="speed-pills-row">
+                <button
+                  v-for="rate in PLAYBACK_RATES"
+                  :key="rate"
+                  type="button"
+                  class="speed-pill-btn"
+                  :class="{ active: Math.abs(playerStore.playbackRate - rate) < 0.01 }"
+                  @click="selectPlaybackRate(rate)"
+                >
+                  {{ rate }}×
+                </button>
+              </div>
+            </section>
+
+            <!-- Streaming Server & Quality -->
+            <section
+              v-if="playerStore.availableServers.length > 1 || hasQualities"
+              class="tracks-section"
+            >
+              <div v-if="playerStore.availableServers.length > 1" class="stream-select-row">
+                <label>{{ $t('ui.server') }}</label>
+                <select
+                  :value="playerStore.selectedServer"
+                  class="header-select"
+                  @change="onServerChange($event)"
+                >
+                  <option v-for="srv in playerStore.availableServers" :key="srv" :value="srv">
+                    {{ tx(srv) }}
+                  </option>
+                </select>
+              </div>
+              <div v-if="hasQualities" class="stream-select-row">
+                <label>{{ $t('ui.quality') }}</label>
+                <select
+                  :value="playerStore.selectedQuality"
+                  class="header-select"
+                  @change="onQualityChange($event)"
+                >
+                  <option
+                    v-for="q in Object.keys(playerStore.availableQualities)"
+                    :key="q"
+                    :value="q"
+                  >
+                    {{ tx(q) }}
+                  </option>
+                </select>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
 
@@ -264,22 +402,91 @@
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
 import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   Check,
+  ChevronDown,
   ExternalLink,
+  Gauge,
   HardDrive,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Subtitles,
+  Volume2,
   X,
 } from 'lucide-vue-next'
 import Hls from 'hls.js'
+import type { PlaybackTrack } from '@/types/api'
 import { usePlayerStore, playbackTrackKey } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 
+const { t: tUi } = useI18n()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
+
+const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
+const isTracksSheetOpen = ref(false)
+const tracksDragOffset = ref(0)
+let tracksTouchStartY = 0
+let tracksDragging = false
+
+const tracksSheetStyle = computed(() =>
+  tracksDragOffset.value > 0
+    ? { transform: `translateY(${tracksDragOffset.value}px)`, transition: 'none' }
+    : undefined,
+)
+
+function onTracksTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1) return
+  const target = e.target as HTMLElement | null
+  const body = target?.closest('.tracks-sheet-body')
+  if (body && body.scrollTop > 2) return
+  tracksDragging = true
+  tracksTouchStartY = e.touches[0]?.clientY ?? 0
+  tracksDragOffset.value = 0
+}
+function onTracksTouchMove(e: TouchEvent) {
+  if (!tracksDragging || e.touches.length !== 1) return
+  const dy = (e.touches[0]?.clientY ?? 0) - tracksTouchStartY
+  if (dy > 0) tracksDragOffset.value = dy
+}
+function onTracksTouchEnd() {
+  if (tracksDragOffset.value > 72) isTracksSheetOpen.value = false
+  tracksDragging = false
+  tracksDragOffset.value = 0
+}
+
+const localMediaSummary = computed(() => {
+  if (!playerStore.isDownloaded) return ''
+  const parts: string[] = []
+  if (playerStore.container) parts.push(playerStore.container.toUpperCase())
+  if (playerStore.audioTracks.length > 1) parts.push(`${playerStore.audioTracks.length} audio`)
+  if (playerStore.subtitles.length > 0) parts.push(`${playerStore.subtitles.length} CC`)
+  return parts.join(' • ')
+})
+
+const tracksButtonSummary = computed(() => {
+  const activeAudio = playerStore.audioTracks.find(
+    (t) => playbackTrackKey(t) === playerStore.selectedAudio,
+  )
+  const activeSub = playerStore.subtitles.find((s) => s.src === playerStore.selectedSubtitle)
+  const bits: string[] = []
+  if (activeAudio?.srclang) bits.push(activeAudio.srclang.toUpperCase())
+  if (activeSub?.srclang) bits.push(`CC:${activeSub.srclang.toUpperCase()}`)
+  else if (playerStore.subtitles.length > 0 && activeSub) bits.push('CC')
+  if (bits.length) return bits.join(' · ')
+  return tUi('ui.tracks')
+})
+
+const externalPlayerButtonLabel = computed(() => {
+  const cfg = playerStore.externalPlayer
+  if (cfg?.platform === 'desktop' && (cfg.preset === 'none' || cfg.preset === 'system')) {
+    return tUi('ui.system_player')
+  }
+  return tUi('ui.external_player')
+})
 
 const videoRef = ref<HTMLVideoElement | null>(null)
 const companionAudioRef = ref<HTMLAudioElement | null>(null)
@@ -357,7 +564,32 @@ function onSeeking() {
 }
 
 function onRateChange() {
+  if (videoRef.value && Number.isFinite(videoRef.value.playbackRate)) {
+    playerStore.setPlaybackRate(videoRef.value.playbackRate)
+  }
   syncCompanionAudio(false)
+}
+
+function selectPlaybackRate(rate: number) {
+  playerStore.setPlaybackRate(rate)
+  if (videoRef.value) videoRef.value.playbackRate = rate
+  syncCompanionAudio(false)
+}
+
+function selectSubtitleTrack(src: string | null) {
+  playerStore.changeSubtitle(src)
+  syncSubtitleTracks()
+}
+
+function selectAudioTrack(track: PlaybackTrack) {
+  const key = playbackTrackKey(track)
+  if (videoRef.value && ownsMedia()) {
+    playerStore.recordTime(videoRef.value.currentTime, videoRef.value.duration)
+  }
+  playerStore.switchAudioTrack(key)
+  if (!track.src) {
+    syncAudio()
+  }
 }
 
 function onVolumeChange() {
@@ -382,12 +614,6 @@ function syncSubtitleTracks() {
       }
     }
   }
-}
-
-function onSubtitleChange(e: Event) {
-  const target = e.target as HTMLSelectElement
-  playerStore.changeSubtitle(target.value || null)
-  syncSubtitleTracks()
 }
 
 type NativeAudioTrack = { language: string; label: string; enabled: boolean }
@@ -421,11 +647,6 @@ function syncAudio() {
       playbackTrackKey({ kind: 'audio', srclang: track.language, label: track.label }) ===
       playerStore.selectedAudio
 }
-function onAudioChange(event: Event) {
-  playerStore.selectedAudio = (event.target as HTMLSelectElement).value || null
-  syncAudio()
-  void playerStore.savePlayback(true)
-}
 function applyResume() {
   const video = videoRef.value,
     position = playerStore.resumePosition
@@ -443,10 +664,17 @@ function applyResume() {
 function onMetadataLoaded() {
   if (!ownsMedia()) return
   applyResume()
+  if (videoRef.value && Math.abs(videoRef.value.playbackRate - playerStore.playbackRate) > 0.01) {
+    videoRef.value.playbackRate = playerStore.playbackRate
+  }
   refreshAudioTracks()
   syncSubtitleTracks()
 }
 function refreshAudioTracks() {
+  // Preserve backend-probed MKV multi-audio tracks (served via ?audioTrack=N).
+  if (playerStore.isDownloaded && playerStore.audioTracks.some((track) => Boolean(track.src))) {
+    return
+  }
   const tracks = nativeAudio()
   playerStore.audioTracks = hlsInstance?.audioTracks.length
     ? hlsInstance.audioTracks.map((track) => ({
@@ -673,6 +901,10 @@ function onTimeUpdate() {
 function onKeyDown(e: KeyboardEvent) {
   if (!playerStore.isOpen) return
   if (e.key === 'Escape') {
+    if (isTracksSheetOpen.value) {
+      isTracksSheetOpen.value = false
+      return
+    }
     playerStore.closePlayer()
   } else if (e.key === ' ' && e.target === document.body) {
     e.preventDefault()
@@ -686,6 +918,7 @@ function onKeyDown(e: KeyboardEvent) {
 watch(
   () => playerStore.isOpen,
   (open) => {
+    if (!open) isTracksSheetOpen.value = false
     if (open && !playerStore.externalPlayer) {
       void playerStore.loadExternalPlayerConfig()
     }
@@ -769,6 +1002,7 @@ onUnmounted(() => {
 }
 
 .player-modal {
+  position: relative;
   color-scheme: dark;
   width: 100%;
   max-width: 1100px;
@@ -781,6 +1015,239 @@ onUnmounted(() => {
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
   border-radius: var(--radius, 12px);
   overflow: hidden;
+}
+
+.header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.mkv-tracks-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(99, 102, 241, 0.2);
+  color: #c7d2fe;
+  border: 1px solid rgba(129, 140, 248, 0.32);
+}
+
+.tracks-trigger-wrap {
+  position: relative;
+}
+
+.player-tracks-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.player-tracks-btn:hover,
+.player-tracks-btn.active {
+  background: rgba(99, 102, 241, 0.25);
+  border-color: rgba(129, 140, 248, 0.55);
+}
+
+.tracks-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(5, 8, 16, 0.45);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 62px 18px 18px;
+}
+
+.tracks-sheet-panel {
+  width: min(340px, calc(100% - 16px));
+  max-height: min(460px, 72dvh);
+  display: flex;
+  flex-direction: column;
+  background: rgba(18, 22, 36, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+  color: #f8fafc;
+  overflow: hidden;
+}
+
+.tracks-sheet-handle {
+  display: none;
+}
+
+.tracks-sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tracks-sheet-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tracks-sheet-title-wrap h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.tracks-sheet-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tracks-sheet-body {
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tracks-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tracks-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.tracks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.track-option-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e2e8f0;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.track-option-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.track-option-row.active {
+  background: rgba(99, 102, 241, 0.22);
+  border-color: rgba(129, 140, 248, 0.5);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.track-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.track-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.track-meta-chip {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+}
+
+.track-check-icon {
+  color: #818cf8;
+  flex-shrink: 0;
+}
+
+.speed-pills-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.speed-pill-btn {
+  flex: 1 1 0;
+  min-width: 48px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.speed-pill-btn.active {
+  background: rgba(99, 102, 241, 0.3);
+  border-color: rgba(129, 140, 248, 0.65);
+  color: #fff;
+}
+
+.stream-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+}
+
+.stream-select-row .header-select {
+  min-width: 150px;
+}
+
+.video-element::cue {
+  color: #ffffff;
+  background: rgba(8, 11, 20, 0.72);
+  font-size: 1.05em;
+  line-height: 1.35;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 .player-header {
@@ -1015,8 +1482,44 @@ onUnmounted(() => {
     min-height: 44px;
   }
 
-  .player-external-btn {
+  .player-external-btn,
+  .player-tracks-btn {
     min-height: 40px;
+  }
+
+  .tracks-sheet-backdrop {
+    position: fixed;
+    padding: 0;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(2px);
+    z-index: 360;
+  }
+
+  .tracks-sheet-panel {
+    width: 100%;
+    max-width: 100%;
+    max-height: 76dvh;
+    border-radius: 22px 22px 0 0;
+    border: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .tracks-sheet-handle {
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.28);
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+  }
+
+  .track-option-row {
+    min-height: 44px;
+    padding: 10px 12px;
   }
 
   .external-watch-bar {

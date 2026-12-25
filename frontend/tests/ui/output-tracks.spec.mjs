@@ -46,7 +46,12 @@ for (const width of [360, 1280]) {
     })
     await page.goto('/app/downloads')
     await page.getByRole('button', { name: 'Terminés 1', exact: true }).click()
-    await page.getByRole('button', { name: 'Pistes et format', exact: true }).click()
+    if (width <= 768) {
+      await page.getByTestId('task-overflow-local').click()
+      await page.getByRole('menuitem', { name: 'Pistes et format', exact: true }).click()
+    } else {
+      await page.getByRole('button', { name: 'Pistes et format', exact: true }).click()
+    }
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
     expect(await page.locator('#app').evaluate((element) => element.inert)).toBe(true)

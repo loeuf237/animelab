@@ -302,7 +302,7 @@ async def save_settings(request: Request):
         global_limit = int(body.get("globalSpeedLimit", 0))
         plex_org = bool(body.get("plexOrganization", False))
         user_agent = body.get("selectedUserAgent")
-        default_server = body.get("defaultServer") or body.get("voiranimeDefaultServer")
+        default_server = body.get("defaultServer")
         download_manager.update_settings(
             max_concurrent, global_limit, plex_org, user_agent, default_server
         )

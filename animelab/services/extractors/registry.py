@@ -35,13 +35,15 @@ class ExtractorRegistry:
                 return
             self._fallback_extractor = YtDlpFallbackExtractor()
             self._loaded = True
+            has_overrides = bool(self._overrides)
         # Ensure native plugin extractors are discovered when registry is first queried.
-        try:
-            from animelab.services.sources.plugins import native_plugin_manager
+        if not has_overrides:
+            try:
+                from animelab.services.sources.plugins import native_plugin_manager
 
-            native_plugin_manager._ensure_loaded()
-        except Exception:
-            pass
+                native_plugin_manager._ensure_loaded()
+            except Exception:
+                pass
 
     def register(self, extractor: BaseVideoExtractor):
         self._ensure_loaded()

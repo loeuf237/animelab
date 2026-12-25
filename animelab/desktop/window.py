@@ -300,6 +300,8 @@ class LinuxGtkVerificationWindow:
         *,
         cookies: list[dict] | None = None,
         auto_close: bool = True,
+        requires_auth: bool = False,
+        auth_cookies: list[str] | tuple[str, ...] | None = None,
     ) -> None:
         self.url = url
         self.events = _WindowEvents()
@@ -315,6 +317,8 @@ class LinuxGtkVerificationWindow:
             'initial_dark': _initial_theme_dark(),
             'icon': window_icon(),
             'auto_close': bool(auto_close),
+            'requires_auth': bool(requires_auth),
+            'auth_cookies': list(auth_cookies or ()),
             'width': 920,
             'height': 740,
         }
@@ -464,7 +468,14 @@ class LinuxGtkVerificationOpener:
 
         return source_http.default_user_agent
 
-    def __call__(self, url: str, *, auto_close: bool = True) -> LinuxGtkVerificationWindow:
+    def __call__(
+        self,
+        url: str,
+        *,
+        auto_close: bool = True,
+        requires_auth: bool = False,
+        auth_cookies: list[str] | tuple[str, ...] | None = None,
+    ) -> LinuxGtkVerificationWindow:
         cookies = self._seeds.pop(url, [])
         win = LinuxGtkVerificationWindow(
             url,
@@ -472,6 +483,8 @@ class LinuxGtkVerificationOpener:
             self._script,
             cookies=cookies,
             auto_close=auto_close,
+            requires_auth=requires_auth,
+            auth_cookies=auth_cookies,
         )
         ua = win.wait_ready(timeout=4.0)
         if ua:
