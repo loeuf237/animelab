@@ -1546,7 +1546,7 @@ onActivated(() => {
   if (firstActivation) firstActivation = false
   else {
     void downloadStore.fetchTasks()
-    void playerStore.loadExternalPlayerConfig()
+    void playerStore.loadExternalPlayerConfig(true)
     void verification.refresh()
   }
 })
@@ -1611,7 +1611,7 @@ async function performAction(action: () => Promise<unknown>) {
 }
 
 onMounted(async () => {
-  void playerStore.loadExternalPlayerConfig()
+  void playerStore.loadExternalPlayerConfig(true)
   void verification.refresh()
   api
     .getAndroidStorage()

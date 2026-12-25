@@ -439,3 +439,177 @@ async def test_plugin_declared_auth_verification_waits_for_fresh_auth_cookies(tm
     ]
     assert await ChromiumVerification.ready_to_auto_close(fake_service, job) is False
     assert await ChromiumVerification.ready_to_auto_close(fake_service, job) is True
+
+
+@pytest.mark.asyncio
+async def test_android_persistent_webview_never_pushes_back_and_mirrors_cookies_to_apex(tmp_path):
+    """Android CookieManager must never receive destructive pushbacks mid-login, and new cookies
+    must default to path='/' + .apex domain and mirror to apex on completion."""
+    from android_runtime import VerificationWindow
+    from animelab.core.browser_settings import VerificationSettings
+    from animelab.services.network.http import SourceHTTPService
+    from animelab.services.network.verification.browser import BrowserVerificationService
+
+    transport = SourceHTTPService(storage=tmp_path / "sessions")
+    try:
+        target_url = "https://www.videos.example/watch?v=demo123"
+        sub_state = transport.state(target_url)
+        sub_state.blocked_url = target_url
+        apex_state = transport.state("https://videos.example/")
+        apex_state.blocked_url = "https://videos.example/api"
+
+        push_calls: list = []
+        bridge = SimpleNamespace(
+            userAgent=lambda: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+            setCookies=lambda url, data: push_calls.append((url, data)),
+            open=lambda *args: None,
+            cookies=lambda url: "SAPISID=fresh-token; __Host-GAPS=host-only; SID=sid-val",
+            close=lambda url: None,
+            isOpen=lambda url: True,
+        )
+
+        win = VerificationWindow(target_url, bridge, auto_close=True, requires_auth=True, auth_cookies=["SAPISID"])
+        records = win.get_cookie_records()
+        by_name = {r["name"]: r for r in records}
+        assert by_name["SAPISID"]["path"] == "/"
+        assert by_name["SAPISID"]["domain"] == ".videos.example"
+        assert by_name["__Host-GAPS"]["domain"] == "www.videos.example"
+        assert by_name["__Host-GAPS"]["path"] == "/"
+
+        service = BrowserVerificationService(transport, VerificationSettings(tmp_path / "browser.json"))
+        job = {
+            "id": "android-auth-1",
+            "domain": "www.videos.example",
+            "url": target_url,
+            "mode": "webview",
+            "created": time.monotonic(),
+            "routeProxy": sub_state.proxy,
+            "routeGeneration": sub_state.generation,
+            "browserCookies": {},
+            "engineCookies": {},
+            "window": win,
+        }
+        service.jobs[job["id"]] = job
+
+        await service.synchronize(job)
+        assert push_calls == []
+
+        res = await service.complete(job["id"])
+        assert res["success"] is True
+        assert sub_state.blocked_url is None
+        assert apex_state.blocked_url is None
+        apex_names = {c.name for c in apex_state.cookies}
+        assert "SAPISID" in apex_names
+        assert "SID" in apex_names
+        for c in apex_state.cookies:
+            if c.name in ("SAPISID", "SID"):
+                assert c.path == "/"
+    finally:
+        transport.close()
+
+
+def test_android_saf_exported_mkv_probes_tracks_subtitles_and_remuxes_audio(tmp_path, monkeypatch):
+    """On Android after export, private savePath is removed and only content:// export URI remains.
+    Track probing, embedded subtitle extraction, and audio-track remuxing must work via SAF URI."""
+    import json as _json
+    from animelab.core import platform_events
+    from animelab.models.download_task import DownloadStatus, DownloadTask
+    from animelab.routers import media as media_router
+
+    saf_uri = "content://media/external/downloads/999"
+    task = DownloadTask(
+        id="android-saf-mkv-1",
+        animeName="Frieren",
+        episodeNumber=1,
+        version="MULTI",
+        fileName="Frieren - Episode 1 [MULTI].mkv",
+        savePath=str(tmp_path / "deleted-private-copy.mkv"),
+        exportUrisJson=_json.dumps([saf_uri]),
+        status=DownloadStatus.COMPLETED,
+    )
+
+    monkeypatch.setattr(media_router, "_resolve_local_media_record", lambda tid: task if tid == task.id else None)
+    monkeypatch.setattr(platform_events, "exported_copy_size_handler", lambda uri: 12345678 if uri == saf_uri else None)
+    monkeypatch.setattr(platform_events, "exported_copy_exists_handler", lambda uri: uri == saf_uri)
+    monkeypatch.setattr(platform_events, "read_exported_copy_handler", lambda uri, off, length: b"MKVDATA")
+
+    ffprobe_json = _json.dumps({
+        "format": {"format_name": "matroska,webm"},
+        "streams": [
+            {"index": 0, "codec_type": "video", "codec_name": "h264"},
+            {"index": 1, "codec_type": "audio", "codec_name": "aac", "channels": 2,
+             "tags": {"language": "jpn", "title": "Japonais"}, "disposition": {"default": 1}},
+            {"index": 2, "codec_type": "audio", "codec_name": "aac", "channels": 2,
+             "tags": {"language": "fra", "title": "Français"}, "disposition": {"default": 0}},
+            {"index": 3, "codec_type": "subtitle", "codec_name": "ass",
+             "tags": {"language": "fra", "title": "Français Complet"}, "disposition": {"default": 1}},
+        ],
+    })
+
+    def fake_run(cmd, **kwargs):
+        if "ffprobe" in cmd[0]:
+            assert saf_uri in cmd
+            return SimpleNamespace(returncode=0, stdout=f"[matroska] info\n{ffprobe_json}", stderr="")
+        out_path = Path(cmd[-1])
+        if out_path.suffix == ".vtt":
+            out_path.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nBonjour SAF\n", encoding="utf-8")
+        else:
+            out_path.write_bytes(b"REMUXED-MP4-BYTES")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(media_router.media_tools, "which", lambda name: f"/android/{name}")
+    monkeypatch.setattr(media_router.media_tools, "run", fake_run)
+    monkeypatch.setattr(media_router.settings, "CACHE_DIR", tmp_path / "cache")
+
+    from fastapi.testclient import TestClient
+    from run import app
+
+    client = TestClient(app)
+
+    tracks_resp = client.get(f"/api/media/tracks/{task.id}")
+    assert tracks_resp.status_code == 200
+    tracks_data = tracks_resp.json()
+    assert tracks_data["container"] == "mkv"
+    assert len(tracks_data["audioTracks"]) == 2
+    assert tracks_data["audioTracks"][1]["srclang"] == "fra"
+    assert len(tracks_data["subtitles"]) == 1
+    assert tracks_data["subtitles"][0]["embedded"] is True
+    assert tracks_data["subtitles"][0]["src"] == f"/api/media/stream/{task.id}/embedded-subtitle/3"
+
+    sub_resp = client.get(f"/api/media/stream/{task.id}/embedded-subtitle/3")
+    assert sub_resp.status_code == 200
+    assert "Bonjour SAF" in sub_resp.text
+
+    audio_resp = client.get(f"/api/media/stream/{task.id}?audioTrack=1")
+    assert audio_resp.status_code == 200
+    assert audio_resp.content == b"REMUXED-MP4-BYTES"
+
+
+def test_eval_js_script_supports_android_bridge_and_desktop_v8(monkeypatch):
+    """Generic eval_js_script must capture console.log output on Desktop V8 and Android bridge."""
+    import json as _json
+    from animelab.services.extensions.seanime import runtime as seanime_rt
+
+    # Desktop MiniRacer path
+    assert seanime_rt.is_embedded_js_available() is True
+    out = seanime_rt.eval_js_script("const x = 6 * 7; console.log(JSON.stringify({ answer: x }));")
+    assert _json.loads(out) == {"answer": 42}
+
+    # Android SeanimeJsBridge.evalScript path
+    captured: list[tuple[str, int]] = []
+    fake_bridge = SimpleNamespace(
+        isAvailable=lambda: True,
+        evalScript=lambda script, ms: (
+            captured.append((script, ms))
+            or _json.dumps({"ok": True, "stdout": '{"solved":true}'})
+        ),
+    )
+    orig_android = seanime_rt.seanime_runtime._android
+    try:
+        seanime_rt.seanime_runtime.configure_android(fake_bridge)
+        assert seanime_rt.is_embedded_js_available() is True
+        android_out = seanime_rt.eval_js_script("console.log('hi')", timeout_ms=25_000)
+        assert android_out == '{"solved":true}'
+        assert captured == [("console.log('hi')", 25_000)]
+    finally:
+        seanime_rt.seanime_runtime._android = orig_android

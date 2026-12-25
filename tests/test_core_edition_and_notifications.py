@@ -275,3 +275,186 @@ def test_inspect_apk_core_rejects_bundled_sources_catalog(tmp_path: Path):
     full_missing_sync = make_apk("full-unsynced.apk")
     with pytest.raises(ValueError, match="missing synced animelab-sources bundle_meta.json"):
         inspect_apk(full_missing_sync, require_optimized=False, flavor="full", require_bundled_extensions=True)
+
+
+@pytest.mark.asyncio
+async def test_core_edition_add_repo_auto_installs_all_video_extractors(tmp_path: Path, monkeypatch):
+    """On Core edition, adding a repository URL must automatically install all video extractors
+    advertised by that repo, and OTA updates must install newly published signed extractors too."""
+    import io
+    import json
+    import httpx
+    from fastapi import FastAPI
+    from animelab.routers import extensions as ext_router
+    from animelab.services.sources.plugins.manager import NativePluginManager
+    from animelab.services.sources.plugins.trust import (
+        compute_bytes_sha256,
+        generate_ed25519_keypair,
+        sign_digest,
+    )
+    from animelab.services.sources.plugins.updater import NativeExtensionUpdater
+
+    monkeypatch.setenv("ANIMELAB_CORE_EDITION", "1")
+    priv_pem, pub_pem = generate_ed25519_keypair()
+
+    def build_zip(files: dict[str, str]) -> bytes:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            for fname, content in files.items():
+                zf.writestr(fname, content)
+        return buf.getvalue()
+
+    def extractor_py(eid: str, domain: str) -> str:
+        return (
+            "from animelab.sdk import ExtractorPlugin\n"
+            f"class Plugin(ExtractorPlugin):\n"
+            f"    id = {eid!r}\n"
+            f"    name = {eid!r}\n"
+            "    version = '1.0.0'\n"
+            f"    domains = [{domain!r}]\n"
+            "    async def extract(self, url, referer=None, preferred_quality=None):\n"
+            "        return None\n"
+            "def create_plugin(ctx=None):\n"
+            "    return Plugin(ctx=ctx)\n"
+        )
+
+    ext1_zip = build_zip({
+        "manifest.json": json.dumps({
+            "id": "mirror-alpha",
+            "name": "Mirror Alpha",
+            "version": "1.0.0",
+            "apiVersion": 1,
+            "kind": "extractor",
+            "format": "python",
+            "domains": ["alpha.example"],
+            "entry": "extractor.py",
+        }),
+        "extractor.py": extractor_py("mirror-alpha", "alpha.example"),
+    })
+    ext2_zip = build_zip({
+        "manifest.json": json.dumps({
+            "id": "mirror-beta",
+            "name": "Mirror Beta",
+            "version": "1.0.0",
+            "apiVersion": 1,
+            "kind": "extractor",
+            "format": "python",
+            "domains": ["beta.example"],
+            "entry": "extractor.py",
+        }),
+        "extractor.py": extractor_py("mirror-beta", "beta.example"),
+    })
+    ext3_zip = build_zip({
+        "manifest.json": json.dumps({
+            "id": "mirror-gamma",
+            "name": "Mirror Gamma",
+            "version": "1.0.0",
+            "apiVersion": 1,
+            "kind": "extractor",
+            "format": "python",
+            "domains": ["gamma.example"],
+            "entry": "extractor.py",
+        }),
+        "extractor.py": extractor_py("mirror-gamma", "gamma.example"),
+    })
+    sha1, sha2, sha3 = compute_bytes_sha256(ext1_zip), compute_bytes_sha256(ext2_zip), compute_bytes_sha256(ext3_zip)
+    sig1, sig2, sig3 = sign_digest(sha1, priv_pem), sign_digest(sha2, priv_pem), sign_digest(sha3, priv_pem)
+
+    repo_url = "https://repo.example/index.min.json"
+    include_gamma = False
+
+    async def fake_get(self, url, *args, **kwargs):
+        req = httpx.Request("GET", str(url))
+        u = str(url)
+        if u == repo_url:
+            plugins = [
+                {
+                    "id": "demo-source",
+                    "name": "Demo Source",
+                    "version": "1.0.0",
+                    "apiVersion": 1,
+                    "kind": "source",
+                    "format": "python",
+                    "downloadUrl": "https://repo.example/packages/demo-source.zip",
+                    "sha256": "0" * 64,
+                    "signature": "sig",
+                },
+                {
+                    "id": "mirror-alpha",
+                    "name": "Mirror Alpha",
+                    "version": "1.0.0",
+                    "apiVersion": 1,
+                    "kind": "extractor",
+                    "format": "python",
+                    "downloadUrl": "https://repo.example/packages/mirror-alpha.zip",
+                    "sha256": sha1,
+                    "signature": sig1,
+                },
+                {
+                    "id": "mirror-beta",
+                    "name": "Mirror Beta",
+                    "version": "1.0.0",
+                    "apiVersion": 1,
+                    "kind": "extractor",
+                    "format": "python",
+                    "downloadUrl": "https://repo.example/packages/mirror-beta.zip",
+                    "sha256": sha2,
+                    "signature": sig2,
+                },
+            ]
+            if include_gamma:
+                plugins.append({
+                    "id": "mirror-gamma",
+                    "name": "Mirror Gamma",
+                    "version": "1.0.0",
+                    "apiVersion": 1,
+                    "kind": "extractor",
+                    "format": "python",
+                    "downloadUrl": "https://repo.example/packages/mirror-gamma.zip",
+                    "sha256": sha3,
+                    "signature": sig3,
+                })
+            return httpx.Response(200, request=req, json={"publicKeyPem": pub_pem.decode("utf-8"), "plugins": plugins})
+        if u.endswith("mirror-alpha.zip"):
+            return httpx.Response(200, request=req, content=ext1_zip)
+        if u.endswith("mirror-beta.zip"):
+            return httpx.Response(200, request=req, content=ext2_zip)
+        if u.endswith("mirror-gamma.zip"):
+            return httpx.Response(200, request=req, content=ext3_zip)
+        return httpx.Response(404, request=req)
+
+    mgr = NativePluginManager(plugins_dir=tmp_path / "plugins", catalog_dir=tmp_path / "empty_catalog")
+    mgr.reload()
+
+    app = FastAPI()
+    app.include_router(ext_router.router)
+
+    import animelab.services.sources.plugins as plugins_pkg
+
+    monkeypatch.setattr(plugins_pkg, "native_plugin_manager", mgr)
+
+    with patch.object(httpx.AsyncClient, "get", fake_get):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
+            resp = await client.post(
+                "/api/extensions/native/repositories",
+                json={"url": repo_url, "name": "User Repo"},
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            installed_ids = {item["id"] for item in body["installedExtractors"]}
+            assert installed_ids == {"mirror-alpha", "mirror-beta"}
+
+        active_extractors = set(mgr._active_extractors.keys())
+        assert {"mirror-alpha", "mirror-beta"}.issubset(active_extractors)
+        # Sources stay remote until the user installs them explicitly.
+        by_id = {p["id"]: p for p in mgr.list_plugins()["plugins"]}
+        assert by_id["demo-source"]["origin"] == "remote"
+        assert by_id["mirror-alpha"]["status"] == "active"
+        assert by_id["mirror-beta"]["status"] == "active"
+
+        # Later, a third signed extractor is added to the user-configured Core repo -> OTA installs it automatically.
+        include_gamma = True
+        updater = NativeExtensionUpdater(manager=mgr)
+        ota_res = await updater.check_and_apply_updates(force=True)
+        assert any(u["id"] == "mirror-gamma" and u["reason"] == "new_extractor" for u in ota_res["updated"])
+        assert "mirror-gamma" in mgr._active_extractors

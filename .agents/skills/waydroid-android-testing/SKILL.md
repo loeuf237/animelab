@@ -20,7 +20,7 @@ System `java` may point to OpenJDK 25, which breaks Gradle 8.10.2 / Kotlin. Alwa
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 export ANDROID_HOME=/home/paulin/Android/Sdk
-export ANIMAN_BUILD_PYTHON=/home/paulin/.local/share/uv/python/cpython-3.15.0-linux-x86_64-gnu/bin/python3.15
+export ANIMAN_BUILD_PYTHON=/home/paulin/Projets/AnimeLab/.venv/bin/python
 export ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
 ```
 
@@ -56,7 +56,7 @@ waydroid status
 ### Full, Standard & Core App (`:app` isolated validation `.a11test`)
 Matches `.github/workflows/release-android.yml`:
 - `core`: clean store/donation-friendly edition (includes Anikku runtime, zero bundled `sources_catalog`, zero preconfigured repos, zero hardcoded repository URLs). Always build `core` **first** with `-Panimelab.excludeBundledExtensions=true` before syncing `animelab-sources`!
-- `full` & `standard`: run `uv run --locked python scripts/sync_release_extensions.py` first so the latest signed extensions from `loeuf237/animelab-sources` are merged into `animelab/sources_catalog/`, then clean afterward with `git clean -fdx animelab/sources_catalog`.
+- `full` & `standard`: run `uv run --locked python scripts/sync_release_extensions.py` first so the latest signed extensions from `loeuf237/animelab-sources` are merged into `animelab/sources_catalog/`, then clean afterward while preserving `.gitkeep`: `find animelab/sources_catalog -mindepth 1 ! -name '.gitkeep' -exec rm -rf {} +`.
 
 Build one flavor per Gradle invocation with `--max-workers=1` on developer laptops to avoid simultaneous R8/Chaquopy memory spikes:
 
@@ -88,7 +88,7 @@ ANIMAN_LLVM_STRIP=/home/paulin/Android/Sdk/ndk/27.2.12479018/toolchains/llvm/pre
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
 ./gradlew :app:assembleFullValidation :app:assembleFullValidationAndroidTest \
   -Panimelab.isolatedValidation=true --no-daemon --no-parallel --max-workers=1 && cd .. && \
-git clean -fdx animelab/sources_catalog
+find animelab/sources_catalog -mindepth 1 ! -name '.gitkeep' -exec rm -rf {} +
 ```
 
 Outputs:
@@ -130,6 +130,17 @@ sudo rm -f /home/paulin/.local/share/waydroid/data/local/tmp/app-validation.apk 
 If an instrumentation test installs child APKs (`REQUEST_INSTALL_PACKAGES`), grant appops:
 ```bash
 sudo waydroid shell -- appops set com.animan.app.a11test REQUEST_INSTALL_PACKAGES allow
+```
+
+### Side-by-Side Install on a Physical USB Device (`adb`)
+
+With `-Panimelab.isolatedValidation=true`, all 3 flavors use distinct package IDs (`com.animan.app.a11test`, `com.animan.app.standard.a11test`, `com.animan.app.core.a11test`) and install side-by-side cleanly:
+
+```bash
+adb -s <serial> install -r android/app/build/outputs/apk/core/validation/app-core-validation.apk
+adb -s <serial> install -r android/app/build/outputs/apk/full/validation/app-full-validation.apk
+adb -s <serial> install -r android/app/build/outputs/apk/standard/validation/app-standard-validation.apk
+adb -s <serial> logcat -d --pid=$(adb -s <serial> shell pidof com.animan.app.core.a11test) | rg "python\.stderr|Verification|Media"
 ```
 
 ## 5. Run Instrumentation Suites & Inspect Logcat

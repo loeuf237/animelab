@@ -28,6 +28,7 @@
               v-model="form.preset"
               class="input-premium ext-select"
               :disabled="saving"
+              @change="onPresetChange"
             >
               <option value="none">{{ $t('ui.built_in_player_only') }}</option>
               <option v-if="hasSystemOpener || form.preset === 'system'" value="system">
@@ -47,7 +48,7 @@
                 type="button"
                 class="speed-preset-chip"
                 :class="{ active: form.preset === item.id }"
-                @click="form.preset = item.id as ExternalPlayerSettings['preset']"
+                @click="selectPreset(item.id as ExternalPlayerSettings['preset'])"
               >
                 {{ tx(item.label) }}
               </button>
@@ -92,14 +93,14 @@
         </div>
 
         <label v-if="form.preset !== 'none'" class="ext-toggle-row">
-          <input v-model="form.preferExternal" type="checkbox" :disabled="saving" />
+          <input v-model="form.preferExternal" type="checkbox" :disabled="saving" @change="save" />
           <span>{{ $t('ui.open_episodes_in_the_external_player_by_default') }}</span>
         </label>
       </template>
 
       <template v-else>
         <label class="ext-toggle-row">
-          <input v-model="form.preferExternal" type="checkbox" :disabled="saving" />
+          <input v-model="form.preferExternal" type="checkbox" :disabled="saving" @change="save" />
           <span>{{ $t('ui.open_episodes_in_an_external_player_by_default') }}</span>
         </label>
       </template>
@@ -198,6 +199,26 @@ async function browseExecutable() {
   if (selected) {
     form.customPath = selected
     form.preset = 'custom'
+    await save()
+  }
+}
+
+function onPresetChange() {
+  if (form.preset === 'none') {
+    form.preferExternal = false
+  }
+  if (form.preset !== 'custom') {
+    void save()
+  }
+}
+
+function selectPreset(preset: ExternalPlayerSettings['preset']) {
+  form.preset = preset
+  if (preset === 'none') {
+    form.preferExternal = false
+  }
+  if (preset !== 'custom') {
+    void save()
   }
 }
 

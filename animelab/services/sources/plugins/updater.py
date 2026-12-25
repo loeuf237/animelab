@@ -17,7 +17,6 @@ from typing import Any
 from animelab.sdk.models import MAX_SDK_API_VERSION, MIN_SDK_API_VERSION, SDK_API_VERSION
 from animelab.services.sources.plugins.manager import (
     NativePluginManager,
-    default_repositories,
     native_plugin_manager,
 )
 
@@ -192,20 +191,11 @@ class NativeExtensionUpdater:
                     if not isinstance(remote_entry, dict) or not self._is_trusted_auto_update_entry(remote_entry):
                         continue
 
-                    bundled_repo_urls = {
-                        str(r.get("url") or "").strip()
-                        for r in default_repositories(self.manager.catalog_dir)
-                        if str(r.get("publicKeyPem") or "").strip()
-                    }
                     if origin in ("bundled", "installed") and bool(rec.get("updateAvailable")):
                         candidates.append((rec, "update"))
-                    elif (
-                        origin == "remote"
-                        and str(rec.get("kind") or "") == "extractor"
-                        and str(remote_entry.get("repositoryUrl") or "").strip() in bundled_repo_urls
-                    ):
-                        # Automatically install new signed extractors from bundled repositories
-                        # so existing sources can use new hosters without an app update.
+                    elif origin == "remote" and str(rec.get("kind") or "") == "extractor":
+                        # Automatically install new signed video extractors from any configured
+                        # trusted repository (including user-added repos on Core edition).
                         candidates.append((rec, "new_extractor"))
 
                 for rec, reason in candidates:

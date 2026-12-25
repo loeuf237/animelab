@@ -333,7 +333,14 @@ class BrowserVerificationService:
             job.get('browserCookies', {}), job.get('engineCookies', current), route, job['mode'] == 'webview')
         updates = [value for key, value in engine.items() if browser.get(key) != value]
         updates += [{**value, 'value': '', 'expires': 1} for key, value in browser.items() if key not in engine]
-        if updates:
+        # Persistent native WebView cookie jars (Android CookieManager) do not expose per-cookie
+        # domain/path/SameSite metadata; pushing synthesized overwrites or deletions back while the
+        # user is mid-login/challenge corrupts live OAuth/SSO sessions.
+        is_persistent_webview = (
+            job.get('mode') == 'webview'
+            and bool(getattr(job.get('window'), 'persistent_cookie_store', False))
+        )
+        if updates and not is_persistent_webview:
             await mechanism.push(self, job, updates)
         # A route change during CDP/Android I/O invalidates this entire exchange.
         if route != (state.proxy, state.generation):
@@ -376,10 +383,44 @@ class BrowserVerificationService:
             state.generation += 1
             self.transport.release_webview(job['url'],job['id'])
         sub_domains = []
+        job_domain = job['domain']
+        is_ip_domain = all(ch.isdigit() or ch == '.' for ch in job_domain) or ':' in job_domain
+        job_labels = [p for p in job_domain.split('.') if p]
+        job_apex = '.'.join(job_labels[-2:]) if (not is_ip_domain and len(job_labels) >= 2) else job_domain
+        # Mirror dot-domain cookies captured on a subdomain (e.g. www.example.com) to the apex
+        # session so sibling subdomains and extractors immediately reuse the authenticated jar.
+        if job_apex and job_apex != job['domain']:
+            try:
+                with state.condition:
+                    mirror_records = [
+                        {
+                            'name': c.name,
+                            'value': c.value,
+                            'domain': c.domain,
+                            'path': c.path,
+                            'secure': c.secure,
+                            'expires': c.expires,
+                            'httpOnly': c.has_nonstandard_attr('HttpOnly'),
+                            'sameSite': c.get_nonstandard_attr('SameSite'),
+                        }
+                        for c in state.cookies
+                        if not c.is_expired() and (c.domain or '').lstrip('.').lower().endswith(job_apex)
+                    ]
+                if mirror_records:
+                    self.transport.import_cookies(f'https://{job_apex}/', mirror_records)
+            except Exception:
+                pass
         with self.transport._lock:
             candidates = list(self.transport._domains.values())
         for sub_state in candidates:
-            if sub_state is state or not sub_state.domain.endswith('.' + job['domain']):
+            if sub_state is state:
+                continue
+            same_family = (
+                sub_state.domain == job_apex
+                or sub_state.domain.endswith('.' + job_apex)
+                or sub_state.domain.endswith('.' + job['domain'])
+            )
+            if not same_family:
                 continue
             with sub_state.condition:
                 if sub_state.proxy == state.proxy:
@@ -389,7 +430,10 @@ class BrowserVerificationService:
                     sub_domains.append(sub_state.domain)
         result = {"success": True, "domain": job["domain"], "sessionImported": True, "accessVerified": False}
         if self.verified_callback:
-            result['resumed'] = self.verified_callback(job['domain'])
+            resumed_total = int(self.verified_callback(job['domain']) or 0)
+            if job_apex and job_apex != job['domain']:
+                resumed_total += int(self.verified_callback(job_apex) or 0)
+            result['resumed'] = resumed_total
         try:
             from animelab.services.extensions import android as android_extensions
             await android_extensions.clear_cookies(job['domain'])
