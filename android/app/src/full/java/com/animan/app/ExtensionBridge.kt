@@ -17,7 +17,9 @@ import java.util.concurrent.*
 object ExtensionBridge {
     private lateinit var context: Context
     private lateinit var client: ExtensionHostClient
-    private val network = ThreadPoolExecutor(2,4,30,TimeUnit.SECONDS,ArrayBlockingQueue(32))
+    private val network = ThreadPoolExecutor(6, 12, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64)).apply {
+        allowCoreThreadTimeOut(true)
+    }
 
     private val gateway = object : IExtensionHttp.Stub() {
         override fun request(payload: String): ParcelFileDescriptor {

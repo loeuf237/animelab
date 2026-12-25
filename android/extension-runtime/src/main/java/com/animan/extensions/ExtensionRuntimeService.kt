@@ -31,6 +31,7 @@ class ExtensionRuntimeService : Service() {
     companion object { private var profileInitialized=false }
     private data class Loaded(val identity: String, val pkg: String, val sources: List<AnimeSource>)
     private val loaded = ConcurrentHashMap<String, Loaded>()
+    private val httpServers = ConcurrentHashMap<String, HttpServer>()
     private val jobs = ConcurrentHashMap<String, Job>()
     private val errors = ConcurrentHashMap<String, String>()
     private val trust by lazy { getSharedPreferences("extension_trust", MODE_PRIVATE) }
@@ -91,10 +92,83 @@ class ExtensionRuntimeService : Service() {
     }
     override fun onBind(intent: Intent): IBinder = binder
 
+    override fun onDestroy() {
+        httpServers.values.forEach { runCatching { it.stop() } }
+        httpServers.clear()
+        super.onDestroy()
+    }
+
+    private fun stopPackageHttpServers(pkg: String) {
+        val prefix = "$pkg:"
+        httpServers.keys.filter { it.startsWith(prefix) }.forEach { key ->
+            httpServers.remove(key)?.let { runCatching { it.stop() } }
+        }
+    }
+
+    private fun ensureHttpServerStarted(pkg: String, source: AnimeSource): HttpServer? {
+        val httpSource = source as? AnimeHttpSource ?: return null
+        val key = "$pkg:${source.id}"
+        httpServers[key]?.let { existing ->
+            if (!existing.wasStarted()) runCatching { existing.start() }
+            return existing
+        }
+        return runCatching {
+            val server = httpSource.createHttpServer() ?: return null
+            if (!server.wasStarted()) {
+                server.start()
+            }
+            val existing = httpServers.putIfAbsent(key, server)
+            if (existing != null) {
+                runCatching { server.stop() }
+                existing
+            } else {
+                server
+            }
+        }.getOrNull()
+    }
+
+    private fun rewriteHttpServerPlaceholder(video: Video, server: HttpServer?): Video {
+        if (server == null || server.listeningPort <= 0) return video
+        val replacement = server.url
+        fun fix(u: String): String =
+            if (u.startsWith(HttpServer.PLACEHOLDER_URL)) replacement + u.removePrefix(HttpServer.PLACEHOLDER_URL) else u
+        val fixedUrl = fix(video.videoUrl)
+        val fixedSubs = video.subtitleTracks.map { t ->
+            val fu = fix(t.url)
+            if (fu == t.url) t else Track(fu, t.lang)
+        }
+        val fixedAudio = video.audioTracks.map { t ->
+            val fu = fix(t.url)
+            if (fu == t.url) t else Track(fu, t.lang)
+        }
+        return if (fixedUrl == video.videoUrl && fixedSubs == video.subtitleTracks && fixedAudio == video.audioTracks) {
+            video
+        } else {
+            video.copy(videoUrl = fixedUrl, subtitleTracks = fixedSubs, audioTracks = fixedAudio)
+        }
+    }
+
+    private fun compactForIpc(payload: Any): String {
+        val full = JSONObject().put("ok", true).put("result", payload).toString()
+        if (full.toByteArray().size <= 700_000) return full
+        if (payload is JSONObject) {
+            val episodes = payload.optJSONArray("episodes")
+            if (episodes != null && episodes.length() > 80) {
+                for (i in 0 until episodes.length()) {
+                    val ep = episodes.optJSONObject(i) ?: continue
+                    ep.remove("summary")
+                    if (i >= 120) ep.remove("preview_url")
+                }
+                val compacted = JSONObject().put("ok", true).put("result", payload).toString()
+                if (compacted.toByteArray().size <= 700_000) return compacted
+            }
+        }
+        require(full.toByteArray().size <= 700_000) { "Result exceeds IPC budget; request a smaller page" }
+        return full
+    }
+
     private fun guarded(work: () -> Any): String = try {
-        val result = JSONObject().put("ok", true).put("result", work()).toString()
-        require(result.toByteArray().size <= 700_000) { "Result exceeds IPC budget; request a smaller page" }
-        result
+        compactForIpc(work())
     } catch (error: Throwable) {
         val networkError = generateSequence(error) { it.cause }.take(12).filterIsInstance<SourceGatewayException>().firstOrNull()
         if (networkError != null) {
@@ -196,8 +270,8 @@ class ExtensionRuntimeService : Service() {
         val names = requireNotNull(application.metaData?.getString("tachiyomi.animeextension.class"))
         val loader = object : PathClassLoader(application.sourceDir, application.nativeLibraryDir, javaClass.classLoader) {
             override fun loadClass(name: String, resolve: Boolean): Class<*> {
-                val shared = listOf("java.", "android.", "androidx.", "kotlin.", "kotlinx.", "rx.", "okhttp3.", "okio.",
-                    "app.cash.quickjs.", "org.jsoup.", "uy.kohesive.injekt.",
+                val shared = listOf("java.", "javax.", "android.", "androidx.", "kotlin.", "kotlinx.", "rx.", "okhttp3.", "okio.",
+                    "app.cash.quickjs.", "org.jsoup.", "uy.kohesive.injekt.", "fi.iki.elonen.",
                     "eu.kanade.tachiyomi.animesource.", "eu.kanade.tachiyomi.network.",
                     "eu.kanade.tachiyomi.util.", "tachiyomi.core.", "mihon.core.")
                 if (shared.any(name::startsWith)) return super.loadClass(name, resolve)
@@ -226,7 +300,7 @@ class ExtensionRuntimeService : Service() {
             require(pkg.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")))
             val editor=trust.edit()
             trust.all.keys.filter { it.startsWith("$pkg:") }.forEach { editor.remove(it) }
-            editor.commit(); loaded.remove(pkg)
+            editor.commit(); loaded.remove(pkg); stopPackageHttpServers(pkg)
             return JSONObject().put("trusted",false)
         }
         if (operation == "clear_cookies") {
@@ -324,6 +398,7 @@ class ExtensionRuntimeService : Service() {
                 JSONArray(source.getRelatedAnimeList(animeInput()).map { JSONObject().put("name", it.name).put("animes", JSONArray(it.animes.map(codec::anime))) })
             }
             "hosters" -> {
+                val localServer = ensureHttpServerStarted(info.packageName, source)
                 val episode = codec.episode(payload)
                 val hosts = if (api(info) < 16) try {
                     listOf(Hoster(videoList=source.getVideoList(episode)))
@@ -340,13 +415,49 @@ class ExtensionRuntimeService : Service() {
                 } catch (_: IllegalStateException) {
                     listOf(Hoster(videoList=source.getVideoList(episode)))
                 }
-                JSONArray(hosts.map(codec::hoster))
+                val httpSource = source as? AnimeHttpSource
+                val sortedHosts = if (httpSource != null) {
+                    runCatching { with(httpSource) { hosts.sortHosters() } }.getOrElse { hosts }
+                } else hosts
+                val sortedWithVideos = sortedHosts.map { h ->
+                    val vl = h.videoList
+                    if (!vl.isNullOrEmpty()) {
+                        val sv = if (httpSource != null) {
+                            runCatching { with(httpSource) { vl.sortVideos() } }.getOrElse { vl }
+                        } else vl
+                        h.copy(videoList = sv.map { rewriteHttpServerPlaceholder(it, localServer) })
+                    } else h
+                }
+                JSONArray(sortedWithVideos.map(codec::hoster))
             }
             "videos" -> {
+                val localServer = ensureHttpServerStarted(info.packageName, source)
                 val host = codec.hoster(payload)
-                JSONArray((host.videoList ?: source.getVideoList(host)).map(codec::video))
+                val preVideos = host.videoList
+                val rawVideos = if (preVideos == null || (host.lazy && preVideos.isEmpty())) {
+                    source.getVideoList(host)
+                } else {
+                    preVideos
+                }
+                val httpSource = source as? AnimeHttpSource
+                val sortedVideos = if (httpSource != null && rawVideos.isNotEmpty()) {
+                    runCatching { with(httpSource) { rawVideos.sortVideos() } }.getOrElse { rawVideos }
+                } else rawVideos
+                JSONArray(sortedVideos.map { codec.video(rewriteHttpServerPlaceholder(it, localServer)) })
             }
-            "resolve_video" -> codec.video((source as? AnimeHttpSource)?.resolveVideo(codec.video(payload)) ?: codec.video(payload))
+            "resolve_video" -> {
+                val localServer = ensureHttpServerStarted(info.packageName, source)
+                val inputVideo = codec.video(payload)
+                val httpSource = source as? AnimeHttpSource
+                var resolved = httpSource?.resolveVideo(inputVideo) ?: inputVideo
+                if (resolved.videoUrl.isBlank() && inputVideo.url.isNotBlank() && httpSource != null) {
+                    val fallbackUrl = runCatching { httpSource.getVideoUrl(inputVideo) }.getOrNull()
+                    if (!fallbackUrl.isNullOrBlank()) {
+                        resolved = resolved.copy(videoUrl = fallbackUrl, initialized = true)
+                    }
+                }
+                codec.video(rewriteHttpServerPlaceholder(resolved, localServer))
+            }
             else -> throw UnsupportedOperationException("Unknown source operation")
         }
     }

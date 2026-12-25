@@ -80,11 +80,15 @@ CONVERSATION_HISTORY.md
 android/.gradle/
 android/build/
 android/app/build/
+android/desktop-extension-runtime/build/
 android/*/.cxx/
 android/app/src/main/python/
 android/local.properties
 *.apk
 *.aab
+
+# Generated Desktop JVM runtime JAR and optional jlink JRE
+/runtime/
 
 # Node
 node_modules/

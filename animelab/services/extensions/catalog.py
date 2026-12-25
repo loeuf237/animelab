@@ -87,7 +87,11 @@ def _protobuf(data, kind, depth=0):
         if not spec:
             continue
         key, target = spec
-        if (target == 'int') != (wire == 0):
+        # Manga protobuf indexes (e.g. extensions-lib without isTorrent) encode
+        # repeated `sources` on field 8 (wire=2) instead of `isTorrent` (wire=0).
+        if kind == 'Extension' and field == 8 and wire == 2:
+            key, target = 'sources', 'Source'
+        elif (target == 'int') != (wire == 0):
             raise ValueError('Type de champ Protobuf invalide.')
         if target != 'int':
             value = value.decode('utf-8') if target == 'str' else _protobuf(value, target, depth+1)
@@ -171,13 +175,15 @@ def normalize_entries(entries, base):
         if raw_code is not None and version_code(raw_code) is None:
             raise ValueError('Code de version invalide.')
         nsfw = warning in (2, 3, 'MIXED', 'NSFW', 'CONTENT_WARNING_MIXED', 'CONTENT_WARNING_NSFW')
+        is_torrent = bool(entry.get('isTorrent') or entry.get('is_torrent'))
         normalized.append({**entry, 'pkg': pkg, 'version': str(entry.get('versionName', entry.get('version', entry.get('code', '1.0')))),
                            'code': version_code(entry.get('versionCode', entry.get('code'))),
                            'name': str(entry.get('name') or pkg),
                            'lang': entry.get('lang') or (next(iter(languages)) if len(languages) == 1 else 'all'),
                            'apk': urljoin(base + '/apk/', apk) if apk else '',
                            'icon': urljoin(base + '/icon/', icon) if icon else base + '/icon/' + pkg + '.png',
-                           'sources': clean_sources, 'nsfw': int(nsfw or entry.get('nsfw') == 1)})
+                           'sources': clean_sources, 'nsfw': int(nsfw or entry.get('nsfw') == 1),
+                           'is_torrent': is_torrent, 'isTorrent': int(is_torrent)})
     return normalized
 
 

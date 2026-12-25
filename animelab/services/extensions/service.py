@@ -306,6 +306,16 @@ class ExtensionService:
             "multisrc_theme": recipe.multisrc_theme or "",
         }
 
+    @staticmethod
+    def _is_torrent_extension(entry: Dict[str, Any], offer_meta: Optional[Dict[str, Any]] = None) -> bool:
+        """Detect torrent-based extensions from normalized index metadata or generic name markers."""
+        if entry.get("is_torrent") or entry.get("isTorrent"):
+            return True
+        if isinstance(offer_meta, dict) and (offer_meta.get("is_torrent") or offer_meta.get("isTorrent")):
+            return True
+        name_low = str(entry.get("name") or "").lower()
+        return "(torrent" in name_low or "torrent /" in name_low or "/ torrent)" in name_low
+
     def get_visible_extensions(self, query: Optional[str] = None, lang: Optional[str] = None, enabled_only: bool = False) -> List[Dict[str, Any]]:
         """Catalogue offers and retained installations, with actual Android state."""
         from animelab.services.extensions import android as android_extensions
@@ -340,15 +350,19 @@ class ExtensionService:
             entries = [dict(r) for r in rows]
             for entry in entries:
                 offer_meta_raw = entry.pop("offer_metadata_json", None)
+                offer_meta = None
                 nsfw_flag = bool(entry.get("nsfw"))
-                if not nsfw_flag and offer_meta_raw:
+                if offer_meta_raw:
                     try:
-                        offer_meta = json.loads(offer_meta_raw)
-                        if isinstance(offer_meta, dict):
-                            nsfw_flag = bool(offer_meta.get("nsfw"))
+                        parsed_meta = json.loads(offer_meta_raw)
+                        if isinstance(parsed_meta, dict):
+                            offer_meta = parsed_meta
+                            if not nsfw_flag:
+                                nsfw_flag = bool(parsed_meta.get("nsfw"))
                     except Exception:
                         pass
                 entry["nsfw"] = nsfw_flag
+                entry["is_torrent"] = self._is_torrent_extension(entry, offer_meta)
                 entry["health"] = extension_observability.health(conn, entry["id"])
                 is_installed = bool(entry.get("is_enabled") or entry.get("recipe_json") or entry.get("installed_version"))
                 installed_ver = entry.get("installed_version") or (entry.get("version") if is_installed else None)
@@ -357,6 +371,8 @@ class ExtensionService:
                     is_installed = actual is not None
                     installed_ver = actual['version'] if actual else None
                     entry['installed_code'] = version_code(actual['versionCode']) if actual else None
+                    entry['trusted'] = bool(actual and actual.get('trusted'))
+                    entry['awaiting_approval'] = bool(actual and not actual.get('trusted'))
                     entry['is_enabled'] = bool(actual and actual.get('enabled') and actual.get('trusted') and actual.get('state')=='loaded')
                     entry['runtime'] = 'android-apk'
                     entry['native_state'] = actual.get('state') if actual else 'not_installed'
@@ -389,6 +405,20 @@ class ExtensionService:
                 raise ValueError("Extension introuvable.")
 
             ext_data = dict(row)
+            offer_row = cursor.execute(
+                "SELECT metadata_json FROM extension_offers WHERE repo_id=? AND pkg=?",
+                (ext_data["repo_id"], ext_data["pkg"]),
+            ).fetchone()
+            offer_meta = None
+            if offer_row and offer_row["metadata_json"]:
+                try:
+                    parsed = json.loads(offer_row["metadata_json"])
+                    if isinstance(parsed, dict):
+                        offer_meta = parsed
+                except Exception:
+                    pass
+            if enabled and self._is_torrent_extension(ext_data, offer_meta):
+                raise ValueError("Bientôt disponible")
             if enabled and not ext_data.get('installed_version') and not ext_data.get('recipe_json'):
                 repo = cursor.execute('SELECT is_active FROM extension_repos WHERE id=?', (ext_data['repo_id'],)).fetchone()
                 if not repo or not repo['is_active'] or ext_data.get('catalog_state') == 'retired':
@@ -444,7 +474,11 @@ class ExtensionService:
                 recipe = SourceRecipe.from_dict(recipe_dict)
                 if not recipe.base_url or not await asyncio.to_thread(is_safe_url, recipe.base_url):
                     raise ValueError("Aucune adresse de source valide : configurez sa recette avant activation.")
-                source = AniyomiContainerSource(recipe)
+                toggle_apk = self._apk_cache_path({**ext_data, 'version': ext_data.get('installed_version') or ext_data.get('version')})
+                if not toggle_apk.exists():
+                    alt_toggle_apk = self._apk_cache_path(self._available_target(ext_data))
+                    toggle_apk = alt_toggle_apk if alt_toggle_apk.exists() else None
+                source = AniyomiContainerSource(recipe, apk_path=toggle_apk)
                 source._diagnostics_db_path = self.db_path
                 source._diagnostics_recipe_revision = save_recipe_revision(conn, ext_id, source.recipe.to_dict(), 'activate')
                 self._active_container_sources[pkg] = source
@@ -602,7 +636,11 @@ class ExtensionService:
     async def update_all_extensions(self) -> Dict[str, Any]:
         """Met à jour toutes les extensions du dépôt actif disposant d'une nouvelle version."""
         visible = self.get_visible_extensions()
-        to_update = [ext for ext in visible if ext.get("has_update")]
+        to_update = [
+            ext
+            for ext in visible
+            if ext.get("has_update") and not ext.get("is_torrent") and not ext.get("awaiting_approval")
+        ]
         updated_ids: List[int] = []
         failed = []
         pending = []
@@ -753,7 +791,7 @@ class ExtensionService:
                         except (OSError, ValueError):
                             logger.warning('[extensions] Ignoring invalid APK cache for %s', ext['pkg'])
                     if recipe.base_url:
-                        loaded[ext["pkg"]] = AniyomiContainerSource(recipe)
+                        loaded[ext["pkg"]] = AniyomiContainerSource(recipe, apk_path=cached_apk if cached_apk.exists() else None)
                         effective=loaded[ext['pkg']].recipe.to_dict()
                         conn.execute('UPDATE imported_extensions SET recipe_json=? WHERE id=?',(json.dumps(effective),ext['id']))
                         loaded[ext['pkg']]._diagnostics_recipe_revision=save_recipe_revision(conn,ext['id'],effective,'load')
@@ -791,7 +829,11 @@ class ExtensionService:
                         if updated_dict != recipe_data:
                             save_recipe_revision(conn,ext['id'],recipe_data,'legacy')
                             cursor.execute("UPDATE imported_extensions SET recipe_json = ? WHERE id = ?;", (json.dumps(updated_dict), ext["id"]))
-                        loaded[ext["pkg"]] = AniyomiContainerSource(recipe)
+                        cached_apk_path = self._apk_cache_path({**ext, 'version': ext.get('installed_version') or ext.get('version')})
+                        if not cached_apk_path.exists():
+                            alt_apk_path = self._apk_cache_path(self._available_target(ext))
+                            cached_apk_path = alt_apk_path if alt_apk_path.exists() else None
+                        loaded[ext["pkg"]] = AniyomiContainerSource(recipe, apk_path=cached_apk_path)
                         effective=loaded[ext['pkg']].recipe.to_dict()
                         cursor.execute('UPDATE imported_extensions SET recipe_json=? WHERE id=?',(json.dumps(effective),ext['id']))
                         loaded[ext['pkg']]._diagnostics_recipe_revision=save_recipe_revision(conn,ext['id'],effective,'load')
@@ -885,7 +927,11 @@ class ExtensionService:
         AniyomiDexParser._fill_heuristics(recipe)
         if ext.get("recipe_json"):
             recipe = SourceRecipe.from_dict({**recipe.to_dict(), **{k: v for k, v in stored.items() if v not in ("", None, [])}})
-        source = AniyomiContainerSource(recipe)
+        diag_apk = self._apk_cache_path({**ext, 'version': ext.get('installed_version') or ext.get('version')})
+        if not diag_apk.exists():
+            alt_diag_apk = self._apk_cache_path(self._available_target(ext))
+            diag_apk = alt_diag_apk if alt_diag_apk.exists() else None
+        source = AniyomiContainerSource(recipe, apk_path=diag_apk)
         from animelab.services.sources.registry import source_registry
         from animelab.services.extensions.observability import classify
         source._diagnostics_db_path=self.db_path
