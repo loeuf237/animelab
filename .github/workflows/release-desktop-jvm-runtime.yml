@@ -1,0 +1,132 @@
+name: Release Desktop Anikku JVM Runtime
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop-extension-runtime/**'
+      - 'scripts/build_desktop_jvm_runtime.py'
+      - '.github/workflows/release-desktop-jvm-runtime.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish or update the desktop-jvm-runtime GitHub release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-jvm-runtime-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-bridge:
+    name: Build universal Anikku JVM bridge JAR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build universal bridge fat JAR
+        run: python scripts/build_desktop_jvm_runtime.py --jar-only --archive-dir runtime-release-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-bridge
+          path: runtime-release-assets/runtime-anikku-bridge.jar
+          if-no-files-found: error
+          retention-days: 7
+
+  build-jre:
+    name: Build minimal jlink JRE (${{ matrix.label }})
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            label: Windows-x64
+          - runner: ubuntu-24.04
+            label: Linux-x64
+          - runner: macos-15
+            label: macOS-arm64
+          - runner: macos-15-intel
+            label: macOS-x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and archive minimal jlink JRE
+        run: python scripts/build_desktop_jvm_runtime.py --jre-only --archive-dir runtime-release-assets --platform-label ${{ matrix.label }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-jre-${{ matrix.label }}
+          path: |
+            runtime-release-assets/runtime-anikku-jre-*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' || inputs.publish
+    name: Publish desktop-jvm-runtime release
+    needs: [build-bridge, build-jre]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: runtime-*
+          path: runtime-release-assets
+          merge-multiple: true
+      - name: Generate manifest, SHA-256 checksums, and optional Ed25519 signature
+        env:
+          ANIMELAB_RELEASE_SIGNING_KEY: ${{ secrets.ANIMELAB_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "${ANIMELAB_RELEASE_SIGNING_KEY:-}" ]; then
+            python -m pip install cryptography
+          fi
+          python scripts/build_desktop_jvm_runtime.py --finalize-release runtime-release-assets --java-version 21
+      - name: Update desktop-jvm-runtime git tag to current commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f desktop-jvm-runtime HEAD
+          git push -f origin desktop-jvm-runtime
+      - name: Publish dedicated desktop-jvm-runtime release (non-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-jvm-runtime
+          name: AnimeLab Desktop Anikku JVM Runtime
+          body: |
+            Optional on-demand JVM runtime components for AnimeLab Desktop.
+
+            AnimeLab Desktop does **not** bundle Java or the Anikku JVM bridge by default.
+            Install this runtime directly from **AnimeLab Desktop Launcher → Extensions** or from **Extensions → Anikku** inside AnimeLab Desktop:
+            - If Java 17+ is already installed on your system, only `runtime-anikku-bridge.jar` (~20 MB) is downloaded.
+            - Otherwise, both `runtime-anikku-bridge.jar` and your platform's minimal `jlink` Java 21 JRE (~25 MB) are installed into `~/.animan/runtime/`.
+          files: runtime-release-assets/*
+          fail_on_unmatched_files: true
+          make_latest: false
+          draft: false
+          prerelease: false

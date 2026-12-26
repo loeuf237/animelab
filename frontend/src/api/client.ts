@@ -1261,6 +1261,23 @@ export const api = {
   },
 
   // --- Extensions ---
+  async desktopJvmStatus(refresh = false): Promise<import('@/types/extensions').DesktopJvmStatus> {
+    return request(`/api/extensions/desktop-jvm/status${refresh ? '?refresh=true' : ''}`)
+  },
+  async installDesktopJvm(
+    mode: 'auto' | 'bridge' | 'full' = 'auto',
+  ): Promise<import('@/types/extensions').DesktopJvmStatus> {
+    return request('/api/extensions/desktop-jvm/install', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    })
+  },
+  async cancelDesktopJvmInstall(): Promise<import('@/types/extensions').DesktopJvmStatus> {
+    return request('/api/extensions/desktop-jvm/cancel', { method: 'POST' })
+  },
+  async uninstallDesktopJvm(): Promise<import('@/types/extensions').DesktopJvmStatus> {
+    return request('/api/extensions/desktop-jvm', { method: 'DELETE' })
+  },
   async androidExtensions(): Promise<AndroidExtensionState> {
     return request('/api/extensions/android')
   },
