@@ -255,13 +255,14 @@ def _safe_extract_archive(archive_path: Path, dest_dir: Path) -> Path:
     if archive_path.name.endswith(".zip"):
         with zipfile.ZipFile(archive_path, "r") as zf:
             for info in zf.infolist():
-                member_path = Path(info.filename)
+                normalized = info.filename.replace("\\", "/")
+                member_path = Path(normalized)
                 if member_path.is_absolute() or ".." in member_path.parts:
                     raise ValueError(f"Unsafe zip entry path: {info.filename}")
                 target = (dest_resolved / member_path).resolve()
                 if dest_resolved != target and dest_resolved not in target.parents:
                     raise ValueError(f"Zip entry escapes destination: {info.filename}")
-                if info.is_dir():
+                if info.is_dir() or normalized.endswith("/"):
                     target.mkdir(parents=True, exist_ok=True)
                 else:
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -515,21 +516,57 @@ class DesktopJvmInstaller:
             if ev.is_set():
                 raise InstallCancelled("Installation cancelled")
 
-            downloads: list[tuple[str, Dict[str, Any]]] = [(BRIDGE_ASSET_NAME, bridge_asset)]
-            if jre_asset is not None:
+            mdir = desktop_jvm.managed_runtime_dir()
+            mdir.mkdir(parents=True, exist_ok=True)
+            existing_meta = _read_installed_meta(mdir)
+            existing_files = existing_meta.get("files") if isinstance(existing_meta.get("files"), dict) else {}
+
+            # Skip already-installed up-to-date bricks so re-running never re-downloads 45 MB needlessly
+            existing_bridge = mdir / LOCAL_BRIDGE_NAME
+            bridge_up_to_date = False
+            if existing_bridge.is_file():
+                expected_bridge_sha = expected_hashes.get(BRIDGE_ASSET_NAME)
+                recorded_bridge_sha = str(existing_files.get(BRIDGE_ASSET_NAME) or "").lower()
+                if expected_bridge_sha and recorded_bridge_sha == expected_bridge_sha.lower():
+                    bridge_up_to_date = True
+                elif expected_bridge_sha:
+                    h = hashlib.sha256()
+                    with existing_bridge.open("rb") as fh:
+                        for chunk in iter(lambda: fh.read(CHUNK_SIZE), b""):
+                            h.update(chunk)
+                    bridge_up_to_date = h.hexdigest().lower() == expected_bridge_sha.lower()
+
+            managed_jre_exe, managed_jre_major = desktop_jvm.find_managed_jre()
+            managed_jre_ok = bool(managed_jre_exe and managed_jre_major and managed_jre_major >= 17)
+            jre_up_to_date = False
+            if jre_asset is not None and managed_jre_ok:
+                jname = str(jre_asset["name"])
+                expected_jre_sha = expected_hashes.get(jname)
+                recorded_jre_sha = str(existing_files.get(jname) or "").lower()
+                if not expected_jre_sha or recorded_jre_sha == expected_jre_sha.lower():
+                    jre_up_to_date = True
+
+            downloads: list[tuple[str, Dict[str, Any]]] = []
+            if not bridge_up_to_date:
+                downloads.append((BRIDGE_ASSET_NAME, bridge_asset))
+            if jre_asset is not None and not jre_up_to_date:
                 downloads.append((str(jre_asset["name"]), jre_asset))
+
+            if not downloads:
+                desktop_jvm.find_java_executable(force_refresh=True)
+                self._update_progress(phase="ready", percent=100, callback=on_progress)
+                return self.status(force_refresh=True)
 
             total_expected = sum(int(item.get("size") or 0) for _, item in downloads)
             completed_before = 0
-
-            mdir = desktop_jvm.managed_runtime_dir()
-            mdir.mkdir(parents=True, exist_ok=True)
 
             with tempfile.TemporaryDirectory(prefix=".animelab-jvm-stage-", dir=str(mdir)) as stage_str:
                 stage = Path(stage_str)
                 staged_bridge: Optional[Path] = None
                 staged_jre_dir: Optional[Path] = None
-                recorded_hashes: Dict[str, str] = {}
+                recorded_hashes: Dict[str, str] = {
+                    str(k): str(v) for k, v in existing_files.items() if isinstance(k, str) and isinstance(v, str)
+                }
 
                 for filename, asset in downloads:
                     dest = stage / filename
