@@ -485,6 +485,13 @@ def test_jvm_installer_full_install_with_optional_signature_and_uninstall(tmp_pa
             assert after["signature_verified"] is True
             assert f"/assets/{jre_name}" in requested
 
+            # Second install call with same hashes skips re-downloading both JAR and JRE
+            requested.clear()
+            again = installer.install(mode="auto")
+            assert again["available"] is True
+            assert f"/assets/{jvm_installer.BRIDGE_ASSET_NAME}" not in requested
+            assert f"/assets/{jre_name}" not in requested
+
             removed = installer.uninstall()
             assert removed["available"] is False
             assert removed["managed_has_files"] is False
@@ -492,6 +499,38 @@ def test_jvm_installer_full_install_with_optional_signature_and_uninstall(tmp_pa
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_desktop_jvm_auto_invalidates_cache_on_cross_process_install_and_uses_release_metadata(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANIMELAB_DISABLE_DESKTOP_JVM", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_JAVA", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_RUNTIME_JAR", raising=False)
+    runtime_dir = tmp_path / "cross_proc_runtime"
+    monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_DIR", str(runtime_dir))
+
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    with patch.object(desktop_jvm, "_system_java_candidates", return_value=[]), patch.object(
+        desktop_jvm, "_app_roots", return_value=[tmp_path]
+    ):
+        # Prime cache with negative result (simulating FastAPI worker started before Qt Launcher install)
+        assert desktop_jvm.available(force_refresh=True) is False
+
+        # Simulate another process extracting a jlink JRE + bridge JAR into ~/.animan/runtime
+        jre_root = runtime_dir / "jre"
+        (jre_root / "bin").mkdir(parents=True, exist_ok=True)
+        (jre_root / "lib").mkdir(parents=True, exist_ok=True)
+        (jre_root / "bin" / exe_name).write_bytes(b"fake-exe")
+        (jre_root / "lib" / "modules").write_bytes(b"fake-modules")
+        (jre_root / "release").write_text('JAVA_VERSION="21.0.6"\n', encoding="utf-8")
+        (runtime_dir / "animelab-desktop-extension-runtime.jar").write_bytes(b"PK\x03\x04jar")
+
+        # Even WITHOUT force_refresh=True, fingerprint change invalidates cache immediately
+        # and `release` metadata verifies the managed jlink JRE without running subprocess
+        assert desktop_jvm.available(force_refresh=False) is True
+        st = desktop_jvm.runtime_status(force_refresh=False)
+        assert st["available"] is True
+        assert st["jre_kind"] == "managed_jlink"
+        assert st["java_version"] == 21
 
 
 def test_jvm_installer_rejects_forged_signature_and_bad_sha256(tmp_path, monkeypatch):

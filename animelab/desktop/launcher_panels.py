@@ -191,8 +191,12 @@ class Pages:
     @staticmethod
     def extensions(ui, frame):
         label(ui, frame, 'extensions_hint')
-        button(ui, frame, 'manage_extensions', lambda: ui.task(lambda: ui.model.open_page('extensions')))
-        button(ui, frame, 'browse_sources', lambda: ui.task(lambda: ui.model.open_page('sources')))
+        nav_row = QHBoxLayout()
+        nav_row.addStretch()
+        button(ui, nav_row, 'manage_extensions', lambda: ui.task(lambda: ui.model.open_page('extensions')))
+        button(ui, nav_row, 'browse_sources', lambda: ui.task(lambda: ui.model.open_page('sources')))
+        nav_row.addStretch()
+        frame.addLayout(nav_row)
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         frame.addWidget(line)
