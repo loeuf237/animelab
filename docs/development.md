@@ -13,7 +13,7 @@ sudo apt-get install -y ffmpeg build-essential llvm
 On Windows/macOS install equivalent media tools; C/LLVM-specific tests may skip
 when their tools are absent. A Chrome-family browser is optional for the installed-
 browser detection test. CI installs Chromium through Playwright for UI tests.
-Python 3.12 and 3.13 are supported and tested by CI. uv uses Python 3.13 by default.
+**Python 3.15** is the sole supported runtime across CI, Desktop, Docker, and Android (Python 3.12 and 3.13 have been dropped). `uv` uses Python 3.15 via `.python-version`.
 
 ```bash
 git clone https://github.com/loeuf237/animelab.git
@@ -57,7 +57,7 @@ uv run --locked python scripts/check.py python -k subtitle
 uv run --locked python scripts/check.py python --junitxml=test-results/python.xml
 ```
 
-CI uses the last command on Python 3.12 and 3.13. The underlying test command is
+CI uses the last command on Python 3.15. The underlying test command is
 `python -m pytest tests -q`; the wrapper sets isolated storage before any engine
 imports. Do not use the underlying command with a personal library environment.
 
