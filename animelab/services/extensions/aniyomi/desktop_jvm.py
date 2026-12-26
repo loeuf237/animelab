@@ -168,7 +168,7 @@ def find_runtime_jar() -> Optional[Path]:
     for root in _app_roots():
         for rel in (
             Path("runtime") / jar_name,
-            Path("android") / "desktop-extension-runtime" / "build" / "libs" / jar_name,
+            Path("desktop-extension-runtime") / "build" / "libs" / jar_name,
         ):
             cand = root / rel
             if cand.is_file():

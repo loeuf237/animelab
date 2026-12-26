@@ -20,7 +20,7 @@ kotlin {
 // without duplicating source files across Android and Desktop.
 sourceSets {
     main {
-        kotlin.srcDir("../extension-runtime/src/main/java")
+        kotlin.srcDir("../android/extension-runtime/src/main/java")
         kotlin.exclude(
             "com/animan/extensions/APKSignatures.kt",
             "com/animan/extensions/ExtensionHostClient.kt",

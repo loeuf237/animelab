@@ -16,8 +16,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_DIR = ROOT / "android"
+DESKTOP_RUNTIME_PROJ = ROOT / "desktop-extension-runtime"
 RUNTIME_DIR = ROOT / "runtime"
-JAR_SRC = ANDROID_DIR / "desktop-extension-runtime" / "build" / "libs" / "animelab-desktop-extension-runtime.jar"
+JAR_SRC = DESKTOP_RUNTIME_PROJ / "build" / "libs" / "animelab-desktop-extension-runtime.jar"
 JAR_DEST = RUNTIME_DIR / "animelab-desktop-extension-runtime.jar"
 JRE_DEST = RUNTIME_DIR / "jre"
 
@@ -54,13 +55,12 @@ def _find_jdk_home() -> Path | None:
 
 def build_jar(jdk_home: Path | None) -> Path:
     gradlew = ANDROID_DIR / ("gradlew.bat" if os.name == "nt" else "gradlew")
-    desktop_proj = ANDROID_DIR / "desktop-extension-runtime"
     env = dict(os.environ)
     if jdk_home is not None:
         env["JAVA_HOME"] = str(jdk_home)
-    cmd = [str(gradlew), "-p", str(desktop_proj), "desktopRuntimeJar", "--no-daemon", "--max-workers=2"]
+    cmd = [str(gradlew), "-p", str(DESKTOP_RUNTIME_PROJ), "desktopRuntimeJar", "--no-daemon", "--no-parallel", "--max-workers=2"]
     print("+", " ".join(cmd))
-    subprocess.run(cmd, cwd=desktop_proj, env=env, check=True)
+    subprocess.run(cmd, cwd=DESKTOP_RUNTIME_PROJ, env=env, check=True)
     if not JAR_SRC.is_file():
         raise SystemExit(f"Expected JAR not found: {JAR_SRC}")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
