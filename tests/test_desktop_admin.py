@@ -202,7 +202,7 @@ def test_diagnostic_report_is_allowlisted_and_does_not_contact_sources(superviso
     assert 'very-private-password' not in text and supervisor.control.token not in text
     assert set(report) == {'schemaVersion', 'version', 'platform', 'port', 'configuredPort', 'mode', 'checks', 'ok'}
     assert {row['name'] for row in report['checks']} == {
-        'frontend', 'desktop_storage', 'download_storage', 'database', 'ffmpeg', 'ffprobe', 'backend'}
+        'frontend', 'desktop_storage', 'download_storage', 'database', 'ffmpeg', 'ffprobe', 'desktop_jvm', 'backend'}
     assert not report['ok']  # No engine is running in this fixture.
 
 
