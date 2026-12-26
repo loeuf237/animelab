@@ -54,12 +54,13 @@ def _find_jdk_home() -> Path | None:
 
 def build_jar(jdk_home: Path | None) -> Path:
     gradlew = ANDROID_DIR / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    desktop_proj = ANDROID_DIR / "desktop-extension-runtime"
     env = dict(os.environ)
     if jdk_home is not None:
         env["JAVA_HOME"] = str(jdk_home)
-    cmd = [str(gradlew), ":desktop-extension-runtime:desktopRuntimeJar", "--no-daemon", "--max-workers=2"]
+    cmd = [str(gradlew), "-p", str(desktop_proj), "desktopRuntimeJar", "--no-daemon", "--max-workers=2"]
     print("+", " ".join(cmd))
-    subprocess.run(cmd, cwd=ANDROID_DIR, env=env, check=True)
+    subprocess.run(cmd, cwd=desktop_proj, env=env, check=True)
     if not JAR_SRC.is_file():
         raise SystemExit(f"Expected JAR not found: {JAR_SRC}")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
