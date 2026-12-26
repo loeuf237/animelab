@@ -1,30 +1,25 @@
-# Imported extension recipes
+# Hybrid Desktop Anikku Engine & Extension Recipes
 
-AnimeLab does not execute Aniyomi APKs. It reads DEX strings and source-method constants, then serializes the supported selectors, request paths and data operations as a `SourceRecipe`.
+Starting with **AnimeLab v2.0.0**, Desktop and Server builds run Aniyomi/Anikku/Animiru APK extensions through a **two-tier Hybrid Engine** while keeping **0 MB of JVM runtime bundled by default**.
 
-`recipe_runtime.py` interprets the recipe's `runtime` object. It has no package-name or domain dispatch. `recipe_plans.py` holds declarative compatibility plans added during compilation for sources whose JSON or AJAX logic is not recoverable from constants alone. These plans are a compatibility layer, not a claim of automatic Kotlin translation.
+## Tier 1 — Zero-JVM Pure-Python Engine (Always Available)
 
-Supported data operations include:
+When no Desktop JVM runtime is installed (or when `ANIMELAB_DISABLE_DESKTOP_JVM=1` is set), AnimeLab decodes APK DEX bytecode statically in Python (`animelab/services/extensions/aniyomi/dex_parser.py`) into a serializable `SourceRecipe`:
 
-- JSON list catalogues, field aliases, caching and expansion into seasons/languages;
-- JSON search results;
-- AJAX responses containing episode or server HTML;
-- episodes stored as text pairs or literal JavaScript URL arrays;
-- season-page traversal and player redirects;
-- JSON player responses and stream manifests.
+- **HTML & AJAX Interpreter** (`container.py`): Executes extracted CSS selectors, request paths, pagination templates, episode lists, and iframe/player resolution over AnimeLab's shared HTTP transport (with cookie jars, proxy settings, and verification prompts).
+- **Phase A — REST JSON & GraphQL Interpreter** (`api_interpreter.py`): Extracts `kotlinx.serialization` `PluginGeneratedSerialDescriptor` schemas and GraphQL query constants from DEX bytecode, normalizes `%var` placeholders, evaluates JSONPath/JMESPath expressions, and executes JSON/GraphQL API extensions without any JVM.
 
-Network calls keep the shared transport's URL validation, cookies, proxy and challenge handling. JSON is parsed as data; downloaded JavaScript and Kotlin are never evaluated. Cached catalogues are scoped to each source instance, and only valid list responses enter the cache. Protection and network failures propagate instead of returning a successful empty catalogue.
+## Tier 2 — Optional On-Demand Desktop JVM Runtime (`desktop-extension-runtime`)
 
-HTML sources still use the common HTML interpreter. Adding an API source requires a supported declarative plan; complex custom code, encryption and arbitrary bytecode control flow are not supported automatically. A complete Aniyomi-compatible execution environment would require a separate JVM/Android integration project.
+For compiled Kotlin extensions that rely on custom bytecode, AES/crypto helpers, embedded QuickJS scripts, or local loopback servers, AnimeLab provides an isolated standalone Gradle Kotlin/JVM worker at [`desktop-extension-runtime/`](../desktop-extension-runtime/):
 
-## French Anime identity correction
+- Converts extension DEX bytecode on the fly using `dex2jar` + OW2 ASM (`COMPUTE_MAXS` / Java 5 classfile normalization, no `-Xverify:none`).
+- Runs `extensions-lib` with desktop `AndroidCompat` shims, Mozilla Rhino QuickJS compatibility, and a loopback NanoHTTPD RPC server (`animelab/services/extensions/aniyomi/desktop_jvm.py`).
+- **Lazy startup**: Zero JVM processes start at boot; the worker is spawned lazily only when an Anikku extension requires it and shares cookies/verification state with AnimeLab.
+- **0 MB bundled & system Java 17+ priority**:
+  - System Java 17+ is always preferred when installed (`JAVA_HOME`, `PATH`, or standard OS JVM paths).
+  - Users can install only the ~20 MB bridge JAR (when system Java 17+ is present) or the bridge + ~25 MB minimal `jlink` Java 21 JRE into `~/.animan/runtime/` via **Desktop Launcher → Extensions** or **Extensions → Anikku**, sourced from the dedicated [`desktop-jvm-runtime`](https://github.com/loeuf237/animelab/releases/tag/desktop-jvm-runtime) release with SHA-256 verification, optional Ed25519 signature checks, and instant hot-reload (`jvm_installer.py`).
 
-French Anime (`…fr.frenchanime`, `french-anime.com`) is distinct from FRAnime (`…fr.franime`) and Hanime (`…all.hanime` or `…en.hanime`). Source identity uses the final package component, never a substring such as `hanime` inside `frenchanime`.
+## Android Native APK Runtime
 
-The French Anime recipe uses the upstream DataLifeEngine card selector and its `div.eps` episode encoding. Existing recipes demonstrably contaminated with `api:hanime` are repaired on load. The previous recipe is retained in revision history, and unrelated custom source recipes are preserved. Restart the server to load repaired recipes; refresh the page to clear previously displayed filters.
-
-The source-specific adapter implementation has been removed; JSON and AJAX support now uses the shared recipe interpreter.
-
-## Extension management study
-
-The [Aniyomi/Anikku study](studies/aniyomi-anikku/README.md) compares upstream repositories, APK trust and loading, updates, multiple sources, preferences and runtime contracts with AnimeLab. It includes reproducible local findings and an implementation plan. The proposed package managers and runtime backends are not yet implemented.
+On Android (**Full** and **Core** editions), Anikku/Aniyomi APKs run natively inside the isolated `:extension-runtime` process (`android/extension-runtime/`) with explicit per-package `(packageName, versionCode, signingCertSha256)` user approval, loopback `HttpServer` rewriting, concurrent lazy hoster resolution, and IPC compaction. See [the Aniyomi/Anikku study](studies/aniyomi-anikku/README.md) for architectural details.

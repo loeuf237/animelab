@@ -30,15 +30,36 @@
 
 ## Aperçu visuel
 
-Captures réalisées sur **Linux (thème AMOLED)** et **Android ARM64 (Waydroid)** avec des extensions réelles, des téléchargements complets de bout en bout et la présentation des thèmes.
+Captures réalisées sur **Desktop (Anikku Sombre, Clair & Launcher Qt)** et **Android ARM64 (interface mobile Material 3)** illustrant **AnimeLab v2.0.0** — Flux, Bibliothèque, Fiche animé avec lecteur MKV multipistes, Extensions Anikku hybrides avec runtime JVM Desktop à la demande et file de téléchargement.
 
 <div align="center">
-  <img src="docs/showcase/animelab-overview.gif" alt="Démonstration AnimeLab v0.4.0 Linux AMOLED" width="100%">
+  <img src="docs/showcase/animelab-overview.gif" alt="Démonstration AnimeLab v2.0.0 Desktop" width="100%">
   <p>
-    <a href="docs/showcase/animelab-demo.mp4">Voir la vidéo complète Desktop (MP4)</a> ·
-    <a href="docs/showcase/animelab-android.mp4">Voir la vidéo complète Android Waydroid (MP4)</a>
+    <a href="docs/showcase/animelab-demo.mp4">Voir la démonstration Desktop (MP4)</a> ·
+    <a href="docs/showcase/animelab-android.mp4">Voir la démonstration Mobile Android (MP4)</a>
   </p>
 </div>
+
+<details>
+<summary>Galerie de captures (Desktop, Launcher Qt, Mobile Android &amp; Thèmes)</summary>
+
+| Bibliothèque &amp; Auto-DL | Flux &amp; Historique compact |
+| --- | --- |
+| ![Bibliothèque](docs/showcase/08-library-autodl.png) | ![Flux](docs/showcase/03-home-dashboard.png) |
+
+| Fiche animé (Anikku Sombre) | Extensions &amp; Runtime JVM à la demande |
+| --- | --- |
+| ![Fiche animé](docs/showcase/05-series-episode-selection.png) | ![Extensions](docs/showcase/09-extensions-explorer.png) |
+
+| File de téléchargement | Launcher natif Qt Desktop |
+| --- | --- |
+| ![Téléchargements](docs/showcase/07-active-downloads.png) | ![Launcher](docs/showcase/01-desktop-admin.png) |
+
+| Vues mobiles Android | Palettes de thèmes (Sombre, AMOLED, Clair) |
+| --- | --- |
+| ![Android](docs/showcase/10-mobile-android-views.png) | ![Thèmes](docs/showcase/11-themes-palettes.png) |
+
+</details>
 
 ---
 
@@ -77,14 +98,15 @@ Détails complets dans [docs/releases/v2.0.0.md](docs/releases/v2.0.0.md) (et [n
 
 ## Sources, extensions & vérification
 
-- **Sources intégrées & pipeline de téléchargement** : Sources natives (`VoirAnime`, `AnimePahe`, `French-Stream`, `French-Manga`, etc.), file intelligente (pause/reprise, limite de débit, téléchargement par lot, muxing FFmpeg des sous-titres) et suivi Auto-DL des favoris.
+- **Cœur découplé & mises à jour OTA des extensions** : Les sources officielles et extracteurs compagnons résident dans le dépôt signé [`loeuf237/animelab-sources`](https://github.com/loeuf237/animelab-sources) (fusionnés automatiquement à la release pour Desktop, Android **Complète** et **Standard**, et exclus de l'édition **Android Core**). Les extensions installées se mettent à jour **OTA** dans l'application sans réinstaller AnimeLab.
+- **File de téléchargement & lecteur MKV multipistes** : File intelligente (pause/reprise, limite de débit, menu `⋮` de priorité par série, lots d'épisodes, muxing audio/sous-titres FFmpeg, notifications Android compactes style 1DM), suivi Auto-DL des favoris, lecture locale prioritaire des épisodes téléchargés et sélection native des **pistes multi-audio et sous-titres MKV** sur Desktop et Android (y compris SAF `content://`).
 - **Dépôts Aniyomi / Anikku / Animiru** :
-  - Import simultané d'un ou plusieurs dépôts ; l'actualisation des catalogues préserve les versions installées et vos recettes personnalisées.
-  - **Desktop / Serveur** : extrait les sélecteurs DEX, URLs et constantes de requêtes depuis les APKs vers des plans sérialisables `SourceRecipe` exécutés par le moteur Python partagé (épisodes AJAX, catalogues JSON, tableaux littéraux, extraction HTML et base `lien:` / `epsJeton` d'Anime-Sama). Le bytecode Kotlin compilé arbitraire ou chiffré ne peut pas être exécuté directement sur PC — voir [exécution des recettes et limites](docs/extension-recipes.md).
-  - **Android** : exécute un hôte worker APK isolé `:extension-runtime` avec approbation explicite de confiance — voir [utilisation et statut des extensions](docs/studies/aniyomi-anikku/UTILISATION.md).
-- **Extensions Seanime (JavaScript / TypeScript)** : Moteur **V8 (`mini-racer`)** intégré sur Desktop/Serveur (`seanime_runtime.py`) pour parcourir les catalogues, installer les extensions, exécuter recherche/tests locaux, streamer et télécharger, complété par un pont JS `WebView` hors-écran intégré sur Android.
-- **CloudStream (`.cs3`) & extracteurs d'hébergeurs (Feuille de route)** : Support `.cs3` prévu sur PC ([#64](https://github.com/loeuf237/animelab/issues/64)) et Android ([#65](https://github.com/loeuf237/animelab/issues/65)), compatibilité DEX Anikku étendue ([#61](https://github.com/loeuf237/animelab/issues/61)) et extracteurs vidéo multi-hébergeurs ([#62](https://github.com/loeuf237/animelab/issues/62)).
-- **Vérification anti-bot & proxys** : Vérification contrôlée avec capture de cookies ([docs/browser-verification.md](docs/browser-verification.md)), pré-vérification silencieuse en arrière-plan, WebView système temporaire sur Android, gestion isolée WebView natif / Edge / Chromium sur Desktop et configuration proxy dans **Paramètres → Proxy & Réseau**.
+  - Import simultané d'un ou plusieurs dépôts ; l'actualisation préserve les versions installées et vos recettes personnalisées. Les extensions torrent affichent clairement *Bientôt disponible*.
+  - **Desktop / Serveur (Moteur hybride)** : Combine un **interpréteur pur Python HTML, REST JSON & GraphQL** (zéro JVM) avec un **runtime JVM Desktop optionnel à la demande** (`desktop-extension-runtime`, **0 Mo empaqueté par défaut**). AnimeLab utilise en priorité votre **Java 17+ système**, et propose en 1 clic le téléchargement du pont léger (~20 Mo) ou d'un mini-JRE `jlink` (~45 Mo au total) depuis **Launcher Desktop → Extensions** ou **Extensions → Anikku**, avec activation à chaud — voir [moteur hybride Anikku & recettes](docs/extension-recipes.md).
+  - **Android** : Exécute un hôte worker APK isolé `:extension-runtime` avec approbation explicite de confiance, support `HttpServer` loopback et résolution concurrente des hébergeurs — voir [utilisation et statut des extensions](docs/studies/aniyomi-anikku/UTILISATION.md).
+- **Extensions Seanime (JavaScript / TypeScript)** : Moteur **V8 (`mini-racer`)** intégré sur Desktop/Serveur (`seanime_runtime.py`) complété par un pont JS `WebView` hors-écran intégré sur Android.
+- **CloudStream (`.cs3`) & extracteurs d'hébergeurs (Feuille de route)** : Support `.cs3` prévu sur PC ([#64](https://github.com/loeuf237/animelab/issues/64)) et Android ([#65](https://github.com/loeuf237/animelab/issues/65)), compatibilité Anikku étendue ([#61](https://github.com/loeuf237/animelab/issues/61)) et extracteurs vidéo multi-hébergeurs ([#62](https://github.com/loeuf237/animelab/issues/62)).
+- **Vérification anti-bot & proxys** : Vérification générique pilotée par manifest avec capture de cookies ([docs/browser-verification.md](docs/browser-verification.md)), `VerificationActivity` Android style Anikku, gestion isolée WebKitGTK / Edge WebView2 / Chromium sur Desktop et configuration proxy dans **Paramètres → Proxy & Réseau**.
 
 ---
 
@@ -96,7 +118,7 @@ Un mode multi-utilisateurs optionnel offre des comptes gérés par administrateu
 
 ## Exécuter depuis les sources & Docker
 
-**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v050), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
+**Depuis une release** : Téléchargez l'archive de votre système dans le tableau [Téléchargements](#téléchargements-v200), extrayez-la et lancez `AnimeLab` (fenêtre native ou `http://127.0.0.1:8080/app/`).
 
 **Prérequis sources** : **Python 3.15** (`.python-version` utilise `3.15`), **Node.js 22 LTS (22.13+)** + `npm`, **FFmpeg / ffprobe** dans le `PATH`, et **[uv](https://docs.astral.sh/uv/getting-started/installation/)**.
 
@@ -128,6 +150,8 @@ uv run --locked --group desktop python desktop.py
 | `ANIMELAB_RELOAD` | Rechargement automatique en développement | `true` |
 | `ANIMELAB_CHROMIUM_PATH` | Binaire Chromium pour la vérification manuelle | Détection auto |
 | `ANIMELAB_CHROMIUM_HEADLESS` | Lancer Chromium de vérification en mode headless | `false` |
+| `ANIMELAB_DISABLE_DESKTOP_JVM` | Forcer le moteur Anikku pur Python (désactiver le worker JVM Desktop) | `false` |
+| `ANIMELAB_JVM_JAVA` | Chemin explicite d'un exécutable Java 17+ pour le worker JVM Desktop | Détection auto |
 
 - **Compatibilité historique** : Les variables `ANIMAN_*`, `~/.animan` et l'ID Android `com.animan.app` restent pris en charge pour des mises à jour sans rupture ([docs/legacy-identifiers.md](docs/legacy-identifiers.md)).
 - **Suite CI locale** : Exécutez `uv run --locked python scripts/check.py all` (Ruff, mypy, ESLint, Prettier, build Vue, pytest et Playwright).

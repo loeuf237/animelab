@@ -1,17 +1,19 @@
 # Android distribution and validation
 
-The [0.1.4 release](https://github.com/loeuf237/animelab/releases/tag/v0.1.4)
-includes a signed ARM64 APK alongside the desktop archives, build provenance and
-checksums. It is a standalone application, not a wrapper requiring a desktop
-server. Full ARM64 physical-device validation remains pending for this APK;
-earlier A11 device validation is documented separately below.
+AnimeLab distributes **three signed ARM64 APK editions** alongside the desktop archives, build provenance, SHA-256 checksums, and Ed25519 signatures:
+
+- **`AnimeLab-vX.Y.Z-Android-arm64.apk` (Full)**: Full standalone app with the isolated Anikku APK extension runtime (`:extension-runtime`) and official signed extensions merged from `loeuf237/animelab-sources`.
+- **`AnimeLab-vX.Y.Z-Android-standard-arm64.apk` (Standard)**: Omits `:extension-runtime` and package-installation permissions (`REQUEST_INSTALL_PACKAGES` / `QUERY_ALL_PACKAGES`) for Play Protect-friendly sideloading, with official signed extensions merged.
+- **`AnimeLab-vX.Y.Z-Android-core-arm64.apk` (Core)**: Store-friendly clean edition with the Anikku APK runtime enabled, **zero** bundled extensions under `animelab/sources_catalog/`, and **zero** preconfigured third-party repositories.
+
+All three editions are standalone applications (no desktop server required), compiled with R8 dead-code/resource shrinking and **`-dontobfuscate`** for open-source transparency.
 
 `release-desktop.yml` orchestrates the unified release and calls
 `release-android.yml` with the exact same tag. The reusable Android workflow
-compiles, signs and tests the APK before exposing its public release artifact.
+compiles, signs and tests the APKs before exposing public release artifacts.
 Publication waits for both the Android validation matrix and all desktop builds.
 
-The current target is Android 10+ / ARM64, Python 3.13 and Chaquopy 17.1.0.
+The current target is **Android 10+ (`minSdk 29`, `targetSdk 36`) / ARM64**, **Python 3.15**, and Chaquopy.
 `android/requirements.txt` pins the runtime. `scripts/android_native_wheels.py`
 builds cffi 2.0.0 and pydantic-core 2.41.5 against a pinned Chaquopy toolchain;
 curl_cffi 0.16.3 uses its official ARM64 wheel. The wheel stays unchanged; A11
@@ -34,9 +36,9 @@ These are separate checks, not a completed ARM64 download-pipeline test. The
 software ARM64 guest probe is retained for diagnosis: current SDK system
 services crash during boot in that environment. A physical ARM64 test is needed.
 
-Run locally with Python 3.13, JDK 17+, Android SDK 35, NDK and native build tools.
+Run locally with **Python 3.15**, JDK 21 (17+), Android SDK 36, NDK 27 and native build tools.
 LLVM `llvm-strip` must be on `PATH`, or `ANIMAN_LLVM_STRIP` must point to the NDK's
-LLVM strip executable. `ANIMAN_BUILD_PYTHON` can select a Python 3.13 executable:
+LLVM strip executable. `ANIMAN_BUILD_PYTHON` selects the Python 3.15 executable:
 
 ```bash
 python3.13 scripts/android_native_wheels.py

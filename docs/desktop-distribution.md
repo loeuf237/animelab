@@ -7,8 +7,8 @@ Extract the entire archive: the executable requires its adjacent resources.
 - Windows x64: open `AnimeLab.exe`, configure the launcher and click **Launch**.
   The optional native WebUI window uses installed Microsoft
   Edge WebView2; the application can fall back to the installed browser.
-- Linux x64: run `./AnimeLab` to open the native launcher. Built on Ubuntu 22.04; requires a compatible glibc
-  (2.35 or newer). GTK/WebKit availability varies between distributions; an
+- Linux x64: run `./AnimeLab` to open the native launcher. Built on Ubuntu 24.04; requires a compatible glibc
+  (2.39 or newer). GTK/WebKit availability varies between distributions; an
   installed browser is the fallback. This is an archive, not a universal AppImage.
 - macOS Apple Silicon / Intel: choose the matching archive and open `AnimeLab.app`.
   **UNTESTED ON REAL MAC HARDWARE.** Automated package checks do not certify
@@ -36,11 +36,31 @@ Changing the download folder affects future downloads and does not move existing
 media. Existing download preferences initialize the first native profile.
 
 Proxy settings use the engine's existing SQLite table, before or after startup;
-masked password placeholders preserve credentials. The Extensions tab opens the
-source/repository manager after starting the engine. Diagnostics can be exported.
+masked password placeholders preserve credentials. The **Extensions** tab opens the
+source/repository manager after starting the engine and lets you install or remove
+the optional on-demand **Desktop Anikku JVM Runtime** (even while the server is
+stopped). Diagnostics include a non-blocking `desktop_jvm` check and can be exported.
 Backup creates a verified SQLite snapshot including committed WAL data while the
 engine is active, and refuses to overwrite existing files. Exported launcher
 preferences contain neither cookies nor proxy credentials.
+
+## On-demand Desktop Anikku JVM runtime (0 MB bundled)
+
+Desktop archives intentionally bundle **0 MB** of Java or JVM runtime by default:
+
+1. **Pure-Python fallback out of the box**: HTML and REST JSON/GraphQL Anikku
+   extensions run with zero JVM installation.
+2. **System Java 17+ prioritized**: If Java 17+ is already installed on your
+   system, AnimeLab detects it first and only offers to download the universal
+   Anikku JVM bridge (`runtime-anikku-bridge.jar`, ~20 MB) into `~/.animan/runtime/`.
+3. **Lightweight `jlink` JRE on demand**: If no system Java 17+ is detected,
+   **Desktop Launcher → Extensions** and **Extensions → Anikku** offer a single-click
+   download of the bridge plus a minimal Java 21 `jlink` JRE (~45 MB total) from
+   the dedicated [`desktop-jvm-runtime`](https://github.com/loeuf237/animelab/releases/tag/desktop-jvm-runtime)
+   GitHub release, verified with SHA-256 (and optional Ed25519 signature) and
+   hot-reloaded without restarting AnimeLab.
+4. **Controls**: Use `ANIMELAB_DISABLE_DESKTOP_JVM=1` to force pure-Python mode
+   or `ANIMELAB_JVM_JAVA=/path/to/java` to pin a specific JVM executable.
 
 The WebUI window's **AnimeLab → Administration** menu reopens the native launcher.
 You can also open the shortcut beside the executable:
