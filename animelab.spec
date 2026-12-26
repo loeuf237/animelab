@@ -31,6 +31,9 @@ datas += collect_data_files('PySide6', includes=['*.json', 'Qt/translations/qtba
 datas += collect_data_files('webview') + collect_data_files('curl_cffi') + collect_data_files('py_mini_racer')
 metadata = project / 'build' / 'release-metadata'
 if metadata.exists(): datas.append((str(metadata), 'release-metadata'))
+jvm_runtime_dir = project / 'runtime'
+if jvm_runtime_dir.exists() and (jvm_runtime_dir / 'animelab-desktop-extension-runtime.jar').is_file():
+    datas.append((str(jvm_runtime_dir), 'runtime'))
 binaries = collect_dynamic_libs('curl_cffi') + collect_dynamic_libs('py_mini_racer')
 if sys.platform == 'win32':
     # Python 3.15 stable-ABI extensions (curl_cffi's abi3/abi3t `_wrapper.pyd`) import

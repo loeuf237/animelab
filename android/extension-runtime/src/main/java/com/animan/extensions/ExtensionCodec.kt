@@ -36,10 +36,15 @@ internal object ExtensionCodec {
         value.optJSONObject("memo")?.let { memo = Json.parseToJsonElement(it.toString()) as JsonObject }
     }
 
-    fun episode(value: SEpisode): JSONObject = JSONObject().put("url", value.url).put("name", value.name)
-        .put("episode_number", value.episode_number).put("date_upload", value.date_upload)
-        .put("scanlator", value.scanlator).put("memo", JSONObject(value.memo.toString()))
-        .put("fillermark", value.fillermark).put("summary", value.summary).put("preview_url", value.preview_url)
+    fun episode(value: SEpisode): JSONObject {
+        val epUrl = initialized({ value.url }, { "" })
+        val fallbackName = if (value.episode_number >= 0f) "Episode ${value.episode_number.toString().removeSuffix(".0")}" else epUrl
+        val epName = initialized({ value.name }, { fallbackName })
+        return JSONObject().put("url", epUrl).put("name", epName)
+            .put("episode_number", value.episode_number).put("date_upload", value.date_upload)
+            .put("scanlator", value.scanlator).put("memo", JSONObject(value.memo.toString()))
+            .put("fillermark", value.fillermark).put("summary", value.summary).put("preview_url", value.preview_url)
+    }
 
     fun episode(value: JSONObject): SEpisode = SEpisode.create().apply {
         url = value.getString("url"); name = value.optString("name", url)

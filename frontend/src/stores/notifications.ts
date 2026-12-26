@@ -7,6 +7,7 @@ export interface Notification {
   message: string
   tone: Tone
   action?: { label: string; run: () => unknown | Promise<unknown> }
+  durationMs?: number
   busy?: boolean
 }
 
@@ -29,12 +30,17 @@ export const useNotifications = defineStore('notifications', () => {
     if (item && !item.busy)
       timers.set(
         id,
-        setTimeout(() => dismiss(id), item.action ? 15000 : 6000),
+        setTimeout(() => dismiss(id), item.durationMs ?? (item.action ? 15000 : 6000)),
       )
   }
-  function notify(message: string, tone: Tone = 'success', action?: Notification['action']) {
+  function notify(
+    message: string,
+    tone: Tone = 'success',
+    action?: Notification['action'],
+    durationMs?: number,
+  ) {
     const id = ++sequence
-    items.value.push({ id, message, tone, action })
+    items.value.push({ id, message, tone, action, durationMs })
     resume(id)
     return id
   }

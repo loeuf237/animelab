@@ -217,13 +217,63 @@ async def install_android_extension(service, ext_id):
         row = conn.execute("SELECT * FROM imported_extensions WHERE id=?", (ext_id,)).fetchone()
         if not row:
             raise ValueError("Extension introuvable.")
-        target = service._available_target(dict(row))
+        ext_dict = dict(row)
+        offer_row = conn.execute(
+            "SELECT metadata_json FROM extension_offers WHERE repo_id=? AND pkg=?",
+            (row["repo_id"], row["pkg"]),
+        ).fetchone()
+        offer_meta = None
+        if offer_row and offer_row["metadata_json"]:
+            try:
+                parsed = json.loads(offer_row["metadata_json"])
+                if isinstance(parsed, dict):
+                    offer_meta = parsed
+            except Exception:
+                pass
+        if service._is_torrent_extension(ext_dict, offer_meta):
+            raise ValueError("Bientôt disponible")
+        target = service._available_target(ext_dict)
         repo = conn.execute(
             "SELECT is_active,pending_signing_key FROM extension_repos WHERE id=?",
             (row["repo_id"],),
         ).fetchone()
         if not repo or not repo["is_active"] or repo["pending_signing_key"] or row["catalog_state"] == "retired":
             raise ValueError("Offre inactive ou changement de signataire en attente d’approbation.")
+
+    # Never re-download or start a duplicate install session if an install is already in flight
+    # or if this APK package is already installed on Android and awaiting user approval.
+    active_ops = await android_extensions.operations()
+    active_states = {"preparing", "permission_required", "waiting_user", "installing"}
+    existing_op = next(
+        (
+            op
+            for op in (active_ops or [])
+            if isinstance(op, dict)
+            and op.get("pkg") == target["pkg"]
+            and op.get("action") == "install"
+            and op.get("state") in active_states
+        ),
+        None,
+    )
+    if existing_op is not None:
+        return {
+            "success": True,
+            "operation": existing_op,
+            "is_installed": False,
+            "pending": True,
+            "message": "Une installation de cette extension est déjà en cours dans Android.",
+        }
+
+    try:
+        packages = await asyncio.to_thread(service.sync_android_extensions)
+    except Exception:
+        packages = list(service._native_packages or [])
+    installed = next((p for p in packages if p["pkg"] == target["pkg"]), None)
+    if installed is not None and not installed.get("trusted"):
+        raise ValueError(
+            "Cette extension est déjà installée et en attente d’approbation dans le panneau Android."
+        )
+
     if not target.get("apk_url"):
         raise ValueError("Aucun APK disponible ; cette extension est déjà installée localement ou retirée du dépôt.")
     async with source_http.async_client(
@@ -282,6 +332,20 @@ async def toggle_android_extension(service, ext_id, enabled):
         if not row:
             raise ValueError("Extension introuvable.")
         pkg = row["pkg"]
+        offer_row = conn.execute(
+            "SELECT metadata_json FROM extension_offers WHERE repo_id=? AND pkg=?",
+            (row["repo_id"], pkg),
+        ).fetchone()
+        offer_meta = None
+        if offer_row and offer_row["metadata_json"]:
+            try:
+                parsed = json.loads(offer_row["metadata_json"])
+                if isinstance(parsed, dict):
+                    offer_meta = parsed
+            except Exception:
+                pass
+        if enabled and service._is_torrent_extension(dict(row), offer_meta):
+            raise ValueError("Bientôt disponible")
     packages = await asyncio.to_thread(service.sync_android_extensions)
     installed = next((p for p in packages if p["pkg"] == pkg), None)
     if enabled and not installed:

@@ -1070,5 +1070,6 @@
   "audio_tracks": "Pistas de audio",
   "playback_speed": "Velocidad de reproducción",
   "tracks": "Pistas",
-  "system_player": "Reproductor del sistema"
+  "system_player": "Reproductor del sistema",
+  "coming_soon": "Próximamente"
 }

@@ -114,7 +114,8 @@ def staged_operations_sync():
 
 
 async def operations():
-    return json.loads(str(await asyncio.to_thread(_bridge.operations))) if available() else []
+    fn = getattr(_bridge, 'operations', None)
+    return json.loads(str(await asyncio.to_thread(fn))) if callable(fn) else []
 
 
 async def cancel_installation(operation):
@@ -247,7 +248,12 @@ class AndroidAPKSource:
                 season_title = (season_item.get('title') or '').strip()
                 season_num = season_item.get('season_number', -1)
                 season_num_int = int(season_num) if isinstance(season_num, (int, float)) and season_num > 0 and float(season_num).is_integer() else s_idx
-                sub_detail = await self.call('detail', {**season_item, 'fetch_type': 'Episodes'})
+                try:
+                    sub_detail = await self.call('detail', {**season_item, 'fetch_type': 'Episodes'})
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    continue
                 for row in (sub_detail.get('episodes') or []):
                     absolute = urljoin(self.base_url + '/', row['url'])
                     enriched_row = dict(row)
@@ -353,41 +359,78 @@ class AndroidAPKSource:
                            nativeMetadata=public_metadata(item))
 
     async def get_episode_sources(self, play_url):
-        hosts = await self.call('hosters', self._input('episode',play_url,{'url': play_url, 'name': play_url}))
+        hosts = await self.call('hosters', self._input('episode', play_url, {'url': play_url, 'name': play_url}))
+        sem = asyncio.Semaphore(4)
+
+        async def _load_host(host):
+            videos = host.get('videoList')
+            if videos is None or (host.get('lazy') and not videos):
+                async with sem:
+                    videos = await self.call('videos', host)
+            return host, list(videos or [])
+
+        results = await asyncio.gather(*(_load_host(h) for h in (hosts or [])), return_exceptions=True)
         candidates = []
         failures = []
-        for host in hosts:
-            try:
-                videos = host.get('videoList')
-                if videos is None:
-                    videos = await self.call('videos', host)
-                for video in videos:
-                    candidates.append({'url': video.get('videoUrl') or host.get('hosterUrl') or play_url,
-                                       'server': host.get('hosterName') or self.name,
-                                       'quality': video.get('videoTitle') or 'Source', '_native_video': video})
-            except asyncio.CancelledError:
-                raise
-            except Exception as error:
-                failures.append(error)
+        for outcome in results:
+            if isinstance(outcome, asyncio.CancelledError):
+                raise outcome
+            if isinstance(outcome, BaseException):
+                failures.append(outcome)
+                continue
+            host, videos = outcome
+            for video in videos:
+                candidates.append({'url': video.get('videoUrl') or host.get('hosterUrl') or play_url,
+                                   'server': host.get('hosterName') or self.name,
+                                   'quality': video.get('videoTitle') or 'Source', '_native_video': video})
         if not candidates and failures:
             raise failures[0]
         return candidates
 
+    @staticmethod
+    def _is_local_extension_http_server_url(url: str) -> bool:
+        """Allow ephemeral loopback URLs served by an extension's own HttpServer (NanoHTTPD)."""
+        from urllib.parse import urlparse
+        parsed = urlparse(url or '')
+        return (
+            parsed.scheme == 'http'
+            and (parsed.hostname or '').lower() in ('127.0.0.1', 'localhost')
+            and (parsed.port or 0) >= 1024
+        )
+
     async def resolve_candidate(self, candidate):
         video = await self.call('resolve_video', candidate['_native_video'])
         from animelab.security.policy import is_safe_url
-        resources = [video.get('videoUrl'), *[t.get('url') for key in ('subtitleTracks', 'audioTracks') for t in video.get(key, [])]]
-        for url in resources:
-            if not url or not await asyncio.to_thread(is_safe_url, url):
-                raise ValueError('Ressource vidéo APK non autorisée.')
+        video_url = (video.get('videoUrl') or video.get('url') or '').replace('\\/', '/').strip()
+        if not video_url or (
+            not self._is_local_extension_http_server_url(video_url)
+            and not await asyncio.to_thread(is_safe_url, video_url)
+        ):
+            raise ValueError('Ressource vidéo APK non autorisée.')
+        safe_subtitles_raw = []
+        for t in video.get('subtitleTracks') or []:
+            t_url = (t.get('url') or '').replace('\\/', '/').strip() if isinstance(t, dict) else ''
+            if t_url and (
+                self._is_local_extension_http_server_url(t_url)
+                or await asyncio.to_thread(is_safe_url, t_url)
+            ):
+                safe_subtitles_raw.append({**t, 'url': t_url})
+        safe_audio_raw = []
+        for t in video.get('audioTracks') or []:
+            t_url = (t.get('url') or '').replace('\\/', '/').strip() if isinstance(t, dict) else ''
+            if t_url and (
+                self._is_local_extension_http_server_url(t_url)
+                or await asyncio.to_thread(is_safe_url, t_url)
+            ):
+                safe_audio_raw.append({**t, 'url': t_url})
         headers = dict(video.get('headers') or [])
         from animelab.services.media.contracts import UnsupportedMedia
         if any(video.get(key) for key in ('mpvArgs','ffmpegStreamArgs','ffmpegVideoArgs')):
             raise UnsupportedMedia('Cette vidéo exige des options de lecteur APK non prises en charge.')
         from animelab.services.media.contracts import normalize_tracks
-        subtitles = normalize_tracks(video.get('subtitleTracks'), video['videoUrl'], kind='subtitle')
-        audio = normalize_tracks(video.get('audioTracks'), video['videoUrl'], kind='audio')
-        return {'videoUrl': video['videoUrl'], 'headers': headers, 'subtitles': subtitles, 'audioTracks': audio,
+        subtitles = normalize_tracks(safe_subtitles_raw, video_url, kind='subtitle')
+        audio = normalize_tracks(safe_audio_raw, video_url, kind='audio')
+        return {'videoUrl': video_url, 'headers': headers, 'subtitles': subtitles, 'audioTracks': audio,
                 'serverType': candidate.get('server') or self.name, 'selectedQuality': video.get('videoTitle') or 'Source',
                 'timestamps': video.get('timestamps') or [], 'provenance': 'android-apk',
                 'unsupportedArguments': any(video.get(key) for key in ('mpvArgs', 'ffmpegStreamArgs', 'ffmpegVideoArgs'))}

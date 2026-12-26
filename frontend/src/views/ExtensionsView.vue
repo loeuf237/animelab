@@ -196,7 +196,10 @@
               v-for="ext in group.items"
               :key="ext.id"
               class="ext-card ext-card-anikku"
+              :class="{ 'is-torrent-disabled': isTorrentExtension(ext) }"
+              :aria-disabled="isTorrentExtension(ext) ? 'true' : undefined"
               :data-testid="`ext-row-${ext.pkg}`"
+              @click="isTorrentExtension(ext) ? notifyComingSoon() : undefined"
             >
               <ExtensionAvatar :name="ext.name" :src="ext.icon_url || ext.iconUrl" />
 
@@ -219,86 +222,101 @@
               </div>
 
               <div class="anikku-ext-actions">
-                <!-- Logo navigateur WebView -->
-                <button
-                  v-if="(ext.base_url || ext.baseUrl) && verification.canOpenWebView"
-                  type="button"
-                  class="anikku-icon-btn"
-                  :title="$t('ui.open_extension_webview')"
-                  :aria-label="$t('ui.open_extension_webview')"
-                  @click="openExtensionWebView(ext)"
-                >
-                  <Globe :size="18" aria-hidden="true" />
-                </button>
-
-                <!-- Mise à jour disponible -->
-                <button
-                  v-if="hasExtensionUpdate(ext)"
-                  type="button"
-                  class="anikku-icon-btn anikku-icon-accent"
-                  :disabled="busyExtensions.has(ext.id)"
-                  :title="`${$t('ui.update')} (v${ext.available_version})`"
-                  :aria-label="$t('ui.update')"
-                  @click="handleUpdateExtension(ext)"
-                >
-                  <Download :size="18" aria-hidden="true" />
-                </button>
-
-                <!-- Installée -> bouton Paramètres (⚙️) style Anikku -->
-                <button
-                  v-if="isExtensionInstalled(ext)"
-                  type="button"
-                  class="anikku-icon-btn"
-                  :title="$t('ui.extension_settings')"
-                  :aria-label="$t('ui.extension_settings')"
-                  :data-testid="`ext-settings-${ext.pkg}`"
-                  @click="openExtensionSettings(ext)"
-                >
-                  <Settings :size="19" aria-hidden="true" />
-                </button>
-
-                <!-- Non installée -> bouton Installer (⬇️) -->
-                <template v-else>
+                <template v-if="isTorrentExtension(ext)">
                   <button
-                    v-if="busyExtensions.has(ext.id)"
                     type="button"
-                    class="anikku-icon-btn"
-                    disabled
-                    :aria-label="$t('ui.downloading')"
-                  >
-                    <span class="spinner-sm" aria-hidden="true"></span>
-                  </button>
-                  <div
-                    v-else-if="androidAvailable && activeAndroidOp(ext.pkg)"
-                    class="ext-android-pending"
-                  >
-                    <span class="ext-pending-chip">
-                      <span class="spinner-sm" aria-hidden="true"></span>
-                      {{
-                        activeAndroidOp(ext.pkg)!.state === 'permission_required'
-                          ? $t('ui.permission_required')
-                          : $t('ui.pending_2')
-                      }}
-                    </span>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-secondary"
-                      @click="androidPanel?.cancelOperation(activeAndroidOp(ext.pkg)!.id)"
-                    >
-                      {{ $t('ui.cancel') }}
-                    </button>
-                  </div>
-                  <button
-                    v-else
-                    type="button"
-                    class="anikku-icon-btn anikku-icon-accent"
-                    :title="$t('ui.install')"
-                    :aria-label="$t('ui.install')"
-                    :data-testid="`ext-install-${ext.pkg}`"
-                    @click="handleToggleExtension(ext, true)"
+                    class="anikku-icon-btn anikku-torrent-btn"
+                    :title="$t('ui.coming_soon')"
+                    :aria-label="$t('ui.coming_soon')"
+                    aria-disabled="true"
+                    :data-testid="`ext-torrent-${ext.pkg}`"
+                    @click.stop="notifyComingSoon()"
                   >
                     <Download :size="19" aria-hidden="true" />
                   </button>
+                </template>
+                <template v-else>
+                  <!-- Logo navigateur WebView -->
+                  <button
+                    v-if="(ext.base_url || ext.baseUrl) && verification.canOpenWebView"
+                    type="button"
+                    class="anikku-icon-btn"
+                    :title="$t('ui.open_extension_webview')"
+                    :aria-label="$t('ui.open_extension_webview')"
+                    @click="openExtensionWebView(ext)"
+                  >
+                    <Globe :size="18" aria-hidden="true" />
+                  </button>
+
+                  <!-- Mise à jour disponible -->
+                  <button
+                    v-if="hasExtensionUpdate(ext)"
+                    type="button"
+                    class="anikku-icon-btn anikku-icon-accent"
+                    :disabled="busyExtensions.has(ext.id)"
+                    :title="`${$t('ui.update')} (v${ext.available_version})`"
+                    :aria-label="$t('ui.update')"
+                    @click="handleUpdateExtension(ext)"
+                  >
+                    <Download :size="18" aria-hidden="true" />
+                  </button>
+
+                  <!-- Installée -> bouton Paramètres (⚙️) style Anikku -->
+                  <button
+                    v-if="isExtensionInstalled(ext)"
+                    type="button"
+                    class="anikku-icon-btn"
+                    :title="$t('ui.extension_settings')"
+                    :aria-label="$t('ui.extension_settings')"
+                    :data-testid="`ext-settings-${ext.pkg}`"
+                    @click="openExtensionSettings(ext)"
+                  >
+                    <Settings :size="19" aria-hidden="true" />
+                  </button>
+
+                  <!-- Non installée -> bouton Installer (⬇️) -->
+                  <template v-else>
+                    <button
+                      v-if="busyExtensions.has(ext.id)"
+                      type="button"
+                      class="anikku-icon-btn"
+                      disabled
+                      :aria-label="$t('ui.downloading')"
+                    >
+                      <span class="spinner-sm" aria-hidden="true"></span>
+                    </button>
+                    <div
+                      v-else-if="androidAvailable && activeAndroidOp(ext.pkg)"
+                      class="ext-android-pending"
+                    >
+                      <span class="ext-pending-chip">
+                        <span class="spinner-sm" aria-hidden="true"></span>
+                        {{
+                          activeAndroidOp(ext.pkg)!.state === 'permission_required'
+                            ? $t('ui.permission_required')
+                            : $t('ui.pending_2')
+                        }}
+                      </span>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-secondary"
+                        @click="androidPanel?.cancelOperation(activeAndroidOp(ext.pkg)!.id)"
+                      >
+                        {{ $t('ui.cancel') }}
+                      </button>
+                    </div>
+                    <button
+                      v-else
+                      type="button"
+                      class="anikku-icon-btn anikku-icon-accent"
+                      :title="$t('ui.install')"
+                      :aria-label="$t('ui.install')"
+                      :data-testid="`ext-install-${ext.pkg}`"
+                      @click="handleToggleExtension(ext, true)"
+                    >
+                      <Download :size="19" aria-hidden="true" />
+                    </button>
+                  </template>
                 </template>
               </div>
             </article>
@@ -695,8 +713,22 @@ async function handleTestFromSettings() {
 
 const availableLanguages = computed(() => extensions.value.map((e) => e.lang || 'all'))
 
-function showToast(message: string, tone: 'success' | 'error' | 'info' = 'info') {
-  notifications.notify(message, tone)
+function showToast(
+  message: string,
+  tone: 'success' | 'error' | 'info' = 'info',
+  durationMs?: number,
+) {
+  notifications.notify(message, tone, undefined, durationMs)
+}
+
+function isTorrentExtension(ext: ExtensionSource) {
+  if (ext.is_torrent) return true
+  const nameLow = (ext.name || '').toLowerCase()
+  return nameLow.includes('(torrent') || nameLow.includes('torrent /')
+}
+
+function notifyComingSoon() {
+  showToast(tUi('ui.coming_soon'), 'info', 1000)
 }
 
 function isExtensionActive(ext: ExtensionSource) {
@@ -704,12 +736,21 @@ function isExtensionActive(ext: ExtensionSource) {
 }
 
 function hasExtensionUpdate(ext: ExtensionSource) {
-  return Boolean(ext.has_update)
+  return Boolean(ext.has_update) && !isTorrentExtension(ext) && !ext.awaiting_approval
 }
 
 const filteredExtensions = computed(() => {
   return extensions.value.filter((ext) => {
-    if (androidPanel.value?.installedPackages.includes(ext.pkg)) return false
+    if (androidAvailable.value) {
+      if (
+        androidPanel.value?.installedPackages.includes(ext.pkg) ||
+        ext.is_installed ||
+        ext.awaiting_approval ||
+        ext.native_state === 'untrusted'
+      ) {
+        return false
+      }
+    }
     if (!extensionFilters.showNsfw && Boolean(ext.nsfw)) return false
     if (!extensionFilters.isLangEnabled(ext.lang)) return false
 
@@ -802,6 +843,21 @@ async function fetchExtensions(options: { silent?: boolean; skipAndroidReload?: 
 }
 
 async function handleToggleExtension(ext: ExtensionSource, enabled: boolean) {
+  if (isTorrentExtension(ext)) {
+    notifyComingSoon()
+    return
+  }
+  if (busyExtensions.value.has(ext.id)) return
+  if (
+    enabled &&
+    androidAvailable.value &&
+    (ext.awaiting_approval ||
+      ext.native_state === 'untrusted' ||
+      androidPanel.value?.installedPackages.includes(ext.pkg) ||
+      activeAndroidOp(ext.pkg))
+  ) {
+    return
+  }
   const perform = async () => {
     busyExtensions.value.add(ext.id)
     try {
@@ -1346,6 +1402,15 @@ onUnmounted(() => {
 }
 .anikku-icon-accent {
   color: var(--accent);
+}
+.ext-card-anikku.is-torrent-disabled {
+  opacity: 0.48;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+}
+.ext-card-anikku.is-torrent-disabled .anikku-torrent-btn {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .ext-directory-fullscreen {
   position: fixed;

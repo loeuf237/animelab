@@ -170,7 +170,8 @@ def test_dex_parser_filters_pagination_and_picks_element_titles():
 
 
 def test_api_only_apk_detection_and_classification():
-    apk = _build_synthetic_dex_apk(
+    # 1. A GraphQL APK now extracts an executable pure-Python api_plan
+    gql_apk = _build_synthetic_dex_apk(
         class_desc="Leu/kanade/tachiyomi/animeextension/en/apionly/ApiOnly;",
         super_desc="Leu/kanade/tachiyomi/animesource/online/AnimeHttpSource;",
         method_const_strings={
@@ -179,10 +180,27 @@ def test_api_only_apk_detection_and_classification():
             "popularAnimeParse": ["application/json", "query { Page { media { id } } }"],
         },
     )
-    recipe = AniyomiDexParser.parse_apk(apk, pkg_name="eu.kanade.tachiyomi.animeextension.en.apionly")
-    assert recipe.runtime.get("api_only_apk") is True
+    gql_recipe = AniyomiDexParser.parse_apk(gql_apk, pkg_name="eu.kanade.tachiyomi.animeextension.en.apionly")
+    api_plan = gql_recipe.runtime.get("api_plan")
+    assert isinstance(api_plan, dict)
+    assert api_plan["kind"] == "graphql"
+    assert api_plan["graphql_endpoint"] == "https://graphql.api.example/graphql"
+    assert "Page" in api_plan["graphql_queries"]["popular"]
+    assert not gql_recipe.runtime.get("api_only_apk")
 
-    source = AniyomiContainerSource(recipe)
+    # 2. An opaque compiled API APK with no extractable paths/queries still classifies as api_only_apk
+    opaque_apk = _build_synthetic_dex_apk(
+        class_desc="Leu/kanade/tachiyomi/animeextension/en/opaque/OpaqueApi;",
+        super_desc="Leu/kanade/tachiyomi/animesource/online/AnimeHttpSource;",
+        method_const_strings={
+            "getBaseUrl": ["https://opaque.api.example"],
+            "popularAnimeParse": ["application/json", "bearer "],
+        },
+    )
+    opaque_recipe = AniyomiDexParser.parse_apk(opaque_apk, pkg_name="eu.kanade.tachiyomi.animeextension.en.opaque")
+    assert opaque_recipe.runtime.get("api_only_apk") is True
+
+    source = AniyomiContainerSource(opaque_recipe)
     assert classify(APIOnlyExtensionError("android only")) == ("unsupported", "api_only_apk")
     with pytest.raises(APIOnlyExtensionError):
         import asyncio

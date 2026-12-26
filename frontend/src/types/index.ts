@@ -308,6 +308,9 @@ export interface ExtensionSource {
   available_base_url?: string | null
   has_update?: boolean | number
   is_installed?: boolean
+  is_torrent?: boolean
+  trusted?: boolean
+  awaiting_approval?: boolean
   nsfw?: boolean | number
   repo_name?: string | null
   updated_at?: string | null

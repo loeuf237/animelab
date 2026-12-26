@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <application android:label="AnimeLab extension probe" android:theme="@android:style/Theme.Material.Light">
+    <application android:label="AnimeLab extension probe" android:networkSecurityConfig="@xml/network_security_config" android:theme="@android:style/Theme.Material.Light">
         <activity android:name="com.animan.extensions.probe.ProbeActivity" android:exported="true" />
         <receiver android:name="com.animan.app.ExtensionInstallReceiver" android:exported="false" />
     </application>

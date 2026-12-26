@@ -304,3 +304,86 @@ async def test_retrying_install_upserts_existing_operation_id(host, monkeypatch,
     with service._get_conn() as conn:
         rows = conn.execute('SELECT id, state FROM extension_operations').fetchall()
         assert [(r['id'], r['state']) for r in rows] == [('op-same', 'waiting_user')]
+
+
+@pytest.mark.asyncio
+async def test_untrusted_android_extension_cannot_be_redownloaded_or_reinstalled(host, monkeypatch, tmp_path):
+    """An Anikku APK already installed and awaiting approval must never be downloaded/installed twice."""
+    from animelab.services.extensions import service as ext_mod
+    from animelab.services.network.http import source_http
+
+    service, _ = host
+    monkeypatch.setattr(ext_mod, 'APKS_DIR', tmp_path / 'apks')
+    (tmp_path / 'apks').mkdir()
+
+    untrusted_pkg = {
+        'pkg': 'fixture.pending', 'name': 'Pending Ext', 'version': '1.0', 'versionCode': '1',
+        'lastUpdateTime': '1', 'api': 16, 'signer': 'c' * 64, 'trusted': False, 'compatible': True,
+        'state': 'untrusted', 'sources': [],
+    }
+    monkeypatch.setattr(native, 'discover', lambda: [untrusted_pkg])
+    monkeypatch.setattr(native, 'operations', AsyncMock(return_value=[]))
+    download_called = False
+
+    def fail_if_downloaded(**kwargs):
+        nonlocal download_called
+        download_called = True
+        raise AssertionError("Should not download APK for already-installed untrusted package")
+
+    monkeypatch.setattr(source_http, 'async_client', fail_if_downloaded)
+
+    with service._get_conn() as conn:
+        conn.execute("INSERT INTO extension_repos(url,name,is_active) VALUES ('https://repo.example','Repo',1)")
+        conn.execute(
+            "INSERT INTO imported_extensions(repo_id,pkg,name,lang,apk_url,version) VALUES (1,'fixture.pending','Pending Ext','fr','https://repo.example/p.apk','1.0')"
+        )
+
+    service.sync_android_extensions()
+    visible = service.get_visible_extensions()
+    row = next(e for e in visible if e['pkg'] == 'fixture.pending')
+    assert row['is_installed'] is True
+    assert row['trusted'] is False
+    assert row['awaiting_approval'] is True
+
+    with pytest.raises(ValueError, match="en attente d’approbation"):
+        await service.install_android_extension(row['id'])
+    assert download_called is False
+
+
+@pytest.mark.asyncio
+async def test_torrent_extension_metadata_and_install_blocked(host):
+    """Torrent extensions must be flagged as is_torrent and blocked from installation."""
+    import json
+    from animelab.services.extensions.catalog import normalize_entries
+
+    entries = normalize_entries(
+        [{
+            'pkg': 'eu.example.animeextension.all.sampletorrent',
+            'name': 'Sample (Torrent)',
+            'version': '1.0.0',
+            'code': 10,
+            'isTorrent': 1,
+            'apk': 'sample.apk',
+            'sources': [{'id': 123, 'name': 'Sample', 'lang': 'all', 'baseUrl': 'https://torrent.example'}],
+        }],
+        'https://repo.example',
+    )
+    assert entries[0]['is_torrent'] is True
+    assert entries[0]['isTorrent'] == 1
+
+    service, _ = host
+    with service._get_conn() as conn:
+        conn.execute("INSERT INTO extension_repos(url,name,is_active) VALUES ('https://repo.example','Repo',1)")
+        conn.execute(
+            "INSERT INTO imported_extensions(repo_id,pkg,name,lang,apk_url,version) VALUES (1,'eu.example.animeextension.all.sampletorrent','Sample (Torrent)','all','https://repo.example/s.apk','1.0.0')"
+        )
+        conn.execute(
+            "INSERT INTO extension_offers(repo_id,pkg,version_code,version_name,apk_url,metadata_json,present) VALUES (1,'eu.example.animeextension.all.sampletorrent',10,'1.0.0','https://repo.example/s.apk',?,1)",
+            (json.dumps(entries[0]),),
+        )
+
+    visible = service.get_visible_extensions()
+    row = next(e for e in visible if e['pkg'] == 'eu.example.animeextension.all.sampletorrent')
+    assert row['is_torrent'] is True
+    with pytest.raises(ValueError, match="Bientôt disponible"):
+        await service.toggle_extension(row['id'], True)

@@ -19,7 +19,9 @@ class ExtensionHostClient(value: Context, private val gateway: IExtensionHttp?=n
     @Volatile private var closed=false
     @Volatile private var bindingRequested=false
     private val bindLock = Any()
-    private val calls=ThreadPoolExecutor(2,4,30,TimeUnit.SECONDS,ArrayBlockingQueue(16))
+    private val calls=ThreadPoolExecutor(6,12,30,TimeUnit.SECONDS,ArrayBlockingQueue(64)).apply {
+        allowCoreThreadTimeOut(true)
+    }
     private val connection=object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName,binder: IBinder) {
             val service=IExtensionRuntime.Stub.asInterface(binder)

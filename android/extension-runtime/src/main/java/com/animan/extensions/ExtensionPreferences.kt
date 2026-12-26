@@ -69,11 +69,15 @@ internal object ExtensionPreferences {
             val value: Any = when (preference) {
                 is TwoStatePreference -> values.getBoolean(key)
                 is MultiSelectListPreference -> values.getJSONArray(key).let { array ->
+                    val allowedValues = preference.entryValues?.map { it.toString() }?.toSet() ?: emptySet()
                     (0 until array.length()).map { array.getString(it) }.toSet().also {
-                        require(it.all { value -> preference.entryValues.any { entry -> entry.toString() == value } })
+                        require(allowedValues.isEmpty() || it.all { value -> value in allowedValues })
                     }
                 }
-                is ListPreference -> values.getString(key).also { value -> require(preference.entryValues.any { it.toString() == value }) }
+                is ListPreference -> values.getString(key).also { value ->
+                    val allowedValues = preference.entryValues?.map { it.toString() }?.toSet() ?: emptySet()
+                    require(allowedValues.isEmpty() || value in allowedValues)
+                }
                 is EditTextPreference -> values.getString(key).also { require(it.length <= 8192) }
                 else -> throw IllegalArgumentException("Unsupported preference widget")
             }

@@ -170,7 +170,7 @@
             {{ status(activeOperationsByPkg[extension.pkg]!.state) }}
           </span>
           <button
-            v-else-if="catalogueEntry(extension.pkg)?.has_update"
+            v-else-if="extension.trusted && catalogueEntry(extension.pkg)?.has_update"
             type="button"
             class="btn btn-primary btn-sm"
             :disabled="busy || busyPackages.has(extension.pkg)"

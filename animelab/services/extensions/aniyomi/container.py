@@ -3,6 +3,7 @@ import html as html_lib
 import json
 import asyncio
 import logging
+from pathlib import Path
 import re
 from typing import List, Dict, Any, Optional
 from urllib.parse import urljoin, quote_plus, urlparse
@@ -20,6 +21,8 @@ logger = logging.getLogger("animelab.container")
 
 lazy from animelab.services.extensions.recipes.runtime import RecipeRuntime
 lazy from animelab.services.extensions.recipes.plans import compile_operations, repair_legacy_recipe
+lazy from animelab.services.extensions.aniyomi.api_interpreter import ApiRecipeInterpreter
+lazy from animelab.services.extensions.aniyomi import desktop_jvm as _desktop_jvm
 lazy from animelab.services.extractors import extractor_registry
 
 
@@ -170,10 +173,47 @@ def _item_title(card, link, selector, image=None):
             (image.get('alt') if image else '') or link.get_text(' ', strip=True)).strip()
 
 
+def _extract_img_url(img_el: Any, base_url: str) -> str:
+    if not img_el:
+        return ""
+    for attr in ("data-original", "data-src", "data-lazy-src", "data-cfsrc", "data-echo", "data-bg", "src"):
+        raw = img_el.get(attr)
+        if isinstance(raw, str) and raw.strip() and not raw.strip().startswith("data:image/"):
+            return _join_base_url(base_url, raw.strip())
+    srcset = img_el.get("srcset") or img_el.get("data-srcset") or ""
+    if isinstance(srcset, str) and srcset.strip():
+        first_src = srcset.split(",")[0].strip().split()[0]
+        if first_src and not first_src.startswith("data:image/"):
+            return _join_base_url(base_url, first_src)
+    return ""
+
+
+_AD_IFRAME_SKIP_MARKERS = (
+    "about:blank",
+    "javascript:",
+    "recaptcha",
+    "hcaptcha",
+    "challenges.cloudflare.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googletagmanager.com",
+    "facebook.com/plugins",
+    "disqus.com",
+    "platform.twitter.com",
+)
+
+
+def _is_usable_video_iframe(url: str) -> bool:
+    low = (url or "").strip().lower()
+    if not low or low.startswith("#"):
+        return False
+    return not any(m in low for m in _AD_IFRAME_SKIP_MARKERS)
+
+
 class AniyomiContainerSource:
     """Conteneur d'exécution dynamique qui exécute une SourceRecipe extraite d'une extension Aniyomi."""
 
-    def __init__(self, recipe: SourceRecipe):
+    def __init__(self, recipe: SourceRecipe, apk_path: Optional[Path] = None):
         for field in ("popular_request_path", "latest_request_path"):
             path = getattr(recipe, field)
             if path.endswith("?page="):
@@ -187,7 +227,46 @@ class AniyomiContainerSource:
         self.lang = recipe.lang
         self.last_error = None
         self.source_id = recipe.pkg  # Identifiant unique de la source
+        self.apk_path: Optional[Path] = Path(apk_path) if apk_path is not None else None
+        self._jvm_delegate: Optional[Any] = None
+        self._jvm_failed: bool = False
         self.data_runtime = RecipeRuntime(self)
+        api_plan = recipe.runtime.get("api_plan")
+        self.api_interpreter = ApiRecipeInterpreter(self, api_plan) if isinstance(api_plan, dict) else None
+
+    def _get_jvm_delegate(self) -> Optional[Any]:
+        if self._jvm_failed or self.apk_path is None or not self.apk_path.is_file():
+            return None
+        if self._jvm_delegate is not None:
+            return self._jvm_delegate
+        if not _desktop_jvm.available():
+            return None
+        self._jvm_delegate = _desktop_jvm.DesktopJvmSource(
+            self.pkg,
+            self.apk_path,
+            preferred_lang=self.lang,
+        )
+        return self._jvm_delegate
+
+    async def _try_jvm(self, method_name: str, *args: Any, **kwargs: Any) -> tuple[bool, Any]:
+        delegate = self._get_jvm_delegate()
+        if delegate is None:
+            return (False, None)
+        try:
+            fn = getattr(delegate, method_name)
+            return (True, await fn(*args, **kwargs))
+        except VerificationRequired:
+            raise
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # If the JVM worker failed to load/convert this APK, fall back cleanly to Phase A / HTML.
+            # Keep network/upstream errors visible when no fallback exists.
+            msg = str(exc)
+            if "extension_abi_incompatible" in msg or "ClassNotFound" in msg or "NoClassDefFound" in msg or "Unsupported extension API" in msg:
+                self._jvm_failed = True
+            logger.debug("[container:%s] Desktop JVM %s fallback (%s): %s", self.name, method_name, type(exc).__name__, exc)
+            return (False, None)
 
     def _get_headers(self, referer: Optional[str] = None) -> Dict[str, str]:
         return {
@@ -225,8 +304,14 @@ class AniyomiContainerSource:
         if not clean_q or not self.base_url:
             return []
 
+        ok, jvm_res = await self._try_jvm("search_anime", clean_q)
+        if ok:
+            return jvm_res
+
         if self.recipe.runtime.get('catalogue') or self.recipe.runtime.get('search'):
             return await self.data_runtime.search(clean_q)
+        if self.api_interpreter is not None:
+            return await self.api_interpreter.fetch_listing("search", page=1, query=clean_q)
 
         return await self._search_anime_html(clean_q)
 
@@ -241,14 +326,24 @@ class AniyomiContainerSource:
         try:
             return await self._fetch_html(target_url)
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 404 and "/page/1" in rel_path:
-                stripped = re.sub(r"/page/1/?", "/", rel_path, count=1)
-                if stripped != rel_path:
-                    fallback_url = _join_base_url(self.base_url, stripped)
-                    return await self._fetch_html(fallback_url)
-            if exc.response.status_code == 404 and rel_path.endswith("/") and rel_path != "/" and not re.search(r"/\d+/$", rel_path):
-                fallback_url = _join_base_url(self.base_url, rel_path + "1")
-                return await self._fetch_html(fallback_url)
+            if exc.response.status_code == 404:
+                if "/page/1" in rel_path:
+                    stripped = re.sub(r"/page/1/?", "/", rel_path, count=1)
+                    if stripped != rel_path:
+                        try:
+                            return await self._fetch_html(_join_base_url(self.base_url, stripped))
+                        except httpx.HTTPStatusError:
+                            pass
+                if rel_path.endswith("/") and rel_path != "/" and not re.search(r"/\d+/$", rel_path):
+                    try:
+                        return await self._fetch_html(_join_base_url(self.base_url, rel_path + "1"))
+                    except httpx.HTTPStatusError:
+                        pass
+                if rel_path.strip("/") != "":
+                    try:
+                        return await self._fetch_html(self.base_url + "/")
+                    except httpx.HTTPStatusError:
+                        pass
             raise
 
     def _filter_noisy_cards(self, results: List[AnimeResult]) -> List[AnimeResult]:
@@ -326,12 +421,8 @@ class AniyomiContainerSource:
                 continue
             seen_hrefs.add(href)
 
-            img_el = _safe_select_one(it, self.recipe.item_thumb_selector or "img[src], img[data-src], img")
-            img_url = ""
-            if img_el:
-                raw_img = img_el.get("src") or img_el.get("data-src") or img_el.get("data-lazy-src", "")
-                if raw_img:
-                    img_url = _join_base_url(self.base_url, raw_img)
+            img_el = _safe_select_one(it, self.recipe.item_thumb_selector or "img[src], img[data-src], img[data-original], img")
+            img_url = _extract_img_url(img_el, self.base_url)
 
             title = _item_title(it, link_el, self.recipe.item_title_selector or
                                 'h2, h3, .title, .movie-title, .card-title', img_el)
@@ -362,9 +453,15 @@ class AniyomiContainerSource:
         if not self.base_url:
             return []
 
+        ok, jvm_res = await self._try_jvm("get_latest_releases")
+        if ok:
+            return jvm_res
+
         if self.recipe.runtime.get('catalogue'):
             from animelab.services.sources.catalogue import source_catalogue
             return (await source_catalogue.api_catalogue(self, order=self.recipe.runtime['catalogue']['latest_order']))[:24]
+        if self.api_interpreter is not None:
+            return await self.api_interpreter.fetch_listing("latest", page=1)
 
         return await self._latest_html()
 
@@ -381,10 +478,10 @@ class AniyomiContainerSource:
             if href in seen_hrefs:
                 continue
             seen_hrefs.add(href)
-            img_el = _safe_select_one(it, self.recipe.item_thumb_selector or "img[src], img[data-src]")
+            img_el = _safe_select_one(it, self.recipe.item_thumb_selector or "img[src], img[data-src], img[data-original], img")
             title = _item_title(it, link_el, self.recipe.item_title_selector or
                                 'h2, h3, .title, .movie-title', img_el)
-            img_url = _join_base_url(self.base_url, img_el.get("data-src") or img_el.get("data-lazy-src") or img_el.get("src", "")) if img_el else ""
+            img_url = _extract_img_url(img_el, self.base_url)
 
             if title:
                 results.append(
@@ -401,6 +498,37 @@ class AniyomiContainerSource:
                 )
         return self._filter_noisy_cards(results)
 
+    @staticmethod
+    def _select_listing_items_with_fallback(soup: Any, primary_selector: str) -> List[Any]:
+        items = _safe_select(soup, primary_selector)
+        if items:
+            return items
+        for fallback_sel in (
+            "div.listupd article",
+            ".flw-item",
+            "div.ml-item",
+            "div#archive-content > article",
+            ".c-tabs-item__content",
+            "div.movie-poster",
+            ".film_list article",
+            ".film-poster",
+            "article.bs",
+            "article.item",
+            "article.post",
+            ".anime-card",
+            ".video-img-box",
+            "article",
+        ):
+            try:
+                cand = _safe_select(soup, fallback_sel)
+                # Ensure matched nodes actually contain navigable links
+                linked = [el for el in cand if (el.name == "a" and el.get("href")) or el.select_one("a[href]")]
+                if len(linked) >= 2:
+                    return linked
+            except Exception:
+                continue
+        return []
+
     async def _latest_html(self) -> List[AnimeResult]:
         self._require_desktop_supported()
         rel_path = (self.recipe.latest_request_path or self.recipe.popular_request_path or "/").replace("{page}", "1")
@@ -410,7 +538,7 @@ class AniyomiContainerSource:
 
         soup = BeautifulSoup(html, "html.parser")
         selector = self.recipe.latest_selector or self.recipe.popular_selector or ".movie-poster, .c-tabs-item__content, article"
-        items = _safe_select(soup, selector)
+        items = self._select_listing_items_with_fallback(soup, selector)
         if not items and html.strip() and not re.search(r'(?i)no (?:results|anime)|aucun (?:résultat|anime)', soup.get_text(' ', strip=True)):
             raise SelectorMismatch('Expected catalogue elements were not found')
 
@@ -424,10 +552,16 @@ class AniyomiContainerSource:
         if not self.base_url:
             return []
 
+        ok, jvm_res = await self._try_jvm("get_popular_anime", page=page)
+        if ok:
+            return jvm_res
+
         if self.recipe.runtime.get('catalogue'):
             from animelab.services.sources.catalogue import source_catalogue
             items = await source_catalogue.api_catalogue(self, order=self.recipe.runtime['catalogue']['popular_order'])
             return items[(page-1)*24:page*24]
+        if self.api_interpreter is not None:
+            return await self.api_interpreter.fetch_listing("popular", page=page)
 
         return await self._popular_html(page=page)
 
@@ -440,7 +574,7 @@ class AniyomiContainerSource:
 
         soup = BeautifulSoup(html, "html.parser")
         selector = self.recipe.popular_selector or self.recipe.latest_selector or ".movie-poster, .c-tabs-item__content, article"
-        items = _safe_select(soup, selector)
+        items = self._select_listing_items_with_fallback(soup, selector)
         if not items and html.strip() and not re.search(r'(?i)no (?:results|anime)|aucun (?:résultat|anime)', soup.get_text(' ', strip=True)):
             raise SelectorMismatch('Expected popular catalogue elements were not found')
 
@@ -475,12 +609,18 @@ class AniyomiContainerSource:
         if not is_safe_url(anime_url):
             return None
 
+        ok, jvm_res = await self._try_jvm("get_anime_detail", anime_url)
+        if ok:
+            return jvm_res
+
         if self.recipe.runtime.get('catalogue'):
             return await self.data_runtime.detail(anime_url)
         if self.recipe.runtime.get('listing_expansion'):
             section = await self.data_runtime.section_detail(anime_url)
             if section is not None:
                 return section
+        if self.api_interpreter is not None:
+            return await self.api_interpreter.fetch_detail(anime_url)
 
         self._require_desktop_supported()
         html = await self._fetch_html(anime_url)
@@ -842,6 +982,10 @@ class AniyomiContainerSource:
         if not is_safe_url(play_url):
             return []
 
+        ok, jvm_res = await self._try_jvm("get_episode_sources", play_url)
+        if ok and jvm_res:
+            return jvm_res
+
         from urllib.parse import parse_qs, unquote_plus
         fragment = parse_qs(urlparse(play_url).fragment)
         if 'players' in fragment or 'servers' in fragment:
@@ -866,6 +1010,10 @@ class AniyomiContainerSource:
         interpreted = await self.data_runtime.players(play_url)
         if interpreted is not None:
             return interpreted
+        if self.api_interpreter is not None:
+            api_sources = await self.api_interpreter.fetch_episode_sources(play_url)
+            if api_sources:
+                return api_sources
 
         self._require_desktop_supported()
 
@@ -886,35 +1034,86 @@ class AniyomiContainerSource:
 
         sources: List[Dict[str, Any]] = []
 
-        # 1. Détection des balises iframe vidéo
+        # 1. Détection des balises iframe vidéo + options encodées base64 (Themesia/WordPress) + attributs data-video/data-embed
+        import base64
         regex = self.recipe.video_iframe_regex or r'<iframe[^>]*\ssrc=["\']([^"\']+)["\']'
         iframes = [u for u in re.findall(regex, html, re.IGNORECASE) if isinstance(u, str) and u.strip()]
         soup = BeautifulSoup(html, "html.parser")
-        for tag in soup.select("iframe[src], iframe[data-src]"):
-            cand = tag.get("src") or tag.get("data-src")
+        for tag in soup.select("iframe[src], iframe[data-src], iframe[data-lazy-src], iframe[data-litespeed-src]"):
+            cand = tag.get("src") or tag.get("data-src") or tag.get("data-lazy-src") or tag.get("data-litespeed-src")
             if isinstance(cand, str) and cand.strip():
                 iframes.append(cand.strip())
+        for el in soup.select("[data-video], [data-embed], [data-iframe], [data-player-url], select.mirror option[value], .mirror option[value], .server-item[data-src]"):
+            for attr in ("data-video", "data-embed", "data-iframe", "data-player-url", "data-src", "value"):
+                raw_val = el.get(attr)
+                if not isinstance(raw_val, str) or not raw_val.strip():
+                    continue
+                val = raw_val.strip()
+                if val.startswith(("http://", "https://", "//")):
+                    iframes.append(val)
+                elif len(val) >= 16 and re.fullmatch(r"[A-Za-z0-9+/=_-]+", val):
+                    try:
+                        padded = val + "=" * (-len(val) % 4)
+                        decoded = base64.b64decode(padded).decode("utf-8", errors="ignore")
+                        if "<iframe" in decoded.lower():
+                            for dec_url in re.findall(r'src=["\']([^"\']+)["\']', decoded, re.I):
+                                if dec_url.strip():
+                                    iframes.append(dec_url.strip())
+                        elif decoded.strip().startswith(("http://", "https://", "//")):
+                            iframes.append(decoded.strip())
+                    except Exception:
+                        pass
+        for ld_script in soup.select("script[type='application/ld+json']"):
+            try:
+                ld_data = json.loads(ld_script.string or "")
+                ld_items = ld_data if isinstance(ld_data, list) else [ld_data]
+                for item in ld_items:
+                    if not isinstance(item, dict):
+                        continue
+                    for k in ("embedUrl", "contentUrl"):
+                        v = item.get(k)
+                        if isinstance(v, str) and v.strip().startswith(("http://", "https://")):
+                            iframes.append(v.strip())
+            except Exception:
+                pass
         for player in soup.select("#playeroptionsul li[data-post][data-nume]"):
             if player.get("data-nume") == "trailer":
                 continue
             from urllib.parse import urlencode
             endpoint = _join_base_url(self.base_url, f"/wp-json/dooplayer/v1/post/{player['data-post']}")
+            embed = ""
             try:
                 payload = await self._fetch_html(endpoint + "?" + urlencode({"type": player.get("data-type", "tv"), "source": player["data-nume"]}))
                 embed = (json.loads(payload).get("embed_url") or "") if isinstance(payload, str) else ""
-                if isinstance(embed, str) and embed.startswith("<"):
-                    tag = BeautifulSoup(embed, "html.parser").find("iframe")
-                    embed = (tag.get("src") or tag.get("data-src") or "") if tag else ""
-                if isinstance(embed, str) and embed.strip():
-                    iframes.append(embed.strip())
             except Exception:
-                continue
+                try:
+                    ajax_url = _join_base_url(self.base_url, "/wp-admin/admin-ajax.php")
+                    payload = await self._fetch_html(
+                        ajax_url,
+                        method="POST",
+                        data={
+                            "action": "doo_player_ajax",
+                            "post": player["data-post"],
+                            "nume": player["data-nume"],
+                            "type": player.get("data-type", "tv"),
+                        },
+                    )
+                    embed = (json.loads(payload).get("embed_url") or "") if isinstance(payload, str) else ""
+                except Exception:
+                    continue
+            if isinstance(embed, str) and embed.startswith("<"):
+                tag = BeautifulSoup(embed, "html.parser").find("iframe")
+                embed = (tag.get("src") or tag.get("data-src") or "") if tag else ""
+            if isinstance(embed, str) and embed.strip():
+                iframes.append(embed.strip())
 
         # 2. Détection d'hébergeurs vidéo via les extracteurs actifs ou le nom de domaine
-        for iframe_url in set(iframes):
+        for iframe_url in dict.fromkeys(iframes):
             if not isinstance(iframe_url, str) or not iframe_url.strip():
                 continue
             iframe_url = iframe_url.strip()
+            if not _is_usable_video_iframe(iframe_url):
+                continue
             if iframe_url.startswith("//"):
                 iframe_url = "https:" + iframe_url
             elif not iframe_url.startswith("http"):
@@ -960,7 +1159,11 @@ class AniyomiContainerSource:
                             "quality": label,
                             "format": fmt,
                         })
-            m_m3u8 = re.findall(r'sources:\s*\[\s*\{\s*file:\s*["\']([^"\']+)["\']', html) or re.findall(r'file:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', html)
+            m_m3u8 = (
+                re.findall(r'sources:\s*\[\s*\{\s*file:\s*["\']([^"\']+)["\']', html)
+                or re.findall(r'file:\s*["\'](https?://[^"\']+\.m3u8[^"\']*)["\']', html)
+                or [u.replace("\\/", "/") for u in re.findall(r'https?:\\?/\\?/[^"\'\s<>]+\.m3u8[^"\'\s<>]*', html)]
+            )
             for m_url in set(m_m3u8):
                 if m_url in seen_direct:
                     continue
