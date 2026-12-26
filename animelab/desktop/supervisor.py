@@ -149,6 +149,17 @@ class Supervisor:
                 if (payload.get('version') if shared else payload['info']['version']) != __version__:
                     raise RuntimeError('Unexpected engine version')
 
+        def desktop_jvm_check():
+            from animelab.services.extensions.aniyomi.desktop_jvm import runtime_status
+            info = runtime_status(force_refresh=True)
+            if info.get('disabled'):
+                return 'Disabled by ANIMELAB_DISABLE_DESKTOP_JVM (pure-Python engine active)'
+            if info.get('available'):
+                return f"Ready: Java {info.get('java_version')} ({info.get('jre_kind')}) + Anikku bridge JAR"
+            if info.get('system_java_available'):
+                return f"Java {info.get('system_java_version')} (system) detected; Anikku bridge JAR not installed yet (optional)"
+            return 'Not installed (pure-Python engine active; optional lightweight JVM runtime available in Extensions)'
+
         from animelab.core.config import settings
         check('frontend', frontend)
         check('desktop_storage', lambda: writable(self.directory))
@@ -163,6 +174,7 @@ class Supervisor:
                                         text=True, timeout=5, check=True)
                 return result.stdout.splitlines()[0]
             check(tool, media)
+        check('desktop_jvm', desktop_jvm_check)
         check('backend', backend)
         # Deliberate allowlist: never include cookies, URLs to sources, env, task names, or logs.
         status = self.status()

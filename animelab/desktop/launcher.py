@@ -42,6 +42,14 @@ class NativeLauncher(QWidget):
         self.events = queue.Queue()
         self.busy, self.closed, self.polling = False, False, False
         self.report, self.report_text = None, None
+        self.jvm_status = None
+        self.jvm_status_label = None
+        self.jvm_progress = None
+        self.jvm_install_button = None
+        self.jvm_cancel_button = None
+        self.jvm_uninstall_button = None
+        self.jvm_refresh_button = None
+        self.jvm_cancel_event = None
         self.setWindowTitle(self.t('title'))
         self.resize(590, 700)
         self.setMinimumSize(570, 680)
@@ -60,6 +68,7 @@ class NativeLauncher(QWidget):
         self.poll_timer.timeout.connect(self.poll)
         self.poll_timer.start(1000)
         QTimer.singleShot(0, self.poll)
+        QTimer.singleShot(50, lambda: self.refresh_desktop_jvm(False))
 
     @property
     def catalog(self):
@@ -85,6 +94,12 @@ class NativeLauncher(QWidget):
             if widget: widget.hide(); widget.deleteLater()
         self.action_buttons, self.fields, self.pages, self.tabs = [], {}, {}, []
         self.report_text = None
+        self.jvm_status_label = None
+        self.jvm_progress = None
+        self.jvm_install_button = None
+        self.jvm_cancel_button = None
+        self.jvm_uninstall_button = None
+        self.jvm_refresh_button = None
         tabbar = QWidget(self)
         tabbar.setAccessibleName(self.t('title'))
         grid = QGridLayout(tabbar)
@@ -223,7 +238,18 @@ class NativeLauncher(QWidget):
                     if value.get('nativeError') and not self.busy:
                         self.notice_text.set(self.t('native_fallback'))
                     continue
+                if kind == 'jvm_status':
+                    self.jvm_status = value
+                    self.render_jvm_status()
+                    continue
+                if kind == 'jvm_progress':
+                    if self.jvm_status is None:
+                        self.jvm_status = {}
+                    self.jvm_status = {**self.jvm_status, **value, 'installing': True}
+                    self.render_jvm_status()
+                    continue
                 self.busy = False
+                self.jvm_cancel_event = None
                 for item in self.action_buttons: item.setEnabled(True)
                 if kind == 'error':
                     self.notice_text.set(self.t('failed') + ': ' + value)
@@ -232,6 +258,7 @@ class NativeLauncher(QWidget):
                     callback(value)
                 else:
                     self.notice_text.set('')
+                self.render_jvm_status()
                 self.update_auth_fields()
         except queue.Empty:
             pass
@@ -343,6 +370,133 @@ class NativeLauncher(QWidget):
             return
         target = save_file(self, self.t('export_report'), 'animelab-diagnostics.json', 'JSON (*.json)')
         if target: self.task(lambda: write_json(Path(target), self.report), lambda _: self.note('saved'))
+
+    def refresh_desktop_jvm(self, force=False):
+        if self.closed:
+            return
+        def probe():
+            try:
+                status = self.model.desktop_jvm_status(force_refresh=force)
+                self.events.put(('jvm_status', status, None))
+            except Exception:
+                pass
+        threading.Thread(target=probe, daemon=True, name='AnimeLabJvmProbe').start()
+
+    def render_jvm_status(self):
+        if self.jvm_status_label is None:
+            return
+        info = self.jvm_status
+        if not info:
+            self.jvm_status_label.setText(self.t('jvm_status_checking'))
+            if self.jvm_progress is not None:
+                self.jvm_progress.hide()
+            if self.jvm_cancel_button is not None:
+                self.jvm_cancel_button.hide()
+            if self.jvm_uninstall_button is not None:
+                self.jvm_uninstall_button.hide()
+            return
+
+        installing = bool(info.get('installing'))
+        if installing:
+            pct = int(info.get('percent') or 0)
+            phase = str(info.get('phase') or 'downloading')
+            phase_label = self.t(f'jvm_phase_{phase}')
+            dl_mb = (int(info.get('downloaded_bytes') or 0)) / (1024 * 1024)
+            tot_mb = (int(info.get('total_bytes') or 0)) / (1024 * 1024)
+            if tot_mb > 0:
+                self.jvm_status_label.setText(f'{phase_label} ({pct}% · {dl_mb:.1f} / {tot_mb:.1f} Mo)')
+            else:
+                self.jvm_status_label.setText(f'{phase_label} ({pct}%)')
+            if self.jvm_progress is not None:
+                self.jvm_progress.setValue(pct)
+                self.jvm_progress.show()
+            if self.jvm_cancel_button is not None:
+                self.jvm_cancel_button.setEnabled(True)
+                self.jvm_cancel_button.show()
+            if self.jvm_uninstall_button is not None:
+                self.jvm_uninstall_button.hide()
+            return
+
+        if self.jvm_progress is not None:
+            self.jvm_progress.hide()
+        if self.jvm_cancel_button is not None:
+            self.jvm_cancel_button.hide()
+
+        if not info.get('supported'):
+            self.jvm_status_label.setText(self.t('jvm_status_unsupported'))
+            if self.jvm_install_button is not None:
+                self.jvm_install_button.setEnabled(False)
+            if self.jvm_uninstall_button is not None:
+                self.jvm_uninstall_button.hide()
+            return
+
+        if info.get('available'):
+            ver = info.get('java_version') or 17
+            kind = info.get('jre_kind')
+            origin = self.t('jvm_origin_system') if kind == 'system' else self.t('jvm_origin_managed')
+            self.jvm_status_label.setText(
+                self.t('jvm_status_ready').replace('{version}', str(ver)).replace('{origin}', origin)
+            )
+            if self.jvm_install_button is not None:
+                self.jvm_install_button.setText(self.t('jvm_reinstall'))
+                self.jvm_install_button.setEnabled(not self.busy)
+        elif info.get('system_java_available'):
+            ver = info.get('system_java_version') or 17
+            self.jvm_status_label.setText(
+                self.t('jvm_status_system_no_bridge').replace('{version}', str(ver))
+            )
+            if self.jvm_install_button is not None:
+                self.jvm_install_button.setText(self.t('jvm_install_bridge'))
+                self.jvm_install_button.setEnabled(not self.busy)
+        else:
+            self.jvm_status_label.setText(self.t('jvm_status_missing'))
+            if self.jvm_install_button is not None:
+                self.jvm_install_button.setText(self.t('jvm_install_full'))
+                self.jvm_install_button.setEnabled(not self.busy)
+
+        if self.jvm_uninstall_button is not None:
+            has_files = bool(info.get('managed_has_files'))
+            self.jvm_uninstall_button.setVisible(has_files)
+            self.jvm_uninstall_button.setEnabled(has_files and not self.busy)
+
+    def install_desktop_jvm(self):
+        cancel_ev = threading.Event()
+        self.jvm_cancel_event = cancel_ev
+
+        def on_progress(snapshot):
+            self.events.put(('jvm_progress', snapshot, None))
+
+        def done(status):
+            self.jvm_status = status
+            self.render_jvm_status()
+            self.note('jvm_install_ok')
+
+        def run():
+            from animelab.services.extensions.aniyomi.jvm_installer import InstallCancelled
+            try:
+                return self.model.install_desktop_jvm(mode='auto', on_progress=on_progress, cancel_event=cancel_ev)
+            except InstallCancelled:
+                return self.model.desktop_jvm_status(force_refresh=True)
+
+        self.task(run, done)
+
+    def cancel_desktop_jvm_install(self):
+        if self.jvm_cancel_event is not None:
+            self.jvm_cancel_event.set()
+        try:
+            self.model.cancel_desktop_jvm_install()
+        except Exception:
+            pass
+        self.note('jvm_cancelled')
+
+    def uninstall_desktop_jvm(self):
+        if not self.confirm('jvm_uninstall', 'jvm_uninstall_confirm'):
+            return
+        def done(status):
+            self.jvm_status = status
+            self.render_jvm_status()
+            self.note('jvm_uninstalled')
+        self.task(self.model.uninstall_desktop_jvm, done)
 
     def confirm(self, title, question):
         return QMessageBox.question(self, self.t(title), self.t(question),

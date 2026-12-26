@@ -684,3 +684,42 @@ async def delete_native_plugin_api(plugin_id: str):
         return native_plugin_manager.delete_plugin(plugin_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/extensions/desktop-jvm/status")
+async def desktop_jvm_status_api(refresh: bool = False):
+    import asyncio
+    from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+
+    return await asyncio.to_thread(jvm_runtime_installer.status, force_refresh=refresh)
+
+
+@router.post("/api/extensions/desktop-jvm/install")
+async def desktop_jvm_install_api(payload: dict = Body(default_factory=dict)):
+    from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+
+    mode = str((payload or {}).get("mode") or "auto").strip().lower()
+    if mode not in ("auto", "bridge", "full"):
+        raise HTTPException(status_code=400, detail=f"Invalid install mode: {mode}")
+    st = jvm_runtime_installer.status()
+    if not st.get("supported"):
+        raise HTTPException(status_code=400, detail="Desktop JVM runtime is only available on supported desktop platforms.")
+    return jvm_runtime_installer.start_install(mode=mode)
+
+
+@router.post("/api/extensions/desktop-jvm/cancel")
+async def desktop_jvm_cancel_api():
+    from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+
+    return jvm_runtime_installer.cancel_install()
+
+
+@router.delete("/api/extensions/desktop-jvm")
+async def desktop_jvm_uninstall_api():
+    import asyncio
+    from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+
+    try:
+        return await asyncio.to_thread(jvm_runtime_installer.uninstall)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

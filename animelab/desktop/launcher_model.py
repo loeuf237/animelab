@@ -208,6 +208,22 @@ class LauncherModel:
             subprocess.Popen(['open' if __import__('sys').platform == 'darwin' else 'xdg-open', str(folder)],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def desktop_jvm_status(self, force_refresh=False):
+        from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+        return jvm_runtime_installer.status(force_refresh=force_refresh)
+
+    def install_desktop_jvm(self, mode='auto', on_progress=None, cancel_event=None):
+        from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+        return jvm_runtime_installer.install(mode=mode, on_progress=on_progress, cancel_event=cancel_event)
+
+    def cancel_desktop_jvm_install(self):
+        from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+        return jvm_runtime_installer.cancel_install()
+
+    def uninstall_desktop_jvm(self):
+        from animelab.services.extensions.aniyomi.jvm_installer import jvm_runtime_installer
+        return jvm_runtime_installer.uninstall()
+
     def backup(self, destination):
         source = self.paths()['database'].resolve()
         target = Path(destination).resolve()

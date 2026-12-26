@@ -1,8 +1,8 @@
 """Desktop native JVM runtime bridge for Anikku/Aniyomi APKs (Phase C of Hybrid Engine).
 
-Lazily launches the local `animelab-desktop-extension-runtime.jar` worker using either:
-  1. A bundled minimal `jlink` JRE (`runtime/jre/`), or
-  2. An automatically detected system Java 17+ runtime.
+Lazily launches the local `animelab-desktop-extension-runtime.jar` worker using:
+  1. An automatically detected system Java 17+ runtime (priority), or
+  2. An on-demand lightweight `jlink` JRE installed in `~/.animan/runtime/jre/`.
 
 Zero JVM processes or heavy imports occur at module import time (lazy-boot invariant).
 If neither Java 17+ nor the runtime JAR is present (or `ANIMELAB_DISABLE_DESKTOP_JVM=1`),
@@ -36,10 +36,19 @@ logger = logging.getLogger("animelab.aniyomi.desktop_jvm")
 _JAVA_VERSION_RE = re.compile(r'version\s+"(\d+)(?:\.(\d+))?')
 _PROBE_LOCK = threading.Lock()
 _CACHED_JAVA: Optional[Tuple[Optional[str], Optional[int], str]] = None
+_CACHED_SYSTEM_JAVA: Optional[Tuple[Optional[str], Optional[int]]] = None
 
 
 def _is_disabled_by_env() -> bool:
     return os.environ.get("ANIMELAB_DISABLE_DESKTOP_JVM", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def managed_runtime_dir() -> Path:
+    """User-writable directory where the on-demand desktop JVM runtime is installed."""
+    override = os.environ.get("ANIMELAB_JVM_RUNTIME_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".animan" / "runtime"
 
 
 def _app_roots() -> List[Path]:
@@ -83,14 +92,99 @@ def _probe_java_major(java_exe: str) -> Optional[int]:
         return None
 
 
+def _system_java_candidates() -> List[Path]:
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    candidates: List[Path] = []
+
+    java_home = os.environ.get("JAVA_HOME", "").strip()
+    if java_home:
+        candidates.append(Path(java_home) / "bin" / exe_name)
+
+    which_java = shutil.which("java")
+    if which_java:
+        candidates.append(Path(which_java))
+
+    # Standard OS JDK/JRE installation directories
+    if sys.platform.startswith("linux"):
+        jvm_dir = Path("/usr/lib/jvm")
+        if jvm_dir.is_dir():
+            for sub in sorted(jvm_dir.iterdir(), reverse=True):
+                if sub.is_dir():
+                    candidates.append(sub / "bin" / "java")
+    elif os.name == "nt":
+        for base_env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(base_env)
+            if not base:
+                continue
+            for vendor in ("Eclipse Adoptium", "Java", "Microsoft", "Zulu", "BellSoft"):
+                vdir = Path(base) / vendor
+                if vdir.is_dir():
+                    for sub in sorted(vdir.iterdir(), reverse=True):
+                        candidates.append(sub / "bin" / "java.exe")
+    elif sys.platform == "darwin":
+        jvms = Path("/Library/Java/JavaVirtualMachines")
+        if jvms.is_dir():
+            for sub in sorted(jvms.iterdir(), reverse=True):
+                candidates.append(sub / "Contents" / "Home" / "bin" / "java")
+    return candidates
+
+
+def _probe_first_valid(candidates: List[Tuple[Path, str]]) -> Tuple[Optional[str], Optional[int], str]:
+    seen_paths: set[str] = set()
+    for path, kind in candidates:
+        try:
+            if not path.is_file():
+                continue
+            resolved = str(path.resolve())
+            if resolved in seen_paths:
+                continue
+            seen_paths.add(resolved)
+            major = _probe_java_major(resolved)
+            if major is not None and major >= 17:
+                return (resolved, major, kind)
+        except Exception:
+            continue
+    return (None, None, "none")
+
+
+def find_system_java(*, force_refresh: bool = False) -> Tuple[Optional[str], Optional[int]]:
+    """Locate a system-installed Java 17+ executable (ignoring AnimeLab managed/bundled JREs)."""
+    global _CACHED_SYSTEM_JAVA
+    if _is_disabled_by_env():
+        return (None, None)
+    with _PROBE_LOCK:
+        if _CACHED_SYSTEM_JAVA is not None and not force_refresh:
+            return _CACHED_SYSTEM_JAVA
+        path, major, _ = _probe_first_valid([(p, "system") for p in _system_java_candidates()])
+        _CACHED_SYSTEM_JAVA = (path, major)
+        return _CACHED_SYSTEM_JAVA
+
+
+def find_managed_jre() -> Tuple[Optional[str], Optional[int]]:
+    """Locate the on-demand lightweight jlink JRE installed in `managed_runtime_dir()/jre`."""
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    candidate = managed_runtime_dir() / "jre" / "bin" / exe_name
+    path, major, _ = _probe_first_valid([(candidate, "managed_jlink")])
+    return (path, major)
+
+
 def find_java_executable(*, force_refresh: bool = False) -> Tuple[Optional[str], Optional[int], str]:
-    """Locate a Java 17+ executable. Returns `(path, major_version, source_kind)`."""
-    global _CACHED_JAVA
+    """Locate a Java 17+ executable. Returns `(path, major_version, source_kind)`.
+
+    Priority:
+      1. Explicit `ANIMELAB_JVM_JAVA` environment override (`env`)
+      2. System Java 17+ (`system`) — always preferred when already installed
+      3. User-installed lightweight `jlink` JRE in `~/.animan/runtime/jre/` (`managed_jlink`)
+      4. Dev/optional bundled `runtime/jre/` (`bundled_jlink`)
+    """
+    global _CACHED_JAVA, _CACHED_SYSTEM_JAVA
     if _is_disabled_by_env():
         return (None, None, "disabled")
     with _PROBE_LOCK:
         if _CACHED_JAVA is not None and not force_refresh:
             return _CACHED_JAVA
+        if force_refresh:
+            _CACHED_SYSTEM_JAVA = None
 
         exe_name = "java.exe" if os.name == "nt" else "java"
         candidates: List[Tuple[Path, str]] = []
@@ -99,57 +193,19 @@ def find_java_executable(*, force_refresh: bool = False) -> Tuple[Optional[str],
         if env_java:
             candidates.append((Path(env_java), "env"))
 
+        # System Java 17+ always takes priority over AnimeLab's optional lightweight JRE
+        for sys_cand in _system_java_candidates():
+            candidates.append((sys_cand, "system"))
+
+        # User-installed on-demand lightweight JRE (~/.animan/runtime/jre)
+        managed_jre = managed_runtime_dir() / "jre" / "bin" / exe_name
+        candidates.append((managed_jre, "managed_jlink"))
+
+        # Optional local/dev runtime/jre directories
         for root in _app_roots():
             candidates.append((root / "runtime" / "jre" / "bin" / exe_name, "bundled_jlink"))
 
-        java_home = os.environ.get("JAVA_HOME", "").strip()
-        if java_home:
-            candidates.append((Path(java_home) / "bin" / exe_name, "system"))
-
-        which_java = shutil.which("java")
-        if which_java:
-            candidates.append((Path(which_java), "system"))
-
-        # Standard OS JDK installation directories
-        if sys.platform.startswith("linux"):
-            jvm_dir = Path("/usr/lib/jvm")
-            if jvm_dir.is_dir():
-                for sub in sorted(jvm_dir.iterdir(), reverse=True):
-                    if sub.is_dir():
-                        candidates.append((sub / "bin" / "java", "system"))
-        elif os.name == "nt":
-            for base_env in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-                base = os.environ.get(base_env)
-                if not base:
-                    continue
-                for vendor in ("Eclipse Adoptium", "Java", "Microsoft", "Zulu", "BellSoft"):
-                    vdir = Path(base) / vendor
-                    if vdir.is_dir():
-                        for sub in sorted(vdir.iterdir(), reverse=True):
-                            candidates.append((sub / "bin" / "java.exe", "system"))
-        elif sys.platform == "darwin":
-            jvms = Path("/Library/Java/JavaVirtualMachines")
-            if jvms.is_dir():
-                for sub in sorted(jvms.iterdir(), reverse=True):
-                    candidates.append((sub / "Contents" / "Home" / "bin" / "java", "system"))
-
-        seen_paths: set[str] = set()
-        best: Tuple[Optional[str], Optional[int], str] = (None, None, "none")
-        for path, kind in candidates:
-            try:
-                if not path.is_file():
-                    continue
-                resolved = str(path.resolve())
-                if resolved in seen_paths:
-                    continue
-                seen_paths.add(resolved)
-                major = _probe_java_major(resolved)
-                if major is not None and major >= 17:
-                    best = (resolved, major, kind)
-                    break
-            except Exception:
-                continue
-
+        best = _probe_first_valid(candidates)
         _CACHED_JAVA = best
         return best
 
@@ -165,6 +221,10 @@ def find_runtime_jar() -> Optional[Path]:
             return p
 
     jar_name = "animelab-desktop-extension-runtime.jar"
+    managed_jar = managed_runtime_dir() / jar_name
+    if managed_jar.is_file():
+        return managed_jar
+
     for root in _app_roots():
         for rel in (
             Path("runtime") / jar_name,
@@ -193,14 +253,27 @@ def available(*, force_refresh: bool = False) -> bool:
 
 def runtime_status(*, force_refresh: bool = False) -> Dict[str, Any]:
     java_exe, major, kind = find_java_executable(force_refresh=force_refresh)
+    sys_java, sys_major = find_system_java(force_refresh=force_refresh)
+    managed_jre_exe, managed_jre_major = find_managed_jre()
     jar = find_runtime_jar()
+    mdir = managed_runtime_dir()
+    managed_jar = mdir / "animelab-desktop-extension-runtime.jar"
+    managed_jre_dir = mdir / "jre"
     return {
         "available": available(force_refresh=force_refresh),
         "running": desktop_jvm_runtime.is_running,
         "java_path": java_exe,
         "java_version": major,
         "jre_kind": kind,
+        "system_java_available": bool(sys_java and sys_major and sys_major >= 17),
+        "system_java_version": sys_major,
+        "system_java_path": sys_java,
+        "managed_jre_installed": bool(managed_jre_exe and managed_jre_major and managed_jre_major >= 17),
+        "managed_jre_version": managed_jre_major,
+        "jar_installed": jar is not None,
         "jar_path": str(jar) if jar else None,
+        "managed_dir": str(mdir),
+        "managed_has_files": managed_jar.is_file() or managed_jre_dir.exists(),
         "disabled": _is_disabled_by_env(),
     }
 

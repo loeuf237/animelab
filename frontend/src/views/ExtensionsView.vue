@@ -80,6 +80,16 @@
             >
               {{ $t('ui.extension_directory') }}
             </button>
+            <button
+              v-if="ecosystem === 'aniyomi' && isDesktopRuntime && desktopJvmStatus?.supported"
+              type="button"
+              role="menuitem"
+              class="anikku-overflow-item"
+              data-testid="extensions-menu-desktop-jvm"
+              @click="openDesktopJvmPanel"
+            >
+              {{ $t('ui.desktop_jvm_runtime_menu') }}
+            </button>
           </div>
         </div>
       </div>
@@ -124,6 +134,103 @@
     </div>
 
     <template v-if="ecosystem === 'aniyomi' && !isStandardAndroid">
+      <section
+        v-if="shouldShowDesktopJvmBanner && desktopJvmStatus"
+        class="desktop-jvm-banner"
+        :class="{ 'is-ready': desktopJvmStatus.available && !desktopJvmStatus.installing }"
+        role="region"
+        :aria-label="$t('ui.desktop_jvm_runtime_title')"
+        data-testid="desktop-jvm-banner"
+      >
+        <div class="desktop-jvm-banner-head">
+          <div class="desktop-jvm-banner-copy">
+            <strong>{{ $t('ui.desktop_jvm_runtime_title') }}</strong>
+            <p v-if="desktopJvmStatus.installing" class="desktop-jvm-banner-desc">
+              {{ desktopJvmPhaseLabel }}
+              <span v-if="desktopJvmStatus.total_bytes > 0">
+                · {{ (desktopJvmStatus.downloaded_bytes / 1048576).toFixed(1) }} /
+                {{ (desktopJvmStatus.total_bytes / 1048576).toFixed(1) }} Mo
+              </span>
+              ({{ desktopJvmStatus.percent }}%)
+            </p>
+            <p v-else-if="desktopJvmStatus.available" class="desktop-jvm-banner-desc">
+              {{ desktopJvmReadyText }}
+            </p>
+            <p v-else-if="desktopJvmStatus.system_java_available" class="desktop-jvm-banner-desc">
+              {{ desktopJvmSystemNoBridgeText }}
+            </p>
+            <p v-else class="desktop-jvm-banner-desc">
+              {{ $t('ui.desktop_jvm_missing_desc') }}
+            </p>
+            <p
+              v-if="desktopJvmStatus.error && !desktopJvmStatus.installing"
+              class="desktop-jvm-banner-error"
+              role="alert"
+            >
+              {{ desktopJvmStatus.error }}
+            </p>
+          </div>
+          <button
+            v-if="!desktopJvmStatus.installing"
+            type="button"
+            class="desktop-jvm-close-btn"
+            :aria-label="$t('ui.close')"
+            @click="dismissDesktopJvmBanner"
+          >
+            <X :size="16" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div v-if="desktopJvmStatus.installing" class="desktop-jvm-progress-track">
+          <div
+            class="desktop-jvm-progress-fill"
+            :style="{ width: `${Math.max(3, desktopJvmStatus.percent)}%` }"
+          ></div>
+        </div>
+
+        <div class="desktop-jvm-banner-actions">
+          <template v-if="desktopJvmStatus.installing">
+            <button type="button" class="btn btn-secondary btn-sm" @click="cancelDesktopJvmInstall">
+              {{ $t('ui.cancel') }}
+            </button>
+          </template>
+          <template v-else-if="desktopJvmStatus.available">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="desktopJvmBusy"
+              @click="startDesktopJvmInstall('auto')"
+            >
+              {{ $t('ui.desktop_jvm_update_btn') }}
+            </button>
+            <button
+              v-if="desktopJvmStatus.managed_has_files"
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="desktopJvmBusy"
+              @click="uninstallDesktopJvm"
+            >
+              {{ $t('ui.uninstall') }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              :disabled="desktopJvmBusy"
+              data-testid="desktop-jvm-install-btn"
+              @click="startDesktopJvmInstall('auto')"
+            >
+              {{
+                desktopJvmStatus.system_java_available
+                  ? $t('ui.desktop_jvm_install_bridge_btn')
+                  : $t('ui.desktop_jvm_install_full_btn')
+              }}
+            </button>
+          </template>
+        </div>
+      </section>
+
       <label class="explorer-search">
         <span>{{ $t('ui.search_extensions') }}</span>
         <input
@@ -413,7 +520,7 @@
 </template>
 
 <script setup lang="ts">
-import { Download, Globe, MoreVertical, Search, Settings } from 'lucide-vue-next'
+import { Download, Globe, MoreVertical, Search, Settings, X } from 'lucide-vue-next'
 import RecipeHistory from '@/components/RecipeHistory.vue'
 import ExplorerNavigation from '@/components/ExplorerNavigation.vue'
 import ExtensionAvatar from '@/components/ExtensionAvatar.vue'
@@ -479,6 +586,145 @@ function setEcosystem(next: 'aniyomi' | 'seanime' | 'native') {
 const repositoryPanel = ref<InstanceType<typeof ExtensionRepositoriesPanel> | null>(null)
 const androidPanel = ref<InstanceType<typeof AndroidExtensionsPanel> | null>(null)
 const androidAvailable = computed(() => Boolean(androidPanel.value?.available))
+const isDesktopRuntime = computed(
+  () => startupStore.snapshot?.runtime !== 'android' && !androidAvailable.value,
+)
+const desktopJvmStatus = ref<import('@/types/extensions').DesktopJvmStatus | null>(null)
+const desktopJvmBusy = ref(false)
+const desktopJvmDismissed = ref(false)
+const showDesktopJvmManager = ref(false)
+let desktopJvmPollTimer: number | null = null
+let wasDesktopJvmInstalling = false
+
+const shouldShowDesktopJvmBanner = computed(() => {
+  const st = desktopJvmStatus.value
+  if (!isDesktopRuntime.value || !st || !st.supported || st.disabled) return false
+  if (st.installing || showDesktopJvmManager.value) return true
+  if (st.available) return false
+  return !desktopJvmDismissed.value
+})
+
+const desktopJvmPhaseLabel = computed(() => {
+  const phase = desktopJvmStatus.value?.phase || 'downloading'
+  const key = `ui.desktop_jvm_phase_${phase}`
+  const translated = tUi(key)
+  return translated === key ? tUi('ui.desktop_jvm_phase_downloading') : translated
+})
+
+const desktopJvmReadyText = computed(() => {
+  const st = desktopJvmStatus.value
+  if (!st) return ''
+  const origin =
+    st.jre_kind === 'system'
+      ? tUi('ui.desktop_jvm_origin_system')
+      : tUi('ui.desktop_jvm_origin_managed')
+  return tUi('ui.desktop_jvm_ready_desc')
+    .replace('{version}', String(st.java_version || 17))
+    .replace('{origin}', origin)
+})
+
+const desktopJvmSystemNoBridgeText = computed(() => {
+  const ver = desktopJvmStatus.value?.system_java_version || 17
+  return tUi('ui.desktop_jvm_system_no_bridge_desc').replace('{version}', String(ver))
+})
+
+function stopDesktopJvmPolling() {
+  if (desktopJvmPollTimer !== null) {
+    window.clearInterval(desktopJvmPollTimer)
+    desktopJvmPollTimer = null
+  }
+}
+
+function startDesktopJvmPolling() {
+  if (desktopJvmPollTimer !== null) return
+  desktopJvmPollTimer = window.setInterval(() => {
+    void fetchDesktopJvmStatus(false)
+  }, 600)
+}
+
+async function fetchDesktopJvmStatus(refresh = false) {
+  if (!isDesktopRuntime.value) return
+  try {
+    const st = await api.desktopJvmStatus(refresh)
+    desktopJvmStatus.value = st
+    if (st.installing) {
+      wasDesktopJvmInstalling = true
+      startDesktopJvmPolling()
+    } else {
+      stopDesktopJvmPolling()
+      if (wasDesktopJvmInstalling) {
+        wasDesktopJvmInstalling = false
+        if (st.available) {
+          showDesktopJvmManager.value = false
+          showToast(tUi('ui.desktop_jvm_install_success'), 'success')
+          await fetchExtensions({ silent: true })
+        } else if (st.error) {
+          showToast(st.error, 'error')
+        }
+      }
+    }
+  } catch {
+    /* Non-fatal on older servers or offline probes */
+  }
+}
+
+async function startDesktopJvmInstall(mode: 'auto' | 'bridge' | 'full' = 'auto') {
+  if (desktopJvmBusy.value) return
+  desktopJvmBusy.value = true
+  desktopJvmDismissed.value = false
+  try {
+    const st = await api.installDesktopJvm(mode)
+    desktopJvmStatus.value = st
+    if (st.installing) {
+      wasDesktopJvmInstalling = true
+      startDesktopJvmPolling()
+    } else if (st.available) {
+      showToast(tUi('ui.desktop_jvm_install_success'), 'success')
+      await fetchExtensions({ silent: true })
+    }
+  } catch (e: any) {
+    showToast(e.message || tUi('ui.desktop_jvm_install_failed'), 'error')
+  } finally {
+    desktopJvmBusy.value = false
+  }
+}
+
+async function cancelDesktopJvmInstall() {
+  try {
+    const st = await api.cancelDesktopJvmInstall()
+    desktopJvmStatus.value = st
+    showToast(tUi('ui.desktop_jvm_install_cancelled'), 'info')
+  } catch (e: any) {
+    showToast(e.message || tUi('ui.desktop_jvm_install_failed'), 'error')
+  }
+}
+
+async function uninstallDesktopJvm() {
+  if (desktopJvmBusy.value) return
+  desktopJvmBusy.value = true
+  try {
+    const st = await api.uninstallDesktopJvm()
+    desktopJvmStatus.value = st
+    showToast(tUi('ui.desktop_jvm_uninstalled'), 'success')
+    await fetchExtensions({ silent: true })
+  } catch (e: any) {
+    showToast(e.message || tUi('ui.desktop_jvm_install_failed'), 'error')
+  } finally {
+    desktopJvmBusy.value = false
+  }
+}
+
+function openDesktopJvmPanel() {
+  isTopMenuOpen.value = false
+  desktopJvmDismissed.value = false
+  showDesktopJvmManager.value = true
+  void fetchDesktopJvmStatus(true)
+}
+
+function dismissDesktopJvmBanner() {
+  desktopJvmDismissed.value = true
+  showDesktopJvmManager.value = false
+}
 const activeAndroidOp = (pkg: string) => androidPanel.value?.activeOperationsByPkg?.[pkg] || null
 import { useAnimeStore } from '@/stores/anime'
 const animeStore = useAnimeStore()
@@ -888,10 +1134,12 @@ async function handleToggleExtension(ext: ExtensionSource, enabled: boolean) {
 onMounted(() => {
   window.addEventListener('click', closeTopMenu)
   fetchExtensions()
+  void fetchDesktopJvmStatus(false)
 })
 usePullToRefresh(() => fetchExtensions({ silent: false }))
 onUnmounted(() => {
   window.removeEventListener('click', closeTopMenu)
+  stopDesktopJvmPolling()
 })
 </script>
 
@@ -1472,5 +1720,78 @@ onUnmounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--muted);
+}
+.desktop-jvm-banner {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.desktop-jvm-banner.is-ready {
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+}
+.desktop-jvm-banner-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.desktop-jvm-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.desktop-jvm-banner-copy strong {
+  font-size: 0.94rem;
+}
+.desktop-jvm-banner-desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.desktop-jvm-banner-error {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--danger, #e5534b);
+}
+.desktop-jvm-close-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.desktop-jvm-close-btn:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.desktop-jvm-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.desktop-jvm-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.desktop-jvm-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 </style>

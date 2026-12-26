@@ -5,7 +5,7 @@ import webbrowser
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QWidget, QLabel, QPushButton, QLineEdit, QSpinBox,
     QDoubleSpinBox, QCheckBox, QComboBox, QVBoxLayout, QHBoxLayout, QFormLayout,
-    QScrollArea, QPlainTextEdit, QFrame, QMessageBox)
+    QScrollArea, QPlainTextEdit, QFrame, QMessageBox, QProgressBar)
 
 from animelab import __version__
 from animelab.i18n import LOCALE_METADATA
@@ -196,8 +196,55 @@ class Pages:
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         frame.addWidget(line)
+
+        jvm_title = QLabel(ui.t('jvm_runtime_title'))
+        jvm_font = jvm_title.font()
+        jvm_font.setBold(True)
+        jvm_title.setFont(jvm_font)
+        frame.addWidget(jvm_title)
+        label(ui, frame, 'jvm_runtime_hint')
+
+        ui.jvm_status_label = QLabel(ui.t('jvm_status_checking'))
+        ui.jvm_status_label.setWordWrap(True)
+        frame.addWidget(ui.jvm_status_label)
+
+        ui.jvm_progress = QProgressBar()
+        ui.jvm_progress.setRange(0, 100)
+        ui.jvm_progress.setValue(0)
+        ui.jvm_progress.hide()
+        frame.addWidget(ui.jvm_progress)
+
+        jvm_actions = QHBoxLayout()
+        jvm_actions.addStretch()
+        ui.jvm_install_button = QPushButton(ui.t('jvm_install_full'))
+        ui.jvm_install_button.clicked.connect(lambda checked=False: ui.install_desktop_jvm())
+        jvm_actions.addWidget(ui.jvm_install_button)
+        ui.action_buttons.append(ui.jvm_install_button)
+
+        ui.jvm_cancel_button = QPushButton(ui.t('jvm_cancel'))
+        ui.jvm_cancel_button.clicked.connect(lambda checked=False: ui.cancel_desktop_jvm_install())
+        ui.jvm_cancel_button.hide()
+        jvm_actions.addWidget(ui.jvm_cancel_button)
+
+        ui.jvm_uninstall_button = QPushButton(ui.t('jvm_uninstall'))
+        ui.jvm_uninstall_button.clicked.connect(lambda checked=False: ui.uninstall_desktop_jvm())
+        ui.jvm_uninstall_button.hide()
+        jvm_actions.addWidget(ui.jvm_uninstall_button)
+        ui.action_buttons.append(ui.jvm_uninstall_button)
+
+        ui.jvm_refresh_button = QPushButton(ui.t('jvm_refresh'))
+        ui.jvm_refresh_button.clicked.connect(lambda checked=False: ui.refresh_desktop_jvm(True))
+        jvm_actions.addWidget(ui.jvm_refresh_button)
+        ui.action_buttons.append(ui.jvm_refresh_button)
+        jvm_actions.addStretch()
+        frame.addLayout(jvm_actions)
+
+        line2 = QFrame()
+        line2.setFrameShape(QFrame.Shape.HLine)
+        frame.addWidget(line2)
         label(ui, frame, 'verification_hint')
         button(ui, frame, 'verification', lambda: ui.task(lambda: ui.model.open_page('sources')))
+        ui.render_jvm_status()
 
     @staticmethod
     def diagnostics(ui, frame):

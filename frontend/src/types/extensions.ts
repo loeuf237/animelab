@@ -44,6 +44,38 @@ export interface AndroidExtensionState {
   securityBoundary: string
 }
 
+export interface DesktopJvmStatus {
+  available: boolean
+  running: boolean
+  supported: boolean
+  disabled: boolean
+  platform_label: string | null
+  java_path: string | null
+  java_version: number | null
+  jre_kind: 'system' | 'managed_jlink' | 'bundled_jlink' | 'env' | 'disabled' | 'none' | string
+  system_java_available: boolean
+  system_java_version: number | null
+  system_java_path: string | null
+  managed_jre_installed: boolean
+  managed_jre_version: number | null
+  jar_installed: boolean
+  jar_path: string | null
+  managed_dir: string
+  managed_has_files: boolean
+  recommended_action: 'none' | 'install_bridge' | 'install_full' | string
+  estimated_download_mb: number
+  installing: boolean
+  phase: string
+  percent: number
+  downloaded_bytes: number
+  total_bytes: number
+  current_file: string
+  error: string | null
+  installed_at: string | null
+  installed_commit: string | null
+  signature_verified: boolean | null
+}
+
 export interface NativePreference {
   summary?: string | null
   key?: string

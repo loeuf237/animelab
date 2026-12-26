@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -264,3 +265,358 @@ async def test_hybrid_container_prefers_jvm_when_available_and_falls_back_when_d
         res2 = await container2.get_popular_anime(1)
         assert res2 == ["from-phase-a"]
         mock_a.assert_awaited_once_with("popular", page=1)
+
+
+def _make_fake_java_script(path: Path, version: str = "21.0.5") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        path.write_text(f'@echo off\r\necho openjdk version "{version}" 1>&2\r\n', encoding="utf-8")
+    else:
+        path.write_text(f'#!/bin/sh\necho \'openjdk version "{version}"\' >&2\n', encoding="utf-8")
+        path.chmod(0o755)
+    return path
+
+
+def test_desktop_jvm_prefers_system_java_over_managed_jre(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANIMELAB_DISABLE_DESKTOP_JVM", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_JAVA", raising=False)
+    runtime_dir = tmp_path / "user-runtime"
+    monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_DIR", str(runtime_dir))
+
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    sys_java = _make_fake_java_script(tmp_path / "sys-jdk" / "bin" / exe_name, "21.0.4")
+    managed_java = _make_fake_java_script(runtime_dir / "jre" / "bin" / exe_name, "21.0.5")
+
+    with patch.object(desktop_jvm, "_system_java_candidates", return_value=[sys_java]), patch.object(
+        desktop_jvm, "_app_roots", return_value=[tmp_path]
+    ):
+        found, major, kind = desktop_jvm.find_java_executable(force_refresh=True)
+        assert found == str(sys_java.resolve())
+        assert major == 21
+        assert kind == "system"
+
+    # When no system Java 17+ exists, falls back cleanly to managed lightweight JRE
+    with patch.object(desktop_jvm, "_system_java_candidates", return_value=[]), patch.object(
+        desktop_jvm, "_app_roots", return_value=[tmp_path]
+    ):
+        found, major, kind = desktop_jvm.find_java_executable(force_refresh=True)
+        assert found == str(managed_java.resolve())
+        assert major == 21
+        assert kind == "managed_jlink"
+
+
+def _serve_mock_runtime_release(files: dict[str, bytes]):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    requested_paths: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            requested_paths.append(self.path)
+            if self.path == "/release":
+                base = f"http://127.0.0.1:{self.server.server_port}"
+                payload = {
+                    "tag_name": "desktop-jvm-runtime",
+                    "assets": [
+                        {
+                            "name": name,
+                            "size": len(content),
+                            "browser_download_url": f"{base}/assets/{name}",
+                        }
+                        for name, content in files.items()
+                    ],
+                }
+                body = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if self.path.startswith("/assets/"):
+                name = self.path.removeprefix("/assets/")
+                if name in files:
+                    body = files[name]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+            self.send_response(404)
+            self.end_headers()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, requested_paths
+
+
+def _make_jre_archive_bytes(tmp_path: Path, platform_label: str) -> tuple[str, bytes]:
+    import tarfile
+    import zipfile
+
+    exe_name = "java.exe" if platform_label.startswith("Windows") else "java"
+    jre_src = tmp_path / "jre_src"
+    _make_fake_java_script(jre_src / "bin" / exe_name, "21.0.6")
+    if platform_label.startswith("Windows"):
+        archive_path = tmp_path / f"runtime-anikku-jre-{platform_label}.zip"
+        with zipfile.ZipFile(archive_path, "w") as zf:
+            for item in jre_src.rglob("*"):
+                if item.is_file():
+                    zf.write(item, Path("jre") / item.relative_to(jre_src))
+    else:
+        archive_path = tmp_path / f"runtime-anikku-jre-{platform_label}.tar.gz"
+        with tarfile.open(archive_path, "w:gz") as tf:
+            tf.add(jre_src, arcname="jre")
+    return archive_path.name, archive_path.read_bytes()
+
+
+def test_jvm_installer_bridge_only_when_system_java_present(tmp_path, monkeypatch):
+    import hashlib
+    from animelab.services.extensions.aniyomi import jvm_installer
+
+    monkeypatch.delenv("ANIMELAB_DISABLE_DESKTOP_JVM", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_JAVA", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_RUNTIME_JAR", raising=False)
+    runtime_dir = tmp_path / "managed_runtime"
+    monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_DIR", str(runtime_dir))
+
+    label = jvm_installer.current_platform_label()
+    assert label is not None
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    sys_java = _make_fake_java_script(tmp_path / "sys-java" / "bin" / exe_name, "21.0.2")
+
+    bridge_bytes = b"PK\x03\x04mock-anikku-bridge-jar"
+    jre_name, jre_bytes = _make_jre_archive_bytes(tmp_path, label)
+    sums = (
+        f"{hashlib.sha256(bridge_bytes).hexdigest()}  {jvm_installer.BRIDGE_ASSET_NAME}\n"
+        f"{hashlib.sha256(jre_bytes).hexdigest()}  {jre_name}\n"
+    ).encode("utf-8")
+
+    server, requested = _serve_mock_runtime_release(
+        {
+            jvm_installer.BRIDGE_ASSET_NAME: bridge_bytes,
+            jre_name: jre_bytes,
+            "SHA256SUMS.txt": sums,
+        }
+    )
+    try:
+        monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_RELEASE_URL", f"http://127.0.0.1:{server.server_port}/release")
+        installer = jvm_installer.DesktopJvmInstaller()
+        with patch.object(desktop_jvm, "_system_java_candidates", return_value=[sys_java]), patch.object(
+            desktop_jvm, "_app_roots", return_value=[tmp_path]
+        ):
+            before = installer.status(force_refresh=True)
+            assert before["system_java_available"] is True
+            assert before["available"] is False
+            assert before["recommended_action"] == "install_bridge"
+
+            after = installer.install(mode="auto")
+            assert after["available"] is True
+            assert after["jre_kind"] == "system"
+            assert after["signature_verified"] is False
+            assert (runtime_dir / jvm_installer.LOCAL_BRIDGE_NAME).is_file()
+            assert not (runtime_dir / "jre").exists()
+            assert f"/assets/{jre_name}" not in requested
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_jvm_installer_full_install_with_optional_signature_and_uninstall(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from animelab.services.extensions.aniyomi import jvm_installer
+
+    monkeypatch.delenv("ANIMELAB_DISABLE_DESKTOP_JVM", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_JAVA", raising=False)
+    monkeypatch.delenv("ANIMELAB_JVM_RUNTIME_JAR", raising=False)
+    runtime_dir = tmp_path / "managed_runtime_full"
+    monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_DIR", str(runtime_dir))
+
+    label = jvm_installer.current_platform_label()
+    assert label is not None
+
+    priv = ed25519.Ed25519PrivateKey.generate()
+    pub_pem = priv.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode("utf-8")
+    monkeypatch.setenv("ANIMELAB_UPDATE_PUBLIC_KEY_PEM", pub_pem)
+
+    bridge_bytes = b"PK\x03\x04mock-anikku-bridge-jar-signed"
+    jre_name, jre_bytes = _make_jre_archive_bytes(tmp_path, label)
+    sums = (
+        f"{hashlib.sha256(bridge_bytes).hexdigest()}  {jvm_installer.BRIDGE_ASSET_NAME}\n"
+        f"{hashlib.sha256(jre_bytes).hexdigest()}  {jre_name}\n"
+    ).encode("utf-8")
+    sums_sha = hashlib.sha256(sums).hexdigest().encode("ascii")
+    valid_sig = base64.b64encode(priv.sign(sums_sha))
+
+    server, requested = _serve_mock_runtime_release(
+        {
+            jvm_installer.BRIDGE_ASSET_NAME: bridge_bytes,
+            jre_name: jre_bytes,
+            "SHA256SUMS.txt": sums,
+            "SHA256SUMS.txt.sig": valid_sig,
+        }
+    )
+    try:
+        monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_RELEASE_URL", f"http://127.0.0.1:{server.server_port}/release")
+        installer = jvm_installer.DesktopJvmInstaller()
+        with patch.object(desktop_jvm, "_system_java_candidates", return_value=[]), patch.object(
+            desktop_jvm, "_app_roots", return_value=[tmp_path]
+        ):
+            before = installer.status(force_refresh=True)
+            assert before["system_java_available"] is False
+            assert before["available"] is False
+            assert before["recommended_action"] == "install_full"
+
+            after = installer.install(mode="auto")
+            assert after["available"] is True
+            assert after["jre_kind"] == "managed_jlink"
+            assert after["managed_jre_installed"] is True
+            assert after["signature_verified"] is True
+            assert f"/assets/{jre_name}" in requested
+
+            removed = installer.uninstall()
+            assert removed["available"] is False
+            assert removed["managed_has_files"] is False
+            assert not (runtime_dir / "jre").exists()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_jvm_installer_rejects_forged_signature_and_bad_sha256(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from animelab.services.extensions.aniyomi import jvm_installer
+
+    runtime_dir = tmp_path / "managed_bad"
+    monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_DIR", str(runtime_dir))
+    priv = ed25519.Ed25519PrivateKey.generate()
+    pub_pem = priv.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode("utf-8")
+    monkeypatch.setenv("ANIMELAB_UPDATE_PUBLIC_KEY_PEM", pub_pem)
+
+    # 1. Forged signature is rejected even though signature is optional when absent
+    bridge_bytes = b"PK\x03\x04bridge"
+    sums = f"{hashlib.sha256(bridge_bytes).hexdigest()}  {jvm_installer.BRIDGE_ASSET_NAME}\n".encode("utf-8")
+    forged_sig = base64.b64encode(b"0" * 64)
+    server, _ = _serve_mock_runtime_release(
+        {
+            jvm_installer.BRIDGE_ASSET_NAME: bridge_bytes,
+            "SHA256SUMS.txt": sums,
+            "SHA256SUMS.txt.sig": forged_sig,
+        }
+    )
+    try:
+        monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_RELEASE_URL", f"http://127.0.0.1:{server.server_port}/release")
+        installer = jvm_installer.DesktopJvmInstaller()
+        with pytest.raises(ValueError, match="Invalid Ed25519 signature"):
+            installer.install(mode="bridge")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    # 2. Bad SHA-256 is rejected without installing the JAR
+    bad_sums = f"{'a' * 64}  {jvm_installer.BRIDGE_ASSET_NAME}\n".encode("utf-8")
+    server2, _ = _serve_mock_runtime_release(
+        {
+            jvm_installer.BRIDGE_ASSET_NAME: bridge_bytes,
+            "SHA256SUMS.txt": bad_sums,
+        }
+    )
+    try:
+        monkeypatch.setenv("ANIMELAB_JVM_RUNTIME_RELEASE_URL", f"http://127.0.0.1:{server2.server_port}/release")
+        installer2 = jvm_installer.DesktopJvmInstaller()
+        with pytest.raises(ValueError, match="SHA-256 mismatch"):
+            installer2.install(mode="bridge")
+        assert not (runtime_dir / jvm_installer.LOCAL_BRIDGE_NAME).exists()
+    finally:
+        server2.shutdown()
+        server2.server_close()
+
+
+def test_safe_extract_archive_blocks_path_traversal(tmp_path):
+    import zipfile
+    from animelab.services.extensions.aniyomi import jvm_installer
+
+    evil_zip = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil_zip, "w") as zf:
+        zf.writestr("../escape.txt", "pwned")
+    with pytest.raises(ValueError, match="Unsafe zip entry path"):
+        jvm_installer._safe_extract_archive(evil_zip, tmp_path / "out")
+
+
+@pytest.mark.asyncio
+async def test_desktop_jvm_router_endpoints(tmp_path, monkeypatch):
+    import httpx
+    from fastapi import FastAPI
+    from animelab.routers.extensions import router as ext_router
+    from animelab.services.extensions.aniyomi import jvm_installer
+
+    app = FastAPI()
+    app.include_router(ext_router)
+
+    fake_status = {
+        "available": False,
+        "running": False,
+        "supported": True,
+        "disabled": False,
+        "platform_label": "Linux-x64",
+        "system_java_available": False,
+        "recommended_action": "install_full",
+        "estimated_download_mb": 45,
+        "installing": False,
+        "phase": "idle",
+        "percent": 0,
+        "downloaded_bytes": 0,
+        "total_bytes": 0,
+        "current_file": "",
+        "error": None,
+        "managed_has_files": False,
+    }
+    monkeypatch.setattr(jvm_installer.jvm_runtime_installer, "status", lambda force_refresh=False: fake_status)
+    monkeypatch.setattr(
+        jvm_installer.jvm_runtime_installer,
+        "start_install",
+        lambda mode="auto": {**fake_status, "installing": True, "phase": "downloading"},
+    )
+    monkeypatch.setattr(
+        jvm_installer.jvm_runtime_installer,
+        "cancel_install",
+        lambda: {**fake_status, "installing": False, "phase": "cancelling"},
+    )
+    monkeypatch.setattr(jvm_installer.jvm_runtime_installer, "uninstall", lambda: fake_status)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        r = await client.get("/api/extensions/desktop-jvm/status")
+        assert r.status_code == 200
+        assert r.json()["recommended_action"] == "install_full"
+
+        r_inst = await client.post("/api/extensions/desktop-jvm/install", json={"mode": "auto"})
+        assert r_inst.status_code == 200
+        assert r_inst.json()["installing"] is True
+
+        r_bad = await client.post("/api/extensions/desktop-jvm/install", json={"mode": "invalid"})
+        assert r_bad.status_code == 400
+
+        r_cancel = await client.post("/api/extensions/desktop-jvm/cancel")
+        assert r_cancel.status_code == 200
+        assert r_cancel.json()["phase"] == "cancelling"
+
+        r_del = await client.delete("/api/extensions/desktop-jvm")
+        assert r_del.status_code == 200
+        assert r_del.json()["managed_has_files"] is False
