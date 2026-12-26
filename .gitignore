@@ -86,6 +86,11 @@ android/local.properties
 *.apk
 *.aab
 
+# Generated Desktop JVM runtime JAR and optional jlink JRE
+/runtime/
+desktop-extension-runtime/.gradle/
+desktop-extension-runtime/build/
+
 # Node
 node_modules/
 frontend/dist/

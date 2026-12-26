@@ -125,6 +125,60 @@ class YuzonoCorpusAuditTest {
         }
     }
 
+    private fun probeLoopbackStream(url: String, headersArr: JSONArray?): JSONObject {
+        val maxBytes = 3 * 1024 * 1024
+        return try {
+            val hb = Headers.Builder().add("Range", "bytes=0-${maxBytes - 1}")
+            var hasUa = false
+            if (headersArr != null) {
+                for (i in 0 until headersArr.length()) {
+                    val pair = headersArr.optJSONArray(i) ?: continue
+                    if (pair.length() >= 2) {
+                        val k = pair.optString(0)
+                        val v = pair.optString(1)
+                        if (k.equals("User-Agent", ignoreCase = true)) hasUa = true
+                        if (k.isNotBlank() && v.isNotBlank()) hb.add(k, v)
+                    }
+                }
+            }
+            if (!hasUa) hb.add("User-Agent", "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36")
+            val req = Request.Builder().url(url).headers(hb.build()).get().build()
+            httpClient.newCall(req).execute().use { resp ->
+                val code = resp.code
+                val ct = resp.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+                if (code !in setOf(200, 206)) {
+                    return JSONObject().put("verified", false).put("reason", "loopback_http_$code").put("status", code).put("bytes", 0)
+                }
+                val stream = resp.body.byteStream()
+                val buf = ByteArray(65536)
+                val out = java.io.ByteArrayOutputStream()
+                while (out.size() < maxBytes) {
+                    val n = stream.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                    if (out.size() >= 65536) break
+                }
+                val data = out.toByteArray()
+                val headStr = String(data, 0, minOf(data.size, 512), Charsets.UTF_8).trimStart()
+                val fmt = when {
+                    data.size >= 12 && (String(data, 0, minOf(data.size, 64), Charsets.ISO_8859_1).let { "ftyp" in it || "moov" in it || "moof" in it || "styp" in it }) -> "mp4(local)"
+                    data.size >= 4 && data[0] == 0x1A.toByte() && data[1] == 0x45.toByte() && data[2] == 0xDF.toByte() && data[3] == 0xA3.toByte() -> "mkv/webm(local)"
+                    data.isNotEmpty() && data[0] == 0x47.toByte() && (data.size < 189 || data[188] == 0x47.toByte()) -> "mpeg-ts(local)"
+                    headStr.startsWith("#EXTM3U") -> "hls(local)"
+                    "<MPD" in headStr -> "dash-mpd(local)"
+                    else -> null
+                }
+                if (fmt != null) {
+                    JSONObject().put("verified", true).put("format", fmt).put("status", code).put("content_type", ct).put("bytes", data.size)
+                } else {
+                    JSONObject().put("verified", false).put("reason", "loopback_not_video_header").put("status", code).put("content_type", ct).put("bytes", data.size)
+                }
+            }
+        } catch (t: Throwable) {
+            JSONObject().put("verified", false).put("reason", "loopback_${t.javaClass.simpleName}").put("bytes", 0)
+        }
+    }
+
     private fun invokeJson(client: ExtensionHostClient, operation: String, pkg: String, sourceId: String = "", payload: JSONObject = JSONObject(), extra: JSONObject = JSONObject()): JSONObject {
         val request = JSONObject()
             .put("operationId", UUID.randomUUID().toString())
@@ -167,21 +221,25 @@ class YuzonoCorpusAuditTest {
         val packages = args.getString("yuzono_packages").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
         val torrentPkgs = args.getString("yuzono_torrent_pkgs").orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         val runLive = args.getString("yuzono_run_live", "true") == "true"
+        val maxSources = args.getString("yuzono_max_sources", "0").toIntOrNull() ?: 0
+        val parallel = (args.getString("yuzono_parallel", "1").toIntOrNull() ?: 1).coerceIn(1, 5)
         val batch = args.getString("yuzono_batch", "b0")
 
         val outDir = context.getExternalFilesDir(null) ?: context.filesDir
         outDir.mkdirs()
         val outFile = File(outDir, "yuzono-audit-$batch.jsonl")
-        val lines = mutableListOf<String>()
+        val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
 
+        val clientLock = Any()
         var client = ExtensionHostClient(context, gateway = testGateway, timeoutMillis = 25_000L)
-        fun resetClient() {
+        fun currentClient(): ExtensionHostClient = synchronized(clientLock) { client }
+        fun resetClient() = synchronized(clientLock) {
             runCatching { client.close() }
             client = ExtensionHostClient(context, gateway = testGateway, timeoutMillis = 25_000L)
         }
 
         try {
-            val initialDiscover = runCatching { JSONObject(client.discover()) }.getOrNull()
+            val initialDiscover = runCatching { JSONObject(currentClient().discover()) }.getOrNull()
             val discoveredMap = mutableMapOf<String, JSONObject>()
             initialDiscover?.optJSONArray("result")?.let { arr ->
                 for (i in 0 until arr.length()) {
@@ -190,44 +248,62 @@ class YuzonoCorpusAuditTest {
                 }
             }
 
+            // Trust and discover all packages in the batch up-front so parallel workers don't contend on trust/discover.
+            val trustedLoadedMap = mutableMapOf<String, JSONObject>()
+            val readyPackages = mutableListOf<String>()
             for (pkg in packages) {
+                val desc = discoveredMap[pkg]
+                if (desc == null) {
+                    lines.add(JSONObject().put("pkg", pkg).put("batch", batch).put("outcome", "NOT_DISCOVERED").toString())
+                    continue
+                }
+                if (!desc.optBoolean("compatible", false)) {
+                    lines.add(
+                        JSONObject().put("pkg", pkg).put("batch", batch)
+                            .put("api", desc.optInt("api", -1)).put("compatible", false)
+                            .put("version", desc.optString("version", ""))
+                            .put("outcome", "INCOMPATIBLE_API").toString()
+                    )
+                    continue
+                }
+                val trustResp = invokeJson(
+                    currentClient(), "trust", pkg,
+                    extra = JSONObject().put("versionCode", desc.getString("versionCode")).put("signer", desc.getString("signer"))
+                )
+                if (!trustResp.optBoolean("ok")) {
+                    lines.add(
+                        JSONObject().put("pkg", pkg).put("batch", batch)
+                            .put("outcome", "TRUST_FAILED")
+                            .put("load_error", trustResp.optString("code") + ":" + trustResp.optString("type")).toString()
+                    )
+                    continue
+                }
+                readyPackages.add(pkg)
+            }
+
+            if (readyPackages.isNotEmpty()) {
+                val afterTrust = runCatching { JSONObject(currentClient().discover()) }.getOrNull()
+                afterTrust?.optJSONArray("result")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.getJSONObject(i)
+                        trustedLoadedMap[obj.getString("pkg")] = obj
+                    }
+                }
+            }
+
+            fun auditOne(pkg: String) {
                 val pkgRec = JSONObject().put("pkg", pkg).put("batch", batch)
                 val tStart = System.currentTimeMillis()
                 try {
-                    val desc = discoveredMap[pkg]
-                    if (desc == null) {
-                        pkgRec.put("outcome", "NOT_DISCOVERED")
-                        lines.add(pkgRec.toString())
-                        continue
-                    }
+                    val desc = discoveredMap[pkg]!!
                     pkgRec.put("api", desc.optInt("api", -1))
-                    pkgRec.put("compatible", desc.optBoolean("compatible", false))
+                    pkgRec.put("compatible", true)
                     pkgRec.put("version", desc.optString("version", ""))
-                    if (!desc.optBoolean("compatible", false)) {
-                        pkgRec.put("outcome", "INCOMPATIBLE_API")
-                        lines.add(pkgRec.toString())
-                        continue
-                    }
-
-                    val trustResp = invokeJson(
-                        client, "trust", pkg,
-                        extra = JSONObject().put("versionCode", desc.getString("versionCode")).put("signer", desc.getString("signer"))
-                    )
-                    if (!trustResp.optBoolean("ok")) {
-                        pkgRec.put("outcome", "TRUST_FAILED").put("load_error", trustResp.optString("code") + ":" + trustResp.optString("type"))
-                        lines.add(pkgRec.toString())
-                        continue
-                    }
-
-                    val afterTrust = runCatching { JSONObject(client.discover()) }.getOrNull()
-                    val loadedDesc = afterTrust?.optJSONArray("result")?.let { arr ->
-                        (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { it.getString("pkg") == pkg }
-                    }
+                    val loadedDesc = trustedLoadedMap[pkg]
                     if (loadedDesc == null) {
                         pkgRec.put("outcome", "DISCOVER_LOST_AFTER_TRUST")
-                        resetClient()
                         lines.add(pkgRec.toString())
-                        continue
+                        return
                     }
 
                     val loadState = loadedDesc.optString("state", "")
@@ -235,16 +311,29 @@ class YuzonoCorpusAuditTest {
                     if (loadState != "loaded") {
                         pkgRec.put("outcome", "LOAD_FAILED").put("load_error", loadedDesc.optString("error", "unknown"))
                         lines.add(pkgRec.toString())
-                        continue
+                        return
                     }
 
+                    val c = currentClient()
                     val sources = loadedDesc.optJSONArray("sources") ?: JSONArray()
+                    val allSources = (0 until sources.length()).map { sources.getJSONObject(it) }
+                    val selectedSources = if (maxSources > 0 && allSources.size > maxSources) {
+                        allSources.sortedBy { s ->
+                            when (s.optString("lang", "").lowercase()) {
+                                "fr" -> 0
+                                "en" -> 1
+                                "all" -> 2
+                                else -> 3
+                            }
+                        }.take(maxSources)
+                    } else {
+                        allSources
+                    }
                     val srcReports = JSONArray()
                     val isTorrent = pkg in torrentPkgs
                     var bestOutcome = "LOADED_NO_SOURCES"
 
-                    for (sIdx in 0 until sources.length()) {
-                        val src = sources.getJSONObject(sIdx)
+                    for (src in selectedSources) {
                         val sid = src.getString("id")
                         val srcRec = JSONObject()
                             .put("id", sid)
@@ -254,11 +343,11 @@ class YuzonoCorpusAuditTest {
                             .put("supportsLatest", src.optBoolean("supportsLatest", false))
                             .put("configurable", src.optBoolean("configurable", false))
 
-                        val filtersResp = invokeJson(client, "filters", pkg, sid)
+                        val filtersResp = invokeJson(c, "filters", pkg, sid)
                         srcRec.put("filters", stepSummary(filtersResp, countKey = null, extraCount = if (filtersResp.optBoolean("ok")) (filtersResp.optJSONArray("result")?.length() ?: 0) else null))
 
                         if (src.optBoolean("configurable", false)) {
-                            val prefResp = invokeJson(client, "preferences", pkg, sid)
+                            val prefResp = invokeJson(c, "preferences", pkg, sid)
                             srcRec.put("preferences", stepSummary(prefResp, countKey = null, extraCount = if (prefResp.optBoolean("ok")) (prefResp.optJSONArray("result")?.length() ?: 0) else null))
                         } else {
                             srcRec.put("preferences", JSONObject().put("ok", true).put("code", "skipped").put("count", 0))
@@ -267,10 +356,10 @@ class YuzonoCorpusAuditTest {
                         var srcOutcome = if (srcRec.getJSONObject("filters").optBoolean("ok") && srcRec.getJSONObject("preferences").optBoolean("ok")) "METADATA_OK" else "METADATA_ERROR"
 
                         if (runLive) {
-                            var popResp = invokeJson(client, "popular", pkg, sid, JSONObject().put("page", 1))
+                            var popResp = invokeJson(c, "popular", pkg, sid, JSONObject().put("page", 1))
                             var popItems = popResp.optJSONObject("result")?.optJSONArray("results")
                             if ((!popResp.optBoolean("ok") || (popItems?.length() ?: 0) == 0) && src.optBoolean("supportsLatest", false)) {
-                                val latestResp = invokeJson(client, "latest", pkg, sid, JSONObject().put("page", 1))
+                                val latestResp = invokeJson(c, "latest", pkg, sid, JSONObject().put("page", 1))
                                 val latestItems = latestResp.optJSONObject("result")?.optJSONArray("results")
                                 if (latestResp.optBoolean("ok") && (latestItems?.length() ?: 0) > 0) {
                                     popResp = latestResp
@@ -286,11 +375,11 @@ class YuzonoCorpusAuditTest {
                                 Regex("[A-Za-z0-9]{4,}").find(title)?.value?.let { searchQuery = it }
                                 srcOutcome = "CATALOG_OK"
 
-                                var detailResp = invokeJson(client, "detail", pkg, sid, JSONObject().put("anime", firstAnime))
+                                var detailResp = invokeJson(c, "detail", pkg, sid, JSONObject().put("anime", firstAnime))
                                 var episodes = detailResp.optJSONObject("result")?.optJSONArray("episodes")
                                 val seasons = detailResp.optJSONObject("result")?.optJSONArray("seasons")
                                 if (detailResp.optBoolean("ok") && (episodes?.length() ?: 0) == 0 && seasons != null && seasons.length() > 0) {
-                                    detailResp = invokeJson(client, "detail", pkg, sid, JSONObject().put("anime", seasons.getJSONObject(0)))
+                                    detailResp = invokeJson(c, "detail", pkg, sid, JSONObject().put("anime", seasons.getJSONObject(0)))
                                     episodes = detailResp.optJSONObject("result")?.optJSONArray("episodes")
                                 }
                                 srcRec.put("detail", stepSummary(detailResp, countKey = "episodes"))
@@ -299,22 +388,50 @@ class YuzonoCorpusAuditTest {
                                     srcOutcome = "DETAIL_OK"
                                     if (!isTorrent) {
                                         val firstEp = episodes.getJSONObject(0)
-                                        val hostersResp = invokeJson(client, "hosters", pkg, sid, firstEp)
+                                        val hostersResp = invokeJson(c, "hosters", pkg, sid, firstEp)
                                         val hostersArr = hostersResp.optJSONArray("result")
                                         srcRec.put("hosters", stepSummary(hostersResp, extraCount = if (hostersResp.optBoolean("ok")) (hostersArr?.length() ?: 0) else null))
 
                                         if (hostersResp.optBoolean("ok") && hostersArr != null && hostersArr.length() > 0) {
-                                            val firstHoster = hostersArr.getJSONObject(0)
-                                            val preVideos = firstHoster.optJSONArray("videoList")
-                                            if (preVideos != null && preVideos.length() > 0 && !firstHoster.optBoolean("lazy", false)) {
-                                                srcRec.put("videos", JSONObject().put("ok", true).put("count", preVideos.length()))
+                                            var vArr: JSONArray? = null
+                                            val maxHosters = minOf(hostersArr.length(), 3)
+                                            for (hIdx in 0 until maxHosters) {
+                                                val hoster = hostersArr.getJSONObject(hIdx)
+                                                val preVideos = hoster.optJSONArray("videoList")
+                                                val candArr: JSONArray? = if (preVideos != null && preVideos.length() > 0 && !hoster.optBoolean("lazy", false)) {
+                                                    srcRec.put("videos", JSONObject().put("ok", true).put("count", preVideos.length()))
+                                                    preVideos
+                                                } else {
+                                                    val videosResp = invokeJson(c, "videos", pkg, sid, hoster)
+                                                    val arr = videosResp.optJSONArray("result")
+                                                    srcRec.put("videos", stepSummary(videosResp, extraCount = if (videosResp.optBoolean("ok")) (arr?.length() ?: 0) else null))
+                                                    if (videosResp.optBoolean("ok")) arr else null
+                                                }
+                                                if (candArr != null && candArr.length() > 0) {
+                                                    vArr = candArr
+                                                    break
+                                                }
+                                            }
+                                            if (vArr != null && vArr.length() > 0) {
                                                 srcOutcome = "VIDEOS_OK"
-                                            } else {
-                                                val videosResp = invokeJson(client, "videos", pkg, sid, firstHoster)
-                                                val vArr = videosResp.optJSONArray("result")
-                                                srcRec.put("videos", stepSummary(videosResp, extraCount = if (videosResp.optBoolean("ok")) (vArr?.length() ?: 0) else null))
-                                                if (videosResp.optBoolean("ok") && (vArr?.length() ?: 0) > 0) {
-                                                    srcOutcome = "VIDEOS_OK"
+                                                val maxTry = minOf(vArr.length(), 2)
+                                                for (vIdx in 0 until maxTry) {
+                                                    val rawVid = vArr.getJSONObject(vIdx)
+                                                    val resolvedResp = invokeJson(c, "resolve_video", pkg, sid, rawVid)
+                                                    val finalVid = if (resolvedResp.optBoolean("ok")) resolvedResp.optJSONObject("result") ?: rawVid else rawVid
+                                                    val vUrl = finalVid.optString("videoUrl", "").ifBlank { finalVid.optString("url", "") }.replace("\\/", "/")
+                                                    if (vUrl.startsWith("http://") || vUrl.startsWith("https://")) {
+                                                        val hdrsArr = finalVid.optJSONArray("headers") ?: JSONArray()
+                                                        val rvObj = JSONObject()
+                                                            .put("url", vUrl)
+                                                            .put("title", finalVid.optString("videoTitle", ""))
+                                                            .put("headers", hdrsArr)
+                                                        if (vUrl.startsWith("http://127.0.0.1:") || vUrl.startsWith("http://localhost:")) {
+                                                            rvObj.put("local_probe", probeLoopbackStream(vUrl, hdrsArr))
+                                                        }
+                                                        srcRec.put("resolved_video", rvObj)
+                                                        break
+                                                    }
                                                 }
                                             }
                                         }
@@ -322,7 +439,7 @@ class YuzonoCorpusAuditTest {
                                 }
                             }
 
-                            val searchResp = invokeJson(client, "search", pkg, sid, JSONObject().put("page", 1).put("query", searchQuery))
+                            val searchResp = invokeJson(c, "search", pkg, sid, JSONObject().put("page", 1).put("query", searchQuery))
                             srcRec.put("search", stepSummary(searchResp, countKey = "results"))
                         }
 
@@ -333,20 +450,31 @@ class YuzonoCorpusAuditTest {
 
                     pkgRec.put("sources", srcReports)
                     pkgRec.put("outcome", if (sources.length() > 0) bestOutcome else "LOADED_NO_SOURCES")
-                    if (bestOutcome == "DISCOVER_LOST_AFTER_TRUST") resetClient()
                 } catch (t: Throwable) {
                     pkgRec.put("outcome", "HARNESS_EXCEPTION").put("load_error", "${t.javaClass.simpleName}:${t.message}")
-                    resetClient()
+                    if (parallel == 1) resetClient()
                 }
                 pkgRec.put("ms", System.currentTimeMillis() - tStart)
                 Log.i("YUZONO_AUDIT", "${pkgRec.optString("pkg")} -> ${pkgRec.optString("outcome")} (${pkgRec.optLong("ms")}ms)")
                 lines.add(pkgRec.toString())
             }
 
+            if (parallel <= 1) {
+                for (pkg in readyPackages) auditOne(pkg)
+            } else {
+                val pool = Executors.newFixedThreadPool(parallel)
+                try {
+                    val futures = readyPackages.map { pkg -> pool.submit { auditOne(pkg) } }
+                    futures.forEach { f -> runCatching { f.get() } }
+                } finally {
+                    pool.shutdownNow()
+                }
+            }
+
             outFile.writeText(lines.joinToString("\n", postfix = "\n"))
             Log.i("YUZONO_AUDIT", "Wrote ${lines.size} records to ${outFile.absolutePath}")
         } finally {
-            runCatching { client.close() }
+            runCatching { currentClient().close() }
             pipeExecutor.shutdownNow()
         }
     }

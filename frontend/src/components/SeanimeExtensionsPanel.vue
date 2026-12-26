@@ -236,7 +236,10 @@
         v-for="ext in visibleExtensions"
         :key="`${ext.repo_id}:${ext.ext_id}`"
         class="seanime-ext-card"
+        :class="{ 'is-torrent-disabled': isTorrentSeanime(ext) }"
+        :aria-disabled="isTorrentSeanime(ext) ? 'true' : undefined"
         :data-testid="`seanime-ext-${ext.ext_id}`"
+        @click="isTorrentSeanime(ext) ? notifyComingSoon() : undefined"
       >
         <div class="seanime-ext-main">
           <div class="seanime-ext-avatar">
@@ -268,99 +271,114 @@
           </div>
 
           <div class="seanime-ext-actions">
-            <button
-              v-if="ext.website"
-              type="button"
-              class="anikku-seanime-icon-btn"
-              :title="$t('ui.website')"
-              :aria-label="$t('ui.website')"
-              @click="openWebsite(ext.website)"
-            >
-              <Globe :size="17" aria-hidden="true" />
-            </button>
-
-            <template v-if="!ext.supported">
-              <span
-                class="seanime-non-exec-badge"
-                data-testid="seanime-non-executable-badge"
-                :title="$t('ui.only_seanime_extensions_of_type_onlinestream_pro')"
-              >
-                {{ $t('ui.non_executable_streaming_only') }}
-              </span>
-            </template>
-            <template v-else-if="!ext.installed">
+            <template v-if="isTorrentSeanime(ext)">
               <button
                 type="button"
-                class="anikku-seanime-icon-btn is-accent"
-                :disabled="busyIds.has(ext.ext_id) || !runtimeAvailable"
-                :title="busyIds.has(ext.ext_id) ? $t('ui.installing_2') : $t('ui.install')"
-                :aria-label="$t('ui.install')"
-                :data-testid="`seanime-install-${ext.ext_id}`"
-                @click="handleInstallExtension(ext)"
+                class="anikku-seanime-icon-btn is-torrent-btn"
+                :title="$t('ui.coming_soon')"
+                :aria-label="$t('ui.coming_soon')"
+                aria-disabled="true"
+                :data-testid="`seanime-torrent-${ext.ext_id}`"
+                @click.stop="notifyComingSoon()"
               >
                 <Download :size="18" aria-hidden="true" />
               </button>
             </template>
             <template v-else>
               <button
-                type="button"
-                class="seanime-toggle-pill"
-                :class="{ active: ext.enabled }"
-                :disabled="busyIds.has(ext.ext_id)"
-                :data-testid="`seanime-toggle-${ext.ext_id}`"
-                @click="handleToggleExtension(ext, !ext.enabled)"
-              >
-                {{ ext.enabled ? $t('ui.enabled') : $t('ui.disabled') }}
-              </button>
-
-              <button
-                v-if="(ext.user_config?.fields?.length || 0) > 0"
+                v-if="ext.website"
                 type="button"
                 class="anikku-seanime-icon-btn"
-                :title="$t('ui.configure')"
-                :aria-label="$t('ui.configure')"
-                :data-testid="`seanime-config-${ext.ext_id}`"
-                @click="openConfigModal(ext)"
+                :title="$t('ui.website')"
+                :aria-label="$t('ui.website')"
+                @click="openWebsite(ext.website)"
               >
-                <Settings2 :size="18" aria-hidden="true" />
+                <Globe :size="17" aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                class="anikku-seanime-icon-btn"
-                :disabled="busyIds.has(ext.ext_id)"
-                :title="$t('ui.test')"
-                :aria-label="$t('ui.test')"
-                :data-testid="`seanime-diagnose-${ext.ext_id}`"
-                @click="handleDiagnoseExtension(ext)"
-              >
-                <Zap :size="16" aria-hidden="true" />
-              </button>
+              <template v-if="!ext.supported">
+                <span
+                  class="seanime-non-exec-badge"
+                  data-testid="seanime-non-executable-badge"
+                  :title="$t('ui.only_seanime_extensions_of_type_onlinestream_pro')"
+                >
+                  {{ $t('ui.non_executable_streaming_only') }}
+                </span>
+              </template>
+              <template v-else-if="!ext.installed">
+                <button
+                  type="button"
+                  class="anikku-seanime-icon-btn is-accent"
+                  :disabled="busyIds.has(ext.ext_id) || !runtimeAvailable"
+                  :title="busyIds.has(ext.ext_id) ? $t('ui.installing_2') : $t('ui.install')"
+                  :aria-label="$t('ui.install')"
+                  :data-testid="`seanime-install-${ext.ext_id}`"
+                  @click="handleInstallExtension(ext)"
+                >
+                  <Download :size="18" aria-hidden="true" />
+                </button>
+              </template>
+              <template v-else>
+                <button
+                  type="button"
+                  class="seanime-toggle-pill"
+                  :class="{ active: ext.enabled }"
+                  :disabled="busyIds.has(ext.ext_id)"
+                  :data-testid="`seanime-toggle-${ext.ext_id}`"
+                  @click="handleToggleExtension(ext, !ext.enabled)"
+                >
+                  {{ ext.enabled ? $t('ui.enabled') : $t('ui.disabled') }}
+                </button>
 
-              <button
-                v-if="ext.has_update"
-                type="button"
-                class="anikku-seanime-icon-btn is-accent"
-                :disabled="busyIds.has(ext.ext_id)"
-                :title="$t('ui.update')"
-                :aria-label="$t('ui.update')"
-                :data-testid="`seanime-update-${ext.ext_id}`"
-                @click="handleUpdateExtension(ext)"
-              >
-                <Download :size="17" aria-hidden="true" />
-              </button>
+                <button
+                  v-if="(ext.user_config?.fields?.length || 0) > 0"
+                  type="button"
+                  class="anikku-seanime-icon-btn"
+                  :title="$t('ui.configure')"
+                  :aria-label="$t('ui.configure')"
+                  :data-testid="`seanime-config-${ext.ext_id}`"
+                  @click="openConfigModal(ext)"
+                >
+                  <Settings2 :size="18" aria-hidden="true" />
+                </button>
 
-              <button
-                type="button"
-                class="anikku-seanime-icon-btn is-danger"
-                :disabled="busyIds.has(ext.ext_id)"
-                :title="$t('ui.uninstall')"
-                :aria-label="$t('ui.uninstall')"
-                :data-testid="`seanime-uninstall-${ext.ext_id}`"
-                @click="handleUninstallExtension(ext)"
-              >
-                <Trash2 :size="16" aria-hidden="true" />
-              </button>
+                <button
+                  type="button"
+                  class="anikku-seanime-icon-btn"
+                  :disabled="busyIds.has(ext.ext_id)"
+                  :title="$t('ui.test')"
+                  :aria-label="$t('ui.test')"
+                  :data-testid="`seanime-diagnose-${ext.ext_id}`"
+                  @click="handleDiagnoseExtension(ext)"
+                >
+                  <Zap :size="16" aria-hidden="true" />
+                </button>
+
+                <button
+                  v-if="ext.has_update"
+                  type="button"
+                  class="anikku-seanime-icon-btn is-accent"
+                  :disabled="busyIds.has(ext.ext_id)"
+                  :title="$t('ui.update')"
+                  :aria-label="$t('ui.update')"
+                  :data-testid="`seanime-update-${ext.ext_id}`"
+                  @click="handleUpdateExtension(ext)"
+                >
+                  <Download :size="17" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  class="anikku-seanime-icon-btn is-danger"
+                  :disabled="busyIds.has(ext.ext_id)"
+                  :title="$t('ui.uninstall')"
+                  :aria-label="$t('ui.uninstall')"
+                  :data-testid="`seanime-uninstall-${ext.ext_id}`"
+                  @click="handleUninstallExtension(ext)"
+                >
+                  <Trash2 :size="16" aria-hidden="true" />
+                </button>
+              </template>
             </template>
           </div>
         </div>
@@ -617,6 +635,14 @@ const filteredExtensions = computed(() => {
 })
 
 const visibleExtensions = computed(() => filteredExtensions.value.slice(0, visibleLimit.value))
+
+function isTorrentSeanime(ext: SeanimeExtension): boolean {
+  return ext.ext_type === 'anime-torrent-provider'
+}
+
+function notifyComingSoon() {
+  notifications.notify(t('ui.coming_soon'), 'info', undefined, 1000)
+}
 
 function initials(name: string): string {
   const words = (name || '?').trim().split(/\s+/)
@@ -1138,6 +1164,15 @@ onMounted(() => {
   border-radius: 999px;
   background: var(--panel);
   border: 1px dashed var(--line);
+}
+.seanime-ext-card.is-torrent-disabled {
+  opacity: 0.48;
+  filter: grayscale(0.85);
+  cursor: not-allowed;
+}
+.seanime-ext-card.is-torrent-disabled .is-torrent-btn {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .seanime-error-text {
   margin: 2px 0 0;
