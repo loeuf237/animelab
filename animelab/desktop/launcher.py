@@ -186,6 +186,8 @@ class NativeLauncher(QWidget):
     def select_tab(self, name):
         self.selected.set(name)
         self.show_page()
+        if name == 'extensions' and not self.busy:
+            self.refresh_desktop_jvm(False)
 
     def show_page(self):
         index = TABS.index(self.selected.get())
@@ -425,7 +427,7 @@ class NativeLauncher(QWidget):
         if not info.get('supported'):
             self.jvm_status_label.setText(self.t('jvm_status_unsupported'))
             if self.jvm_install_button is not None:
-                self.jvm_install_button.setEnabled(False)
+                self.jvm_install_button.hide()
             if self.jvm_uninstall_button is not None:
                 self.jvm_uninstall_button.hide()
             return
@@ -435,11 +437,10 @@ class NativeLauncher(QWidget):
             kind = info.get('jre_kind')
             origin = self.t('jvm_origin_system') if kind == 'system' else self.t('jvm_origin_managed')
             self.jvm_status_label.setText(
-                self.t('jvm_status_ready').replace('{version}', str(ver)).replace('{origin}', origin)
+                '✓ ' + self.t('jvm_status_ready').replace('{version}', str(ver)).replace('{origin}', origin)
             )
             if self.jvm_install_button is not None:
-                self.jvm_install_button.setText(self.t('jvm_reinstall'))
-                self.jvm_install_button.setEnabled(not self.busy)
+                self.jvm_install_button.hide()
         elif info.get('system_java_available'):
             ver = info.get('system_java_version') or 17
             self.jvm_status_label.setText(
@@ -447,11 +448,13 @@ class NativeLauncher(QWidget):
             )
             if self.jvm_install_button is not None:
                 self.jvm_install_button.setText(self.t('jvm_install_bridge'))
+                self.jvm_install_button.show()
                 self.jvm_install_button.setEnabled(not self.busy)
         else:
             self.jvm_status_label.setText(self.t('jvm_status_missing'))
             if self.jvm_install_button is not None:
                 self.jvm_install_button.setText(self.t('jvm_install_full'))
+                self.jvm_install_button.show()
                 self.jvm_install_button.setEnabled(not self.busy)
 
         if self.jvm_uninstall_button is not None:

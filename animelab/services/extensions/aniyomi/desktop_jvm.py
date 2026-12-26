@@ -34,9 +34,11 @@ from animelab.models.anime import AnimeDetail, AnimeResult, Episode
 logger = logging.getLogger("animelab.aniyomi.desktop_jvm")
 
 _JAVA_VERSION_RE = re.compile(r'version\s+"(\d+)(?:\.(\d+))?')
+_RELEASE_VERSION_RE = re.compile(r'JAVA_VERSION="(\d+)(?:\.(\d+))?')
 _PROBE_LOCK = threading.Lock()
 _CACHED_JAVA: Optional[Tuple[Optional[str], Optional[int], str]] = None
 _CACHED_SYSTEM_JAVA: Optional[Tuple[Optional[str], Optional[int]]] = None
+_CACHED_MANAGED_FP: Optional[Tuple[Any, ...]] = None
 
 
 def _is_disabled_by_env() -> bool:
@@ -49,6 +51,24 @@ def managed_runtime_dir() -> Path:
     if override:
         return Path(override).expanduser()
     return Path.home() / ".animan" / "runtime"
+
+
+def _managed_runtime_fingerprint() -> Tuple[Any, ...]:
+    """Cheap filesystem fingerprint to detect cross-process installs/uninstalls immediately."""
+    mdir = managed_runtime_dir()
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    jar = mdir / "animelab-desktop-extension-runtime.jar"
+    jre_exe = mdir / "jre" / "bin" / exe_name
+    meta = mdir / "installed-manifest.json"
+
+    def _stat_key(p: Path) -> Tuple[bool, int]:
+        try:
+            st = p.stat()
+            return (True, int(st.st_mtime_ns))
+        except OSError:
+            return (False, 0)
+
+    return (str(mdir), _stat_key(jar), _stat_key(jre_exe), _stat_key(meta))
 
 
 def _app_roots() -> List[Path]:
@@ -71,17 +91,17 @@ def _app_roots() -> List[Path]:
     return unique
 
 
-def _probe_java_major(java_exe: str) -> Optional[int]:
+def _probe_jre_release_major(java_exe: str) -> Optional[int]:
+    """Read `<jre_home>/release` for instant, zero-subprocess verification of jlink JREs."""
     try:
-        proc = subprocess.run(
-            [java_exe, "-version"],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        )
-        out = (proc.stderr or "") + "\n" + (proc.stdout or "")
-        match = _JAVA_VERSION_RE.search(out)
+        exe_path = Path(java_exe)
+        jre_home = exe_path.parent.parent
+        release_file = jre_home / "release"
+        modules_file = jre_home / "lib" / "modules"
+        if not release_file.is_file() or not modules_file.is_file():
+            return None
+        text = release_file.read_text(encoding="utf-8", errors="ignore")
+        match = _RELEASE_VERSION_RE.search(text)
         if not match:
             return None
         major = int(match.group(1))
@@ -90,6 +110,36 @@ def _probe_java_major(java_exe: str) -> Optional[int]:
         return major
     except Exception:
         return None
+
+
+def _probe_java_major(java_exe: str, *, allow_release_shortcut: bool = False) -> Optional[int]:
+    if allow_release_shortcut:
+        rel_major = _probe_jre_release_major(java_exe)
+        if rel_major is not None and rel_major >= 17:
+            return rel_major
+    try:
+        kwargs: Dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "capture_output": True,
+            "text": True,
+            "timeout": 20,
+            "check": False,
+        }
+        if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        proc = subprocess.run([java_exe, "-version"], **kwargs)
+        out = (proc.stderr or "") + "\n" + (proc.stdout or "")
+        match = _JAVA_VERSION_RE.search(out)
+        if not match:
+            return _probe_jre_release_major(java_exe)
+        major = int(match.group(1))
+        if major == 1 and match.group(2):
+            return int(match.group(2))
+        return major
+    except Exception:
+        # On Windows, Defender cold-scanning a freshly extracted jlink JRE can stall
+        # `java.exe -version`; fall back to the jlink `release` metadata when present.
+        return _probe_jre_release_major(java_exe)
 
 
 def _system_java_candidates() -> List[Path]:
@@ -139,7 +189,10 @@ def _probe_first_valid(candidates: List[Tuple[Path, str]]) -> Tuple[Optional[str
             if resolved in seen_paths:
                 continue
             seen_paths.add(resolved)
-            major = _probe_java_major(resolved)
+            major = _probe_java_major(
+                resolved,
+                allow_release_shortcut=(kind in ("managed_jlink", "bundled_jlink")),
+            )
             if major is not None and major >= 17:
                 return (resolved, major, kind)
         except Exception:
@@ -177,11 +230,13 @@ def find_java_executable(*, force_refresh: bool = False) -> Tuple[Optional[str],
       3. User-installed lightweight `jlink` JRE in `~/.animan/runtime/jre/` (`managed_jlink`)
       4. Dev/optional bundled `runtime/jre/` (`bundled_jlink`)
     """
-    global _CACHED_JAVA, _CACHED_SYSTEM_JAVA
+    global _CACHED_JAVA, _CACHED_SYSTEM_JAVA, _CACHED_MANAGED_FP
     if _is_disabled_by_env():
         return (None, None, "disabled")
     with _PROBE_LOCK:
-        if _CACHED_JAVA is not None and not force_refresh:
+        fp = _managed_runtime_fingerprint()
+        fp_changed = fp != _CACHED_MANAGED_FP
+        if _CACHED_JAVA is not None and not force_refresh and not fp_changed:
             return _CACHED_JAVA
         if force_refresh:
             _CACHED_SYSTEM_JAVA = None
@@ -207,6 +262,7 @@ def find_java_executable(*, force_refresh: bool = False) -> Tuple[Optional[str],
 
         best = _probe_first_valid(candidates)
         _CACHED_JAVA = best
+        _CACHED_MANAGED_FP = fp
         return best
 
 

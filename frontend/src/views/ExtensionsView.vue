@@ -196,14 +196,6 @@
           </template>
           <template v-else-if="desktopJvmStatus.available">
             <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="desktopJvmBusy"
-              @click="startDesktopJvmInstall('auto')"
-            >
-              {{ $t('ui.desktop_jvm_update_btn') }}
-            </button>
-            <button
               v-if="desktopJvmStatus.managed_has_files"
               type="button"
               class="btn btn-secondary btn-sm"
@@ -575,6 +567,9 @@ watch([() => route.query.ecosystem, isStandardAndroid, isCoreEdition], ([val]) =
 function setEcosystem(next: 'aniyomi' | 'seanime' | 'native') {
   const effective = isStandardAndroid.value && next === 'aniyomi' ? 'seanime' : next
   ecosystem.value = effective
+  if (effective === 'aniyomi') {
+    void fetchDesktopJvmStatus(true)
+  }
   const nextQuery = { ...route.query }
   if (effective === 'seanime' || effective === 'native') {
     nextQuery.ecosystem = effective
@@ -1134,7 +1129,7 @@ async function handleToggleExtension(ext: ExtensionSource, enabled: boolean) {
 onMounted(() => {
   window.addEventListener('click', closeTopMenu)
   fetchExtensions()
-  void fetchDesktopJvmStatus(false)
+  void fetchDesktopJvmStatus(true)
 })
 usePullToRefresh(() => fetchExtensions({ silent: false }))
 onUnmounted(() => {
