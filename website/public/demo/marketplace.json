@@ -1,0 +1,15 @@
+[
+  {
+    "id": "open-animation-demo",
+    "name": "Open Animation Demo (CC-BY)",
+    "version": "1.0.0",
+    "manifestURI": "https://getanimelab.pages.dev/demo/open-animation.json",
+    "language": "javascript",
+    "type": "onlinestream-provider",
+    "lang": "all",
+    "author": "AnimeLab Contributors",
+    "description": "Official Creative Commons (CC-BY) Blender Foundation open movies for testing AnimeLab search, multi-resolution streaming, subtitle muxing, and offline MKV playback.",
+    "website": "https://getanimelab.pages.dev/docs/guides/getting-started",
+    "icon": "https://getanimelab.pages.dev/img/icon-192.png"
+  }
+]

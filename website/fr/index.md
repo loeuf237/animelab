@@ -35,7 +35,9 @@ features:
       src: /icons/puzzle.svg
       alt: Icône extensions
     title: Cœur découplé & Extensions
-    details: Zéro média hébergé. Connectez vos propres dépôts Aniyomi/Anikku/Animiru (avec runtime JVM Desktop à la demande, 0 Mo embarqué) et extensions Seanime JS/TS.
-    link: /fr/docs/guides/extensions
-    linkText: Comprendre les extensions
+    details: Zéro média hébergé. Testez la démo libre CC-BY ou connectez vos dépôts Aniyomi/Anikku (runtime JVM 0 Mo embarqué) et extensions Seanime JS/TS.
+    link: /fr/docs/guides/migrating
+    linkText: Migration & extensions
 ---
+
+<HomeTrustSection lang="fr" />

@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "軽量 JRE を展開中…",
   "desktop_jvm_phase_installing": "有効化中…",
   "desktop_jvm_phase_cancelling": "キャンセル中…",
-  "desktop_jvm_phase_ready": "準備完了。"
+  "desktop_jvm_phase_ready": "準備完了。",
+  "demo_catalog_title": "オープンデモカタログを試す (CC-BY)",
+  "demo_catalog_desc": "Blender Foundation 公式の Creative Commons 短編映画を読み込み、外部サイトなしで検索・MKV 字幕多重化・オフライン再生を試せます。",
+  "demo_catalog_install_btn": "デモを読み込む",
+  "demo_catalog_installing": "読み込み中…"
 }

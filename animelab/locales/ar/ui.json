@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "جارٍ استخراج JRE الخفيفة…",
   "desktop_jvm_phase_installing": "جارٍ التفعيل…",
   "desktop_jvm_phase_cancelling": "جارٍ الإلغاء…",
-  "desktop_jvm_phase_ready": "جاهز."
+  "desktop_jvm_phase_ready": "جاهز.",
+  "demo_catalog_title": "جرّب الكتالوج التجريبي المفتوح (CC-BY)",
+  "demo_catalog_desc": "حمّل أفلام Blender Foundation الرسمية برخصة المشاع الإبداعي لتجربة البحث ودمج ترجمات MKV والتشغيل دون إنترنت بدون أي مواقع خارجية.",
+  "demo_catalog_install_btn": "تحميل العرض التجريبي",
+  "demo_catalog_installing": "جارٍ التحميل…"
 }

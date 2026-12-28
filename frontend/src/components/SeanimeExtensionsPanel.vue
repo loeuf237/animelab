@@ -58,6 +58,27 @@
       </summary>
 
       <div class="glass-panel seanime-import-card">
+        <div v-if="!hasDemoCatalog" class="seanime-demo-banner" data-testid="seanime-demo-banner">
+          <div class="seanime-demo-copy">
+            <strong>{{ $t('ui.demo_catalog_title') }}</strong>
+            <p>{{ $t('ui.demo_catalog_desc') }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="isInstallingDemo"
+            data-testid="seanime-install-demo-btn"
+            @click="handleInstallDemoCatalog"
+          >
+            <Download :size="14" aria-hidden="true" />
+            {{
+              isInstallingDemo
+                ? $t('ui.demo_catalog_installing')
+                : $t('ui.demo_catalog_install_btn')
+            }}
+          </button>
+        </div>
+
         <form class="seanime-import-row" @submit.prevent="handleImportRepo">
           <input
             v-model="repoUrl"
@@ -693,6 +714,27 @@ async function handleImportRepo() {
   }
 }
 
+const DEMO_CATALOG_MANIFEST_URL = 'https://getanimelab.pages.dev/demo/open-animation.json'
+const isInstallingDemo = ref(false)
+const hasDemoCatalog = computed(() =>
+  extensions.value.some((ext) => ext.ext_id === 'open-animation-demo' && ext.installed),
+)
+
+async function handleInstallDemoCatalog() {
+  if (isInstallingDemo.value) return
+  isInstallingDemo.value = true
+  try {
+    const ext = await api.installSeanimeManifest(DEMO_CATALOG_MANIFEST_URL, true)
+    animeStore.homeFeed = null
+    await loadCatalog(true)
+    notifications.notify(`${ext.name} — OK`, 'success')
+  } catch (err: any) {
+    notifications.notify(err?.message || "Échec de l'installation du catalogue de démo.", 'error')
+  } finally {
+    isInstallingDemo.value = false
+  }
+}
+
 async function handleInstallManifest() {
   const target = manifestUrl.value.trim()
   if (!target) return
@@ -1279,5 +1321,32 @@ onMounted(() => {
 .danger-btn:hover {
   color: #ef4444;
   border-color: rgba(239, 68, 68, 0.45);
+}
+.seanime-demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent, #4ab6c4) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #4ab6c4) 32%, transparent);
+}
+.seanime-demo-copy {
+  flex: 1;
+  min-width: 220px;
+}
+.seanime-demo-copy strong {
+  display: block;
+  font-size: 0.92rem;
+  margin-bottom: 2px;
+}
+.seanime-demo-copy p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.4;
 }
 </style>

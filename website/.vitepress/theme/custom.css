@@ -169,3 +169,22 @@ html:not(.dark) .VPButton.brand {
   border-radius: 999px;
   margin-bottom: 0.5rem;
 }
+
+/* Keep documentation tables readable without horizontal clipping of long URLs/identifiers */
+.vp-doc table {
+  display: table;
+  width: 100%;
+  table-layout: auto;
+}
+
+.vp-doc td,
+.vp-doc th {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.vp-doc td code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
+}

@@ -26,6 +26,22 @@ Choisissez le paquet adapté à votre appareil. Chaque archive Desktop et chaque
 
 ## Ordinateur (`Windows · Linux · macOS`)
 
+### Installeur rapide vérifié par SHA-256 (Linux x64 & macOS expérimental)
+
+Prévisualisez la release, l'URL et le dossier cible sans rien modifier (`--dry-run`) :
+
+```bash
+curl -fsSL https://getanimelab.pages.dev/install.sh | bash -s -- --dry-run
+```
+
+Installez avec vérification automatique contre `SHA256SUMS.txt` sur GitHub Releases :
+
+```bash
+curl -fsSL https://getanimelab.pages.dev/install.sh | bash
+```
+
+*(Prend en charge `--version v2.0.0`, `--dir <chemin>` et `--uninstall`. Vous pouvez inspecter [install.sh](https://getanimelab.pages.dev/install.sh) avant exécution.)*
+
 - **0 Mo de JVM empaqueté par défaut :** Les archives Desktop restent légères. AnimeLab utilise en priorité votre **Java 17+ système** pour les extensions Anikku complexes, ou propose l’installation en un clic du runtime JVM léger depuis **Launcher Desktop → Extensions** ou **Extensions → Anikku**.
 - **Windows x64 :** Décompressez l’intégralité du `.zip` et lancez `AnimeLab.exe` (fenêtre native Edge WebView2, ou navigateur par défaut en secours). Les builds open-source n’étant pas encore signés commercialement, vérifiez `SHA256SUMS.txt` puis cliquez sur *Informations complémentaires → Exécuter quand même* si SmartScreen s’affiche.
 - **Linux x64 :** Nécessite `glibc 2.39+`. Décompressez le `.tar.gz`, vérifiez le droit d’exécution (`chmod +x AnimeLab`) puis lancez `./AnimeLab`.

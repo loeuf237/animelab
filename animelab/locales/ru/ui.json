@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "Распаковка облегчённой JRE…",
   "desktop_jvm_phase_installing": "Активация…",
   "desktop_jvm_phase_cancelling": "Отмена…",
-  "desktop_jvm_phase_ready": "Готово."
+  "desktop_jvm_phase_ready": "Готово.",
+  "demo_catalog_title": "Попробовать открытый демо-каталог (CC-BY)",
+  "demo_catalog_desc": "Загрузите официальные короткометражки Blender Foundation (Creative Commons), чтобы протестировать поиск, сборку MKV с субтитрами и офлайн-просмотр без сторонних сайтов.",
+  "demo_catalog_install_btn": "Загрузить демо",
+  "demo_catalog_installing": "Загрузка демо…"
 }

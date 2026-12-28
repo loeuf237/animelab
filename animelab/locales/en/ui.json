@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "Extracting lightweight JRE…",
   "desktop_jvm_phase_installing": "Activating…",
   "desktop_jvm_phase_cancelling": "Cancelling…",
-  "desktop_jvm_phase_ready": "Ready."
+  "desktop_jvm_phase_ready": "Ready.",
+  "demo_catalog_title": "Try the Open Animation Demo (CC-BY)",
+  "demo_catalog_desc": "Load official Blender Foundation Creative Commons short films to test search, multi-subtitle MKV muxing, and offline playback with zero third-party sites.",
+  "demo_catalog_install_btn": "Load Open Demo",
+  "demo_catalog_installing": "Loading demo…"
 }
