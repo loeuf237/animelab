@@ -58,27 +58,6 @@
       </summary>
 
       <div class="glass-panel seanime-import-card">
-        <div v-if="!hasDemoCatalog" class="seanime-demo-banner" data-testid="seanime-demo-banner">
-          <div class="seanime-demo-copy">
-            <strong>{{ $t('ui.demo_catalog_title') }}</strong>
-            <p>{{ $t('ui.demo_catalog_desc') }}</p>
-          </div>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="isInstallingDemo"
-            data-testid="seanime-install-demo-btn"
-            @click="handleInstallDemoCatalog"
-          >
-            <Download :size="14" aria-hidden="true" />
-            {{
-              isInstallingDemo
-                ? $t('ui.demo_catalog_installing')
-                : $t('ui.demo_catalog_install_btn')
-            }}
-          </button>
-        </div>
-
         <form class="seanime-import-row" @submit.prevent="handleImportRepo">
           <input
             v-model="repoUrl"
@@ -120,6 +99,31 @@
             {{ isInstallingManifest ? $t('ui.installing_2') : $t('ui.install_manifest') }}
           </button>
         </form>
+
+        <div
+          v-if="repositories.length === 0 && !hasDemoCatalog"
+          class="seanime-demo-banner"
+          data-testid="seanime-demo-banner"
+        >
+          <div class="seanime-demo-copy">
+            <strong>{{ $t('ui.demo_catalog_title') }}</strong>
+            <p>{{ $t('ui.demo_catalog_desc') }}</p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="isInstallingDemo"
+            data-testid="seanime-install-demo-btn"
+            @click="handleInstallDemoCatalog"
+          >
+            <Download :size="14" aria-hidden="true" />
+            {{
+              isInstallingDemo
+                ? $t('ui.demo_catalog_installing')
+                : $t('ui.demo_catalog_install_btn')
+            }}
+          </button>
+        </div>
 
         <div v-if="repositories.length > 0" class="seanime-repo-list">
           <div
@@ -1329,7 +1333,7 @@ onMounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  margin-bottom: 12px;
+  margin-top: 12px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--accent, #4ab6c4) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent, #4ab6c4) 32%, transparent);
