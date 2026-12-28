@@ -5,53 +5,51 @@ description: Release history and changelogs for AnimeLab across Android, Windows
 
 # Changelogs
 
-All official releases and SHA-256 checksums are published on [GitHub Releases](https://github.com/loeuf237/animelab/releases).
+All official releases, `SHA256SUMS.txt` digests, and Ed25519 signatures (`SHA256SUMS.txt.sig`) are published on [GitHub Releases](https://github.com/loeuf237/animelab/releases).
 
-## v0.3.2 — Progressive Android Boot & Instant SPA Shell
+## v2.0.0 — Hybrid Desktop Anikku Engine, Decoupled Core & Multi-Track MKV Player
 
-*2026-11-26 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v0.3.2) · [Compare v0.3.1...v0.3.2](https://github.com/loeuf237/animelab/compare/v0.3.1...v0.3.2) · [SHA256SUMS.txt](https://github.com/loeuf237/animelab/releases/download/v0.3.2/SHA256SUMS.txt)*
+*2026-12-26 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v2.0.0) · [Compare v1.0.0...v2.0.0](https://github.com/loeuf237/animelab/compare/v1.0.0...v2.0.0) · [SHA256SUMS.txt](https://github.com/loeuf237/animelab/releases/download/v2.0.0/SHA256SUMS.txt)*
 
 ### Highlights
 
-- **Progressive Python Engine Boot (Android & Backend):**
-  - Decoupled Stage 0 startup dependencies (`sqlite_conn`, `request_origin`, `version_info`) and converted `models`, `routers`, and `services` packages to PEP 562 lazy exports.
-  - Deferred OpenAPI schema generation and cached per-route `TypeAdapter` instances in `ContractRoute`.
-  - Added staged ASGI routing (`ANIMELAB_PROGRESSIVE_BOOT=1`, `/api/engine/readiness`) with serialized SQLite WAL initialization for concurrent startup safety.
-  - **Local Python 3.13 benchmark (5-run median):** loaded modules cut from `794` → `538`, import time cut by **63.9%** (`2168 ms` → `784 ms`), and first startup time cut by **47.2%** (`2083 ms` → `1101 ms`).
-- **Instant Android SPA Shell Before `Python.start()`:**
-  - Bundled the Vue 3 SPA directly inside Android `assets/spa/` and intercepted static asset requests via `SpaAssetInterceptor` so the UI renders in ~1.4–2.6 s on emulators while the local Python engine warms up in parallel.
-  - Added `EngineHost` loopback readiness probing and `AnimeLabAndroid.getEngineState()` / `animelab:engine-ready` coordination.
-- **Non-Blocking Returning-User Startup:** Returning users enter their library immediately without waiting for remote update checks; update notices appear asynchronously via a notification banner.
+- **Hybrid Desktop Anikku Engine & On-Demand JVM Runtime (`0 MB` bundled by default):**
+  - Pure-Python REST JSON & GraphQL interpreter with DEX schema decoding for zero-JVM execution of API-based Anikku extensions.
+  - Optional on-demand Desktop JVM runtime (`desktop-extension-runtime`) prioritizing your **system Java 17+** first, or installing a lightweight bridge (~20 MB) / minimal `jlink` JRE (~45 MB total) in one click with instant hot-reload and Android parity.
+- **Decoupled Core, Android `Core` Edition & Signed OTA Extension Updates:**
+  - Separated external extension repositories from the core application repository.
+  - Added **Android `Core`** (`AnimeLab-v2.0.0-Android-core-arm64.apk`) with the Anikku runtime and **zero bundled repositories**, alongside `Full` and `Standard`.
+  - In-app OTA extension updates without reinstalling AnimeLab, plus automatic companion extractor installation.
+- **Native Multi-Track MKV Player & 1DM-Style Android Notifications:**
+  - Native multi-audio and embedded MKV subtitle switching in the built-in player on Desktop (now default) and Android (including direct SAF `content://` reads without copying).
+  - Local-first playback when launching already-downloaded episodes from Anime Detail.
+  - Compact per-task Android download notifications with progress, ETA, pause/cancel, and Pause All.
+- **Android Runtime & Verification Upgrades:**
+  - Loopback `HttpServer` lifecycle support, concurrent hoster resolution, hardened Android WebView cookie capture, embedded V8 JS bridge support, and clean *Coming soon* handling for torrent extensions.
 
 ---
 
-## v0.3.1 — Reliable In-App Updater (Android & Desktop)
+## v1.0.0 — Material 3 Redesign, Offline Cache & Python 3.15 Modernization
 
-*2026-11-25 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v0.3.1) · [Compare v0.3.0...v0.3.1](https://github.com/loeuf237/animelab/compare/v0.3.0...v0.3.1) · [SHA256SUMS.txt](https://github.com/loeuf237/animelab/releases/download/v0.3.1/SHA256SUMS.txt)*
+*2026-12-24 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v1.0.0) · [Compare v0.5.0...v1.0.0](https://github.com/loeuf237/animelab/compare/v0.5.0...v1.0.0) · [SHA256SUMS.txt](https://github.com/loeuf237/animelab/releases/download/v1.0.0/SHA256SUMS.txt)*
 
-- **Android self-update fix:** Exposed JNI updater bridges on `ExtensionBridge`, launched Android system installers (`ACTION_VIEW` via `FileProvider` / `PackageInstaller`) from the foreground `Activity` to avoid Android 10–15 background launch blocks, exposed `app-updates/` paths in `file_paths.xml`, and added live state tracking (`permission_required`, `waiting_user`, `installed`).
-- **Desktop self-update fix:** Preserved relative symlinks when extracting `.tar.gz`/`.zip` archives, sanitized inherited PyInstaller environment variables before relaunch, and handled `--launch --replace-instance` handoff cleanly.
-- **UI clarity:** Added explicit action buttons (`Open Installer`, `Allow Installation`, `Retry Installation`, `Launch New Version`) in startup and Settings.
-
----
-
-## v0.3.0 — French-Stream, External Players, Offline Details & Extension Fixes
-
-*2026-11-25 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v0.3.0) · [Compare v0.2.0...v0.3.0](https://github.com/loeuf237/animelab/compare/v0.2.0...v0.3.0)*
-
-- **Native French-Stream source:** Automatic mirror discovery, series & film scraping, and hoster resolution alongside VoirAnime, AnimePahe, and French-Manga.
-- **External Media Players (`#49`):** Play local or streamed episodes in `mpv`, `VLC`, custom players, or Android `ACTION_VIEW` intents with `FileProvider` URI sharing.
-- **Offline SQLite Library Details:** Mihon-style local persistence for anime details and cover artwork, plus fixed local playback on Desktop disk and Android SAF/MediaStore `content://` range streams.
-- **Android Seanime JS Bridge & Aniyomi Compatibility:** Stabilized `SeanimeJsBridge`, fixed `FetchType.Seasons`, v16 `getHosterList`, Jsoup selector translation, and `APIOnlyExtensionError` reporting across 15+ audited extensions.
-- **Mihon-Style Isolated WebView Verification:** Dedicated `VerificationActivity` on Android and GTK3/WebKit2GTK / WebView2 / Chromium `--app` verification windows on Desktop.
+- **Anikku-Inspired Material 3 UI & 7 Color Palettes:** Unified **Explore** view, redesigned Anime Detail hero, compact Flux history, swipe-to-dismiss mobile bottom sheets, pull-to-refresh, and long-press library actions.
+- **Queue Prioritization & Separate-Audio HLS Muxing:** `⋮` series priority menu, automatic separate-audio muxing in `ORIGINAL` mode, and improved offline library/detail cover caching.
+- **In-App Android Verification WebView:** Redesigned Material 3 toolbar with cookie reset, navigation controls, and persistent verification session support.
 
 ---
 
-## v0.2.0 — First Major Release
+## v0.3.2 — Progressive Android Boot & Instant SPA Shell
 
-*2026-11-23 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v0.2.0) · [SHA256SUMS.txt](https://github.com/loeuf237/animelab/releases/download/v0.2.0/SHA256SUMS.txt)*
+*2026-11-26 · [GitHub Release](https://github.com/loeuf237/animelab/releases/tag/v0.3.2) · [Compare v0.3.1...v0.3.2](https://github.com/loeuf237/animelab/compare/v0.3.1...v0.3.2)*
 
-- **In-app release checks & SHA-256 verification** across Stable and Beta update channels.
-- **Reworked Dark & Light Hero Card** with blurred ambient backdrop across all 5 palettes.
-- **Anime-Sama `lien:` / `epsJeton` / `/api/lien.php`** episode database resolver & Bot-Guard-compatible Codeberg repository imports.
-- **Strict VF / VOSTFR / VO edition isolation** and multi-season resolution fixes.
+- **Progressive Python Engine Boot:** PEP 562 lazy exports, deferred OpenAPI generation, and staged ASGI readiness (`/api/engine/readiness`) — cutting loaded modules from `794` → `538`, import time by **63.9%** (`2168 ms` → `784 ms`), and first startup time by **47.2%** (`2083 ms` → `1101 ms`).
+- **Instant Android SPA Shell:** Bundled the Vue 3 SPA inside Android `assets/spa/` (`SpaAssetInterceptor`) so the UI renders immediately while Python warms up in the background.
+
+---
+
+## v0.2.0 – v0.3.1 — Foundations: External Players, Offline SQLite Details & Verified Updaters
+
+*2026-11-23 – 2026-11-25*
+
+- External media player handoff (`mpv`, `VLC`, Android `ACTION_VIEW` via `FileProvider`), offline SQLite series details & cover caching, isolated WebView verification windows, strict `VF`/`VOSTFR`/`VO` edition isolation, and SHA-256 verified in-app updates.

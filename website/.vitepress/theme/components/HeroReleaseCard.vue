@@ -6,8 +6,8 @@ import { Download } from 'lucide-vue-next'
 const { lang } = useData()
 const isFr = computed(() => lang.value.startsWith('fr'))
 
-const version = ref('v0.3.2')
-const releaseDate = ref('2026-11-26')
+const version = ref('v2.0.0')
+const releaseDate = ref('2026-12-26')
 
 const formattedDate = computed(() => {
   const parts = releaseDate.value.split('-')
@@ -34,7 +34,7 @@ onMounted(async () => {
     if (data.tag_name) version.value = data.tag_name
     if (data.published_at) releaseDate.value = data.published_at.slice(0, 10)
   } catch {
-    /* Static v0.3.2 fallback */
+    /* Static v2.0.0 fallback */
   } finally {
     clearTimeout(timer)
   }

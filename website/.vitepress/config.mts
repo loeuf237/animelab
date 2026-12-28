@@ -37,7 +37,7 @@ function buildSoftwareJsonLd(isFr: boolean, canonicalUrl: string): string {
     name: 'AnimeLab',
     applicationCategory: 'MultimediaApplication',
     operatingSystem: 'Android, Windows, Linux, macOS, Docker',
-    softwareVersion: '0.3.2',
+    softwareVersion: '2.0.0',
     license: 'https://www.gnu.org/licenses/gpl-3.0.en.html',
     isAccessibleForFree: true,
     inLanguage: isFr ? 'fr-FR' : 'en-US',
@@ -75,11 +75,11 @@ function buildFaqJsonLd(isFr: boolean, canonicalUrl: string): string {
         },
         {
           q: 'Faut-il un serveur PC pour utiliser l’application Android ?',
-          a: 'Non. L’APK Android ARM64 embarque son propre moteur Python 3.13 / FastAPI et FFmpeg pour fonctionner en totale autonomie hors ligne, ou peut se connecter à un serveur Docker auto-hébergé.',
+          a: 'Non. L’APK Android ARM64 embarque son propre moteur Python 3.15 / FastAPI et FFmpeg pour fonctionner en totale autonomie hors ligne, ou peut se connecter à un serveur Docker auto-hébergé.',
         },
         {
           q: 'Quelles extensions et sources sont prises en charge ?',
-          a: 'AnimeLab intègre des sources natives et permet d’importer des dépôts d’extensions Aniyomi/Anikku ainsi que des extensions JavaScript/TypeScript Seanime.',
+          a: 'Le cœur d’AnimeLab est découplé et ne distribue aucun contenu. Vous pouvez connecter des dépôts compatibles Aniyomi/Anikku/Animiru ainsi que des extensions JavaScript/TypeScript Seanime.',
         },
       ]
     : [
@@ -89,15 +89,15 @@ function buildFaqJsonLd(isFr: boolean, canonicalUrl: string): string {
         },
         {
           q: 'Is AnimeLab free and open source?',
-          a: 'Yes. AnimeLab is completely free, ad-free, and licensed under GPL-3.0-only with public source code and SHA-256 verified releases on GitHub.',
+          a: 'Yes. AnimeLab is completely free, ad-free, and licensed under GPL-3.0-only with public source code and SHA-256 / Ed25519 verified releases on GitHub.',
         },
         {
           q: 'Does the Android app require a desktop server?',
-          a: 'No. The Android ARM64 APK is completely self-contained with an embedded Python 3.13 / FastAPI engine and FFmpeg, though you can also self-host AnimeLab via Docker.',
+          a: 'No. The Android ARM64 APK is completely self-contained with an embedded Python 3.15 / FastAPI engine and FFmpeg, though you can also self-host AnimeLab via Docker.',
         },
         {
           q: 'Which extension ecosystems are supported?',
-          a: 'Alongside built-in sources, AnimeLab supports importing Aniyomi/Anikku APK repositories and Seanime JavaScript/TypeScript extensions.',
+          a: 'AnimeLab ships with a decoupled core and hosts no media. You can connect Aniyomi/Anikku/Animiru repositories and Seanime JavaScript/TypeScript extensions.',
         },
       ]
 
@@ -201,7 +201,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           {
-            text: 'Get v0.3.2',
+            text: 'Get v2.0.0',
             items: [
               { text: 'Download', link: '/download' },
               { text: 'Changelogs', link: '/changelogs' },
@@ -244,7 +244,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a>',
+            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions</a>',
           copyright: 'Copyright © 2026 AnimeLab Contributors',
         },
       },
@@ -258,7 +258,7 @@ export default defineConfig({
       themeConfig: {
         nav: [
           {
-            text: 'Obtenir v0.3.2',
+            text: 'Obtenir v2.0.0',
             items: [
               { text: 'Télécharger', link: '/fr/download' },
               { text: 'Notes de versions', link: '/fr/changelogs' },
@@ -317,7 +317,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a>',
+            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">Discussions GitHub</a>',
           copyright: 'Copyright © 2026 Contributeurs AnimeLab',
         },
       },

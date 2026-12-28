@@ -14,7 +14,15 @@ import {
   Terminal,
 } from 'lucide-vue-next'
 
-type PlatformKey = 'android' | 'windows' | 'linux' | 'macos-arm64' | 'macos-x64' | 'docker'
+type PlatformKey =
+  | 'android-full'
+  | 'android-standard'
+  | 'android-core'
+  | 'windows'
+  | 'linux'
+  | 'macos-arm64'
+  | 'macos-x64'
+  | 'docker'
 
 interface AssetCard {
   key: PlatformKey
@@ -24,6 +32,7 @@ interface AssetCard {
   url: string
   sizeLabel: string
   requirements: string
+  badge?: string
   untested?: boolean
 }
 
@@ -49,15 +58,20 @@ const props = withDefaults(
 
 const isFr = computed(() => props.lang === 'fr')
 
-const FALLBACK_VERSION = 'v0.3.2'
-const FALLBACK_RELEASE_URL = 'https://github.com/loeuf237/animelab/releases/tag/v0.3.2'
+const FALLBACK_VERSION = 'v2.0.0'
+const FALLBACK_RELEASE_URL = 'https://github.com/loeuf237/animelab/releases/tag/v2.0.0'
 const FALLBACK_SHA_URL =
-  'https://github.com/loeuf237/animelab/releases/download/v0.3.2/SHA256SUMS.txt'
+  'https://github.com/loeuf237/animelab/releases/download/v2.0.0/SHA256SUMS.txt'
+const FALLBACK_SIG_URL =
+  'https://github.com/loeuf237/animelab/releases/download/v2.0.0/SHA256SUMS.txt.sig'
+const ANDROID_CERT_SHA256 =
+  'bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5'
 
 const releaseTag = ref(FALLBACK_VERSION)
 const releaseUrl = ref(FALLBACK_RELEASE_URL)
 const shaUrl = ref(FALLBACK_SHA_URL)
-const publishedDate = ref('2026-11-26')
+const sigUrl = ref(FALLBACK_SIG_URL)
+const publishedDate = ref('2026-12-26')
 const detectedPlatform = ref<PlatformKey | null>(null)
 const liveStatus = ref<'static' | 'loading' | 'live'>('static')
 const copiedDocker = ref(false)
@@ -82,51 +96,95 @@ function resolveAsset(pattern: (name: string) => boolean, fallbackName: string, 
       sizeLabel: formatMiB(matched.size),
     }
   }
+  const resolvedName = fallbackName.replace('v2.0.0', releaseTag.value)
   return {
-    filename: fallbackName.replace('v0.3.2', releaseTag.value),
-    url: buildFallbackUrl(fallbackName),
+    filename: resolvedName,
+    url: buildFallbackUrl(resolvedName),
     sizeLabel: fallbackSize,
   }
 }
 
 const cards = computed<AssetCard[]>(() => {
   const tag = releaseTag.value
-  const android = resolveAsset((n) => n.endsWith('.apk'), `AnimeLab-${tag}-Android-arm64.apk`, '90.0 MiB')
+  const androidFull = resolveAsset(
+    (n) => n.endsWith('-android-arm64.apk') && !n.includes('standard') && !n.includes('core'),
+    `AnimeLab-${tag}-Android-arm64.apk`,
+    '~95 MiB',
+  )
+  const androidStandard = resolveAsset(
+    (n) => n.includes('android-standard') && n.endsWith('.apk'),
+    `AnimeLab-${tag}-Android-standard-arm64.apk`,
+    '~94 MiB',
+  )
+  const androidCore = resolveAsset(
+    (n) => n.includes('android-core') && n.endsWith('.apk'),
+    `AnimeLab-${tag}-Android-core-arm64.apk`,
+    '~94 MiB',
+  )
   const windows = resolveAsset(
     (n) => n.includes('windows') && n.endsWith('.zip'),
-    `AnimeLab-${tag}-Windows-x64.zip`,
-    '144.1 MiB',
+    `AnimeLab-${tag}-Desktop-Windows-x64.zip`,
+    '~150 MiB',
   )
   const linux = resolveAsset(
     (n) => n.includes('linux') && n.endsWith('.tar.gz'),
     `AnimeLab-${tag}-Linux-x64.tar.gz`,
-    '211.3 MiB',
+    '~210 MiB',
   )
   const macArm = resolveAsset(
     (n) => n.includes('macos-arm64') && n.endsWith('.zip'),
     `AnimeLab-${tag}-macOS-arm64-UNTESTED.zip`,
-    '93.8 MiB',
+    '~95 MiB',
   )
   const macX64 = resolveAsset(
     (n) => n.includes('macos-x64') && n.endsWith('.zip'),
     `AnimeLab-${tag}-macOS-x64-UNTESTED.zip`,
-    '99.0 MiB',
+    '~100 MiB',
   )
 
   return [
     {
-      key: 'android',
-      title: 'Android',
-      subtitle: isFr.value ? 'APK ARM64 autonome (moteur embarqué)' : 'Standalone ARM64 APK (embedded engine)',
-      filename: android.filename,
-      url: android.url,
-      sizeLabel: android.sizeLabel,
-      requirements: isFr.value ? 'Android 10+ (API 29+) · ARM64' : 'Android 10+ (API 29+) · ARM64',
+      key: 'android-full',
+      title: isFr.value ? 'Android — Complète' : 'Android — Full',
+      subtitle: isFr.value
+        ? 'APK ARM64 signé avec moteur Python 3.15 embarqué et support complet des extensions APK Anikku.'
+        : 'Signed ARM64 APK with embedded Python 3.15 engine and full Anikku APK extension support.',
+      filename: androidFull.filename,
+      url: androidFull.url,
+      sizeLabel: androidFull.sizeLabel,
+      requirements: 'Android 10+ (API 29+) · ARM64',
+      badge: isFr.value ? 'Complète' : 'Full',
+    },
+    {
+      key: 'android-standard',
+      title: 'Android — Standard',
+      subtitle: isFr.value
+        ? 'APK ARM64 signé sans permissions d’installation APK (recommandé si vous souhaitez limiter les alertes Play Protect).'
+        : 'Signed ARM64 APK without Anikku APK install permissions (Play Protect-friendly).',
+      filename: androidStandard.filename,
+      url: androidStandard.url,
+      sizeLabel: androidStandard.sizeLabel,
+      requirements: 'Android 10+ (API 29+) · ARM64',
+      badge: 'Play Protect-friendly',
+    },
+    {
+      key: 'android-core',
+      title: 'Android — Core',
+      subtitle: isFr.value
+        ? 'APK ARM64 vierge avec runtime Anikku et zéro dépôt préconfiguré — vous ajoutez uniquement vos dépôts.'
+        : 'Clean ARM64 APK with Anikku runtime and zero bundled repositories — bring your own repos.',
+      filename: androidCore.filename,
+      url: androidCore.url,
+      sizeLabel: androidCore.sizeLabel,
+      requirements: 'Android 10+ (API 29+) · ARM64',
+      badge: isFr.value ? 'Cœur vierge' : 'Clean Core',
     },
     {
       key: 'windows',
-      title: 'Windows',
-      subtitle: isFr.value ? 'Archive portable + WebView2' : 'Portable ZIP + native WebView2 window',
+      title: 'Windows (x64)',
+      subtitle: isFr.value
+        ? 'Fenêtre native WebView2 + lanceur Qt (0 Mo de JVM empaqueté par défaut).'
+        : 'Native WebView2 window + Qt launcher (0 MB JVM bundled by default).',
       filename: windows.filename,
       url: windows.url,
       sizeLabel: windows.sizeLabel,
@@ -134,12 +192,14 @@ const cards = computed<AssetCard[]>(() => {
     },
     {
       key: 'linux',
-      title: 'Linux',
-      subtitle: isFr.value ? 'Binaire x64 + lanceur GTK/WebKit' : 'x64 archive + GTK/WebKit launcher',
+      title: 'Linux (x64)',
+      subtitle: isFr.value
+        ? 'Bundle portable + lanceur WebKitGTK / WebUI (0 Mo de JVM empaqueté par défaut).'
+        : 'Portable archive + WebKitGTK / WebUI launcher (0 MB JVM bundled by default).',
       filename: linux.filename,
       url: linux.url,
       sizeLabel: linux.sizeLabel,
-      requirements: 'x64 · glibc 2.35+ (Ubuntu 22.04+)',
+      requirements: 'x64 · glibc 2.39+ (Ubuntu 24.04+ / Debian 13+ / Arch / Fedora)',
     },
     {
       key: 'macos-arm64',
@@ -196,7 +256,7 @@ async function copyText(text: string, target: 'docker' | 'unix' | 'win') {
 function detectClientPlatform(): PlatformKey | null {
   const ua = navigator.userAgent || ''
   const plat = (navigator.platform || '').toLowerCase()
-  if (/android/i.test(ua)) return 'android'
+  if (/android/i.test(ua)) return 'android-full'
   if (/win/i.test(plat) || /windows/i.test(ua)) return 'windows'
   if (/mac/i.test(plat) || /macintosh|mac os x/i.test(ua)) return 'macos-arm64'
   if (/linux/i.test(plat) || /linux/i.test(ua)) return 'linux'
@@ -235,6 +295,9 @@ async function fetchLatestRelease() {
       }
       if (asset.name === 'SHA256SUMS.txt') {
         shaUrl.value = asset.browser_download_url
+      }
+      if (asset.name === 'SHA256SUMS.txt.sig') {
+        sigUrl.value = asset.browser_download_url
       }
     }
     liveAssets.value = map
@@ -286,6 +349,10 @@ onMounted(() => {
           <ShieldCheck :size="15" aria-hidden="true" />
           SHA256SUMS.txt
         </a>
+        <a :href="sigUrl" target="_blank" rel="noopener noreferrer" class="al-inline-link">
+          <ShieldCheck :size="15" aria-hidden="true" />
+          Ed25519 .sig
+        </a>
       </div>
     </div>
 
@@ -312,7 +379,7 @@ onMounted(() => {
       >
         <div class="al-dl-card-head">
           <component
-            :is="card.key === 'android' ? Smartphone : Laptop"
+            :is="card.key.startsWith('android') ? Smartphone : Laptop"
             :size="22"
             class="al-dl-icon"
             aria-hidden="true"
@@ -324,6 +391,9 @@ onMounted(() => {
           <span v-if="card.untested" class="al-warn-pill">
             <AlertTriangle :size="13" aria-hidden="true" />
             {{ isFr ? 'Non testé' : 'Untested' }}
+          </span>
+          <span v-else-if="card.badge" class="al-flavor-pill">
+            {{ card.badge }}
           </span>
         </div>
         <p class="al-dl-sub">{{ card.subtitle }}</p>
@@ -402,17 +472,25 @@ onMounted(() => {
           </button>
         </div>
         <div class="al-cmd-box">
-          <code>Get-FileHash .\AnimeLab-{{ releaseTag }}-Windows-x64.zip -Algorithm SHA256</code>
+          <code>Get-FileHash .\AnimeLab-{{ releaseTag }}-Desktop-Windows-x64.zip -Algorithm SHA256</code>
           <button
             type="button"
             class="al-copy-btn"
             aria-label="Copy PowerShell Get-FileHash command"
-            @click="copyText(`Get-FileHash .\\AnimeLab-${releaseTag}-Windows-x64.zip -Algorithm SHA256`, 'win')"
+            @click="copyText(`Get-FileHash .\\AnimeLab-${releaseTag}-Desktop-Windows-x64.zip -Algorithm SHA256`, 'win')"
           >
             <Check v-if="copiedSha === 'win'" :size="15" />
             <Copy v-else :size="15" />
           </button>
         </div>
+        <p class="al-cert-note">
+          {{
+            isFr
+              ? 'Certificat de signature Android officiel fixe (SHA-256) :'
+              : 'Fixed official Android signing certificate (SHA-256):'
+          }}
+          <code>{{ ANDROID_CERT_SHA256 }}</code>
+        </p>
       </div>
     </details>
   </div>
@@ -604,6 +682,24 @@ onMounted(() => {
   color: #f59e0b;
 }
 
+.al-flavor-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.al-cert-note {
+  margin-top: 10px !important;
+  font-size: 0.82rem !important;
+  word-break: break-all;
+}
+
 .al-dl-sub {
   margin: 0 0 6px;
   font-size: 0.9rem;
@@ -622,11 +718,12 @@ onMounted(() => {
   margin: auto 0 12px;
   padding: 6px 10px;
   border-radius: 8px;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
   background: var(--vp-c-bg);
   border: 1px solid var(--al-card-border);
-  overflow-x: auto;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .al-card-btn {

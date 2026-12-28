@@ -25,102 +25,116 @@ const slides = computed<Slide[]>(() =>
         {
           id: 'dashboard',
           src: '/showcase/home-dashboard.png',
-          label: 'Accueil & Découverte',
-          caption: 'Tableau de bord sombre avec dernières sorties et reprise rapide.',
-          alt: 'Tableau de bord AnimeLab en mode sombre avec dernières sorties par source',
+          label: 'Flux & Reprise',
+          caption: 'Flux récent avec reprises rapides et dernières sorties issues de vos dépôts.',
+          alt: 'Tableau de bord Flux AnimeLab v2.0.0 en mode sombre',
         },
         {
           id: 'hero',
           src: '/showcase/light-hero.png',
           label: 'Fiche & Mode clair',
-          caption: 'Carte héroïque repensée avec fond flouté ambiant et mode clair contrasté.',
-          alt: 'Page détail animé AnimeLab en thème clair avec couverture ambiante floutée',
+          caption: 'Fiche animé avec fond flouté ambiant, lecteur MKV multipistes et mode clair contrasté.',
+          alt: 'Page détail animé AnimeLab v2.0.0 en thème clair',
         },
         {
           id: 'mobile',
           src: '/showcase/mobile-android.png',
           label: 'Application Android',
-          caption: 'Interface tactile adaptée sur Android avec lecteur intégré et navigation basse.',
-          alt: 'Captures de l’application Android AnimeLab sur mobile',
+          caption: 'Interface Material 3 autonome sur Android ARM64 avec moteur Python 3.15 embarqué.',
+          alt: 'Captures de l’application Android AnimeLab v2.0.0 sur mobile',
         },
         {
-          id: 'batch',
-          src: '/showcase/batch-download.png',
-          label: 'Sélection Batch',
-          caption: 'Mise en file par lots avec isolation stricte VF, VOSTFR, VO et profils MP4/MKV.',
-          alt: 'Modale de téléchargement par lots AnimeLab avec sélection d’épisodes et langues',
+          id: 'downloads',
+          src: '/showcase/downloads-queue.png',
+          label: 'File & MKV multipistes',
+          caption: 'File intelligente avec pause/reprise, limite de débit, priorité par série et muxing MKV multi-audio.',
+          alt: 'File de téléchargement AnimeLab v2.0.0 avec pistes MKV multi-audio',
         },
         {
           id: 'autodl',
           src: '/showcase/library-autodl.png',
           label: 'Bibliothèque & Auto-DL',
-          caption: 'Favoris persistés hors ligne et surveillance automatique des nouveaux épisodes.',
-          alt: 'Bibliothèque AnimeLab avec suivi automatique Auto-DL et couverture locale',
+          caption: 'Favoris persistés hors ligne dans SQLite avec lecture locale prioritaire et suivi Auto-DL.',
+          alt: 'Bibliothèque AnimeLab v2.0.0 avec favoris hors ligne',
         },
         {
           id: 'extensions',
           src: '/showcase/extensions.png',
-          label: 'Extensions',
-          caption: 'Dépôts Aniyomi/Anikku et extensions Seanime JS/TS gérés au même endroit.',
-          alt: 'Explorateur d’extensions AnimeLab prenant en charge Aniyomi et Seanime',
+          label: 'Extensions & JVM à la demande',
+          caption: 'Cœur découplé compatible Anikku/Aniyomi et Seanime, avec runtime JVM Desktop à la demande (0 Mo embarqué).',
+          alt: 'Explorateur d’extensions AnimeLab v2.0.0 avec runtime JVM optionnel',
         },
         {
           id: 'themes',
           src: '/showcase/themes-palettes.png',
-          label: '5 Palettes',
-          caption: 'Thèmes sombre, clair ou système avec 5 palettes dont Teal et AMOLED.',
-          alt: 'Sélecteur de thèmes et palettes de couleurs dans AnimeLab',
+          label: '7 Palettes',
+          caption: 'Thèmes sombre, clair ou système avec 7 palettes dont Anikku Dark, AMOLED, Teal et Lavande.',
+          alt: 'Aperçu des palettes visuelles dans AnimeLab v2.0.0',
+        },
+        {
+          id: 'launcher',
+          src: '/showcase/desktop-admin.png',
+          label: 'Lanceur Desktop Qt',
+          caption: 'Lanceur natif Desktop pour gérer le serveur, le runtime JVM optionnel, le mode partagé et les diagnostics.',
+          alt: 'Lanceur d’administration Desktop AnimeLab v2.0.0',
         },
       ]
     : [
         {
           id: 'dashboard',
           src: '/showcase/home-dashboard.png',
-          label: 'Home Dashboard',
-          caption: 'Dark Teal dashboard with per-source release carousels and quick resume.',
-          alt: 'AnimeLab dark theme home dashboard showing latest releases across sources',
+          label: 'Flux & Resume',
+          caption: 'Anikku Dark feed with quick resume cards and latest releases from your repositories.',
+          alt: 'AnimeLab v2.0.0 Flux dashboard in dark mode',
         },
         {
           id: 'hero',
           src: '/showcase/light-hero.png',
           label: 'Detail & Light Mode',
-          caption: 'Ambient blurred cover hero card with high-contrast Light & Dark tokens.',
-          alt: 'AnimeLab anime detail hero card in Light mode with blurred ambient artwork',
+          caption: 'Ambient blurred hero card, local-first multi-track MKV playback, and high-contrast Light mode.',
+          alt: 'AnimeLab v2.0.0 anime detail hero card in Light mode',
         },
         {
           id: 'mobile',
           src: '/showcase/mobile-android.png',
           label: 'Android Mobile UI',
-          caption: 'Touch-friendly Android standalone app with embedded engine and instant SPA shell.',
-          alt: 'AnimeLab standalone Android app mobile screens',
+          caption: 'Material 3 standalone Android ARM64 app with embedded Python 3.15 engine and instant SPA shell.',
+          alt: 'AnimeLab v2.0.0 standalone Android app mobile screens',
         },
         {
-          id: 'batch',
-          src: '/showcase/batch-download.png',
-          label: 'Batch Download',
-          caption: 'Season batch modal with strict DUB/SUB/VF/VOSTFR edition isolation.',
-          alt: 'AnimeLab batch episode selection modal with output profile options',
+          id: 'downloads',
+          src: '/showcase/downloads-queue.png',
+          label: 'Queue & Multi-Track MKV',
+          caption: 'Smart download queue with pause/resume, bandwidth limits, series priority, and FFmpeg MKV muxing.',
+          alt: 'AnimeLab v2.0.0 active download queue with multi-audio MKV tasks',
         },
         {
           id: 'autodl',
           src: '/showcase/library-autodl.png',
           label: 'Library & Auto-DL',
-          caption: 'Offline SQLite series detail cache and per-series Auto-DL monitoring.',
-          alt: 'AnimeLab library view showing Auto-DL tracking and offline metadata',
+          caption: 'Offline SQLite library persistence, local-first playback, and per-series Auto-DL monitoring.',
+          alt: 'AnimeLab v2.0.0 offline library view',
         },
         {
           id: 'extensions',
           src: '/showcase/extensions.png',
-          label: 'Extensions Hub',
-          caption: 'Manage Aniyomi/Anikku repositories and Seanime JS/TS extensions together.',
-          alt: 'AnimeLab Extensions explorer supporting Aniyomi and Seanime repositories',
+          label: 'Extensions & On-Demand JVM',
+          caption: 'Decoupled core supporting Anikku/Aniyomi & Seanime, with optional 0 MB-bundled Desktop JVM runtime.',
+          alt: 'AnimeLab v2.0.0 Extensions explorer with optional Desktop JVM installer',
         },
         {
           id: 'themes',
           src: '/showcase/themes-palettes.png',
-          label: '5 Color Palettes',
-          caption: 'Dark, Light, and System themes across Classic, Teal, Lavender, Ember & AMOLED.',
-          alt: 'AnimeLab appearance settings showing all 5 color palettes',
+          label: '7 Color Palettes',
+          caption: 'Dark, Light, and System themes across 7 palettes including Anikku Dark, AMOLED, Teal & Lavender.',
+          alt: 'AnimeLab v2.0.0 color palettes preview',
+        },
+        {
+          id: 'launcher',
+          src: '/showcase/desktop-admin.png',
+          label: 'Qt Desktop Launcher',
+          caption: 'Native desktop admin launcher for server config, optional JVM runtime, shared auth, and diagnostics.',
+          alt: 'AnimeLab v2.0.0 native Desktop Launcher',
         },
       ],
 )
@@ -167,8 +181,8 @@ onUnmounted(() => {
       <p>
         {{
           isFr
-            ? 'Parcourez les captures réelles de la v0.3.2 sur bureau et mobile Android.'
-            : 'Explore real screenshots across Desktop, Web/PWA, and the standalone Android app.'
+            ? 'Parcourez les captures synthétiques de la v2.0.0 sur bureau et mobile Android.'
+            : 'Explore v2.0.0 screenshots across Desktop, Web/PWA, and the standalone Android app.'
         }}
       </p>
     </div>
@@ -202,7 +216,6 @@ onUnmounted(() => {
         <img
           :src="activeSlide.src"
           :alt="activeSlide.alt"
-          loading="lazy"
           decoding="async"
           class="al-stage-img"
         />
@@ -309,6 +322,10 @@ onUnmounted(() => {
 .al-stage-frame {
   position: relative;
   flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
   overflow: hidden;
   border-radius: 18px;
   border: 1px solid var(--al-card-border);

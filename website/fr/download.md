@@ -1,32 +1,36 @@
 ---
 title: Télécharger AnimeLab
-description: Téléchargez la dernière version d’AnimeLab pour Android (APK ARM64), Windows, Linux, macOS ou Docker avec empreintes SHA-256 vérifiées.
+description: Téléchargez AnimeLab v2.0.0 pour Android (APK ARM64 Complète, Standard, Core), Windows, Linux, macOS ou Docker avec vérification SHA-256 et Ed25519.
 ---
 
 # Télécharger AnimeLab
 
-Choisissez le paquet adapté à votre appareil. Chaque archive desktop et chaque APK Android sont générés par GitHub Actions et publiés avec leurs empreintes vérifiables `SHA256SUMS.txt`.
+Choisissez le paquet adapté à votre appareil. Chaque archive Desktop et chaque APK Android sont compilés dans des workflows GitHub Actions publics et publiés avec leurs empreintes `SHA256SUMS.txt` et signature Ed25519 (`SHA256SUMS.txt.sig`).
 
 <DownloadCenter lang="fr" />
 
-## Notes de mise à niveau & Plateformes
+## Quelle édition Android choisir ?
 
-::: warning Mise à jour depuis la v0.2.0 ou v0.3.0
-Les versions `v0.2.0` et `v0.3.0` utilisaient l’ancien mécanisme de lancement des mises à jour. Installez la **`v0.3.1` ou plus récente (`v0.3.2`) manuellement une fois** (APK ou archive desktop) pour activer l’installeur intégré corrigé pour toutes les futures versions.
-:::
+| Édition | Support APK Anikku | Dépôts inclus | Idéal pour |
+| --- | --- | --- | --- |
+| **Android — Complète** (`Android-arm64.apk`) | Oui (`:extension-runtime` isolé) | Bundle communautaire signé | Expérience complète via GitHub Releases / Obtainium |
+| **Android — Standard** (`Android-standard-arm64.apk`) | Non (sans permission d’installation APK) | Bundle communautaire signé | Réduire les avertissements Google Play Protect |
+| **Android — Core** (`Android-core-arm64.apk`) | Oui (`:extension-runtime` isolé) | **Zéro** (démarrage vierge) | N’ajouter que vos propres dépôts et médias locaux |
 
-### Android (`ARM64 · Android 10+`)
+## Installation Android : Play Protect & Obtainium
 
-- **APK autonome :** Inclut le moteur Python 3.13 / Chaquopy, FFmpeg/ffprobe et l’interface Vue hors ligne — aucun serveur PC requis.
-- **Shell SPA instantané (`v0.3.2`) :** L’interface s’affiche dès l’ouverture depuis les ressources de l’APK pendant que le moteur Python démarre en arrière-plan.
-- **Compatibilité des mises à niveau :** L’identifiant applicatif reste volontairement `com.animan.app` pour préserver votre bibliothèque, vos téléchargements et vos autorisations de dossier SAF lors des mises à jour.
+- **APK ARM64 autonome (`Android 10+`) :** Embarque Python 3.15 (Chaquopy), FFmpeg/ffprobe et le shell Vue 3 (`SpaAssetInterceptor`) pour un lancement instantané sans aucun serveur PC.
+- **Avertissement Google Play Protect :** AnimeLab étant open-source, distribué hors Google Play et intégrant un moteur Python/FFmpeg local, Play Protect peut afficher *« Appli dangereuse bloquée »* lors du sideloading. Si votre APK provient des releases GitHub officielles, touchez **Plus de détails → Installer quand même** uniquement pour cette installation — **ne désactivez jamais Play Protect globalement**.
+- **Mises à jour automatiques via Obtainium :** Ajoutez `https://github.com/loeuf237/animelab` dans [Obtainium](https://obtainium.imranr.dev/) avec le filtre regex `AnimeLab-.*-Android-arm64\.apk` (ou `-standard-` / `-core-` selon votre édition) pour suivre automatiquement les releases GitHub signées.
+- **Compatibilité des mises à niveau :** L’identifiant de paquet reste volontairement `com.animan.app` signé avec le certificat de production fixe (`bdfde1d5b941680c8efb28f8692d894294762a9ad02292805457d5a82a3160b5`), afin que les mises à jour sur place conservent votre bibliothèque, votre base SQLite et vos droits SAF.
 
-### Ordinateur (`Windows · Linux · macOS`)
+## Ordinateur (`Windows · Linux · macOS`)
 
-- **Windows x64 :** Décompressez l’intégralité du `.zip` et lancez `AnimeLab.exe`. Utilise Microsoft Edge WebView2 (ou votre navigateur par défaut en secours).
-- **Linux x64 :** Nécessite `glibc 2.35+` (Ubuntu 22.04+, Debian 12+, Fedora 36+). Décompressez l’archive `.tar.gz`, vérifiez le droit d’exécution (`chmod +x AnimeLab`) puis lancez `./AnimeLab`.
-- **macOS (`arm64` et `x64`) :** Compilés en CI GitHub Actions, non signés/notariés et **marqués `UNTESTED` sur matériel Apple réel**. En cas de blocage Gatekeeper, exécutez `xattr -dr com.apple.quarantine AnimeLab.app`.
+- **0 Mo de JVM empaqueté par défaut :** Les archives Desktop restent légères. AnimeLab utilise en priorité votre **Java 17+ système** pour les extensions Anikku complexes, ou propose l’installation en un clic du runtime JVM léger depuis **Launcher Desktop → Extensions** ou **Extensions → Anikku**.
+- **Windows x64 :** Décompressez l’intégralité du `.zip` et lancez `AnimeLab.exe` (fenêtre native Edge WebView2, ou navigateur par défaut en secours). Les builds open-source n’étant pas encore signés commercialement, vérifiez `SHA256SUMS.txt` puis cliquez sur *Informations complémentaires → Exécuter quand même* si SmartScreen s’affiche.
+- **Linux x64 :** Nécessite `glibc 2.39+`. Décompressez le `.tar.gz`, vérifiez le droit d’exécution (`chmod +x AnimeLab`) puis lancez `./AnimeLab`.
+- **macOS (`arm64` & `x64` — Expérimental) :** Compilé automatiquement en CI GitHub Actions, non signé/notarié et **marqué `UNTESTED` sur matériel Apple réel**. Après extraction, retirez la quarantaine Gatekeeper avec `xattr -dr com.apple.quarantine AnimeLab.app`. Les retours de testeurs Mac sont bienvenus dans l’[issue #55](https://github.com/loeuf237/animelab/issues/55).
 
-### Code source & Docker
+## Code source & Docker
 
-Vous préférez déployer sur un NAS, un VPS ou compiler depuis les sources ? Consultez le [Guide d’auto-hébergement](/fr/docs/guides/self-hosting).
+Vous préférez déployer sur un NAS/VPS ou compiler depuis les sources en Python 3.15 ? Consultez le [Guide d’auto-hébergement](/fr/docs/guides/self-hosting).

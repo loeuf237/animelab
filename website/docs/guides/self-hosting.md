@@ -1,11 +1,11 @@
 ---
 title: Self-Hosting (Docker, Web & Multi-User Server)
-description: Deploy AnimeLab with Docker Compose, configure LAN/reverse proxy host headers, install as a PWA, and enable optional multi-user accounts.
+description: Deploy AnimeLab v2.0.0 with Docker Compose, configure LAN/reverse proxy host headers, install as a PWA, and enable optional multi-user accounts.
 ---
 
 # Self-Hosting (Docker, Web & Multi-User Server)
 
-AnimeLab runs cleanly as a headless web server on Linux servers, NAS devices, or Raspberry Pi/VPS hosts via **Docker Compose** or Python `uv`.
+AnimeLab runs cleanly as a headless web server on Linux servers, NAS devices, or Raspberry Pi/VPS hosts via **Docker Compose** or **Python 3.15 (`uv`)**.
 
 ## Quick Start with Docker Compose
 
@@ -19,7 +19,7 @@ Open **`http://localhost:8080/app/`** in your browser. Desktop and mobile Chromi
 
 ## Shared Server & Multi-User Mode
 
-By default, AnimeLab runs in personal single-user mode. For shared households or small groups, you can deploy **`compose.shared.yaml`** (or enable authentication in the Desktop Launcher):
+By default, AnimeLab runs in personal single-user mode. For shared households or small groups, deploy **`compose.shared.yaml`** (or enable authentication in the Desktop Launcher):
 
 ```bash
 docker compose -f compose.yaml -f compose.shared.yaml up -d --build --wait
@@ -28,7 +28,7 @@ docker compose -f compose.yaml -f compose.shared.yaml up -d --build --wait
 Features of Shared Server mode:
 - **Admin-managed accounts** with role permissions and one-time **invitation & recovery codes**
 - **Isolated per-user libraries, watch history, source cookies, and download queues**
-- Strict server-side path & SSRF protections when using proxies or custom sources
+- Strict server-side path & SSRF protections when using proxies or custom repositories
 
 ## Exposing on LAN or Reverse Proxy (`ANIMELAB_ALLOWED_HOSTS`)
 
@@ -63,11 +63,15 @@ anime.example.org {
 | `ANIMELAB_DOWNLOAD_DIR` | Default download directory | `~/Downloads/AnimeLab` |
 | `ANIMELAB_RELOAD` | Auto-reload backend on file changes | `true` |
 | `ANIMELAB_CHROMIUM_PATH` | Chromium binary path for browser verification | Auto-detected |
+| `ANIMELAB_DISABLE_DESKTOP_JVM` | Force pure-Python Anikku engine (disable Desktop JVM worker) | `false` |
+| `ANIMELAB_JVM_JAVA` | Explicit Java 17+ executable path override for Desktop JVM | Auto-detected |
 
-## Run From Source (`uv`)
+## Run From Source (`Python 3.15` + `uv`)
+
+Requires **Python 3.15**, **Node.js 22 LTS (22.13+)**, **FFmpeg / ffprobe**, and **[uv](https://docs.astral.sh/uv/getting-started/installation/)**:
 
 ```bash
 uv sync --locked
-cd frontend && npm ci && npm run build && cd ..
+npm --prefix frontend ci && npm --prefix frontend run build
 ANIMELAB_HOST=127.0.0.1 ANIMELAB_RELOAD=false uv run --locked python run.py
 ```

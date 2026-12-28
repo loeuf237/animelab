@@ -1,52 +1,62 @@
 ---
 title: Desktop Guide (Windows, Linux & macOS)
-description: Run AnimeLab on Windows, Linux, or macOS with the native Desktop Launcher, Edge WebView2, GTK/WebKit2GTK, external players, and CLI flags.
+description: Run AnimeLab v2.0.0 on Windows, Linux, or macOS with the Qt Desktop Launcher, 0 MB-bundled on-demand JVM runtime, multi-track MKV player, and CLI flags.
 ---
 
 # Desktop Guide (Windows, Linux & macOS)
 
-AnimeLab Desktop packages the Python backend, `curl_cffi`, `yt-dlp`, FFmpeg, ffprobe, and the compiled Vue 3 frontend into a self-contained portable folder.
+AnimeLab Desktop packages the **Python 3.15** backend, `curl_cffi`, `yt-dlp`, FFmpeg, ffprobe, and the compiled Vue 3 frontend into a portable self-contained archive — with **0 MB of JVM bundled by default**.
 
 ## Launching on Your OS
 
 ### Windows (`x64`)
-1. Download `AnimeLab-v0.3.2-Windows-x64.zip` and **extract the entire archive** (do not run from inside the ZIP preview).
+1. Download `AnimeLab-v2.0.0-Desktop-Windows-x64.zip` and **extract the entire archive** (do not run from inside the ZIP preview).
 2. Double-click **`AnimeLab.exe`** (or run `.\AnimeLab.exe` from PowerShell).
-3. Windows uses **Microsoft Edge WebView2** for native window mode, falling back cleanly to your default browser if WebView2 is absent.
+3. Uses **Microsoft Edge WebView2** for native window mode, falling back cleanly to your default browser if WebView2 is absent.
 
-### Linux (`x64 · glibc 2.35+`)
-1. Extract `AnimeLab-v0.3.2-Linux-x64.tar.gz` (validated on Ubuntu 22.04+ / Debian 12+).
-2. Run in a terminal inside the extracted folder:
+### Linux (`x64 · glibc 2.39+`)
+1. Extract `AnimeLab-v2.0.0-Linux-x64.tar.gz`.
+2. Run inside the extracted directory:
    ```bash
    chmod +x AnimeLab
    ./AnimeLab
    ```
-3. Linux uses **GTK 3 + WebKit2GTK** when available, with automatic fallback to your default browser.
+3. Uses **GTK 3 + WebKit2GTK** when available, with automatic fallback to your default browser.
 
-### macOS (`arm64` & `x64` — CI Built / Untested)
+### macOS (`arm64` & `x64` — Experimental / Untested)
 ::: warning Untested Apple Hardware Notice
-macOS builds are generated in GitHub Actions without Apple Developer signing/notarization and have **not yet been verified on physical Apple hardware**.
+macOS builds are generated automatically in GitHub Actions without Apple Developer signing/notarization and have **not yet been verified on physical Apple hardware**. Feedback from Mac testers is welcome in [issue #55](https://github.com/loeuf237/animelab/issues/55).
 :::
-If Gatekeeper blocks first launch after unpacking `AnimeLab.app`, remove the quarantine attribute and test carefully:
+After unpacking `AnimeLab.app`, remove the macOS Gatekeeper quarantine attribute before testing:
 ```bash
 xattr -dr com.apple.quarantine AnimeLab.app
 open AnimeLab.app
 ```
 
+## On-Demand Desktop JVM Runtime (Optional, 0 MB Bundled)
+
+Many Aniyomi/Anikku extensions work out of the box on Desktop via AnimeLab's pure-Python HTML, REST JSON, and GraphQL engine. When an extension requires compiled Kotlin bytecode execution:
+
+1. Open **Desktop Launcher → Extensions** or **Extensions → Anikku** in the app.
+2. AnimeLab automatically detects any existing **system Java 17+** installation first (installing only the ~20 MB lightweight bridge).
+3. If no system Java is present, click **Download lightweight JVM runtime (~45 MB)** to install a minimal `jlink` JRE on demand with instant hot-reload and zero restart.
+
+You can disable the Desktop JVM worker anytime with `ANIMELAB_DISABLE_DESKTOP_JVM=true` or point to a specific JDK via `ANIMELAB_JVM_JAVA`.
+
 ## Desktop Admin Launcher & CLI Flags
 
-Running `AnimeLab` opens the **Desktop Admin Launcher**, organized into dedicated management tabs:
+Running `AnimeLab` opens the native **Qt Desktop Launcher** with dedicated tabs:
 
-- **General:** Server bind host, HTTP port (automatically picks another free port if busy), UI mode (**Native window** or **Browser**), and one-click Launch / Stop.
-- **Downloads & Sources:** Configure default output folders and inspect source health.
-- **Extensions:** Manage Aniyomi/Seanime packages and run diagnostics.
-- **Authentication:** Enable multi-user shared-server mode locally if sharing on your LAN.
-- **Proxies, Backups & Diagnostics:** Configure HTTP/SOCKS5 proxies, export diagnostic bundles, or restore databases.
+- **WebUI / Server:** Bind host, HTTP port (auto-picks a free port if busy), native window vs. browser mode, and one-click Launch / Restart / Stop.
+- **Downloader / Directories:** Output folders, bandwidth caps, CPU/GPU subtitle encoding settings.
+- **Extensions:** Manage optional Desktop JVM runtime, browse sources, and run diagnostics.
+- **Authentication:** Enable optional multi-user shared-server mode locally on your LAN.
+- **Proxy / Backup / Diagnostics:** Configure HTTP/SOCKS5 proxies, export diagnostic bundles, or back up your database.
 
 ### Useful Command-Line Flags
 
 ```bash
-# Reopen the Desktop Admin Launcher even if auto-launch is enabled
+# Reopen the Desktop Admin Launcher even if direct launch is enabled
 ./AnimeLab --admin
 
 # Launch immediately using your saved preferences (skipping the launcher window)
@@ -55,6 +65,6 @@ Running `AnimeLab` opens the **Desktop Admin Launcher**, organized into dedicate
 
 *(Replace `./AnimeLab` with `.\AnimeLab.exe` on Windows.)*
 
-## External Players (`mpv`, `VLC`, Custom)
+## Built-In Multi-Track MKV Player & External Players (`mpv`, `VLC`)
 
-On Desktop, AnimeLab automatically detects installed `mpv` and `VLC` binaries (or lets you pick any custom media player executable) so you can play local files or stream links externally with optional watch-progress confirmation prompts.
+On Desktop, AnimeLab opens episodes in its **built-in multi-track MKV player by default** (switching audio tracks and embedded subtitles natively, with local-first playback for downloaded episodes). A quick-handoff button inside the player modal also lets you open any episode in `mpv`, `VLC`, or a custom player executable whenever you prefer.

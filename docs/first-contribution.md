@@ -2,119 +2,52 @@
 
 [Français](first-contribution.md) | [English](first-contribution.en.md)
 
-Choisissez une seule tâche ci-dessous et commentez son issue avec votre idée,
-votre plateforme et l’aide souhaitée. Consultez les commentaires récents avant
-de commencer pour éviter un travail en double. Les trois issues sont les points
-d’entrée mis en avant ; le [suivi #12](https://github.com/loeuf237/animelab/issues/12)
-présente aussi les autres tâches.
+Choisissez une tâche ci-dessous et commentez son issue avec votre approche, votre
+plateforme et l'aide souhaitée. Consultez les commentaires récents avant de
+commencer pour éviter un travail en double. Le [suivi #12](https://github.com/loeuf237/animelab/issues/12)
+recense également l'ensemble de la feuille de route.
 
-Le mainteneur peut aider à définir le périmètre, repérer les fichiers et choisir
-les vérifications. Un rapport ou une maquette suffit pour commencer. Objectif de
-premier retour : deux jours ouvrés, selon disponibilité. Voir le
+Le mainteneur peut vous aider à cadrer le périmètre, repérer les fichiers et
+lancer la suite locale (`uv run --locked python scripts/check.py all`). Un rapport
+de test matériel ou une PR en brouillon suffit pour démarrer. Voir aussi le
 [guide de contribution](../CONTRIBUTING.md).
 
-État de référence au **6 novembre 2026** : release **v0.1.6-beta.5** pour les tests
-installés ; branche `main` pour documentation et design. Notez toujours le tag ou
-le résultat de `git rev-parse HEAD` réellement utilisé. Les essais sur un appareil
-ne certifient pas tous les appareils ou toutes les sources.
+État de référence au **28 décembre 2026** : release **[v2.0.0](https://github.com/loeuf237/animelab/releases/tag/v2.0.0)**
+(**Python 3.15**, **Node.js 22.13+**, **uv**, **FFmpeg/ffprobe**, 7 palettes visuelles).
+Indiquez toujours le tag ou le résultat de `git rev-parse HEAD` réellement testé.
 
-## Android
+## 1. Frontend & UX (`good first issue`)
 
-**Mission :** documenter un démarrage et une lecture en mode avion sur un téléphone,
-dans [#32](https://github.com/loeuf237/animelab/issues/32). Aucun changement Kotlin
-ni compilation Android n’est demandé.
+- **[#57 — Code-splitting du bundle Vite](https://github.com/loeuf237/animelab/issues/57)** *(Priorité active)* :
+  découper le bundle principal `frontend/` (routes lazy et chunks lourds) pour accélérer l'ouverture dans les WebViews Android et Desktop.
+- **[#51 — Raccourcis clavier & Picture-in-Picture (PiP)](https://github.com/loeuf237/animelab/issues/51)** :
+  ajouter les raccourcis clavier complets (`Espace`, flèches, `F`, `M`, etc.) et le mode PiP dans le lecteur intégré sur Desktop et Web.
+- **[#78 — Modèles de nommage personnalisables (Plex / Jellyfin / Kodi)](https://github.com/loeuf237/animelab/issues/78)** :
+  permettre à l'utilisateur de personnaliser le format de dossiers et noms de fichiers exportés.
 
-**Préparation :** appareil Android 10+ ARM64, [APK bêta.5](https://github.com/loeuf237/animelab/releases/tag/v0.1.6-beta.5)
-et petite vidéo que vous pouvez utiliser. Préparez un téléchargement terminé dans
-AnimeLab avec des données de test ; ne touchez pas à une bibliothèque personnelle
-pour la nettoyer. Si la préparation échoue, décrivez ce blocage sans affirmer que
-la lecture hors ligne échoue. Le moteur d’extensions APK reste expérimental.
+**Validation locale :** `npm --prefix frontend run build` puis `uv run --locked python scripts/check.py frontend` (et `uv run --locked python scripts/i18n_sync.py check --strict-all` en cas d'ajout de chaînes traduites).
 
-1. Notez version, modèle, version Android, format vidéo et emplacement privé/exporté.
-2. Fermez complètement AnimeLab, activez le mode avion puis rouvrez l’application.
-3. Ouvrez les médias disponibles, lancez la vidéo et déplacez la position de lecture.
-4. Fermez et rouvrez ; vérifiez la reprise de position. Testez les sous-titres ou
-   pistes audio seulement s’ils sont présents localement.
-5. Rétablissez la connexion et consignez au plus trois blocages reproductibles.
+## 2. Tests matériel & hors-ligne (`help wanted` — aucun code requis)
 
-**Livrable :** un commentaire dans #32 ou une petite PR documentaire avec cette
-matrice remplie, des étapes numérotées et des captures utiles :
+- **[#55 — Validation sur Mac réel (Apple Silicon & Intel)](https://github.com/loeuf237/animelab/issues/55)** :
+  nos binaires macOS `v2.0.0` sont compilés en CI mais encore marqués `UNTESTED`. Testez `AnimeLab-v2.0.0-macOS-arm64-UNTESTED.zip` ou `x64` après `xattr -dr com.apple.quarantine AnimeLab.app` et partagez un rapport court (lancement, WebView, lecture MKV, runtime JVM à la demande).
+- **[#27 — Lecture hors-ligne Android en mode avion](https://github.com/loeuf237/animelab/issues/27)** *(Priorité active)* :
+  vérifier le démarrage à froid, l'accès aux médias locaux/SAF, le changement de pistes audio/sous-titres MKV et la reprise de position sans connexion sur Android 10+ ARM64.
 
-| Étape | Réussi / échoué / bloqué / non testé | Observation et preuve |
-| --- | --- | --- |
-| Démarrage en mode avion | À renseigner | |
-| Accès aux médias locaux | À renseigner | |
-| Lecture et déplacement temporel | À renseigner | |
-| Fermeture et reprise de position | À renseigner | |
+**Livrable :** un commentaire détaillé dans l'issue concernée (modèle, version OS, étapes observées, sans partager de cookies ni base personnelle).
 
-**Validation :** décrire le résultat observé, y compris un succès ou un blocage,
-sans partager cookies, URL signées ou base personnelle. Points d’entrée :
-[stockage Android](android-distribution.md), [lecteur](../frontend/src/stores/player.ts)
-et [bibliothèque](../frontend/src/views/LibraryView.vue).
+## 3. Extensions & extracteurs vidéo (`good first issue` / `help wanted`)
 
-## Linux
-
-**Mission :** suivre les instructions existantes puis proposer un court guide
-illustré FR/EN dans [#21](https://github.com/loeuf237/animelab/issues/21).
-
-**Préparation :** Linux, Git, Python 3.12/3.13, uv 0.13.1, Node.js 22.13+ dans la
-branche 22.x et FFmpeg/ffprobe. Utilisez un compte/profil de test sans bibliothèque
-AnimeLab personnelle. L’installation télécharge des dépendances ; une relecture
-ou une correction FR/EN peut être proposée sans installer la chaîne complète.
-
-1. Notez distribution, architecture et commit du checkout.
-2. Suivez [CONTRIBUTING](../CONTRIBUTING.md#préparer-lenvironnement) et le
-   [guide de développement](development.md) pour installer les dépendances et
-   compiler l’interface, puis ouvrir le launcher avec
-   `uv run --locked --group desktop python desktop.py`.
-3. Montrez comment distinguer ce checkout d’une archive de release contenant
-   l’exécutable `AnimeLab`. N’inventez pas un exécutable dans le dossier source.
-4. Capturez le launcher et l’interface réellement obtenus, les erreurs éventuelles
-   et le recours au navigateur si la WebView native manque.
-5. Arrêtez le serveur lancé pour l’essai avec le bouton **Stop** du launcher.
-
-**Livrable :** une PR limitée au guide et à ses liens dans les README FR/EN,
-avec deux ou trois captures, commandes suivies et prérequis manquants identifiés.
-Une difficulté d’installation documentée est aussi un retour utile dans l’issue.
-
-**Validation :** relire les liens, faire correspondre les légendes FR/EN et
-indiquer exactement la plateforme essayée. La vérification de Markdown ne prouve
-pas un démarrage réel. Réutilisez [desktop.py](../desktop.py) et le
-[guide desktop](desktop-distribution.md) ; aucun changement du launcher n’est requis.
-
-## Design
-
-**Mission :** proposer une palette supplémentaire dans
-[#28](https://github.com/loeuf237/animelab/issues/28), avec trois aperçus. Aucun
-backend, build Android ou nouveau sélecteur de thèmes n’est demandé.
-
-**Préparation :** les quatre palettes et les modes clair/sombre existent déjà.
-Lisez [themes.css](../frontend/src/themes.css),
-[ThemePicker.vue](../frontend/src/components/ThemePicker.vue),
-[appearance.ts](../frontend/src/stores/appearance.ts) et l’[identité visuelle](branding/README.md).
-Vous pouvez produire des maquettes statiques sans installer l’application.
-
-1. Nommez la palette et associez chaque couleur à une variable existante,
-   notamment `--bg`, `--panel`, `--text`, `--muted`, `--accent` et `--line`.
-2. Montrez bibliothèque, extensions et lecteur, avec au moins un aperçu étroit.
-3. Présentez texte, focus, sélection et erreur avec des repères autres que la couleur.
-4. Relevez les contrastes texte/fond et documentez les limites des variantes
-   clair/sombre ; une mesure ou une capture vaut mieux qu’une promesse générale.
-
-**Livrable :** palette documentée et trois images annotées dans #28 ou une PR.
-Précisez l’origine/licence des éléments réutilisés. L’intégration au sélecteur
-reste une étape séparée, discutée dans #23.
-
-**Validation :** couleurs liées aux vrais tokens, libellés lisibles, état de focus
-visible et aperçu mobile. Une maquette n’est pas une preuve de thème intégré.
+- **[#62 — Extracteurs d'hébergeurs vidéo & secours d'embed](https://github.com/loeuf237/animelab/issues/62)** *(Priorité active)* :
+  améliorer la résolution générique des flux vidéo et des variantes HLS/DASH dans l'écosystème compatible Aniyomi/Anikku/Seanime, tout en respectant la règle de cœur découplé (zéro site tiers en dur dans le dépôt principal).
 
 ## Proposer et recevoir une revue
 
-Dans votre commentaire ou PR, indiquez : tâche choisie, résultat proposé,
-version/plateforme, vérifications effectuées et aide attendue. Une PR en brouillon
-peut être relue tôt. Gardez les changements limités au livrable convenu.
+Dans votre commentaire ou PR, précisez : tâche choisie, plateforme/version,
+vérifications exécutées et aide attendue. Gardez chaque PR ciblée sur un seul
+livrable.
 
-Pour les questions ouvertes, utilisez les
-[Discussions](https://github.com/loeuf237/animelab/discussions). Les décisions
-techniques restent dans l’issue ou la PR. Les contributions acceptées sont
-créditées dans les notes de version, y compris design, tests et documentation.
+Pour les questions ouvertes, privilégiez les [Discussions GitHub](https://github.com/loeuf237/animelab/discussions)
+(ou le [groupe Telegram](https://t.me/AnimeLabGroup)). Les contributions acceptées
+— code, tests matériel, traductions et documentation — sont créditées dans les
+notes de version.

@@ -1,41 +1,41 @@
 ---
 layout: home
 title: AnimeLab
-titleTemplate: Lecteur animé complet
-description: Application libre et open-source (GPL-3.0) multi-plateforme pour découvrir, regarder, télécharger et organiser vos animés sur Android, ordinateur et Docker.
+titleTemplate: Compagnon animé hors-ligne et auto-hébergé
+description: Application libre et open-source (GPL-3.0) multi-plateforme pour organiser, télécharger en MKV multipistes et regarder vos animés hors-ligne sur Android, ordinateur et Docker.
 
 hero:
   name: AnimeLab
-  text: Lecteur animé complet
-  tagline: Découvrez, regardez, téléchargez et organisez vos animés — plus simplement que jamais sur Android, ordinateur et Docker.
+  text: Compagnon animé hors-ligne et auto-hébergé
+  tagline: Gestionnaire de bibliothèque, téléchargeur MKV multipistes et lecteur open-source (GPL-3.0) sur Android, ordinateur et Docker — zéro contenu hébergé, zéro publicité, zéro télémétrie.
   actions:
     - theme: brand
       text: Bien démarrer
       link: /fr/docs/guides/getting-started
     - theme: alt
-      text: Centre d’aide
-      link: /fr/docs/faq
+      text: Télécharger v2.0.0
+      link: /fr/download
 
 features:
   - icon:
       src: /icons/devices.svg
       alt: Icône multi-plateforme
-    title: Multi-plateforme
-    details: Exécution autonome sur Android 10+, applications Bureau natives ou serveur Docker & PWA.
-    link: /fr/docs/guides/android
-    linkText: Configurer Android & PC
+    title: Autonome & Auto-hébergé
+    details: Fonctionne hors-ligne sur Android 10+ (ARM64), en application Desktop native (Windows/Linux/macOS) ou en serveur Docker multi-utilisateurs & PWA.
+    link: /fr/docs/guides/self-hosting
+    linkText: Auto-hébergement & plateformes
   - icon:
       src: /icons/sliders.svg
       alt: Icône personnalisation
-    title: Personnalisation
-    details: Adaptez l’interface avec 5 palettes sombre/clair, lecteurs externes, Auto-DL et isolation VF/VOSTFR.
+    title: MKV multipistes & Maîtrise locale
+    details: Lecteur MKV multi-audio/sous-titres intégré, lecture locale prioritaire, 7 palettes sombre/clair, 10 langues, Auto-DL et isolation stricte VF/VOSTFR/VO.
     link: /fr/docs/guides/getting-started
-    linkText: Bien démarrer
+    linkText: Découvrir les fonctions
   - icon:
       src: /icons/puzzle.svg
       alt: Icône extensions
-    title: Extensions
-    details: Connectez vos propres sources via les dépôts Aniyomi/Anikku et les extensions Seanime JS/TS.
+    title: Cœur découplé & Extensions
+    details: Zéro média hébergé. Connectez vos propres dépôts Aniyomi/Anikku/Animiru (avec runtime JVM Desktop à la demande, 0 Mo embarqué) et extensions Seanime JS/TS.
     link: /fr/docs/guides/extensions
-    linkText: En savoir plus
+    linkText: Comprendre les extensions
 ---

@@ -1,11 +1,11 @@
 ---
 title: Auto-hébergement (Docker, Web & Serveur partagé)
-description: Déployer AnimeLab avec Docker Compose, configurer l’accès réseau local ou reverse proxy (ANIMELAB_ALLOWED_HOSTS), installer la PWA et activer le mode multi-utilisateurs.
+description: Déployer AnimeLab v2.0.0 avec Docker Compose, configurer l’accès LAN ou reverse proxy (ANIMELAB_ALLOWED_HOSTS), installer la PWA et activer le mode multi-utilisateurs.
 ---
 
 # Auto-hébergement (Docker, Web & Serveur partagé)
 
-AnimeLab fonctionne très bien en serveur web léger sur un NAS, un serveur Linux ou un VPS via **Docker Compose** ou Python `uv`.
+AnimeLab fonctionne en serveur web léger sur un NAS, un serveur Linux ou un VPS via **Docker Compose** ou **Python 3.15 (`uv`)**.
 
 ## Démarrage rapide avec Docker Compose
 
@@ -19,7 +19,7 @@ Ouvrez ensuite **`http://localhost:8080/app/`**. Sur ordinateur ou mobile compat
 
 ## Mode Serveur partagé & Multi-utilisateurs
 
-Le mode personnel mono-utilisateur est actif par défaut. Pour partager une instance au sein d’un foyer ou entre amis, utilisez **`compose.shared.yaml`** :
+Le mode personnel mono-utilisateur est actif par défaut. Pour partager une instance au sein d’un foyer ou entre amis, déployez **`compose.shared.yaml`** (ou activez l’authentification dans le Lanceur Desktop) :
 
 ```bash
 docker compose -f compose.yaml -f compose.shared.yaml up -d --build --wait
@@ -63,11 +63,15 @@ anime.exemple.org {
 | `ANIMELAB_DOWNLOAD_DIR` | Dossier des téléchargements | `~/Downloads/AnimeLab` |
 | `ANIMELAB_RELOAD` | Rechargement automatique en développement | `true` |
 | `ANIMELAB_CHROMIUM_PATH` | Binaire Chromium utilisé pour la vérification | Détection auto |
+| `ANIMELAB_DISABLE_DESKTOP_JVM` | Forcer le moteur Anikku pur Python (désactiver le worker JVM) | `false` |
+| `ANIMELAB_JVM_JAVA` | Chemin explicite vers un exécutable Java 17+ pour le worker JVM | Détection auto |
 
-## Lancer depuis les sources (`uv`)
+## Lancer depuis les sources (`Python 3.15` + `uv`)
+
+Nécessite **Python 3.15**, **Node.js 22 LTS (22.13+)**, **FFmpeg / ffprobe** et **[uv](https://docs.astral.sh/uv/getting-started/installation/)** :
 
 ```bash
 uv sync --locked
-cd frontend && npm ci && npm run build && cd ..
+npm --prefix frontend ci && npm --prefix frontend run build
 ANIMELAB_HOST=127.0.0.1 ANIMELAB_RELOAD=false uv run --locked python run.py
 ```

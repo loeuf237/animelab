@@ -1,41 +1,41 @@
 ---
 layout: home
 title: AnimeLab
-titleTemplate: Full-featured anime app
-description: Free, open-source (GPL-3.0) cross-platform anime application for discovering, watching, downloading, and organizing anime on Android, Desktop, and Docker.
+titleTemplate: Self-hosted & offline anime companion
+description: Free, open-source (GPL-3.0) cross-platform anime library manager, multi-track MKV downloader, and offline player for Android, Desktop, and Docker.
 
 hero:
   name: AnimeLab
-  text: Full-featured anime app
-  tagline: Discover, watch, download, and organize anime – easier than ever on Android, Desktop, and Docker.
+  text: Offline-first & self-hosted anime companion
+  tagline: Open-source (GPL-3.0) library manager, multi-track MKV downloader, and player for Android, Desktop, and Docker — zero hosted content, zero ads, zero telemetry.
   actions:
     - theme: brand
       text: Get started
       link: /docs/guides/getting-started
     - theme: alt
-      text: Help center
-      link: /docs/faq
+      text: Download v2.0.0
+      link: /download
 
 features:
   - icon:
       src: /icons/devices.svg
       alt: Cross-platform icon
-    title: Cross-Platform
-    details: Run standalone on Android 10+, native Desktop apps, or self-hosted Docker & PWA.
-    link: /docs/guides/android
-    linkText: Setup Android & Desktop
+    title: Standalone & Self-Hosted
+    details: Run offline on Android 10+ (ARM64), native Windows/Linux/macOS apps, or multi-user Docker & PWA with your own SQLite library.
+    link: /docs/guides/self-hosting
+    linkText: Self-hosting & platforms
   - icon:
       src: /icons/sliders.svg
       alt: Customization icon
-    title: Customization
-    details: Make it yours with 5 dark/light palettes, external players, Auto-DL, and strict DUB/SUB isolation.
+    title: Multi-Track MKV & Offline Control
+    details: Built-in multi-audio & subtitle MKV playback, local-first episode launch, 7 dark/light palettes, 10 languages, Auto-DL, and strict DUB/SUB isolation.
     link: /docs/guides/getting-started
-    linkText: Get started
+    linkText: Explore features
   - icon:
       src: /icons/puzzle.svg
       alt: Extensions icon
-    title: Extensions
-    details: Bring your own content from Aniyomi/Anikku repositories and Seanime JS/TS extensions.
+    title: Decoupled Core & Extensions
+    details: Zero media hosted. Bring your own Aniyomi/Anikku/Animiru repositories (with 0 MB-bundled on-demand Desktop JVM) and Seanime JS/TS extensions.
     link: /docs/guides/extensions
-    linkText: Learn more
+    linkText: Learn how extensions work
 ---

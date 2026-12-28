@@ -28,6 +28,13 @@
 
 ---
 
+## What AnimeLab Is (and Isn't)
+
+- **What it is:** A free, open-source (**GPL-3.0-only**) self-hosted & standalone anime library manager, batch multi-track MKV downloader, and offline media player for **Android**, **Windows**, **Linux**, **macOS**, and **Docker**. Everything you download (MKV/MP4 files, subtitles, SQLite metadata) stays locally on your device or server — **if this project vanishes tomorrow, your library remains 100% yours**.
+- **What it isn't:** AnimeLab is **not** a content host, **not** a streaming service, and has **no affiliation** with any third-party site or extension repository. It contains **zero ads**, **zero telemetry**, and **no mandatory cloud account**.
+
+---
+
 ## Visual Overview
 
 Captured on **Desktop (Anikku Dark, Light & Qt Launcher)** and **Android ARM64 (Material 3 mobile layout)** showcasing **AnimeLab v2.0.0** — Flux, Library, Anime Detail with multi-track MKV playback, Hybrid Anikku Extensions with the on-demand Desktop JVM Runtime, and Download Queue.

@@ -28,6 +28,13 @@
 
 ---
 
+## Ce qu'AnimeLab est (et ce qu'il n'est pas)
+
+- **Ce qu'il est :** Un gestionnaire de bibliothèque d'animes, téléchargeur par lots MKV multipistes et lecteur hors-ligne libre (**GPL-3.0-only**), autonome ou auto-hébergé sur **Android**, **Windows**, **Linux**, **macOS** et **Docker**. Tous vos fichiers (MKV/MP4, sous-titres, base SQLite) résident localement sur votre appareil ou votre serveur — **même si le projet s'arrête demain, votre bibliothèque reste 100 % à vous**.
+- **Ce qu'il n'est pas :** AnimeLab n'est **pas** un hébergeur de contenu, n'est **pas** un service de streaming et n'a **aucune affiliation** avec des sites ou dépôts d'extensions tiers. Il ne contient **aucune publicité**, **aucune télémétrie** et n'impose **aucun compte cloud**.
+
+---
+
 ## Aperçu visuel
 
 Captures réalisées sur **Desktop (Anikku Sombre, Clair & Launcher Qt)** et **Android ARM64 (interface mobile Material 3)** illustrant **AnimeLab v2.0.0** — Flux, Bibliothèque, Fiche animé avec lecteur MKV multipistes, Extensions Anikku hybrides avec runtime JVM Desktop à la demande et file de téléchargement.
