@@ -28,6 +28,7 @@
 
     <!-- Universal Command Palette Modal (Ctrl + K) -->
     <CommandPaletteModal
+      v-if="hasOpenedPalette"
       :is-open="isPaletteOpen"
       :initial-query="paletteQuery"
       :initial-source="paletteSource"
@@ -36,9 +37,9 @@
 
     <!-- Global Video Streaming Modal -->
     <PullToRefreshHost />
-    <LongPressRemoveDialog />
-    <VideoPlayerModal />
-    <ExternalWatchPrompt />
+    <LongPressRemoveDialog v-if="longPressStore.pendingRemove" />
+    <VideoPlayerModal v-if="playerStore.isOpen" />
+    <ExternalWatchPrompt v-if="playerStore.pendingExternalWatch && !playerStore.isOpen" />
     <AppNotifications />
   </div>
 </template>
@@ -46,28 +47,38 @@
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
 import { syncNativeTitle, platformRuntime } from '@/utils/platform'
-import { computed, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, defineAsyncComponent, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useSearchContext } from '@/stores/searchContext'
 import AppNotifications from '@/components/AppNotifications.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
 import AppBottomNav from '@/components/AppBottomNav.vue'
-import CommandPaletteModal from '@/components/CommandPaletteModal.vue'
 import PullToRefreshHost from '@/components/PullToRefreshHost.vue'
-import LongPressRemoveDialog from '@/components/LongPressRemoveDialog.vue'
-import VideoPlayerModal from '@/components/VideoPlayerModal.vue'
-import ExternalWatchPrompt from '@/components/ExternalWatchPrompt.vue'
 import { useAnimeStore } from '@/stores/anime'
 import { useDownloadStore } from '@/stores/downloads'
 import { useI18nStore } from '@/stores/i18n'
+import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 import { usePlayerStore } from '@/stores/player'
 import { useVerificationStore } from '@/stores/verification'
 import { useRoute, useRouter } from 'vue-router'
 import { preloadHomeView } from '@/router'
 import StartupFlow from '@/components/StartupFlow.vue'
 import { useStartupStore } from '@/stores/startup'
+
+const CommandPaletteModal = defineAsyncComponent(
+  () => import('@/components/CommandPaletteModal.vue'),
+)
+const LongPressRemoveDialog = defineAsyncComponent(
+  () => import('@/components/LongPressRemoveDialog.vue'),
+)
+const VideoPlayerModal = defineAsyncComponent(() => import('@/components/VideoPlayerModal.vue'))
+const ExternalWatchPrompt = defineAsyncComponent(
+  () => import('@/components/ExternalWatchPrompt.vue'),
+)
+
 const startup = useStartupStore()
 const animeStore = useAnimeStore()
+const longPressStore = useLongPressLibraryStore()
 
 const searchContext = useSearchContext()
 const route = useRoute()
@@ -146,10 +157,12 @@ watch(
   { immediate: true },
 )
 const i18nStore = useI18nStore()
+const hasOpenedPalette = ref(false)
 const isPaletteOpen = ref(false)
 const paletteQuery = ref<string | undefined>()
 const paletteSource = ref<string | undefined>()
 function openPalette(query?: string, source?: string) {
+  hasOpenedPalette.value = true
   paletteQuery.value = query
   paletteSource.value = source
   isPaletteOpen.value = true

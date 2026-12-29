@@ -416,7 +416,7 @@ import {
   Volume2,
   X,
 } from 'lucide-vue-next'
-import Hls from 'hls.js'
+import type Hls from 'hls.js'
 import type { PlaybackTrack } from '@/types/api'
 import { usePlayerStore, playbackTrackKey } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
@@ -733,6 +733,14 @@ function releaseVideo() {
   }
 }
 
+let hlsModulePromise: Promise<typeof import('hls.js')> | null = null
+function loadHlsConstructor(): Promise<(typeof import('hls.js'))['default']> {
+  if (!hlsModulePromise) {
+    hlsModulePromise = import('hls.js')
+  }
+  return hlsModulePromise.then((mod) => mod.default)
+}
+
 function setupVideo(url: string | null) {
   releaseVideo()
   externalError.value = ''
@@ -749,46 +757,64 @@ function setupVideo(url: string | null) {
   let networkRetries = 0
   let mediaRetries = 0
 
-  if (isHls && Hls.isSupported()) {
-    hlsInstance = new Hls({
-      enableWorker: true,
-      lowLatencyMode: true,
-    })
-    hlsInstance.loadSource(url)
-    hlsInstance.attachMedia(videoRef.value)
-    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-      if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
-      videoRef.value?.play().catch(() => {})
-      syncSubtitleTracks()
-      refreshAudioTracks()
-    })
-    hlsInstance.on(Hls.Events.ERROR, (_event, data) => {
-      if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
-      if (!data.fatal) return
-      if (
-        hlsInstance &&
-        Hls.ErrorTypes?.NETWORK_ERROR &&
-        data.type === Hls.ErrorTypes.NETWORK_ERROR &&
-        networkRetries < 1
-      ) {
-        networkRetries++
-        hlsInstance.startLoad()
-        return
-      }
-      if (
-        hlsInstance &&
-        Hls.ErrorTypes?.MEDIA_ERROR &&
-        data.type === Hls.ErrorTypes.MEDIA_ERROR &&
-        mediaRetries < 1
-      ) {
-        mediaRetries++
-        hlsInstance.recoverMediaError()
-        return
-      }
-      setKeepScreenOn(false)
-      playerStore.error =
-        'Impossible de lire ce flux vidéo. Réessayez ou choisissez un autre serveur.'
-    })
+  if (isHls) {
+    void loadHlsConstructor()
+      .then((HlsCtor) => {
+        if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
+        if (!videoRef.value) return
+        if (HlsCtor.isSupported()) {
+          hlsInstance = new HlsCtor({
+            enableWorker: true,
+            lowLatencyMode: true,
+          })
+          hlsInstance.loadSource(url)
+          hlsInstance.attachMedia(videoRef.value)
+          hlsInstance.on(HlsCtor.Events.MANIFEST_PARSED, () => {
+            if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
+            videoRef.value?.play().catch(() => {})
+            syncSubtitleTracks()
+            refreshAudioTracks()
+          })
+          hlsInstance.on(HlsCtor.Events.ERROR, (_event, data) => {
+            if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
+            if (!data.fatal) return
+            if (
+              hlsInstance &&
+              HlsCtor.ErrorTypes?.NETWORK_ERROR &&
+              data.type === HlsCtor.ErrorTypes.NETWORK_ERROR &&
+              networkRetries < 1
+            ) {
+              networkRetries++
+              hlsInstance.startLoad()
+              return
+            }
+            if (
+              hlsInstance &&
+              HlsCtor.ErrorTypes?.MEDIA_ERROR &&
+              data.type === HlsCtor.ErrorTypes.MEDIA_ERROR &&
+              mediaRetries < 1
+            ) {
+              mediaRetries++
+              hlsInstance.recoverMediaError()
+              return
+            }
+            setKeepScreenOn(false)
+            playerStore.error =
+              'Impossible de lire ce flux vidéo. Réessayez ou choisissez un autre serveur.'
+          })
+        } else {
+          videoRef.value.src = url
+          videoRef.value.load()
+          videoRef.value.play().catch(() => {})
+          syncSubtitleTracks()
+        }
+      })
+      .catch(() => {
+        if (owner !== attachedVideo || epoch !== attachedEpoch || url !== attachedUrl) return
+        setKeepScreenOn(false)
+        playerStore.error =
+          'Impossible de charger le moteur HLS. Réessayez ou utilisez un lecteur externe.'
+      })
   } else {
     videoRef.value.src = url
     videoRef.value.load()
