@@ -15,6 +15,9 @@ hero:
     - theme: alt
       text: Télécharger v2.0.0
       link: /fr/download
+    - theme: alt
+      text: Démo libre
+      link: /fr/demo
 
 features:
   - icon:

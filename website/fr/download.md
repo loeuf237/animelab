@@ -9,6 +9,10 @@ Choisissez le paquet adapté à votre appareil. Chaque archive Desktop et chaque
 
 <DownloadCenter lang="fr" />
 
+::: tip Première installation d'AnimeLab ?
+Essayez notre **[Démo libre Open Animation (CC-BY)](/fr/demo)** (films officiels Blender Foundation + sous-titres EN/FR) pour tester lecteur, sous-titres et téléchargements MKV en 60 secondes sans aucun site tiers.
+:::
+
 ## Quelle édition Android choisir ?
 
 | Édition | Support APK Anikku | Dépôts inclus | Idéal pour |

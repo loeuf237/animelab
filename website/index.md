@@ -15,6 +15,9 @@ hero:
     - theme: alt
       text: Download v2.0.0
       link: /download
+    - theme: alt
+      text: Try Open Demo
+      link: /demo
 
 features:
   - icon:

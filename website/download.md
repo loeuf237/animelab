@@ -9,6 +9,10 @@ Choose the package matching your device. Every desktop archive and Android APK i
 
 <DownloadCenter lang="en" />
 
+::: tip First time testing AnimeLab?
+Try the **100% legal Creative Commons [Open Animation Demo](/demo)** (Blender Foundation films + EN/FR subtitles) to test playback, subtitle switching, and MKV downloads in 60 seconds with zero third-party sites.
+:::
+
 ## Which Android Flavor Should I Pick?
 
 | Edition | Anikku APK Support | Bundled Repos | Best For |

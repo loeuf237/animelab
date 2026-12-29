@@ -25,8 +25,8 @@ const steps = computed(() =>
           num: '02',
           title: 'Connecter la démo libre ou vos dépôts',
           desc: 'Testez en un clic le catalogue libre CC-BY (Blender Studio) ou importez vos dépôts compatibles Aniyomi/Anikku et Seanime.',
-          link: '/fr/docs/guides/migrating',
-          linkText: 'Guide de migration',
+          link: '/fr/demo',
+          linkText: 'Essayer la démo libre (CC-BY)',
         },
         {
           num: '03',
@@ -48,8 +48,8 @@ const steps = computed(() =>
           num: '02',
           title: 'Load the Open Demo or your own repos',
           desc: 'Try the one-click CC-BY Blender Studio demo catalog or import your existing Aniyomi/Anikku and Seanime repositories.',
-          link: '/docs/guides/migrating',
-          linkText: 'Migration guide',
+          link: '/demo',
+          linkText: 'Try Open Demo (CC-BY)',
         },
         {
           num: '03',
@@ -180,6 +180,12 @@ const isntList = computed(() =>
           </div>
         </div>
         <div class="al-durability-links">
+          <a
+            :href="isFr ? '/fr/demo' : '/demo'"
+            class="al-pill-link"
+          >
+            {{ isFr ? 'Démo libre (CC-BY)' : 'Open Demo (CC-BY)' }}
+          </a>
           <a
             :href="isFr ? '/fr/docs/privacy-and-security' : '/docs/privacy-and-security'"
             class="al-pill-link"
