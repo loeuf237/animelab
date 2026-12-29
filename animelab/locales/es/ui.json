@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Probar el catálogo demo libre (CC-BY)",
   "demo_catalog_desc": "Carga cortometrajes oficiales Creative Commons de Blender Foundation para probar búsqueda, muxing MKV con subtítulos y reproducción sin conexión sin sitios de terceros.",
   "demo_catalog_install_btn": "Cargar demo libre",
-  "demo_catalog_installing": "Cargando demo…"
+  "demo_catalog_installing": "Cargando demo…",
+  "portable_backup_title": "Copia portátil y Migración",
+  "portable_backup_desc": "Exporta o restaura tu biblioteca, progreso de reproducción, repositorios de extensiones y preferencias entre dispositivos (.json, .tachibk, .proto.gz).",
+  "portable_backup_export": "Exportar copia (.json)",
+  "portable_backup_exporting": "Exportando…",
+  "portable_backup_import": "Importar archivo",
+  "portable_backup_importing": "Importando…",
+  "portable_backup_mode_merge": "Combinar",
+  "portable_backup_mode_replace": "Reemplazar",
+  "portable_backup_exported": "Copia portátil exportada correctamente.",
+  "portable_backup_imported_summary": "Importación completa: {favorites} títulos, {progress} vistos, {playback} puntos, {repos} repositorios.",
+  "portable_backup_privacy_note": "Las cookies, tokens, contraseñas proxy y rutas locales nunca se incluyen en la exportación."
 }
