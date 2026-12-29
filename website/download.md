@@ -26,6 +26,22 @@ Choose the package matching your device. Every desktop archive and Android APK i
 
 ## Desktop (`Windows · Linux · macOS`)
 
+### Quick Verified Installer (Linux x64 & Experimental macOS)
+
+Preview what will be downloaded without modifying your system (`--dry-run`):
+
+```bash
+curl -fsSL https://getanimelab.pages.dev/install.sh | bash -s -- --dry-run
+```
+
+Install with automatic `SHA256SUMS.txt` verification against GitHub Releases:
+
+```bash
+curl -fsSL https://getanimelab.pages.dev/install.sh | bash
+```
+
+*(Supports `--version v2.0.0`, `--dir <path>`, and `--uninstall`. Read [install.sh](https://getanimelab.pages.dev/install.sh) directly before running.)*
+
 - **0 MB JVM bundled by default:** Desktop packages stay lean. AnimeLab prioritizes your system **Java 17+** for complex Anikku extensions, or lets you install the lightweight JVM runtime in one click from **Desktop Launcher → Extensions** or **Extensions → Anikku**.
 - **Windows x64:** Extract the `.zip` archive and launch `AnimeLab.exe` (uses native Edge WebView2, falling back cleanly to your default browser). Because open-source builds are currently unsigned, check `SHA256SUMS.txt` and click *More info → Run anyway* if SmartScreen prompts.
 - **Linux x64:** Requires `glibc 2.39+`. Extract the `.tar.gz`, verify execute permission (`chmod +x AnimeLab`), and run `./AnimeLab`.

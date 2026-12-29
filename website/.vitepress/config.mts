@@ -218,6 +218,8 @@ export default defineConfig({
               items: [
                 { text: 'Overview & First Run', link: '/docs/guides/getting-started' },
                 { text: 'Download AnimeLab', link: '/download' },
+                { text: 'Why AnimeLab?', link: '/docs/why-animelab' },
+                { text: 'Privacy & Security', link: '/docs/privacy-and-security' },
                 { text: 'FAQ', link: '/docs/faq' },
               ],
             },
@@ -230,9 +232,10 @@ export default defineConfig({
               ],
             },
             {
-              text: 'Sources & Releases',
+              text: 'Sources & Migration',
               items: [
-                { text: 'Extensions (Aniyomi & Seanime)', link: '/docs/guides/extensions' },
+                { text: 'Coming from Aniyomi / Seanime', link: '/docs/guides/migrating' },
+                { text: 'Extensions & Verification', link: '/docs/guides/extensions' },
                 { text: 'Changelogs', link: '/changelogs' },
               ],
             },
@@ -275,6 +278,8 @@ export default defineConfig({
               items: [
                 { text: 'Prise en main & configuration', link: '/fr/docs/guides/getting-started' },
                 { text: 'Télécharger AnimeLab', link: '/fr/download' },
+                { text: 'Pourquoi AnimeLab ?', link: '/fr/docs/why-animelab' },
+                { text: 'Vie privée & Sécurité', link: '/fr/docs/privacy-and-security' },
                 { text: 'Questions fréquentes (FAQ)', link: '/fr/docs/faq' },
               ],
             },
@@ -287,9 +292,10 @@ export default defineConfig({
               ],
             },
             {
-              text: 'Sources & Versions',
+              text: 'Sources & Migration',
               items: [
-                { text: 'Extensions (Aniyomi & Seanime)', link: '/fr/docs/guides/extensions' },
+                { text: 'Venir d’Aniyomi / Seanime', link: '/fr/docs/guides/migrating' },
+                { text: 'Extensions & Vérification', link: '/fr/docs/guides/extensions' },
                 { text: 'Notes de versions', link: '/fr/changelogs' },
               ],
             },

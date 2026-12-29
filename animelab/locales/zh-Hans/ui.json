@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "正在解压轻量 JRE…",
   "desktop_jvm_phase_installing": "正在启用…",
   "desktop_jvm_phase_cancelling": "正在取消…",
-  "desktop_jvm_phase_ready": "已就绪。"
+  "desktop_jvm_phase_ready": "已就绪。",
+  "demo_catalog_title": "试用开源演示目录 (CC-BY)",
+  "demo_catalog_desc": "加载 Blender Foundation 官方 Creative Commons 短片，无需第三方站点即可测试搜索、MKV 多字幕封装和离线播放。",
+  "demo_catalog_install_btn": "加载开源演示",
+  "demo_catalog_installing": "正在加载演示…"
 }

@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "Schlanke JRE wird entpackt…",
   "desktop_jvm_phase_installing": "Wird aktiviert…",
   "desktop_jvm_phase_cancelling": "Wird abgebrochen…",
-  "desktop_jvm_phase_ready": "Bereit."
+  "desktop_jvm_phase_ready": "Bereit.",
+  "demo_catalog_title": "Offenen Demo-Katalog testen (CC-BY)",
+  "demo_catalog_desc": "Lade offizielle Creative-Commons-Kurzfilme der Blender Foundation, um Suche, MKV-Untertitel-Muxing und Offline-Wiedergabe ohne Drittanbieter-Websites zu testen.",
+  "demo_catalog_install_btn": "Offene Demo laden",
+  "demo_catalog_installing": "Demo wird geladen…"
 }

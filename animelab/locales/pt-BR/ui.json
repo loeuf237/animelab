@@ -1091,5 +1091,9 @@
   "desktop_jvm_phase_extracting": "Extraindo JRE leve…",
   "desktop_jvm_phase_installing": "Ativando…",
   "desktop_jvm_phase_cancelling": "Cancelando…",
-  "desktop_jvm_phase_ready": "Pronto."
+  "desktop_jvm_phase_ready": "Pronto.",
+  "demo_catalog_title": "Testar o catálogo demo livre (CC-BY)",
+  "demo_catalog_desc": "Carregue curtas oficiais Creative Commons da Blender Foundation para testar busca, muxing MKV com legendas e reprodução offline sem sites de terceiros.",
+  "demo_catalog_install_btn": "Carregar demo livre",
+  "demo_catalog_installing": "Carregando demo…"
 }

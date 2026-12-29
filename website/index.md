@@ -35,7 +35,9 @@ features:
       src: /icons/puzzle.svg
       alt: Extensions icon
     title: Decoupled Core & Extensions
-    details: Zero media hosted. Bring your own Aniyomi/Anikku/Animiru repositories (with 0 MB-bundled on-demand Desktop JVM) and Seanime JS/TS extensions.
-    link: /docs/guides/extensions
-    linkText: Learn how extensions work
+    details: Zero media hosted. Try the CC-BY Open Demo or bring your own Aniyomi/Anikku repositories (0 MB-bundled on-demand JVM) and Seanime JS/TS extensions.
+    link: /docs/guides/migrating
+    linkText: Migration & extensions
 ---
+
+<HomeTrustSection lang="en" />
