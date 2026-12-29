@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "替换",
   "portable_backup_exported": "便携备份导出成功。",
   "portable_backup_imported_summary": "导入完成：{favorites} 部作品、{progress} 集已看、{playback} 条进度、{repos} 个仓库。",
-  "portable_backup_privacy_note": "导出内容绝不包含 Cookie、令牌、代理密码或本地磁盘路径。"
+  "portable_backup_privacy_note": "导出内容绝不包含 Cookie、令牌、代理密码或本地磁盘路径。",
+  "local_folders_title": "本地视频与 NAS 文件夹（只读）",
+  "local_folders_desc": "将现有的 .mp4 / .mkv / .webm 收藏索引到媒体库中，不移动、重命名或修改源文件。",
+  "local_folders_path_placeholder": "/本地/动漫/绝对路径",
+  "local_folders_add": "添加",
+  "local_folders_scan": "立即扫描",
+  "local_folders_scanning": "正在扫描…",
+  "local_folders_remove": "移除文件夹",
+  "local_folders_empty": "尚未配置本地监视文件夹。",
+  "local_folders_host_only": "仅限在宿主机上配置本地文件夹。",
+  "local_folders_counts": "{series} 部作品 · {episodes} 集",
+  "local_folders_scan_done": "扫描完成：已索引 {series} 部作品、{episodes} 集。"
 }

@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "Substituir",
   "portable_backup_exported": "Backup portátil exportado com sucesso.",
   "portable_backup_imported_summary": "Importação concluída: {favorites} títulos, {progress} assistidos, {playback} retomadas, {repos} repositórios.",
-  "portable_backup_privacy_note": "Cookies, tokens, senhas de proxy e caminhos locais nunca são incluídos na exportação."
+  "portable_backup_privacy_note": "Cookies, tokens, senhas de proxy e caminhos locais nunca são incluídos na exportação.",
+  "local_folders_title": "Pastas locais de vídeo e NAS (somente leitura)",
+  "local_folders_desc": "Indexe suas coleções .mp4 / .mkv / .webm existentes na biblioteca sem mover ou modificar os arquivos originais.",
+  "local_folders_path_placeholder": "/caminho/absoluto/para/seus/animes",
+  "local_folders_add": "Adicionar",
+  "local_folders_scan": "Escanear",
+  "local_folders_scanning": "Escaneando…",
+  "local_folders_remove": "Remover pasta",
+  "local_folders_empty": "Nenhuma pasta local configurada ainda.",
+  "local_folders_host_only": "Pastas locais só podem ser configuradas na máquina host.",
+  "local_folders_counts": "{series} séries · {episodes} episódios",
+  "local_folders_scan_done": "Varredura concluída: {series} séries e {episodes} episódios indexados."
 }

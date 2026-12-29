@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "Sostituisci",
   "portable_backup_exported": "Backup portatile esportato correttamente.",
   "portable_backup_imported_summary": "Importazione completata: {favorites} titoli, {progress} visti, {playback} posizioni, {repos} repository.",
-  "portable_backup_privacy_note": "Cookie, token, password proxy e percorsi locali non vengono mai inclusi nell’esportazione."
+  "portable_backup_privacy_note": "Cookie, token, password proxy e percorsi locali non vengono mai inclusi nell’esportazione.",
+  "local_folders_title": "Cartelle video locali e NAS (sola lettura)",
+  "local_folders_desc": "Indicizza le tue raccolte .mp4 / .mkv / .webm esistenti nella libreria senza spostare o modificare i file sorgente.",
+  "local_folders_path_placeholder": "/percorso/assoluto/dei/tuoi/anime",
+  "local_folders_add": "Aggiungi",
+  "local_folders_scan": "Scansiona",
+  "local_folders_scanning": "Scansione…",
+  "local_folders_remove": "Rimuovi cartella",
+  "local_folders_empty": "Nessuna cartella locale configurata.",
+  "local_folders_host_only": "Le cartelle locali possono essere configurate solo dalla macchina host.",
+  "local_folders_counts": "{series} serie · {episodes} episodi",
+  "local_folders_scan_done": "Scansione completata: {series} serie e {episodes} episodi indicizzati."
 }

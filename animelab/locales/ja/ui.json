@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "置換",
   "portable_backup_exported": "ポータブルバックアップを書き出しました。",
   "portable_backup_imported_summary": "インポート完了：{favorites}作品、視聴済{progress}件、再開位置{playback}件、リポジトリ{repos}件。",
-  "portable_backup_privacy_note": "Cookie・トークン・プロキシパスワード・ローカルパスは一切エクスポートされません。"
+  "portable_backup_privacy_note": "Cookie・トークン・プロキシパスワード・ローカルパスは一切エクスポートされません。",
+  "local_folders_title": "ローカル動画・NASフォルダ（読み取り専用）",
+  "local_folders_desc": "既存の .mp4 / .mkv / .webm コレクションを元のファイルを移動・変更せずにライブラリへ取り込みます。",
+  "local_folders_path_placeholder": "/アニメへの絶対パス",
+  "local_folders_add": "追加",
+  "local_folders_scan": "今すぐスキャン",
+  "local_folders_scanning": "スキャン中…",
+  "local_folders_remove": "フォルダを削除",
+  "local_folders_empty": "ローカルフォルダはまだ設定されていません。",
+  "local_folders_host_only": "ローカルフォルダはホスト端末からのみ設定できます。",
+  "local_folders_counts": "{series}作品 · {episodes}話",
+  "local_folders_scan_done": "スキャン完了：{series}作品・{episodes}話をインデックスしました。"
 }

@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "Reemplazar",
   "portable_backup_exported": "Copia portátil exportada correctamente.",
   "portable_backup_imported_summary": "Importación completa: {favorites} títulos, {progress} vistos, {playback} puntos, {repos} repositorios.",
-  "portable_backup_privacy_note": "Las cookies, tokens, contraseñas proxy y rutas locales nunca se incluyen en la exportación."
+  "portable_backup_privacy_note": "Las cookies, tokens, contraseñas proxy y rutas locales nunca se incluyen en la exportación.",
+  "local_folders_title": "Carpetas de vídeo locales y NAS (solo lectura)",
+  "local_folders_desc": "Indexa tus colecciones .mp4 / .mkv / .webm existentes en la biblioteca sin mover ni modificar los archivos originales.",
+  "local_folders_path_placeholder": "/ruta/absoluta/a/tu/anime",
+  "local_folders_add": "Añadir",
+  "local_folders_scan": "Escanear",
+  "local_folders_scanning": "Escaneando…",
+  "local_folders_remove": "Quitar carpeta",
+  "local_folders_empty": "Aún no hay carpetas locales configuradas.",
+  "local_folders_host_only": "Las carpetas locales solo pueden configurarse desde la máquina anfitriona.",
+  "local_folders_counts": "{series} series · {episodes} episodios",
+  "local_folders_scan_done": "Escaneo completo: {series} series y {episodes} episodios indexados."
 }

@@ -1106,5 +1106,16 @@
   "portable_backup_mode_replace": "Remplacer",
   "portable_backup_exported": "Sauvegarde portable exportée avec succès.",
   "portable_backup_imported_summary": "Import terminé : {favorites} titres, {progress} vus, {playback} reprises, {repos} dépôts.",
-  "portable_backup_privacy_note": "Les cookies, jetons, mots de passe proxy et chemins locaux ne sont jamais inclus dans l’export."
+  "portable_backup_privacy_note": "Les cookies, jetons, mots de passe proxy et chemins locaux ne sont jamais inclus dans l’export.",
+  "local_folders_title": "Dossiers vidéo locaux & NAS (lecture seule)",
+  "local_folders_desc": "Indexez vos collections .mp4 / .mkv / .webm existantes dans la bibliothèque sans déplacer ni modifier vos fichiers.",
+  "local_folders_path_placeholder": "/chemin/absolu/vers/vos/animes",
+  "local_folders_add": "Ajouter",
+  "local_folders_scan": "Analyser",
+  "local_folders_scanning": "Analyse…",
+  "local_folders_remove": "Retirer le dossier",
+  "local_folders_empty": "Aucun dossier local configuré pour l’instant.",
+  "local_folders_host_only": "Les dossiers locaux ne peuvent être modifiés que depuis la machine hôte.",
+  "local_folders_counts": "{series} séries · {episodes} épisodes",
+  "local_folders_scan_done": "Analyse terminée : {series} séries et {episodes} épisodes indexés."
 }
