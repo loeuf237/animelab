@@ -163,3 +163,56 @@ def test_remote_client_cannot_manage_local_watch_folders(tmp_path: Path, monkeyp
         listing = client.get("/api/system/local-folders")
         assert listing.status_code == 200
         assert listing.json()["editable"] is False
+
+
+def test_local_source_exposed_and_browsable_in_sources_catalogue(tmp_path: Path) -> None:
+    from animelab.routers import sources as sources_router
+
+    watch_root = tmp_path / "nas_browse"
+    series_dir = watch_root / "Solar Drift Zero"
+    series_dir.mkdir(parents=True)
+    (series_dir / "Solar.Drift.Zero.S01E01.mp4").write_bytes(b"mp4-sample-bytes")
+    (series_dir / "Solar.Drift.Zero.S01E02.mp4").write_bytes(b"mp4-sample-bytes")
+
+    local_scanner.add_watch_folder(str(watch_root), label="NAS")
+
+    app = FastAPI()
+    install_error_handlers(app)
+    app.include_router(sources_router.router)
+
+    with TestClient(app) as client:
+        # 1. Local source is listed in /api/sources
+        res_sources = client.get("/api/sources")
+        assert res_sources.status_code == 200
+        sources_list = res_sources.json()["sources"]
+        local_entry = next((s for s in sources_list if s.get("id") == "local"), None)
+        assert local_entry is not None
+        assert local_entry["name"] == "Local"
+        assert local_entry["isEnabled"] is True
+
+        # 2. Filters endpoint works offline
+        res_filters = client.get("/api/sources/local/filters")
+        assert res_filters.status_code == 200
+        assert len(res_filters.json()["orders"]) >= 2
+
+        # 3. Catalogue & search endpoints return scanned series
+        res_cat = client.get("/api/sources/local/catalogue", params={"mode": "latest"})
+        assert res_cat.status_code == 200
+        items = res_cat.json()["results"]
+        assert len(items) == 1
+        assert items[0]["title"] == "Solar Drift Zero"
+        assert items[0]["source"] == "local"
+        assert items[0]["url"].startswith("local://")
+
+        res_search = client.get("/api/sources/local/catalogue", params={"mode": "search", "q": "drift"})
+        assert res_search.status_code == 200
+        assert len(res_search.json()["results"]) == 1
+
+        res_miss = client.get("/api/sources/local/catalogue", params={"mode": "search", "q": "unmatched"})
+        assert res_miss.status_code == 200
+        assert res_miss.json()["results"] == []
+
+        # 4. Streaming catalogue endpoint works too
+        res_stream = client.get("/api/sources/local/catalogue/stream", params={"mode": "latest"})
+        assert res_stream.status_code == 200
+        assert "Solar Drift Zero" in res_stream.text

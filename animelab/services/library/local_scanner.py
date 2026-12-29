@@ -581,3 +581,39 @@ def get_local_series_detail(series_url: str) -> dict[str, Any] | None:
         "fromCache": True,
         "cachedAt": index.get("scannedAt") if isinstance(index, dict) else None,
     }
+
+
+def list_local_series(query: str = "", order: str = "source") -> list[dict[str, Any]]:
+    """Return scanned local series as AnimeResult-compatible dicts for Sources catalogue browsing."""
+    index = _read_pref_json(SCAN_INDEX_PREF_KEY, {})
+    series_map = index.get("series") if isinstance(index, dict) else None
+    if not isinstance(series_map, dict):
+        return []
+
+    q = (query or "").strip().casefold()
+    items: list[dict[str, Any]] = []
+    for s_url, series in series_map.items():
+        if not isinstance(series, dict):
+            continue
+        title = str(series.get("title") or "").strip()
+        if not title:
+            continue
+        if q and q not in title.casefold():
+            continue
+        episodes = series.get("episodes") if isinstance(series.get("episodes"), list) else []
+        if not episodes:
+            continue
+        items.append({
+            "title": title,
+            "url": str(series.get("url") or s_url),
+            "source": "local",
+            "imageUrl": str(series.get("imageUrl") or ""),
+            "episodeInfo": f"{len(episodes)} ep.",
+            "version": "",
+        })
+
+    if order == "title_desc":
+        items.sort(key=lambda item: item["title"].casefold(), reverse=True)
+    else:
+        items.sort(key=lambda item: item["title"].casefold())
+    return items

@@ -136,7 +136,8 @@ def test_source_list_includes_compiled_extensions_only(catalogue, monkeypatch):
         {'pkg':'disabled','name':'Disabled','lang':'fr','recipe_json':'{}'},
     ])
     sources = catalogue.sources()
-    assert len(sources) == 4
+    assert len(sources) == 5
+    assert any(s['id'] == 'local' for s in sources)
     assert any(s['id'] == 'alpha' for s in sources)
     assert not any(s['id'] == 'available' for s in sources)
     assert next(s for s in sources if s['id'] == 'disabled')['isEnabled'] is False
