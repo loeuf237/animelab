@@ -188,3 +188,16 @@ html:not(.dark) .VPButton.brand {
   word-break: break-word;
   white-space: normal;
 }
+
+/* Full-width showcase layout for pages with pageClass: al-wide-page */
+.al-wide-page .VPDoc:not(.has-sidebar) .container,
+.al-wide-page .VPDoc .content,
+.al-wide-page .VPDoc .content-container {
+  max-width: 1120px !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.al-wide-page .VPDoc .aside {
+  display: none !important;
+}
