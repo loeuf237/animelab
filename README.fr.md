@@ -9,9 +9,10 @@
 </p>
 
 <p>
-  <a href="https://getanimelab.pages.dev">Site officiel</a> ·
+  <a href="https://getanimelab.pages.dev/fr/">Site officiel</a> ·
+  <a href="https://getanimelab.pages.dev/fr/demo">Démo libre</a> ·
   <a href="https://github.com/loeuf237/animelab/releases/latest">Dernière version (v2.0.0)</a> ·
-  <a href="docs/releases/v2.0.0.md">Notes de version</a> ·
+  <a href="https://discord.gg/uSDV9xkV5R">Discord</a> ·
   <a href="https://paypal.me/viny237">Soutenir</a> ·
   <a href="https://github.com/loeuf237/animelab/issues/12">Feuille de route (#12)</a>
 </p>
@@ -20,6 +21,7 @@
   <a href="https://github.com/loeuf237/animelab/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/release-v2.0.0-0ea5e9?style=flat-square" alt="Version v2.0.0"></a>
   <a href="https://github.com/loeuf237/animelab/actions"><img src="https://img.shields.io/github/actions/workflow/status/loeuf237/animelab/ci.yml?branch=main&style=flat-square" alt="Statut CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--only-22c55e?style=flat-square" alt="Licence GPL-3.0-only"></a>
+  <a href="https://discord.gg/uSDV9xkV5R"><img src="https://img.shields.io/badge/Discord-Rejoindre-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Rejoindre Discord"></a>
   <a href="https://paypal.me/viny237"><img src="https://img.shields.io/badge/soutenir-PayPal-ec4899?style=flat-square&logo=paypal&logoColor=white" alt="Soutenir via PayPal"></a>
   <img src="https://img.shields.io/badge/plateformes-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20macOS%20(exp.)-6366f1?style=flat-square" alt="Plateformes">
 </p>
@@ -169,7 +171,7 @@ uv run --locked --group desktop python desktop.py
 
 ## Communauté, feuille de route & contribution
 
-- **Communauté** : [Groupe Telegram](https://t.me/AnimeLabGroup) · [Canal Telegram](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.md](CONTRIBUTING.md) ([English](CONTRIBUTING.en.md))
+- **Communauté** : [Serveur Discord](https://discord.gg/uSDV9xkV5R) · [Groupe Telegram](https://t.me/AnimeLabGroup) · [Canal Telegram](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.md](CONTRIBUTING.md) ([English](CONTRIBUTING.en.md))
 - **Feuille de route** : Suivie dans **[#12](https://github.com/loeuf237/animelab/issues/12)** — les 5 priorités actives sont **[#57](https://github.com/loeuf237/animelab/issues/57)** (code-splitting Vite), **[#25](https://github.com/loeuf237/animelab/issues/25)** (contrôles tactiles & fluidité Android), **[#27](https://github.com/loeuf237/animelab/issues/27)** (lecture hors-ligne Android), **[#61](https://github.com/loeuf237/animelab/issues/61)** (recettes DEX Anikku) et **[#62](https://github.com/loeuf237/animelab/issues/62)** (extracteurs vidéo).
 
 ---
