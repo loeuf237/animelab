@@ -205,10 +205,12 @@ function invalidate() {
   error.value = ''
   isLoading.value = false
 }
+let hasActivated = false
 watch(
   () => props.isOpen,
   async (open) => {
     if (open) {
+      hasActivated = true
       returnFocus = document.activeElement as HTMLElement
       previousOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
@@ -251,6 +253,7 @@ watch(
         void executeSearch()
       interrupted = false
     } else {
+      if (!hasActivated) return
       interrupted = interrupted || isLoading.value
       sequence++
       clearTimeout(debounceTimer)
@@ -261,6 +264,7 @@ watch(
       if (returnFocus?.isConnected) returnFocus.focus()
     }
   },
+  { immediate: true },
 )
 function close() {
   interrupted = interrupted || isLoading.value
