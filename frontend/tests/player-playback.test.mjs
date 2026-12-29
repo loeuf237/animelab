@@ -367,6 +367,7 @@ test('HLS audio selection restores by language and label, then saves the new cho
   await nextTick()
   player.videoUrl = '/api/media/hls-proxy/playlist.m3u8'
   await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
   const hls = globalThis.__hlsInstance
   hls.handlers.manifest()
   await nextTick()
@@ -607,6 +608,7 @@ test('descending source episodes sort ascending, sanitize local prefs, and honor
     rawDescending,
   )
   await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 0))
   assert.equal(player.episodes.map((e) => e.number).join(','), '1,2,3')
   assert.equal(player.hasPrev, false)
   assert.equal(player.hasNext, true)

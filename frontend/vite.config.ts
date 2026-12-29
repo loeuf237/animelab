@@ -17,6 +17,47 @@ export default defineConfig({
   // syntax (including logical assignments) instead of shipping a blank screen.
   build: {
     target: 'chrome80',
+    // All eager and route chunks stay <= 125 kB; only the on-demand hls.js ESM
+    // bundle (~584 kB minified, lazy-imported exclusively for .m3u8 streams) sits above 500 kB.
+    chunkSizeWarningLimit: 600,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-vue',
+              test: /node_modules\/(vue|@vue|vue-router|pinia)\//,
+              priority: 30,
+            },
+            {
+              name: 'vendor-i18n',
+              test: /node_modules\/(vue-i18n|@intlify)\//,
+              priority: 25,
+            },
+            {
+              name: 'vendor-icons',
+              test: /node_modules\/lucide-vue-next\//,
+              priority: 20,
+            },
+            {
+              name: 'vendor-hls',
+              test: /node_modules\/hls\.js\//,
+              priority: 20,
+            },
+            {
+              name: 'locales-fr',
+              test: /animelab\/locales\/fr\//,
+              priority: 15,
+            },
+            {
+              name: 'locales-en',
+              test: /animelab\/locales\/en\//,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
   },
   resolve: {
     alias: {
