@@ -77,6 +77,25 @@ class SourceCatalogueService:
                         entries.append(desc)
         except Exception:
             pass
+        if not any(entry.get('id') == 'local' for entry in entries):
+            entries.append({
+                'id': 'local',
+                'name': 'Local',
+                'lang': 'all',
+                'baseUrl': '',
+                'iconUrl': '/img/icon-192.png',
+                'proxyImages': False,
+                'domains': [],
+                'type': 'local',
+                'runtime': 'local',
+                'isEnabled': True,
+                'views': [
+                    {'id': 'latest', 'label': 'Local'},
+                    {'id': 'search', 'label': 'Recherche'},
+                ],
+                'multiTags': False,
+                'nsfw': False,
+            })
         return entries
 
     async def html(self, service, url, method='GET', data=None):
@@ -86,6 +105,16 @@ class SourceCatalogueService:
             return response.text, str(response.url)
 
     async def filters(self, source_id):
+        if source_id == 'local':
+            return {
+                'tags': [],
+                'groups': [],
+                'orders': [
+                    {'id': 'source', 'label': 'Ordre de la source'},
+                    {'id': 'title', 'label': 'Titre A → Z'},
+                    {'id': 'title_desc', 'label': 'Titre Z → A'},
+                ],
+            }
         service = self.provider(source_id).service
         if getattr(service, 'runtime', '') == 'seanime':
             return {'tags': [], 'groups': [], 'orders': [{'id': 'source', 'label': 'Ordre de la source'}]}
@@ -390,6 +419,23 @@ class SourceCatalogueService:
         return service, descriptor, context, query, url, selected, offset, mode
 
     async def browse(self, source_id, mode='latest', query='', tags=(), order='source', cursor=None, native_filters=None):
+        if source_id == 'local':
+            from animelab.services.library.local_scanner import list_local_series
+
+            raw_items = list_local_series(query=query or '', order=order or 'source')
+            results = [
+                AnimeResult(
+                    id=item['url'],
+                    title=item['title'],
+                    url=item['url'],
+                    imageUrl=item.get('imageUrl') or '',
+                    source='local',
+                    episodeInfo=item.get('episodeInfo') or '',
+                    version=item.get('version') or '',
+                )
+                for item in raw_items
+            ]
+            return {'source': 'local', 'results': results, 'queryScope': 'catalogue', 'nextCursor': None}
         provider=self.provider(source_id)
         if getattr(provider.service, 'runtime', '') == 'seanime':
             if mode == 'search' and (query or '').strip():
@@ -498,6 +544,24 @@ class SourceCatalogueService:
                 'queryScope': 'page' if page_query else 'catalogue'}
 
     async def browse_stream(self, source_id, mode='latest', query='', tags=(), order='source', cursor=None, native_filters=None):
+        if source_id == 'local':
+            page = await self.browse(source_id, mode, query, tags, order, cursor, native_filters)
+            items = page['results']
+            yield {'type': 'meta', 'totalEstimate': len(items)}
+            for index in range(0, len(items), 12):
+                chunk = items[index : index + 12]
+                if chunk:
+                    yield {
+                        'type': 'items',
+                        'items': [item.model_dump() if hasattr(item, 'model_dump') else item for item in chunk],
+                    }
+            yield {
+                'type': 'done',
+                'source': source_id,
+                'nextCursor': page['nextCursor'],
+                'queryScope': page['queryScope'],
+            }
+            return
         provider = self.provider(source_id)
         service = provider.service
         recipe = getattr(service, 'recipe', None)
