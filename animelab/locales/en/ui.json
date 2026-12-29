@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Try the Open Animation Demo (CC-BY)",
   "demo_catalog_desc": "Load official Blender Foundation Creative Commons short films to test search, multi-subtitle MKV muxing, and offline playback with zero third-party sites.",
   "demo_catalog_install_btn": "Load Open Demo",
-  "demo_catalog_installing": "Loading demo…"
+  "demo_catalog_installing": "Loading demo…",
+  "portable_backup_title": "Portable Backup & Migration",
+  "portable_backup_desc": "Export or restore your library, watch progress, extension repositories, and preferences across devices (.json, .tachibk, .proto.gz).",
+  "portable_backup_export": "Export backup (.json)",
+  "portable_backup_exporting": "Exporting…",
+  "portable_backup_import": "Import backup file",
+  "portable_backup_importing": "Importing…",
+  "portable_backup_mode_merge": "Merge",
+  "portable_backup_mode_replace": "Replace",
+  "portable_backup_exported": "Portable backup exported successfully.",
+  "portable_backup_imported_summary": "Import complete: {favorites} titles, {progress} watched, {playback} checkpoints, {repos} repositories.",
+  "portable_backup_privacy_note": "Cookies, tokens, proxy passwords, and local disk paths are never included in exports."
 }

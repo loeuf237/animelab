@@ -548,6 +548,7 @@
           :class="{ active: currentTab === 'storage' }"
         >
           <AndroidStorageSettings />
+          <PortableBackupSettings />
           <DiagnosticsExport />
           <section class="settings-card-pro">
             <div class="settings-card-header-pro">
@@ -1168,6 +1169,7 @@ import { usePullToRefresh } from '@/utils/pullRefresh'
 import ProxyPoolSettings from '@/components/ProxyPoolSettings.vue'
 import BrowserVerificationSettings from '@/components/BrowserVerificationSettings.vue'
 import AndroidStorageSettings from '@/components/AndroidStorageSettings.vue'
+import PortableBackupSettings from '@/components/PortableBackupSettings.vue'
 import ExternalPlayerSettings from '@/components/ExternalPlayerSettings.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

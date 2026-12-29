@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Попробовать открытый демо-каталог (CC-BY)",
   "demo_catalog_desc": "Загрузите официальные короткометражки Blender Foundation (Creative Commons), чтобы протестировать поиск, сборку MKV с субтитрами и офлайн-просмотр без сторонних сайтов.",
   "demo_catalog_install_btn": "Загрузить демо",
-  "demo_catalog_installing": "Загрузка демо…"
+  "demo_catalog_installing": "Загрузка демо…",
+  "portable_backup_title": "Переносимая резервная копия и миграция",
+  "portable_backup_desc": "Экспортируйте или восстанавливайте библиотеку, прогресс просмотра, репозитории расширений и настройки между устройствами (.json, .tachibk, .proto.gz).",
+  "portable_backup_export": "Экспорт копии (.json)",
+  "portable_backup_exporting": "Экспорт…",
+  "portable_backup_import": "Импорт файла",
+  "portable_backup_importing": "Импорт…",
+  "portable_backup_mode_merge": "Объединить",
+  "portable_backup_mode_replace": "Заменить",
+  "portable_backup_exported": "Переносимая резервная копия успешно экспортирована.",
+  "portable_backup_imported_summary": "Импорт завершён: {favorites} тайтлов, {progress} просмотрено, {playback} позиций, {repos} репозиториев.",
+  "portable_backup_privacy_note": "Файлы cookie, токены, пароли прокси и локальные пути никогда не включаются в экспорт."
 }

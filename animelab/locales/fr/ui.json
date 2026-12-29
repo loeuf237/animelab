@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Essayer le catalogue de démo libre (CC-BY)",
   "demo_catalog_desc": "Chargez des films ouverts officiels de la Blender Foundation (Creative Commons) pour tester recherche, muxing MKV multi-sous-titres et lecture hors-ligne sans aucun site tiers.",
   "demo_catalog_install_btn": "Charger la démo libre",
-  "demo_catalog_installing": "Chargement de la démo…"
+  "demo_catalog_installing": "Chargement de la démo…",
+  "portable_backup_title": "Sauvegarde portable & Migration",
+  "portable_backup_desc": "Exportez ou restaurez votre bibliothèque, progression de lecture, dépôts d’extensions et préférences entre appareils (.json, .tachibk, .proto.gz).",
+  "portable_backup_export": "Exporter la sauvegarde (.json)",
+  "portable_backup_exporting": "Export en cours…",
+  "portable_backup_import": "Importer un fichier",
+  "portable_backup_importing": "Import en cours…",
+  "portable_backup_mode_merge": "Fusionner",
+  "portable_backup_mode_replace": "Remplacer",
+  "portable_backup_exported": "Sauvegarde portable exportée avec succès.",
+  "portable_backup_imported_summary": "Import terminé : {favorites} titres, {progress} vus, {playback} reprises, {repos} dépôts.",
+  "portable_backup_privacy_note": "Les cookies, jetons, mots de passe proxy et chemins locaux ne sont jamais inclus dans l’export."
 }

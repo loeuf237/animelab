@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "试用开源演示目录 (CC-BY)",
   "demo_catalog_desc": "加载 Blender Foundation 官方 Creative Commons 短片，无需第三方站点即可测试搜索、MKV 多字幕封装和离线播放。",
   "demo_catalog_install_btn": "加载开源演示",
-  "demo_catalog_installing": "正在加载演示…"
+  "demo_catalog_installing": "正在加载演示…",
+  "portable_backup_title": "便携备份与迁移",
+  "portable_backup_desc": "在设备间导出或恢复媒体库、观看进度、扩展仓库与偏好设置（支持 .json、.tachibk、.proto.gz）。",
+  "portable_backup_export": "导出备份 (.json)",
+  "portable_backup_exporting": "正在导出…",
+  "portable_backup_import": "导入备份文件",
+  "portable_backup_importing": "正在导入…",
+  "portable_backup_mode_merge": "合并",
+  "portable_backup_mode_replace": "替换",
+  "portable_backup_exported": "便携备份导出成功。",
+  "portable_backup_imported_summary": "导入完成：{favorites} 部作品、{progress} 集已看、{playback} 条进度、{repos} 个仓库。",
+  "portable_backup_privacy_note": "导出内容绝不包含 Cookie、令牌、代理密码或本地磁盘路径。"
 }
