@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "オープンデモカタログを試す (CC-BY)",
   "demo_catalog_desc": "Blender Foundation 公式の Creative Commons 短編映画を読み込み、外部サイトなしで検索・MKV 字幕多重化・オフライン再生を試せます。",
   "demo_catalog_install_btn": "デモを読み込む",
-  "demo_catalog_installing": "読み込み中…"
+  "demo_catalog_installing": "読み込み中…",
+  "local_folders_title": "ローカル動画・NASフォルダ（読み取り専用）",
+  "local_folders_desc": "既存の .mp4 / .mkv / .webm コレクションを元のファイルを移動・変更せずにライブラリへ取り込みます。",
+  "local_folders_path_placeholder": "/アニメへの絶対パス",
+  "local_folders_add": "追加",
+  "local_folders_scan": "今すぐスキャン",
+  "local_folders_scanning": "スキャン中…",
+  "local_folders_remove": "フォルダを削除",
+  "local_folders_empty": "ローカルフォルダはまだ設定されていません。",
+  "local_folders_host_only": "ローカルフォルダはホスト端末からのみ設定できます。",
+  "local_folders_counts": "{series}作品 · {episodes}話",
+  "local_folders_scan_done": "スキャン完了：{series}作品・{episodes}話をインデックスしました。"
 }

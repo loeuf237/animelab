@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "试用开源演示目录 (CC-BY)",
   "demo_catalog_desc": "加载 Blender Foundation 官方 Creative Commons 短片，无需第三方站点即可测试搜索、MKV 多字幕封装和离线播放。",
   "demo_catalog_install_btn": "加载开源演示",
-  "demo_catalog_installing": "正在加载演示…"
+  "demo_catalog_installing": "正在加载演示…",
+  "local_folders_title": "本地视频与 NAS 文件夹（只读）",
+  "local_folders_desc": "将现有的 .mp4 / .mkv / .webm 收藏索引到媒体库中，不移动、重命名或修改源文件。",
+  "local_folders_path_placeholder": "/本地/动漫/绝对路径",
+  "local_folders_add": "添加",
+  "local_folders_scan": "立即扫描",
+  "local_folders_scanning": "正在扫描…",
+  "local_folders_remove": "移除文件夹",
+  "local_folders_empty": "尚未配置本地监视文件夹。",
+  "local_folders_host_only": "仅限在宿主机上配置本地文件夹。",
+  "local_folders_counts": "{series} 部作品 · {episodes} 集",
+  "local_folders_scan_done": "扫描完成：已索引 {series} 部作品、{episodes} 集。"
 }

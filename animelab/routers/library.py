@@ -262,3 +262,70 @@ async def trigger_watchdog_check():
     except Exception as e:
         logger.error("Error running manual watchdog check: %s", e)
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
+
+
+# -------------------------------------------------------------------------
+# Local Video Folder / NAS Watch Folders API (#77)
+# -------------------------------------------------------------------------
+
+class LocalWatchFolderRequest(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    label: str = Field(default="", max_length=120)
+
+
+@router.get("/api/system/local-folders")
+async def list_local_watch_folders(request: Request) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import list_watch_folders
+
+    local_client = is_local(request)
+    folders = await asyncio.to_thread(list_watch_folders, include_raw_paths=local_client)
+    return {
+        "success": True,
+        "editable": local_client,
+        "folders": folders,
+    }
+
+
+@router.post("/api/system/local-folders")
+async def register_local_watch_folder(
+    request: Request,
+    body: LocalWatchFolderRequest,
+) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import add_watch_folder
+
+    if not is_local(request):
+        raise HTTPException(403, "Local watch folders can only be configured from the host machine.")
+    try:
+        result = await asyncio.to_thread(add_watch_folder, body.path, body.label)
+        return {"success": True, **result}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.delete("/api/system/local-folders/{folder_id}")
+async def unregister_local_watch_folder(
+    request: Request,
+    folder_id: str,
+) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import remove_watch_folder
+
+    if not is_local(request):
+        raise HTTPException(403, "Local watch folders can only be configured from the host machine.")
+    try:
+        result = await asyncio.to_thread(remove_watch_folder, folder_id)
+        return {"success": True, **result}
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@router.post("/api/system/local-folders/scan")
+async def trigger_local_watch_folders_scan(request: Request) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import scan_watch_folders
+
+    if not is_local(request):
+        raise HTTPException(403, "Local folder scans can only be triggered from the host machine.")
+    return await asyncio.to_thread(scan_watch_folders)

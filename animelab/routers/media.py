@@ -406,6 +406,14 @@ def _exported_android_uris(task) -> list[str]:
     return []
 
 
+def _task_allowed_roots(task) -> Optional[list[Path]]:
+    """Return explicit allowed root for watch-folder entries, or None for default DOWNLOAD_DIR."""
+    root = getattr(task, "_allowed_root", None)
+    if isinstance(root, Path):
+        return [root]
+    return None
+
+
 def _resolve_local_media_record(task_id: str):
     """Resolve a task from active download manager, persisted DB rows, or disk registry."""
     task = download_manager.get_task(task_id)
@@ -417,14 +425,24 @@ def _resolve_local_media_record(task_id: str):
             return entity.to_task()
     except Exception:
         pass
-    return local_media.get(task_id)
+    entry = local_media.get(task_id)
+    if entry is not None:
+        return entry
+    if isinstance(task_id, str) and task_id.startswith("local-"):
+        try:
+            from animelab.services.library.local_scanner import resolve_persisted_entry
+
+            return resolve_persisted_entry(task_id)
+        except Exception:
+            return None
+    return None
 
 
 def _is_task_record_playable(task) -> bool:
     save_path = getattr(task, "savePath", None)
     if save_path:
         path = Path(save_path)
-        if is_safe_path(path):
+        if is_safe_path(path, _task_allowed_roots(task)):
             try:
                 if path.is_file() and path.stat().st_size > 0:
                     return True
@@ -652,7 +670,7 @@ def _local_task_file_path(task) -> Optional[Path]:
     if not save_path:
         return None
     candidate = Path(save_path)
-    if is_safe_path(candidate) and candidate.is_file():
+    if is_safe_path(candidate, _task_allowed_roots(task)) and candidate.is_file():
         return candidate
     return None
 
@@ -1228,7 +1246,7 @@ async def stream_video(
     safe_disk = True
     if task.savePath:
         file_path = Path(task.savePath)
-        safe_disk = is_safe_path(file_path)
+        safe_disk = is_safe_path(file_path, _task_allowed_roots(task))
         if safe_disk and file_path.is_file():
             target_path = file_path
             selected_audio = audioTrack if isinstance(audioTrack, int) else None
@@ -1413,7 +1431,7 @@ async def get_subtitles_list(task_id: str):
         for idx in range(total_slots):
             raw_path = paths[idx] if idx < len(paths) else ""
             sf = Path(raw_path) if raw_path else None
-            disk_ok = sf is not None and is_safe_path(sf) and sf.is_file()
+            disk_ok = sf is not None and is_safe_path(sf, _task_allowed_roots(task)) and sf.is_file()
             export_ok = (
                 not disk_ok
                 and idx < len(sidecar_exports)
@@ -1473,7 +1491,7 @@ async def stream_subtitle_at_index(task_id: str, index: int):
     safe_sub = True
     if index < len(paths):
         file_path = Path(paths[index])
-        safe_sub = is_safe_path(file_path)
+        safe_sub = is_safe_path(file_path, _task_allowed_roots(task))
         if safe_sub and file_path.is_file():
             return FileResponse(path=file_path, media_type=_subtitle_content_type(file_path.suffix))
 
@@ -1967,7 +1985,7 @@ async def launch_external_player(body: ExternalPlayerLaunchBody, request: Reques
             if not subtitle_uri and task.savePathSubtitle:
                 for p in parse_subtitle_paths(task.savePathSubtitle):
                     sf = Path(p)
-                    if is_safe_path(sf) and sf.is_file():
+                    if is_safe_path(sf, _task_allowed_roots(task)) and sf.is_file():
                         sub_ticket = external_media_tickets.issue("task", task.id)
                         subtitle_uri = f"{origin}/api/media/subtitle/{urllib.parse.quote(task.id, safe='')}/0?media_ticket={sub_ticket}"
                         break
@@ -1990,7 +2008,7 @@ async def launch_external_player(body: ExternalPlayerLaunchBody, request: Reques
             if not task.savePath:
                 raise HTTPException(status_code=404, detail="Fichier vidéo introuvable")
             file_path = Path(task.savePath)
-            if not is_safe_path(file_path):
+            if not is_safe_path(file_path, _task_allowed_roots(task)):
                 raise HTTPException(status_code=403, detail="Accès refusé : fichier hors du répertoire autorisé")
             if not file_path.is_file():
                 raise HTTPException(status_code=404, detail="Fichier vidéo introuvable sur le disque")
@@ -2066,14 +2084,15 @@ async def launch_external_player(body: ExternalPlayerLaunchBody, request: Reques
         if not task or not task.savePath:
             raise HTTPException(status_code=404, detail="Vidéo introuvable")
         file_path = Path(task.savePath)
-        if not is_safe_path(file_path):
+        allowed_roots = _task_allowed_roots(task)
+        if not is_safe_path(file_path, allowed_roots):
             raise HTTPException(status_code=403, detail="Accès refusé : fichier hors du répertoire autorisé")
         if not file_path.is_file():
             raise HTTPException(status_code=404, detail="Fichier vidéo introuvable sur le disque")
         local_subs = [
             str(Path(p).resolve())
             for p in parse_subtitle_paths(task.savePathSubtitle)
-            if p and is_safe_path(Path(p)) and Path(p).is_file()
+            if p and is_safe_path(Path(p), allowed_roots) and Path(p).is_file()
         ]
         title = clean_title or sanitize_title(f"{task.animeName} - Épisode {task.episodeNumber}")
         try:

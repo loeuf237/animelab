@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Try the Open Animation Demo (CC-BY)",
   "demo_catalog_desc": "Load official Blender Foundation Creative Commons short films to test search, multi-subtitle MKV muxing, and offline playback with zero third-party sites.",
   "demo_catalog_install_btn": "Load Open Demo",
-  "demo_catalog_installing": "Loading demo…"
+  "demo_catalog_installing": "Loading demo…",
+  "local_folders_title": "Local Video & NAS Folders (Read-only)",
+  "local_folders_desc": "Index existing .mp4 / .mkv / .webm collections into your library without moving, renaming, or modifying source files.",
+  "local_folders_path_placeholder": "/absolute/path/to/your/anime",
+  "local_folders_add": "Add folder",
+  "local_folders_scan": "Scan now",
+  "local_folders_scanning": "Scanning…",
+  "local_folders_remove": "Remove folder",
+  "local_folders_empty": "No local watch folders configured yet.",
+  "local_folders_host_only": "Local watch folders can only be configured from the host machine.",
+  "local_folders_counts": "{series} series · {episodes} episodes",
+  "local_folders_scan_done": "Scan complete: indexed {series} series and {episodes} episodes."
 }

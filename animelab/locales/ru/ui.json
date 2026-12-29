@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Попробовать открытый демо-каталог (CC-BY)",
   "demo_catalog_desc": "Загрузите официальные короткометражки Blender Foundation (Creative Commons), чтобы протестировать поиск, сборку MKV с субтитрами и офлайн-просмотр без сторонних сайтов.",
   "demo_catalog_install_btn": "Загрузить демо",
-  "demo_catalog_installing": "Загрузка демо…"
+  "demo_catalog_installing": "Загрузка демо…",
+  "local_folders_title": "Локальные видеопапки и NAS (только чтение)",
+  "local_folders_desc": "Индексируйте существующие коллекции .mp4 / .mkv / .webm в библиотеку без перемещения и изменения исходных файлов.",
+  "local_folders_path_placeholder": "/абсолютный/путь/к/аниме",
+  "local_folders_add": "Добавить",
+  "local_folders_scan": "Сканировать",
+  "local_folders_scanning": "Сканирование…",
+  "local_folders_remove": "Удалить папку",
+  "local_folders_empty": "Локальные папки ещё не настроены.",
+  "local_folders_host_only": "Локальные папки можно настраивать только на хост-машине.",
+  "local_folders_counts": "{series} сериалов · {episodes} серий",
+  "local_folders_scan_done": "Сканирование завершено: проиндексировано {series} сериалов и {episodes} серий."
 }

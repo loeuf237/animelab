@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "جرّب الكتالوج التجريبي المفتوح (CC-BY)",
   "demo_catalog_desc": "حمّل أفلام Blender Foundation الرسمية برخصة المشاع الإبداعي لتجربة البحث ودمج ترجمات MKV والتشغيل دون إنترنت بدون أي مواقع خارجية.",
   "demo_catalog_install_btn": "تحميل العرض التجريبي",
-  "demo_catalog_installing": "جارٍ التحميل…"
+  "demo_catalog_installing": "جارٍ التحميل…",
+  "local_folders_title": "مجلدات الفيديو المحلية وNAS (للقراءة فقط)",
+  "local_folders_desc": "فهرس مجموعات .mp4 / .mkv / .webm الموجودة في مكتبتك دون نقل أو تعديل الملفات الأصلية.",
+  "local_folders_path_placeholder": "/المسار/المطلق/إلى/الأنمي",
+  "local_folders_add": "إضافة",
+  "local_folders_scan": "فحص الآن",
+  "local_folders_scanning": "جارٍ الفحص…",
+  "local_folders_remove": "إزالة المجلد",
+  "local_folders_empty": "لم يتم إعداد أي مجلدات محلية بعد.",
+  "local_folders_host_only": "لا يمكن إعداد المجلدات المحلية إلا من الجهاز المضيف.",
+  "local_folders_counts": "{series} سلاسل · {episodes} حلقات",
+  "local_folders_scan_done": "اكتمل الفحص: تمت فهرسة {series} سلاسل و{episodes} حلقات."
 }

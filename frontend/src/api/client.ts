@@ -1712,6 +1712,54 @@ export const api = {
       body: JSON.stringify({ enabled }),
     })
   },
+
+  async getLocalWatchFolders(): Promise<{
+    success: boolean
+    editable: boolean
+    folders: {
+      id: string
+      path: string
+      label: string
+      addedAt?: string
+      lastScannedAt?: string | null
+      seriesCount?: number
+      episodeCount?: number
+      error?: string | null
+    }[]
+  }> {
+    return request('/api/system/local-folders')
+  },
+
+  async addLocalWatchFolder(
+    path: string,
+    label = '',
+  ): Promise<{
+    success: boolean
+    folder: { id: string; path: string; label: string; seriesCount?: number; episodeCount?: number }
+    scan: { seriesCount: number; episodeCount: number }
+  }> {
+    return request('/api/system/local-folders', {
+      method: 'POST',
+      body: JSON.stringify({ path, label }),
+    })
+  },
+
+  async removeLocalWatchFolder(
+    folderId: string,
+  ): Promise<{ success: boolean; removed: boolean; id: string }> {
+    return request(`/api/system/local-folders/${encodeURIComponent(folderId)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async scanLocalWatchFolders(): Promise<{
+    success: boolean
+    foldersScanned: number
+    seriesCount: number
+    episodeCount: number
+  }> {
+    return request('/api/system/local-folders/scan', { method: 'POST' })
+  },
 }
 
 export { ApiError }

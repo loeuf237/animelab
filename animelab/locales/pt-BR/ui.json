@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Testar o catálogo demo livre (CC-BY)",
   "demo_catalog_desc": "Carregue curtas oficiais Creative Commons da Blender Foundation para testar busca, muxing MKV com legendas e reprodução offline sem sites de terceiros.",
   "demo_catalog_install_btn": "Carregar demo livre",
-  "demo_catalog_installing": "Carregando demo…"
+  "demo_catalog_installing": "Carregando demo…",
+  "local_folders_title": "Pastas locais de vídeo e NAS (somente leitura)",
+  "local_folders_desc": "Indexe suas coleções .mp4 / .mkv / .webm existentes na biblioteca sem mover ou modificar os arquivos originais.",
+  "local_folders_path_placeholder": "/caminho/absoluto/para/seus/animes",
+  "local_folders_add": "Adicionar",
+  "local_folders_scan": "Escanear",
+  "local_folders_scanning": "Escaneando…",
+  "local_folders_remove": "Remover pasta",
+  "local_folders_empty": "Nenhuma pasta local configurada ainda.",
+  "local_folders_host_only": "Pastas locais só podem ser configuradas na máquina host.",
+  "local_folders_counts": "{series} séries · {episodes} episódios",
+  "local_folders_scan_done": "Varredura concluída: {series} séries e {episodes} episódios indexados."
 }

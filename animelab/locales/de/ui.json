@@ -1095,5 +1095,16 @@
   "demo_catalog_title": "Offenen Demo-Katalog testen (CC-BY)",
   "demo_catalog_desc": "Lade offizielle Creative-Commons-Kurzfilme der Blender Foundation, um Suche, MKV-Untertitel-Muxing und Offline-Wiedergabe ohne Drittanbieter-Websites zu testen.",
   "demo_catalog_install_btn": "Offene Demo laden",
-  "demo_catalog_installing": "Demo wird geladen…"
+  "demo_catalog_installing": "Demo wird geladen…",
+  "local_folders_title": "Lokale Video- & NAS-Ordner (schreibgeschützt)",
+  "local_folders_desc": "Indexiere vorhandene .mp4- / .mkv- / .webm-Sammlungen in deine Bibliothek, ohne Quelldateien zu verschieben oder zu ändern.",
+  "local_folders_path_placeholder": "/absoluter/pfad/zu/deinen/anime",
+  "local_folders_add": "Hinzufügen",
+  "local_folders_scan": "Jetzt scannen",
+  "local_folders_scanning": "Scanne…",
+  "local_folders_remove": "Ordner entfernen",
+  "local_folders_empty": "Noch keine lokalen Ordner konfiguriert.",
+  "local_folders_host_only": "Lokale Ordner können nur auf dem Host-Rechner konfiguriert werden.",
+  "local_folders_counts": "{series} Serien · {episodes} Episoden",
+  "local_folders_scan_done": "Scan abgeschlossen: {series} Serien und {episodes} Episoden indexiert."
 }
