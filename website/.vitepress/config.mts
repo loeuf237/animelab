@@ -208,6 +208,7 @@ export default defineConfig({
               { text: 'GitHub Releases', link: 'https://github.com/loeuf237/animelab/releases' },
             ],
           },
+          { text: 'Open Demo', link: '/demo' },
           { text: 'Docs', link: '/docs/guides/getting-started', activeMatch: '/docs/' },
           { text: 'News', link: '/changelogs' },
         ],
@@ -217,6 +218,7 @@ export default defineConfig({
               text: 'Getting Started',
               items: [
                 { text: 'Overview & First Run', link: '/docs/guides/getting-started' },
+                { text: 'Open Demo (CC-BY)', link: '/demo' },
                 { text: 'Download AnimeLab', link: '/download' },
                 { text: 'Why AnimeLab?', link: '/docs/why-animelab' },
                 { text: 'Privacy & Security', link: '/docs/privacy-and-security' },
@@ -268,6 +270,7 @@ export default defineConfig({
               { text: 'Releases GitHub', link: 'https://github.com/loeuf237/animelab/releases' },
             ],
           },
+          { text: 'Démo libre', link: '/fr/demo' },
           { text: 'Docs', link: '/fr/docs/guides/getting-started', activeMatch: '/fr/docs/' },
           { text: 'Nouveautés', link: '/fr/changelogs' },
         ],
@@ -277,6 +280,7 @@ export default defineConfig({
               text: 'Bien démarrer',
               items: [
                 { text: 'Prise en main & configuration', link: '/fr/docs/guides/getting-started' },
+                { text: 'Démo libre (CC-BY)', link: '/fr/demo' },
                 { text: 'Télécharger AnimeLab', link: '/fr/download' },
                 { text: 'Pourquoi AnimeLab ?', link: '/fr/docs/why-animelab' },
                 { text: 'Vie privée & Sécurité', link: '/fr/docs/privacy-and-security' },
