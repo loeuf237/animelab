@@ -86,7 +86,7 @@ class SourceCatalogueService:
                 'iconUrl': '/img/icon-192.png',
                 'proxyImages': False,
                 'domains': [],
-                'type': 'native',
+                'type': 'local',
                 'runtime': 'local',
                 'isEnabled': True,
                 'views': [
