@@ -1713,6 +1713,31 @@ export const api = {
     })
   },
 
+  async exportFullBackup(): Promise<Record<string, unknown>> {
+    return request('/api/system/backup/export')
+  },
+
+  async importFullBackup(
+    file: File,
+    mode: 'merge' | 'replace' = 'merge',
+  ): Promise<{
+    success: boolean
+    format: string
+    mode: string
+    favoritesImported: number
+    watchProgressImported: number
+    playbackProgressImported: number
+    repositoriesImported: number
+    preferencesUpdated: boolean
+    warnings: string[]
+  }> {
+    return request(`/api/system/backup/import?mode=${encodeURIComponent(mode)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: await file.arrayBuffer(),
+    })
+  },
+
   async getLocalWatchFolders(): Promise<{
     success: boolean
     editable: boolean

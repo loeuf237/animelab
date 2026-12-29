@@ -265,6 +265,61 @@ async def trigger_watchdog_check():
 
 
 # -------------------------------------------------------------------------
+# Portable Full-State Backup & .tachibk Migration API (#46)
+# -------------------------------------------------------------------------
+
+@router.get("/api/system/backup/export")
+async def export_portable_backup() -> Any:
+    from datetime import datetime, timezone
+    import json
+    from fastapi.responses import Response
+    from animelab.services.app.backup import export_full_backup
+
+    document = await asyncio.to_thread(export_full_backup)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    body = json.dumps(document, ensure_ascii=False, indent=2).encode("utf-8")
+    return Response(
+        content=body,
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="animelab-backup-{stamp}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/api/system/backup/import")
+async def import_portable_backup(
+    request: Request,
+    mode: str = Query("merge"),
+) -> dict[str, Any]:
+    from animelab.services.app.backup import MAX_RAW_BACKUP_BYTES, import_full_backup
+
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(400, "Missing backup file upload.")
+        raw = await upload.read(MAX_RAW_BACKUP_BYTES + 1)
+    else:
+        chunks = bytearray()
+        async for chunk in request.stream():
+            chunks.extend(chunk)
+            if len(chunks) > MAX_RAW_BACKUP_BYTES:
+                raise HTTPException(413, "Backup file exceeds the 32 MB limit.")
+        raw = bytes(chunks)
+
+    if len(raw) > MAX_RAW_BACKUP_BYTES:
+        raise HTTPException(413, "Backup file exceeds the 32 MB limit.")
+
+    try:
+        return await asyncio.to_thread(import_full_backup, raw, mode=mode)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+# -------------------------------------------------------------------------
 # Local Video Folder / NAS Watch Folders API (#77)
 # -------------------------------------------------------------------------
 
