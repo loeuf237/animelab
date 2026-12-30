@@ -171,7 +171,7 @@ uv run --locked --group desktop python desktop.py
 
 ## Community, Roadmap & Contributing
 
-- **Community**: [Discord Server](https://discord.gg/uSDV9xkV5R) · [Telegram Group](https://t.me/AnimeLabGroup) · [Telegram Channel](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([Français](CONTRIBUTING.md))
+- **Community**: [Discord Server](https://discord.gg/uSDV9xkV5R) · [Telegram Group](https://t.me/AnimeLabGroup) · [Telegram Channel](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTORS.md](CONTRIBUTORS.md) · [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([Français](CONTRIBUTING.md))
 - **Roadmap**: Tracked in **[#12](https://github.com/loeuf237/animelab/issues/12)** — active priorities are **[#57](https://github.com/loeuf237/animelab/issues/57)** (Vite code-splitting), **[#25](https://github.com/loeuf237/animelab/issues/25)** (Android player touch/fluidity), **[#27](https://github.com/loeuf237/animelab/issues/27)** (Android offline playback), **[#61](https://github.com/loeuf237/animelab/issues/61)** (Anikku DEX recipes), and **[#62](https://github.com/loeuf237/animelab/issues/62)** (video hoster extractors).
 
 ---

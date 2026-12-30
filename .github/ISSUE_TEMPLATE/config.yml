@@ -2,13 +2,16 @@ blank_issues_enabled: true
 contact_links:
   - name: 💬 Discussions GitHub / GitHub Discussions
     url: https://github.com/loeuf237/animelab/discussions
-    about: Posez vos questions, partagez vos retours ou proposez des idées / Ask questions, share feedback or propose ideas.
-  - name: 🛠️ Chantiers de contribution / Contribution Priorities
+    about: Support public indexé, Q&A, retours et idées / Public searchable Q&A, feedback and feature ideas.
+  - name: 🎮 Serveur Discord (FR/EN) / Discord Server
+    url: https://discord.gg/uSDV9xkV5R
+    about: Entraide en direct, Docker/self-hosting et programme testeurs macOS / Live community help & macOS testers.
+  - name: 🛠️ Chantiers de contribution / First Contribution Guide
     url: https://github.com/loeuf237/animelab/blob/main/docs/first-contribution.md
-    about: Trois premières contributions et état des chantiers / Three first tasks and remaining work.
-  - name: ✈️ Contact Mainteneur (Telegram @loeuf237)
-    url: https://t.me/loeuf237
-    about: Échanger directement avec le mainteneur pour coordonner un chantier ou un test.
-  - name: 📣 Actualités AnimeLab / AnimeLab updates
+    about: Premières contributions guidées et issues good first issue / Guided beginner tasks and roadmap.
+  - name: 📣 Canal Telegram / Telegram Announcements
     url: https://t.me/animelabchannel
-    about: Canal du projet / Project channel. Questions techniques dans GitHub Discussions.
+    about: Actualités des releases / Release announcements (use GitHub Discussions or Discord for technical support).
+  - name: 🔒 Contact Mainteneur (sécurité / coordination privée)
+    url: https://t.me/loeuf237
+    about: Uniquement pour signalements privés ou coordination / Private security or coordination only.

@@ -239,6 +239,7 @@ export default defineConfig({
                 { text: 'Coming from Aniyomi / Seanime', link: '/docs/guides/migrating' },
                 { text: 'Extensions & Verification', link: '/docs/guides/extensions' },
                 { text: 'Changelogs', link: '/changelogs' },
+                { text: 'Credits & Founding Testers', link: '/credits' },
               ],
             },
           ],
@@ -249,7 +250,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions</a>',
+            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a> · <a href="/credits">Credits</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions</a>',
           copyright: 'Copyright © 2026 AnimeLab Contributors',
         },
       },
@@ -301,6 +302,7 @@ export default defineConfig({
                 { text: 'Venir d’Aniyomi / Seanime', link: '/fr/docs/guides/migrating' },
                 { text: 'Extensions & Vérification', link: '/fr/docs/guides/extensions' },
                 { text: 'Notes de versions', link: '/fr/changelogs' },
+                { text: 'Crédits & Founding Testers', link: '/fr/credits' },
               ],
             },
           ],
@@ -327,7 +329,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">Discussions GitHub</a>',
+            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a> · <a href="/fr/credits">Crédits</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">Discussions GitHub</a>',
           copyright: 'Copyright © 2026 Contributeurs AnimeLab',
         },
       },
