@@ -45,4 +45,4 @@ Rather than hiding rough edges, here is what is still unfinished in `v2.0.0`:
 
 ## Want to Help?
 
-Bug reports, macOS hardware tests ([#55](https://github.com/loeuf237/animelab/issues/55)), translations, and PRs are all welcome. Start with our [First Contribution Guide](https://github.com/loeuf237/animelab/blob/main/docs/first-contribution.en.md), browse open `good first issue` tickets (`#57`, `#51`, `#78`, `#62`), or join [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) and our [Telegram Group](https://t.me/AnimeLabGroup).
+Bug reports, macOS hardware tests ([#55](https://github.com/loeuf237/animelab/issues/55)), translations, and PRs are all welcome. Start with our [First Contribution Guide](https://github.com/loeuf237/animelab/blob/main/docs/first-contribution.en.md), browse open `good first issue` tickets (`#51`, `#78`, `#62`), or join our [Discord Server](https://discord.gg/uSDV9xkV5R), [GitHub Discussions](https://github.com/loeuf237/animelab/discussions), and [Telegram Group](https://t.me/AnimeLabGroup).

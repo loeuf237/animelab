@@ -10,8 +10,9 @@
 
 <p>
   <a href="https://getanimelab.pages.dev">Website</a> ·
+  <a href="https://getanimelab.pages.dev/demo">Open Demo</a> ·
   <a href="https://github.com/loeuf237/animelab/releases/latest">Latest Release (v2.0.0)</a> ·
-  <a href="docs/releases/v2.0.0.md">Release Notes</a> ·
+  <a href="https://discord.gg/uSDV9xkV5R">Discord</a> ·
   <a href="https://paypal.me/viny237">Sponsor</a> ·
   <a href="https://github.com/loeuf237/animelab/issues/12">Roadmap (#12)</a>
 </p>
@@ -20,6 +21,7 @@
   <a href="https://github.com/loeuf237/animelab/releases/tag/v2.0.0"><img src="https://img.shields.io/badge/release-v2.0.0-0ea5e9?style=flat-square" alt="Release v2.0.0"></a>
   <a href="https://github.com/loeuf237/animelab/actions"><img src="https://img.shields.io/github/actions/workflow/status/loeuf237/animelab/ci.yml?branch=main&style=flat-square" alt="CI Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-22c55e?style=flat-square" alt="License: GPL-3.0-only"></a>
+  <a href="https://discord.gg/uSDV9xkV5R"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Join Discord"></a>
   <a href="https://paypal.me/viny237"><img src="https://img.shields.io/badge/sponsor-PayPal-ec4899?style=flat-square&logo=paypal&logoColor=white" alt="Sponsor via PayPal"></a>
   <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20macOS%20(exp.)-6366f1?style=flat-square" alt="Platforms">
 </p>
@@ -169,7 +171,7 @@ uv run --locked --group desktop python desktop.py
 
 ## Community, Roadmap & Contributing
 
-- **Community**: [Telegram Group](https://t.me/AnimeLabGroup) · [Telegram Channel](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([Français](CONTRIBUTING.md))
+- **Community**: [Discord Server](https://discord.gg/uSDV9xkV5R) · [Telegram Group](https://t.me/AnimeLabGroup) · [Telegram Channel](https://t.me/animelabchannel) · [GitHub Discussions](https://github.com/loeuf237/animelab/discussions) · [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([Français](CONTRIBUTING.md))
 - **Roadmap**: Tracked in **[#12](https://github.com/loeuf237/animelab/issues/12)** — active priorities are **[#57](https://github.com/loeuf237/animelab/issues/57)** (Vite code-splitting), **[#25](https://github.com/loeuf237/animelab/issues/25)** (Android player touch/fluidity), **[#27](https://github.com/loeuf237/animelab/issues/27)** (Android offline playback), **[#61](https://github.com/loeuf237/animelab/issues/61)** (Anikku DEX recipes), and **[#62](https://github.com/loeuf237/animelab/issues/62)** (video hoster extractors).
 
 ---

@@ -249,7 +249,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions</a>',
+            'Open-source GPL-3.0 Licensed · <a href="/docs/faq">FAQ & Disclaimer</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">GitHub Discussions</a>',
           copyright: 'Copyright © 2026 AnimeLab Contributors',
         },
       },
@@ -327,7 +327,7 @@ export default defineConfig({
         },
         footer: {
           message:
-            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">Discussions GitHub</a>',
+            'Logiciel libre sous licence GPL-3.0 · <a href="/fr/docs/faq">FAQ & Mentions</a> · <a href="https://discord.gg/uSDV9xkV5R" target="_blank" rel="noopener noreferrer">Discord</a> · <a href="https://github.com/loeuf237/animelab/discussions" target="_blank" rel="noopener noreferrer">Discussions GitHub</a>',
           copyright: 'Copyright © 2026 Contributeurs AnimeLab',
         },
       },
@@ -365,6 +365,11 @@ export default defineConfig({
     },
     socialLinks: [
       { icon: 'github', link: 'https://github.com/loeuf237/animelab' },
+      {
+        icon: 'discord',
+        link: 'https://discord.gg/uSDV9xkV5R',
+        ariaLabel: 'Discord Community Server',
+      },
       {
         icon: { svg: TELEGRAM_SVG },
         link: 'https://t.me/AnimeLabGroup',

@@ -45,4 +45,4 @@ Plutôt que de masquer ce qui reste à améliorer, voici l'état honnête de la 
 
 ## Envie de contribuer ?
 
-Rapports de bugs, tests sur Mac réel ([#55](https://github.com/loeuf237/animelab/issues/55)), traductions et PR sont les bienvenus. Commencez par le [Guide de première contribution](https://github.com/loeuf237/animelab/blob/main/docs/first-contribution.md), parcourez les `good first issue` ouvertes (`#57`, `#51`, `#78`, `#62`), ou rejoignez les [Discussions GitHub](https://github.com/loeuf237/animelab/discussions) et notre [groupe Telegram](https://t.me/AnimeLabGroup).
+Rapports de bugs, tests sur Mac réel ([#55](https://github.com/loeuf237/animelab/issues/55)), traductions et PR sont les bienvenus. Commencez par le [Guide de première contribution](https://github.com/loeuf237/animelab/blob/main/docs/first-contribution.md), parcourez les `good first issue` ouvertes (`#51`, `#78`, `#62`), ou rejoignez notre [serveur Discord](https://discord.gg/uSDV9xkV5R), les [Discussions GitHub](https://github.com/loeuf237/animelab/discussions) et notre [groupe Telegram](https://t.me/AnimeLabGroup).
