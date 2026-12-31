@@ -1,50 +1,13 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, mkdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
 import { mockApp } from './fixtures.mjs'
 
-let tempDir = ''
-let sampleMp4Bytes = Buffer.alloc(0)
-
-test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'animelab-pw-player-'))
-  const outPath = join(tempDir, 'sample.mp4')
-  execFileSync(
-    'ffmpeg',
-    [
-      '-y',
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc2=size=640x360:rate=15:duration=10',
-      '-f',
-      'lavfi',
-      '-i',
-      'sine=frequency=440:sample_rate=44100:duration=10',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'ultrafast',
-      '-pix_fmt',
-      'yuv420p',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '48k',
-      '-movflags',
-      '+faststart',
-      outPath,
-    ],
-    { stdio: 'ignore' },
-  )
-  sampleMp4Bytes = readFileSync(outPath)
-})
-
-test.afterAll(() => {
-  if (tempDir) rmSync(tempDir, { recursive: true, force: true })
-})
+// 10s 320x180 16:9 VP8 WebM fixture (royalty-free, works in open-source Playwright Chromium without ffmpeg)
+const SAMPLE_VIDEO_BYTES = Buffer.from(
+  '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',
+  'base64',
+)
 
 async function setupPlayerFixtures(page, { isDesktop = true } = {}) {
   await mockApp(page, {
@@ -181,12 +144,12 @@ async function setupPlayerFixtures(page, { isDesktop = true } = {}) {
     }
     return route.fulfill({
       status: 200,
-      contentType: 'video/mp4',
+      contentType: 'video/webm',
       headers: {
         'Accept-Ranges': 'bytes',
-        'Content-Length': String(sampleMp4Bytes.length),
+        'Content-Length': String(SAMPLE_VIDEO_BYTES.length),
       },
-      body: sampleMp4Bytes,
+      body: SAMPLE_VIDEO_BYTES,
     })
   })
 }
