@@ -419,6 +419,29 @@ class LocalMetadataOverrideRequest(BaseModel):
     candidate: Optional[dict[str, Any]] = None
 
 
+class MetadataSettingsUpdateRequest(BaseModel):
+    enabled: Optional[bool] = None
+    tmdbApiKey: Optional[str] = Field(default=None, max_length=128)
+    preferredLanguage: Optional[str] = Field(default=None, max_length=24)
+    antiSpoiler: Optional[bool] = None
+
+
+@router.get("/api/system/metadata-settings")
+async def get_metadata_settings() -> dict[str, Any]:
+    from animelab.services.metadata.store import read_metadata_settings
+
+    return {"success": True, **read_metadata_settings(include_secret=False)}
+
+
+@router.put("/api/system/metadata-settings")
+async def put_metadata_settings(body: MetadataSettingsUpdateRequest) -> dict[str, Any]:
+    from animelab.services.metadata.store import update_metadata_settings
+
+    patch = body.model_dump(exclude_unset=True)
+    updated = await asyncio.to_thread(update_metadata_settings, patch)
+    return {"success": True, **updated}
+
+
 @router.post("/api/system/local-folders/enrich")
 async def trigger_local_metadata_enrichment(
     body: Optional[LocalMetadataEnrichRequest] = None,

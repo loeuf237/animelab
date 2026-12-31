@@ -1074,63 +1074,76 @@ def _substitute_translated_prefix(
 async def resolve_multilingual_queries_via_wikipedia(
     query: str,
     client: Any,
+    *,
+    wiki_lang: str = "fr",
 ) -> tuple[list[str], list[str], bool]:
-    """Use free French Wikipedia langlinks to translate localized titles into English.
+    """Use free localized Wikipedia langlinks to translate localized titles into English.
 
     Returns ``(search_queries, score_queries, reachable)``.
     """
     q = (query or "").strip()
     if not q:
         return [], [], True
-    try:
-        url = (
-            f"{_WIKIPEDIA_FR_URL}?action=query&generator=search"
-            f"&gsrsearch={quote_plus(q)}&gsrlimit=3"
-            f"&prop=langlinks|description&lllang=en&format=json"
-        )
-        resp = await client.get(url, timeout=8.5)
-        if resp.status_code != 200:
-            return [], [], True
-        payload = resp.json()
-        pages_dict = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
-        if not isinstance(pages_dict, dict):
-            return [], [], True
+    langs_to_try = [wiki_lang] if wiki_lang and wiki_lang != "en" else []
+    if "fr" not in langs_to_try:
+        langs_to_try.append("fr")
 
-        pages = sorted(
-            (p for p in pages_dict.values() if isinstance(p, dict)),
-            key=lambda p: int(p.get("index") or 99),
-        )
-        search_qs: list[str] = []
-        score_qs: list[str] = []
-        for page in pages[:3]:
-            fr_title = str(page.get("title") or "").strip()
-            desc = str(page.get("description") or "").strip()
-            if not fr_title:
+    search_qs: list[str] = []
+    score_qs: list[str] = []
+    any_ok = False
+    for lang_code in langs_to_try:
+        api_base = f"https://{lang_code}.wikipedia.org/w/api.php"
+        try:
+            url = (
+                f"{api_base}?action=query&generator=search"
+                f"&gsrsearch={quote_plus(q)}&gsrlimit=3"
+                f"&prop=langlinks|description&lllang=en&format=json"
+            )
+            resp = await client.get(url, timeout=8.5)
+            any_ok = True
+            if resp.status_code != 200:
                 continue
-            if _WIKI_SKIP_DESC_RE.search(fr_title) or (desc and _WIKI_SKIP_DESC_RE.search(desc)):
+            payload = resp.json()
+            pages_dict = payload.get("query", {}).get("pages", {}) if isinstance(payload, dict) else {}
+            if not isinstance(pages_dict, dict):
                 continue
-            langlinks = page.get("langlinks") or []
-            if not isinstance(langlinks, list) or not langlinks:
-                continue
-            en_title = str(langlinks[0].get("*") or "").strip()
-            if not en_title:
-                continue
-            s_qs, sc_qs = _substitute_translated_prefix(q, fr_title, en_title)
-            for sq in s_qs:
-                if sq.lower() not in {x.lower() for x in search_qs}:
-                    search_qs.append(sq)
-            for scq in sc_qs:
-                if scq.lower() not in {x.lower() for x in score_qs}:
-                    score_qs.append(scq)
-        return search_qs[:4], score_qs[:4], True
-    except Exception as exc:
-        logger.debug("Wikimedia FR->EN bridge unavailable for %r: %s", q, exc)
-        return [], [], False
+
+            pages = sorted(
+                (p for p in pages_dict.values() if isinstance(p, dict)),
+                key=lambda p: int(p.get("index") or 99),
+            )
+            for page in pages[:3]:
+                loc_title = str(page.get("title") or "").strip()
+                desc = str(page.get("description") or "").strip()
+                if not loc_title:
+                    continue
+                if _WIKI_SKIP_DESC_RE.search(loc_title) or (desc and _WIKI_SKIP_DESC_RE.search(desc)):
+                    continue
+                langlinks = page.get("langlinks") or []
+                if not isinstance(langlinks, list) or not langlinks:
+                    continue
+                en_title = str(langlinks[0].get("*") or "").strip()
+                if not en_title:
+                    continue
+                s_qs, sc_qs = _substitute_translated_prefix(q, loc_title, en_title)
+                for sq in s_qs:
+                    if sq.lower() not in {x.lower() for x in search_qs}:
+                        search_qs.append(sq)
+                for scq in sc_qs:
+                    if scq.lower() not in {x.lower() for x in score_qs}:
+                        score_qs.append(scq)
+            if search_qs:
+                break
+        except Exception as exc:
+            logger.debug("Wikimedia %s->EN bridge unavailable for %r: %s", lang_code, q, exc)
+    return search_qs[:4], score_qs[:4], any_ok
 
 
 async def search_wikipedia_media_fallback(
     query_info: dict[str, Any],
     client: Any,
+    *,
+    wiki_lang: str = "en",
 ) -> tuple[list[dict[str, Any]], bool]:
     """Fallback for Western/non-Japanese animated films & series absent from AniList/MAL.
 
@@ -1140,13 +1153,15 @@ async def search_wikipedia_media_fallback(
     q = str(query_info.get("query") or "").strip()
     if not q:
         return [], True
+    target_lang = (wiki_lang or "en").strip().lower()
+    ll_param = f"&lllang={quote_plus(target_lang)}" if target_lang and target_lang != "en" else ""
     try:
         url = (
             f"{_WIKIPEDIA_EN_URL}?action=query&generator=search"
             f"&gsrsearch={quote_plus(q)}&gsrlimit=3"
-            f"&prop=pageimages|description|extracts|langlinks"
+            f"&prop=pageimages|description|extracts{'|langlinks' if ll_param else ''}"
             f"&pilicense=any&pithumbsize=600&exintro=1&explaintext=1&exsentences=3"
-            f"&lllang=fr&format=json"
+            f"{ll_param}&format=json"
         )
         resp = await client.get(url, timeout=8.5)
         if resp.status_code != 200:
@@ -1172,7 +1187,6 @@ async def search_wikipedia_media_fallback(
 
             if _WIKI_SKIP_DESC_RE.search(raw_page_title) or (desc and _WIKI_SKIP_DESC_RE.search(desc)):
                 continue
-            # Require explicit screen-media confirmation in Wikipedia description or lead sentence
             media_text = f"{desc} {first_sentence}"
             if not _WIKI_MEDIA_DESC_RE.search(media_text):
                 continue
@@ -1191,21 +1205,21 @@ async def search_wikipedia_media_fallback(
 
             synopsis = extract
             langlinks = page.get("langlinks") or []
-            fr_title = (
+            loc_title = (
                 str(langlinks[0].get("*") or "").strip()
                 if isinstance(langlinks, list) and langlinks and isinstance(langlinks[0], dict)
                 else ""
             )
-            if fr_title:
+            if loc_title and target_lang and target_lang != "en":
                 try:
-                    fr_url = (
-                        f"{_WIKIPEDIA_FR_URL}?action=query&titles={quote_plus(fr_title)}"
+                    loc_url = (
+                        f"https://{target_lang}.wikipedia.org/w/api.php?action=query&titles={quote_plus(loc_title)}"
                         f"&prop=extracts&exintro=1&explaintext=1&exsentences=3&format=json"
                     )
-                    fr_resp = await client.get(fr_url, timeout=6.0)
-                    if fr_resp.status_code == 200:
-                        fr_pages = (fr_resp.json().get("query", {}) or {}).get("pages", {}) or {}
-                        for fp in fr_pages.values():
+                    loc_resp = await client.get(loc_url, timeout=6.0)
+                    if loc_resp.status_code == 200:
+                        loc_pages = (loc_resp.json().get("query", {}) or {}).get("pages", {}) or {}
+                        for fp in loc_pages.values():
                             if isinstance(fp, dict) and str(fp.get("extract") or "").strip():
                                 synopsis = str(fp["extract"]).strip()
                                 break
@@ -1222,7 +1236,7 @@ async def search_wikipedia_media_fallback(
                 "title": clean_title,
                 "romajiTitle": clean_title,
                 "englishTitle": clean_title,
-                "titles": [t for t in [clean_title, fr_title] if t],
+                "titles": [t for t in [clean_title, loc_title] if t],
                 "synopsis": synopsis,
                 "coverUrl": cover_url,
                 "bannerUrl": "",
@@ -1318,6 +1332,7 @@ async def _find_best_online_candidates(
     client: Any,
     *,
     include_wiki_media_fallback: bool = True,
+    wiki_lang: str = "fr",
 ) -> tuple[list[dict[str, Any]], list[str], bool, bool]:
     """Run the full multi-stage online lookup cascade for one parsed local title.
 
@@ -1390,10 +1405,10 @@ async def _find_best_online_candidates(
         jikan_query = str(query_info.get("baseQuery") or query_info["query"])
         await _query_jikan_once(jikan_query, limit=6)
 
-    # Stage 3: Free FR -> EN Wikipedia bridge for localized titles & dual-language folders
+    # Stage 3: Free localized -> EN Wikipedia bridge for localized titles & dual-language folders
     if _current_best_score() < _MIN_CONFIDENT_SCORE:
         wiki_search_qs, wiki_score_qs, wiki_ok = await resolve_multilingual_queries_via_wikipedia(
-            str(query_info.get("query") or ""), client
+            str(query_info.get("query") or ""), client, wiki_lang=wiki_lang
         )
         any_reachable = any_reachable or wiki_ok
         if wiki_ok:
@@ -1425,7 +1440,9 @@ async def _find_best_online_candidates(
 
     # Stage 5: Free Wikipedia animated film/series fallback (Western/non-Japanese animation)
     if include_wiki_media_fallback and _current_best_score() < _MIN_CONFIDENT_SCORE:
-        wiki_media, wiki_ok = await search_wikipedia_media_fallback(query_info, client)
+        wiki_media, wiki_ok = await search_wikipedia_media_fallback(
+            query_info, client, wiki_lang=wiki_lang
+        )
         any_reachable = any_reachable or wiki_ok
         if wiki_ok:
             had_non_rate_limited_ok = True

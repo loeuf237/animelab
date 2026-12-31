@@ -131,6 +131,7 @@ export interface Episode {
   synopsis?: string | null
   thumbnailUrl?: string | null
   releaseDate?: string | null
+  duration?: number | null
   isDownloaded?: boolean
   isWatched?: boolean
   downloadTaskId?: number | string | null
@@ -194,6 +195,46 @@ export interface AnimeDetailResponse {
   watchedCount: number
   fromCache?: boolean
   cachedAt?: string | null
+  metadataEnrichmentStatus?: 'ready' | 'pending' | 'disabled' | 'unmatched' | 'offline'
+  metadataLocale?: string
+  metadataAntiSpoiler?: boolean
+}
+
+export interface MetadataEpisodeItem {
+  episodeNumber?: number
+  seasonNumber?: number
+  absoluteEpisodeNumber?: number | null
+  title?: string
+  synopsis?: string
+  thumbnailUrl?: string
+  releaseDate?: string
+  duration?: number | null
+  provider?: string
+}
+
+export interface UniversalMetadataEnrichResponse {
+  success: boolean
+  status: 'ready' | 'disabled' | 'unmatched' | 'offline'
+  locale?: string
+  provider?: string
+  canonicalKey?: string
+  antiSpoiler?: boolean
+  series?: Record<string, unknown>
+  episodes?: {
+    relative?: Record<string, MetadataEpisodeItem>
+    absolute?: Record<string, MetadataEpisodeItem>
+  }
+  detail?: AnimeDetailResponse | null
+}
+
+export interface MetadataEnrichmentSettings {
+  success?: boolean
+  enabled: boolean
+  hasTmdbApiKey: boolean
+  tmdbKeyPreview: string
+  tmdbFromEnv: boolean
+  preferredLanguage: string
+  antiSpoiler: boolean
 }
 
 export interface DownloadTask {

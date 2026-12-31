@@ -306,6 +306,7 @@
               </div>
             </div>
           </section>
+          <MetadataSettings />
           <ExternalPlayerSettings />
         </div>
 
@@ -1172,6 +1173,7 @@ import BrowserVerificationSettings from '@/components/BrowserVerificationSetting
 import AndroidStorageSettings from '@/components/AndroidStorageSettings.vue'
 import PortableBackupSettings from '@/components/PortableBackupSettings.vue'
 import LocalFoldersSettings from '@/components/LocalFoldersSettings.vue'
+import MetadataSettings from '@/components/MetadataSettings.vue'
 import ExternalPlayerSettings from '@/components/ExternalPlayerSettings.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

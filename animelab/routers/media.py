@@ -361,8 +361,13 @@ async def proxy_image(url: str):
                         _put_memory_cached_image(url, final_bytes, ctype)
                         return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
 
+                user_agent = (
+                    "AnimeLab/2.0 (https://github.com/loeuf237/animelab)"
+                    if host.endswith("wikimedia.org") or host.endswith("wikipedia.org")
+                    else proxy_service.get_user_agent()
+                )
                 headers = {
-                    "User-Agent": proxy_service.get_user_agent(),
+                    "User-Agent": user_agent,
                     "Referer": referer,
                     "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
                 }

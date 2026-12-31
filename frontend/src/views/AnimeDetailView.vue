@@ -158,7 +158,6 @@
             </button>
             <div class="tachiyomi-menu-divider"></div>
             <button
-              v-if="detail.source === 'local'"
               type="button"
               class="tachiyomi-menu-item"
               data-testid="detail-overflow-identify-btn"
@@ -167,7 +166,7 @@
               <span>{{ $t('ui.local_meta_identify_action') }}</span>
             </button>
             <button
-              v-else-if="detail.anime.url && verification.canOpenWebView"
+              v-if="detail.source !== 'local' && detail.anime.url && verification.canOpenWebView"
               type="button"
               class="tachiyomi-menu-item"
               @click="openSourceInWebView"
@@ -175,7 +174,7 @@
               <span>{{ $t('ui.open_source_website') }}</span>
             </button>
             <a
-              v-else
+              v-else-if="detail.source !== 'local' && detail.anime.url"
               :href="detail.anime.url"
               target="_blank"
               rel="noopener noreferrer"
@@ -752,14 +751,20 @@
                 <div class="anikku-ep-thumb-wrap">
                   <img
                     v-if="ep.thumbnailUrl || (coverSrc && !coverBroken)"
-                    :src="ep.thumbnailUrl ? resolveImageUrl(ep.thumbnailUrl) : coverSrc"
+                    :src="ep.thumbnailUrl ? proxyImageUrl(ep.thumbnailUrl) : coverSrc"
                     class="anikku-ep-thumb"
+                    :class="{
+                      'is-spoiler-blur': isEpisodeSpoilerHidden(ep) && Boolean(ep.thumbnailUrl),
+                    }"
                     alt=""
                     loading="lazy"
                   />
                   <div v-else class="anikku-ep-thumb-fallback" aria-hidden="true">
                     <span>{{ tx(ep.number) }}</span>
                   </div>
+                  <span v-if="ep.duration" class="anikku-ep-duration"
+                    >{{ tx(ep.duration) }} min</span
+                  >
                   <label
                     class="anikku-ep-check-overlay"
                     :class="{ 'is-disabled': isEpisodeDownloaded(ep) }"
@@ -798,9 +803,51 @@
                 <h3 class="anikku-ep-title" :title="ep.title ? tx(ep.title) : ''">
                   {{ formatEpisodeTitle(ep) }}
                 </h3>
-                <p v-if="showEpisodeSummaries && ep.synopsis" class="anikku-ep-synopsis">
-                  {{ tx(ep.synopsis) }}
-                </p>
+                <template v-if="showEpisodeSummaries && ep.synopsis">
+                  <div
+                    v-if="isEpisodeSpoilerHidden(ep)"
+                    class="anikku-ep-spoiler-box"
+                    data-testid="ep-spoiler-guard"
+                  >
+                    <span class="anikku-ep-spoiler-blurred" aria-hidden="true">
+                      {{ tx(ep.synopsis) }}
+                    </span>
+                    <button
+                      type="button"
+                      class="anikku-ep-spoiler-btn"
+                      data-testid="ep-reveal-spoiler-btn"
+                      @click.stop="revealEpisodeSpoiler(rowKey(ep))"
+                    >
+                      <Eye :size="12" aria-hidden="true" />
+                      <span>{{ $t('ui.metadata_reveal_spoiler') }}</span>
+                    </button>
+                  </div>
+                  <div v-else class="anikku-ep-synopsis-wrap">
+                    <p
+                      class="anikku-ep-synopsis"
+                      :class="{ expanded: expandedSummaries.has(rowKey(ep)) }"
+                      data-testid="ep-synopsis-text"
+                    >
+                      {{ tx(ep.synopsis) }}
+                    </p>
+                    <button
+                      v-if="ep.synopsis.length > 170"
+                      type="button"
+                      class="anikku-ep-synopsis-more"
+                      data-testid="ep-synopsis-toggle"
+                      @click.stop="toggleSummaryExpand(rowKey(ep))"
+                    >
+                      {{
+                        expandedSummaries.has(rowKey(ep)) ? $t('ui.show_less') : $t('ui.read_more')
+                      }}
+                    </button>
+                  </div>
+                </template>
+                <div
+                  v-else-if="showEpisodeSummaries && isEnrichingMetadata"
+                  class="anikku-ep-synopsis-skeleton"
+                  aria-hidden="true"
+                ></div>
               </div>
             </div>
 
@@ -1169,9 +1216,10 @@
       </template>
     </ConfirmDialog>
     <LocalMetadataModal
-      v-if="detail && detail.source === 'local'"
+      v-if="detail"
       :open="isLocalMetaModalOpen"
       :series-url="detail.anime.url"
+      :source="detail.source"
       :current-title="detail.anime.title"
       :original-title="detail.anime.originalTitle"
       @close="isLocalMetaModalOpen = false"
@@ -1181,7 +1229,7 @@
 </template>
 
 <script setup lang="ts">
-import { tx } from '@/utils/locale'
+import { language, tx } from '@/utils/locale'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -1190,6 +1238,7 @@ import {
   Building2,
   ChevronDown,
   Clock,
+  Eye,
   Folder,
   Globe,
   HardDrive,
@@ -1212,7 +1261,13 @@ import { useSearchContext } from '@/stores/searchContext'
 import { useNotifications } from '@/stores/notifications'
 import { buildEpisodeRowKeys, episodeKey, episodeFileName } from '@/utils/episodes'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
-import type { AnimeDetailResponse, Episode, OutputProfile } from '@/types'
+import type {
+  AnimeDetailResponse,
+  Episode,
+  MetadataEpisodeItem,
+  OutputProfile,
+  UniversalMetadataEnrichResponse,
+} from '@/types'
 import OutputProfilePicker from '@/components/OutputProfilePicker.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import { useVerificationStore } from '@/stores/verification'
@@ -1295,6 +1350,174 @@ const displayTitleMode = ref<'source' | 'number'>(
 )
 const showEpisodeThumbnails = ref(readDetailPref('animelab_detail_show_thumbs', '1') !== '0')
 const showEpisodeSummaries = ref(readDetailPref('animelab_detail_show_summaries', '1') !== '0')
+const isEnrichingMetadata = ref(false)
+const antiSpoilerEnabled = ref(readDetailPref('animelab_metadata_antispoiler', '0') === '1')
+const revealedSpoilers = ref<Set<string>>(new Set())
+const expandedSummaries = ref<Set<string>>(new Set())
+let metadataEnrichSeq = 0
+let lastEnrichedSignature = ''
+
+const GENERIC_EP_TITLE_RE =
+  /^(?:episode|épisode|ep\.?|episodio|folge|puntata|episódio|серия)\s*0*\d+(?:\s*[-–—:.]?\s*0*\d+)?$|^第\s*\d+\s*[話回集]$|^\d+$|^s\d{1,2}e\d{1,3}$/i
+
+function isGenericEpisodeTitle(title?: string | null): boolean {
+  const clean = (title || '').trim()
+  return !clean || GENERIC_EP_TITLE_RE.test(clean)
+}
+
+function isEpisodeSpoilerHidden(ep: Episode): boolean {
+  return (
+    antiSpoilerEnabled.value &&
+    !isWatched(ep) &&
+    !revealedSpoilers.value.has(rowKey(ep)) &&
+    Boolean(ep.synopsis)
+  )
+}
+
+function revealEpisodeSpoiler(key: string): void {
+  const next = new Set(revealedSpoilers.value)
+  next.add(key)
+  revealedSpoilers.value = next
+}
+
+function toggleSummaryExpand(key: string): void {
+  const next = new Set(expandedSummaries.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedSummaries.value = next
+}
+
+function applyMetadataPatch(
+  patch: UniversalMetadataEnrichResponse,
+  options: { overwriteExisting?: boolean } = {},
+): void {
+  if (!detail.value || !detail.value.anime) return
+  if (typeof patch.antiSpoiler === 'boolean') {
+    antiSpoilerEnabled.value = patch.antiSpoiler
+    writeDetailPref('animelab_metadata_antispoiler', patch.antiSpoiler ? '1' : '0')
+  }
+  const anime = detail.value.anime
+  const series = patch.series || {}
+  const forceOverwrite = Boolean(options.overwriteExisting)
+
+  const syn = typeof series.synopsis === 'string' ? series.synopsis.trim() : ''
+  if (syn && (forceOverwrite || !anime.synopsis || anime.synopsis.trim().length < 40)) {
+    anime.synopsis = syn
+  }
+  const banner = typeof series.bannerUrl === 'string' ? series.bannerUrl.trim() : ''
+  if (banner && (forceOverwrite || !anime.bannerUrl)) {
+    anime.bannerUrl = banner
+    anime.backdropUrl = banner
+  }
+  const cover = typeof series.coverUrl === 'string' ? series.coverUrl.trim() : ''
+  if (cover && !anime.imageUrl) {
+    anime.imageUrl = cover
+  }
+  if (Array.isArray(series.genres) && series.genres.length && !anime.genres?.length) {
+    anime.genres = series.genres.map(String)
+  }
+  const studio = typeof series.studio === 'string' ? series.studio.trim() : ''
+  if (studio && !anime.studio) {
+    anime.studio = studio
+  }
+  const releaseDate = String(series.releaseDate || series.year || '').trim()
+  if (releaseDate && !anime.releaseDate) {
+    anime.releaseDate = releaseDate
+  }
+  if (typeof series.score === 'number' && series.score > 0 && !anime.score) {
+    anime.score = series.score
+  }
+  if (typeof patch.provider === 'string' && patch.provider) {
+    anime.metadataProvider = patch.provider
+  }
+
+  const epMaps = patch.episodes || {}
+  const relMap = (epMaps.relative || {}) as Record<string, MetadataEpisodeItem>
+  const absMap = (epMaps.absolute || {}) as Record<string, MetadataEpisodeItem>
+  const episodes = anime.episodes || []
+  if (!episodes.length || (!Object.keys(relMap).length && !Object.keys(absMap).length)) {
+    return
+  }
+
+  let relHits = 0
+  let absHits = 0
+  for (const ep of episodes) {
+    const k = String(Number(ep.number))
+    if (relMap[k]) relHits++
+    if (absMap[k]) absHits++
+  }
+  const preferAbs = absHits > relHits
+  const seriesCover = (anime.imageUrl || '').trim()
+
+  for (const ep of episodes) {
+    const k = String(Number(ep.number))
+    const meta = preferAbs ? absMap[k] || relMap[k] : relMap[k] || absMap[k]
+    if (!meta) continue
+
+    const metaTitle = (meta.title || '').trim()
+    if (metaTitle && (forceOverwrite || isGenericEpisodeTitle(ep.title))) {
+      ep.title = metaTitle
+    }
+    const metaSyn = (meta.synopsis || '').trim()
+    if (metaSyn && (forceOverwrite || !ep.synopsis || ep.synopsis.trim().length < 20)) {
+      ep.synopsis = metaSyn
+    }
+    const metaThumb = (meta.thumbnailUrl || '').trim()
+    if (
+      metaThumb &&
+      (forceOverwrite || !ep.thumbnailUrl || (seriesCover && ep.thumbnailUrl === seriesCover))
+    ) {
+      ep.thumbnailUrl = metaThumb
+    }
+    const metaDate = (meta.releaseDate || '').trim()
+    if (metaDate && (forceOverwrite || !ep.releaseDate)) {
+      ep.releaseDate = metaDate
+    }
+    if (
+      typeof meta.duration === 'number' &&
+      meta.duration > 0 &&
+      (forceOverwrite || !ep.duration)
+    ) {
+      ep.duration = meta.duration
+    }
+  }
+}
+
+async function runProgressiveMetadataEnrichment(target: AnimeDetailResponse, force = false) {
+  if (!target?.anime?.url) return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const effectiveLang = (language.value || 'en').trim()
+  const sig = `${target.anime.url}|${target.source || ''}|${effectiveLang}`
+  if (!force && sig === lastEnrichedSignature) return
+  lastEnrichedSignature = sig
+
+  const seq = ++metadataEnrichSeq
+  isEnrichingMetadata.value = true
+  try {
+    const res = await api.enrichAnimeMetadata({
+      url: target.anime.url,
+      source: target.source || target.anime.source || '',
+      title: target.anime.originalTitle || target.anime.title || '',
+      lang: effectiveLang,
+      episodeCount: target.anime.episodes?.length || undefined,
+      force,
+    })
+    if (seq !== metadataEnrichSeq) return
+    if (!detail.value || detail.value.anime.url !== target.anime.url) return
+    if (res && res.status === 'ready') {
+      applyMetadataPatch(res)
+      detail.value.metadataEnrichmentStatus = 'ready'
+    } else if (res?.status) {
+      detail.value.metadataEnrichmentStatus = res.status
+    }
+  } catch {
+    /* keep raw source detail gracefully when enrichment endpoint fails or is offline */
+  } finally {
+    if (seq === metadataEnrichSeq) {
+      isEnrichingMetadata.value = false
+    }
+  }
+}
 
 watch(displayTitleMode, (v) => writeDetailPref('animelab_detail_title_mode', v))
 watch(showEpisodeThumbnails, (v) => writeDetailPref('animelab_detail_show_thumbs', v ? '1' : '0'))
@@ -1749,11 +1972,33 @@ watch(
   { deep: true },
 )
 
+watch(
+  detail,
+  (next) => {
+    if (!next) {
+      metadataEnrichSeq++
+      isEnrichingMetadata.value = false
+      return
+    }
+    if (typeof next.metadataAntiSpoiler === 'boolean') {
+      antiSpoilerEnabled.value = next.metadataAntiSpoiler
+      writeDetailPref('animelab_metadata_antispoiler', next.metadataAntiSpoiler ? '1' : '0')
+    }
+    if (next.metadataEnrichmentStatus === 'pending') {
+      void runProgressiveMetadataEnrichment(next, false)
+    }
+  },
+  { immediate: true },
+)
+
 watch(versionFilter, () => selectedEpisodes.value.clear())
 
 function fetchDetail() {
   pendingBatch.value = null
   selectedEpisodes.value.clear()
+  expandedSummaries.value = new Set()
+  revealedSpoilers.value = new Set()
+  lastEnrichedSignature = ''
   versionFilter.value = ''
   epSubtitles.value = {}
   downloadingEpisodes.value.clear()
@@ -1776,12 +2021,19 @@ function openLocalMetadataModal() {
   isLocalMetaModalOpen.value = true
 }
 
-function onLocalMetadataUpdated(updatedDetail: AnimeDetailResponse | null) {
+function onLocalMetadataUpdated(
+  updatedDetail: AnimeDetailResponse | null,
+  enriched?: UniversalMetadataEnrichResponse | null,
+) {
   coverBroken.value = false
   coverUseProxy.value = false
   if (updatedDetail && updatedDetail.anime) {
     animeStore.currentDetail = { ...updatedDetail, success: true }
+  } else if (enriched && enriched.status === 'ready') {
+    applyMetadataPatch(enriched, { overwriteExisting: true })
+    if (detail.value) detail.value.metadataEnrichmentStatus = 'ready'
   } else {
+    lastEnrichedSignature = ''
     fetchDetail()
   }
   void libraryStore.fetchFavorites().catch(() => {})
@@ -2878,12 +3130,123 @@ async function markAll(watched: boolean) {
 .anikku-ep-synopsis {
   margin: 0;
   font-size: 12px;
-  line-height: 1.38;
+  line-height: 1.4;
   color: var(--muted);
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.anikku-ep-synopsis.expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+
+.anikku-ep-synopsis-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.anikku-ep-synopsis-more {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.anikku-ep-synopsis-more:hover {
+  text-decoration: underline;
+}
+
+.anikku-ep-duration {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(6, 10, 20, 0.78);
+  color: #f8fafc;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
+.anikku-ep-thumb.is-spoiler-blur {
+  filter: blur(10px) brightness(0.75);
+  transform: scale(1.08);
+}
+
+.anikku-ep-spoiler-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+}
+
+.anikku-ep-spoiler-blurred {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+  filter: blur(5px);
+  user-select: none;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  opacity: 0.45;
+}
+
+.anikku-ep-spoiler-btn {
+  position: absolute;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.anikku-ep-spoiler-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.anikku-ep-synopsis-skeleton {
+  height: 11px;
+  width: 78%;
+  max-width: 340px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--text) 7%, transparent) 25%,
+    color-mix(in srgb, var(--text) 14%, transparent) 50%,
+    color-mix(in srgb, var(--text) 7%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: epMetaShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes epMetaShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .anikku-ep-footer {

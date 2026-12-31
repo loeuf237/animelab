@@ -627,12 +627,14 @@ export const api = {
   async getAnimeDetail(
     url: string,
     source: string = '',
-    options?: { refresh?: boolean },
+    options?: { refresh?: boolean; lang?: string },
   ): Promise<AnimeDetailResponse> {
     const search = new URLSearchParams()
     search.set('url', url)
     search.set('source', source)
     if (options?.refresh) search.set('refresh', 'true')
+    const effectiveLang = (options?.lang || language.value || '').trim()
+    if (effectiveLang) search.set('lang', effectiveLang)
     return request<AnimeDetailResponse>(`/api/anime/detail?${search.toString()}`)
   },
 
@@ -1856,6 +1858,80 @@ export const api = {
         action,
         candidate: candidate ?? null,
       }),
+    })
+  },
+
+  async enrichAnimeMetadata(params: {
+    url: string
+    source?: string
+    title?: string
+    lang?: string
+    episodeCount?: number
+    force?: boolean
+  }): Promise<import('@/types').UniversalMetadataEnrichResponse> {
+    const search = new URLSearchParams()
+    search.set('url', params.url)
+    if (params.source) search.set('source', params.source)
+    if (params.title) search.set('title', params.title)
+    const langVal = (params.lang || language.value || '').trim()
+    if (langVal) search.set('lang', langVal)
+    if (params.episodeCount && params.episodeCount > 0) {
+      search.set('episodeCount', String(params.episodeCount))
+    }
+    if (params.force) search.set('force', 'true')
+    return request(`/api/anime/metadata/enrich?${search.toString()}`)
+  },
+
+  async searchUniversalMetadata(
+    query: string,
+    season = 1,
+    lang?: string,
+  ): Promise<{
+    success: boolean
+    results: import('@/types').LocalMetadataCandidate[]
+  }> {
+    const search = new URLSearchParams()
+    search.set('q', query)
+    search.set('season', String(season))
+    const langVal = (lang || language.value || '').trim()
+    if (langVal) search.set('lang', langVal)
+    return request(`/api/anime/metadata/search?${search.toString()}`)
+  },
+
+  async overrideUniversalMetadata(payload: {
+    seriesUrl: string
+    source?: string
+    rawTitle?: string
+    action: 'apply' | 'reset' | 'auto'
+    candidate?: import('@/types').LocalMetadataCandidate | null
+    lang?: string
+  }): Promise<import('@/types').UniversalMetadataEnrichResponse> {
+    return request('/api/anime/metadata/override', {
+      method: 'PUT',
+      body: JSON.stringify({
+        seriesUrl: payload.seriesUrl,
+        source: payload.source || '',
+        rawTitle: payload.rawTitle || '',
+        action: payload.action,
+        candidate: payload.candidate ?? null,
+        lang: (payload.lang || language.value || '').trim(),
+      }),
+    })
+  },
+
+  async getMetadataSettings(): Promise<import('@/types').MetadataEnrichmentSettings> {
+    return request('/api/system/metadata-settings')
+  },
+
+  async updateMetadataSettings(patch: {
+    enabled?: boolean
+    tmdbApiKey?: string | null
+    preferredLanguage?: string
+    antiSpoiler?: boolean
+  }): Promise<import('@/types').MetadataEnrichmentSettings> {
+    return request('/api/system/metadata-settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
     })
   },
 }
