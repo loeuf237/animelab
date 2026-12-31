@@ -8,6 +8,7 @@ import logging
 from typing import Optional, Dict, Any
 from urllib.parse import urlparse
 from fastapi import APIRouter, Query, HTTPException
+from pydantic import BaseModel, Field
 from animelab.models.anime import AnimeDetail
 lazy from animelab.security.policy import is_safe_url
 lazy from animelab.services.library.service import equivalent_url_variants, library_service
@@ -307,7 +308,6 @@ async def fetch_enriched_anime_detail(
         return None
 
     detail.source = source
-    detail = await tmdb_service.enrich_anime_detail(detail)
 
     cached_at: Optional[str] = None
     try:
@@ -341,8 +341,11 @@ async def api_anime_detail(
     url: str = Query(..., alias="url"),
     source: str = Query("", alias="source"),
     refresh: bool = Query(False, alias="refresh"),
+    lang: str = Query("", alias="lang"),
 ):
     """Retourne la fiche anime complète avec épisodes et métadonnées en JSON pur."""
+    from animelab.services.metadata.service import hydrate_detail_payload_from_cache
+
     if url.startswith("local://") or source == "local":
         from animelab.services.library.local_metadata import (
             enrich_single_local_series,
@@ -359,7 +362,14 @@ async def api_anime_detail(
             status = (local_detail.get("anime") or {}).get("metadataStatus")
             if status in ("", None, "pending"):
                 schedule_local_enrichment([url])
-        return {"success": True, **local_detail}
+        hydrated = await asyncio.to_thread(
+            hydrate_detail_payload_from_cache,
+            local_detail,
+            series_url=url,
+            source="local",
+            requested_lang=lang,
+        )
+        return {"success": True, **hydrated}
 
     is_seanime, fetch_url, _, fav, snapshot = _resolve_detail_context(url, source)
     if not fetch_url or not fetch_url.startswith(("http://", "https://")):
@@ -380,7 +390,117 @@ async def api_anime_detail(
 
     output = dict(res)
     output.pop("detail_obj", None)
-    return {"success": True, **output}
+    hydrated = await asyncio.to_thread(
+        hydrate_detail_payload_from_cache,
+        output,
+        series_url=fetch_url,
+        source=str(output.get("source") or source),
+        requested_lang=lang,
+    )
+    return {"success": True, **hydrated}
+
+
+class UniversalMetadataOverrideRequest(BaseModel):
+    seriesUrl: str = Field(min_length=4, max_length=1024)
+    source: str = Field(default="", max_length=120)
+    rawTitle: str = Field(default="", max_length=300)
+    action: str = Field(default="apply", max_length=24)
+    candidate: Optional[dict[str, Any]] = None
+    lang: str = Field(default="", max_length=24)
+
+
+@router.get("/api/anime/metadata/enrich")
+async def api_enrich_anime_metadata(
+    url: str = Query(..., alias="url", min_length=4, max_length=1024),
+    source: str = Query("", alias="source", max_length=120),
+    title: str = Query("", alias="title", max_length=300),
+    lang: str = Query("", alias="lang", max_length=24),
+    episode_count: Optional[int] = Query(None, alias="episodeCount", ge=1, le=5000),
+    force: bool = Query(False, alias="force"),
+):
+    """Enrichit de façon non-bloquante les métadonnées série + épisodes pour toute source."""
+    from animelab.services.metadata.service import enrich_series_and_episodes
+    from animelab.services.metadata.store import read_metadata_settings
+
+    raw_title = title.strip()
+    if not raw_title and (url.startswith("local://") or source == "local"):
+        from animelab.services.library.local_scanner import get_local_series_detail
+
+        ld = await asyncio.to_thread(get_local_series_detail, url)
+        if isinstance(ld, dict) and isinstance(ld.get("anime"), dict):
+            raw_title = str(ld["anime"].get("originalTitle") or ld["anime"].get("title") or "")
+            if episode_count is None:
+                episode_count = len(ld["anime"].get("episodes") or []) or None
+
+    res = await enrich_series_and_episodes(
+        url,
+        source=source,
+        raw_title=raw_title,
+        episode_count=episode_count,
+        requested_lang=lang,
+        force=force,
+    )
+    cfg = read_metadata_settings(include_secret=False)
+    return {
+        "success": True,
+        "antiSpoiler": bool(cfg.get("antiSpoiler", False)),
+        **res,
+    }
+
+
+@router.get("/api/anime/metadata/search")
+async def api_search_universal_metadata(
+    q: str = Query(..., min_length=1, max_length=200),
+    season: int = Query(1, ge=1, le=50),
+    lang: str = Query("", max_length=24),
+):
+    """Recherche multi-fournisseurs (AniList, MAL/Jikan, Wikipedia, TMDB, TVMaze) pour toute source."""
+    from animelab.services.metadata.service import search_universal_candidates
+
+    results = await search_universal_candidates(q, season=season, requested_lang=lang)
+    return {"success": True, "results": results}
+
+
+@router.put("/api/anime/metadata/override")
+async def api_override_universal_metadata(body: UniversalMetadataOverrideRequest):
+    """Applique une sélection manuelle, relance l'auto-détection ou désactive l'enrichissement."""
+    from animelab.services.metadata.service import (
+        apply_universal_metadata_override,
+        hydrate_detail_payload_from_cache,
+    )
+
+    if body.action not in {"apply", "reset", "auto"}:
+        raise HTTPException(status_code=400, detail="Unsupported metadata action.")
+
+    try:
+        res = await apply_universal_metadata_override(
+            body.seriesUrl,
+            source=body.source,
+            raw_title=body.rawTitle,
+            action=body.action,
+            candidate=body.candidate,
+            requested_lang=body.lang,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    detail_payload = None
+    if body.seriesUrl.startswith("local://") or body.source == "local":
+        from animelab.services.library.local_scanner import get_local_series_detail
+
+        ld = await asyncio.to_thread(get_local_series_detail, body.seriesUrl)
+        if ld:
+            detail_payload = await asyncio.to_thread(
+                hydrate_detail_payload_from_cache,
+                ld,
+                series_url=body.seriesUrl,
+                source="local",
+                requested_lang=body.lang,
+            )
+
+    return {"success": True, **res, "detail": detail_payload}
 
 def _build_home_local_snapshot() -> Dict[str, Any]:
     """Assemble local SQLite & in-memory home state without any remote network I/O."""

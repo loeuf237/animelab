@@ -14,6 +14,12 @@ ALLOWED_SCRAPING_DOMAINS = {
     "api.themoviedb.org",
     "image.tmdb.org",
     "themoviedb.org",
+    "artworks.thetvdb.com",
+    "media.kitsu.app",
+    "static.tvmaze.com",
+    "upload.wikimedia.org",
+    "s4.anilist.co",
+    "cdn.myanimelist.net",
 }
 
 

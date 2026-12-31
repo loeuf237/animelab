@@ -10,15 +10,25 @@
         class="meta-modal-card glass-panel"
         role="dialog"
         aria-modal="true"
-        :aria-label="$t('ui.local_meta_identify_title')"
+        :aria-label="
+          isLocalSeries
+            ? $t('ui.local_meta_identify_title')
+            : $t('ui.metadata_identify_universal_title')
+        "
         @click.stop
       >
         <header class="meta-modal-head">
           <div class="meta-modal-title-wrap">
             <Sparkles :size="18" aria-hidden="true" />
             <div>
-              <h3>{{ $t('ui.local_meta_identify_title') }}</h3>
-              <p v-if="originalTitle" class="meta-modal-folder-sub">
+              <h3>
+                {{
+                  isLocalSeries
+                    ? $t('ui.local_meta_identify_title')
+                    : $t('ui.metadata_identify_universal_title')
+                }}
+              </h3>
+              <p v-if="isLocalSeries && originalTitle" class="meta-modal-folder-sub">
                 {{ $t('ui.local_meta_folder_label') }} {{ originalTitle }}
               </p>
             </div>
@@ -72,7 +82,11 @@
             @click="applyAction('reset')"
           >
             <RotateCcw :size="14" aria-hidden="true" />
-            <span>{{ $t('ui.local_meta_reset_generic') }}</span>
+            <span>{{
+              isLocalSeries
+                ? $t('ui.local_meta_reset_generic')
+                : $t('ui.metadata_disable_for_series')
+            }}</span>
           </button>
         </div>
 
@@ -128,26 +142,39 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { RefreshCw, RotateCcw, Search, Sparkles, X } from 'lucide-vue-next'
 import { api } from '@/api/client'
+import { language } from '@/utils/locale'
 import { proxyImageUrl } from '@/utils/media'
 import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
-import type { AnimeDetailResponse, LocalMetadataCandidate } from '@/types'
+import type {
+  AnimeDetailResponse,
+  LocalMetadataCandidate,
+  UniversalMetadataEnrichResponse,
+} from '@/types'
 
 const props = defineProps<{
   open: boolean
   seriesUrl: string
+  source?: string
   currentTitle: string
   originalTitle?: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'updated', detail: AnimeDetailResponse | null): void
+  (
+    e: 'updated',
+    detail: AnimeDetailResponse | null,
+    enriched?: UniversalMetadataEnrichResponse | null,
+  ): void
 }>()
 
 const searchInput = ref<HTMLInputElement | null>(null)
+const isLocalSeries = computed(
+  () => props.source === 'local' || props.seriesUrl.startsWith('local://'),
+)
 const query = ref('')
 const results = ref<LocalMetadataCandidate[]>([])
 const searching = ref(false)
@@ -176,7 +203,10 @@ async function runSearch() {
   searching.value = true
   errorMsg.value = ''
   try {
-    const res = await api.searchLocalMetadata(q)
+    const isLocal = props.source === 'local' || props.seriesUrl.startsWith('local://')
+    const res = isLocal
+      ? await api.searchLocalMetadata(q)
+      : await api.searchUniversalMetadata(q, 1, language.value)
     results.value = Array.isArray(res.results) ? res.results : []
     searched.value = true
   } catch (err) {
@@ -191,8 +221,31 @@ async function applyCandidate(cand: LocalMetadataCandidate) {
   applying.value = true
   errorMsg.value = ''
   try {
-    const res = await api.updateLocalMetadata(props.seriesUrl, 'apply', cand)
-    emit('updated', res.detail ?? null)
+    const isLocal = props.source === 'local' || props.seriesUrl.startsWith('local://')
+    if (isLocal) {
+      const res = await api.updateLocalMetadata(props.seriesUrl, 'apply', cand)
+      const enriched = await api
+        .overrideUniversalMetadata({
+          seriesUrl: props.seriesUrl,
+          source: 'local',
+          rawTitle: props.originalTitle || props.currentTitle,
+          action: 'apply',
+          candidate: cand,
+          lang: language.value,
+        })
+        .catch(() => null)
+      emit('updated', enriched?.detail ?? res.detail ?? null, enriched)
+    } else {
+      const enriched = await api.overrideUniversalMetadata({
+        seriesUrl: props.seriesUrl,
+        source: props.source || '',
+        rawTitle: props.originalTitle || props.currentTitle,
+        action: 'apply',
+        candidate: cand,
+        lang: language.value,
+      })
+      emit('updated', enriched.detail ?? null, enriched)
+    }
     emit('close')
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Update failed'
@@ -206,8 +259,31 @@ async function applyAction(action: 'reset' | 'auto') {
   applying.value = true
   errorMsg.value = ''
   try {
-    const res = await api.updateLocalMetadata(props.seriesUrl, action, null)
-    emit('updated', res.detail ?? null)
+    const isLocal = props.source === 'local' || props.seriesUrl.startsWith('local://')
+    if (isLocal) {
+      const res = await api.updateLocalMetadata(props.seriesUrl, action, null)
+      const enriched = await api
+        .overrideUniversalMetadata({
+          seriesUrl: props.seriesUrl,
+          source: 'local',
+          rawTitle: props.originalTitle || props.currentTitle,
+          action,
+          candidate: null,
+          lang: language.value,
+        })
+        .catch(() => null)
+      emit('updated', enriched?.detail ?? res.detail ?? null, enriched)
+    } else {
+      const enriched = await api.overrideUniversalMetadata({
+        seriesUrl: props.seriesUrl,
+        source: props.source || '',
+        rawTitle: props.originalTitle || props.currentTitle,
+        action,
+        candidate: null,
+        lang: language.value,
+      })
+      emit('updated', enriched.detail ?? null, enriched)
+    }
     emit('close')
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Update failed'

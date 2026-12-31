@@ -18,6 +18,8 @@ class Episode(BaseModel):
     version: str = "VOSTFR"
     synopsis: Optional[str] = None
     thumbnailUrl: Optional[str] = None
+    releaseDate: Optional[str] = None
+    duration: Optional[int] = None
     nativeMetadata: dict[str, Any] = Field(default_factory=dict)
 
 class AnimeResult(BaseModel):
@@ -47,6 +49,9 @@ class AnimeDetail(BaseModel):
     source: str = ""
     tmdbId: Optional[int] = None
     releaseDate: Optional[str] = None
+    score: Optional[float] = None
+    metadataProvider: Optional[str] = None
+    metadataStatus: Optional[str] = None
     relatedAnime: List[AnimeResult] = Field(default_factory=list)
     relatedSeasons: List[AnimeResult] = Field(default_factory=list)
     nativeMetadata: dict[str, Any] = Field(default_factory=dict)

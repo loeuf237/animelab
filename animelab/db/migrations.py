@@ -324,6 +324,38 @@ def anime_detail_cache(conn):
     AnimeDetailSnapshot.__table__.create(bind=conn, checkfirst=True)
 
 
+def universal_metadata_cache(conn):
+    conn.exec_driver_sql("""
+        CREATE TABLE IF NOT EXISTS series_metadata_links (
+            series_url TEXT PRIMARY KEY,
+            source TEXT NOT NULL DEFAULT '',
+            raw_title TEXT NOT NULL DEFAULT '',
+            canonical_key TEXT NOT NULL DEFAULT '',
+            season_number INTEGER NOT NULL DEFAULT 1,
+            manual_override INTEGER NOT NULL DEFAULT 0,
+            disabled INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        )
+    """)
+    conn.exec_driver_sql("""
+        CREATE TABLE IF NOT EXISTS canonical_metadata_cache (
+            canonical_key TEXT NOT NULL,
+            locale TEXT NOT NULL,
+            matcher_version INTEGER NOT NULL DEFAULT 1,
+            provider TEXT NOT NULL DEFAULT '',
+            series_json TEXT NOT NULL DEFAULT '{}',
+            episodes_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            PRIMARY KEY (canonical_key, locale)
+        )
+    """)
+    conn.exec_driver_sql(
+        'CREATE INDEX IF NOT EXISTS idx_series_metadata_links_canonical '
+        'ON series_metadata_links(canonical_key)'
+    )
+
+
 MIGRATIONS = (
     Migration(1, 'core_tables', bootstrap),
     Migration(2, 'download_identity_and_verification', download_identity),
@@ -341,6 +373,7 @@ MIGRATIONS = (
     Migration(14, 'startup_appearance_and_update_preferences', startup_preferences),
     Migration(15, 'seanime_extensions', seanime_extensions),
     Migration(16, 'anime_detail_cache', anime_detail_cache),
+    Migration(17, 'universal_metadata_cache', universal_metadata_cache),
 )
 
 

@@ -24,6 +24,14 @@ class TmdbService:
 
     @property
     def api_key(self) -> str:
+        try:
+            from animelab.services.metadata.store import get_effective_tmdb_api_key
+
+            key = get_effective_tmdb_api_key()
+            if key:
+                return key
+        except Exception:
+            pass
         return settings.TMDB_API_KEY
 
     @property
@@ -80,17 +88,23 @@ class TmdbService:
         matches = sum(1 for w in w1 if any(w == cw for cw in w2))
         return int((matches / max(len(w1), len(w2))) * 70)
 
-    async def search_anime(self, title: str, client: Any) -> Optional[Dict[str, Any]]:
+    async def search_anime(
+        self, title: str, client: Any, *, language: str = "fr-FR"
+    ) -> Optional[Dict[str, Any]]:
         """Recherche l'anime sur TMDB."""
         clean = self.sanitize_title(title)
         if not clean:
             return None
 
-        cache_key = f"search:{clean.lower()}"
+        lang = (language or "fr-FR").strip()
+        cache_key = f"search:{lang}:{clean.lower()}"
         if cache_key in self._cache:
             return self._cache[cache_key]
 
-        url = f"{TMDB_BASE_URL}/search/multi?api_key={self.api_key}&query={quote_plus(clean)}&language=fr-FR"
+        url = (
+            f"{TMDB_BASE_URL}/search/multi?api_key={self.api_key}"
+            f"&query={quote_plus(clean)}&language={quote_plus(lang)}"
+        )
         try:
             resp = await client.get(url, timeout=3.5)
             if resp.status_code != 200:
