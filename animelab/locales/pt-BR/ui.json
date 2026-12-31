@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "O player nativo Media3 usa decodificação por hardware, gestos de 120 Hz (brilho, volume, busca) e Picture-in-Picture do Android.",
   "android_player_native_media3": "Player nativo (Media3 · 120 Hz, recomendado)",
   "android_player_web_builtin": "Player Web (WebView)",
-  "android_player_mode_saved": "Preferência do player Android salva."
+  "android_player_mode_saved": "Preferência do player Android salva.",
+  "player_skip_outro": "Pular encerramento",
+  "player_skip_recap": "Pular resumo"
 }

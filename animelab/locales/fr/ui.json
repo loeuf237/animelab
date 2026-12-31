@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "Le lecteur natif Media3 utilise le décodage matériel, les gestes 120 Hz (luminosité, volume, recherche) et le PiP Android.",
   "android_player_native_media3": "Lecteur natif (Media3 · 120 Hz, recommandé)",
   "android_player_web_builtin": "Lecteur Web (WebView)",
-  "android_player_mode_saved": "Préférence du lecteur Android enregistrée."
+  "android_player_mode_saved": "Préférence du lecteur Android enregistrée.",
+  "player_skip_outro": "Passer l'outro",
+  "player_skip_recap": "Passer le récap"
 }

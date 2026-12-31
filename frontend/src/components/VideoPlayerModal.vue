@@ -395,6 +395,18 @@
           {{ hudMessage }}
         </div>
 
+        <!-- Contextual MKV Chapter Skip Intro / Skip Outro Pill (#50) -->
+        <button
+          v-if="activeSkipChapter && !playerStore.isLoading && !playerStore.error"
+          type="button"
+          class="chapter-skip-pill"
+          data-testid="player-contextual-skip-btn"
+          @click.stop="skipActiveChapter"
+        >
+          <FastForward :size="15" aria-hidden="true" />
+          <span>{{ activeSkipChapterLabel }}</span>
+        </button>
+
         <!-- Auto-Play Next Episode Countdown (#50) -->
         <PlayerNextOverlay
           :visible="nextCountdownActive && Boolean(playerStore.nextEpisode)"
@@ -426,6 +438,7 @@
           :is-fullscreen="isFullscreen"
           :aspect-mode="uxPrefs.aspectMode"
           :show-remaining-time="uxPrefs.showRemainingTime"
+          :chapters="playerStore.chapters"
           @toggle-play="togglePlayPause"
           @seek-to="seekTo"
           @seek-delta="seekBy"
@@ -587,6 +600,8 @@ import {
   SUBTITLE_BG_OPACITIES,
   SUBTITLE_SCALES,
   clampSeekTime,
+  findActiveSkipChapter,
+  formatPlayerTime,
   isPlayerShortcutEditableTarget,
   readPlayerUxPreferences,
   subtitleScaleToEm,
@@ -783,7 +798,29 @@ function seekBy(delta: number, showRippleSide?: 'left' | 'right') {
   bumpControlsVisibility()
 }
 
+const activeSkipChapter = computed(() =>
+  findActiveSkipChapter(playerStore.chapters, currentTime.value),
+)
+
+const activeSkipChapterLabel = computed(() => {
+  const kind = activeSkipChapter.value?.kind
+  if (kind === 'outro') return tUi('ui.player_skip_outro')
+  if (kind === 'recap') return tUi('ui.player_skip_recap')
+  return tUi('ui.player_skip_intro')
+})
+
+function skipActiveChapter() {
+  const chapter = activeSkipChapter.value
+  if (!chapter) return
+  seekTo(chapter.endSeconds)
+  showHud(`${activeSkipChapterLabel.value} · ${formatPlayerTime(chapter.endSeconds)}`)
+}
+
 function skipIntro() {
+  if (activeSkipChapter.value) {
+    skipActiveChapter()
+    return
+  }
   seekBy(uxPrefs.skipIntroSeconds)
 }
 
@@ -2419,5 +2456,34 @@ onUnmounted(() => {
     padding: 4px 12px;
     font-size: 13px;
   }
+}
+
+.chapter-skip-pill {
+  position: absolute;
+  right: 18px;
+  bottom: 78px;
+  z-index: 24;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 211, 220, 0.72);
+  background: rgba(11, 24, 29, 0.9);
+  color: #e2f6f9;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 0.14s ease,
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.chapter-skip-pill:hover {
+  background: rgba(18, 44, 52, 0.96);
+  border-color: var(--accent, #80d3dc);
+  transform: translateY(-1px);
 }
 </style>

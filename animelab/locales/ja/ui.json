@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "ネイティブMedia3プレーヤーはハードウェアデコード、120 Hzジェスチャー（明るさ・音量・シーク）、Android PiPに対応します。",
   "android_player_native_media3": "ネイティブプレーヤー（Media3 · 120 Hz・推奨）",
   "android_player_web_builtin": "Webプレーヤー（WebView）",
-  "android_player_mode_saved": "Androidプレーヤー設定を保存しました。"
+  "android_player_mode_saved": "Androidプレーヤー設定を保存しました。",
+  "player_skip_outro": "エンディングをスキップ",
+  "player_skip_recap": "あらすじをスキップ"
 }

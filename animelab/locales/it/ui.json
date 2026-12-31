@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "Il lettore nativo Media3 usa la decodifica hardware, gesti a 120 Hz (luminosità, volume, ricerca) e Picture-in-Picture Android.",
   "android_player_native_media3": "Lettore nativo (Media3 · 120 Hz, consigliato)",
   "android_player_web_builtin": "Lettore Web (WebView)",
-  "android_player_mode_saved": "Preferenza del lettore Android salvata."
+  "android_player_mode_saved": "Preferenza del lettore Android salvata.",
+  "player_skip_outro": "Salta sigla finale",
+  "player_skip_recap": "Salta riassunto"
 }

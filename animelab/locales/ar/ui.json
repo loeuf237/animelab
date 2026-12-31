@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "يستخدم مشغّل Media3 الأصلي فك التشفير بالعتاد وإيماءات 120 هرتز (السطوع والصوت والتنقل) وصورة داخل صورة في أندرويد.",
   "android_player_native_media3": "مشغّل أصلي (Media3 · 120 Hz، موصى به)",
   "android_player_web_builtin": "مشغّل الويب (WebView)",
-  "android_player_mode_saved": "تم حفظ تفضيل مشغّل أندرويد."
+  "android_player_mode_saved": "تم حفظ تفضيل مشغّل أندرويد.",
+  "player_skip_outro": "تخطي النهاية",
+  "player_skip_recap": "تخطي الملخص"
 }

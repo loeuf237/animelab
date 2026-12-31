@@ -129,3 +129,36 @@ export function subtitleScaleToEm(scale: SubtitleScale): string {
       return '1.05em'
   }
 }
+
+export function findChapterAtTime(
+  chapters: readonly MediaChapter[] | null | undefined,
+  currentTime: number,
+): MediaChapter | null {
+  if (!Array.isArray(chapters) || !chapters.length || !Number.isFinite(currentTime)) return null
+  return (
+    chapters.find(
+      (ch) =>
+        Number.isFinite(ch.startSeconds) &&
+        Number.isFinite(ch.endSeconds) &&
+        currentTime >= ch.startSeconds &&
+        currentTime < ch.endSeconds,
+    ) ?? null
+  )
+}
+
+export function findActiveSkipChapter(
+  chapters: readonly MediaChapter[] | null | undefined,
+  currentTime: number,
+): MediaChapter | null {
+  if (!Array.isArray(chapters) || !chapters.length || !Number.isFinite(currentTime)) return null
+  return (
+    chapters.find(
+      (ch) =>
+        (ch.kind === 'intro' || ch.kind === 'outro' || ch.kind === 'recap') &&
+        Number.isFinite(ch.startSeconds) &&
+        Number.isFinite(ch.endSeconds) &&
+        currentTime >= ch.startSeconds &&
+        currentTime < ch.endSeconds - 1,
+    ) ?? null
+  )
+}

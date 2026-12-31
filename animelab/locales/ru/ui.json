@@ -1142,5 +1142,7 @@
   "android_integrated_player_desc": "Нативный плеер Media3 использует аппаратное декодирование, жесты 120 Гц (яркость, громкость, перемотка) и Android PiP.",
   "android_player_native_media3": "Нативный плеер (Media3 · 120 Гц, рекомендуется)",
   "android_player_web_builtin": "Веб-плеер (WebView)",
-  "android_player_mode_saved": "Настройка плеера Android сохранена."
+  "android_player_mode_saved": "Настройка плеера Android сохранена.",
+  "player_skip_outro": "Пропустить эндинг",
+  "player_skip_recap": "Пропустить краткий пересказ"
 }

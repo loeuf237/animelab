@@ -595,6 +595,66 @@ def _normalize_media_target(file_or_target: Path | dict[str, Any]) -> Optional[d
     }
 
 
+_CHAPTER_INTRO_RE = re.compile(
+    r"(?:^|[\s\-_:\[\(])(?:op(?:\s*\d+)?|opening(?:\s*\d+)?|intro(?:duction)?|générique(?:\s+de\s+début)?|avant[- ]propos|title\s*sequence)(?:$|[\s\-_:\]\)])",
+    re.IGNORECASE,
+)
+_CHAPTER_OUTRO_RE = re.compile(
+    r"(?:^|[\s\-_:\[\(])(?:ed(?:\s*\d+)?|ending(?:\s*\d+)?|outro|credits?|crédits?|générique\s+de\s+fin)(?:$|[\s\-_:\]\)])",
+    re.IGNORECASE,
+)
+_CHAPTER_RECAP_RE = re.compile(
+    r"(?:^|[\s\-_:\[\(])(?:recap|récap|résumé|previously\s+on)(?:$|[\s\-_:\]\)])",
+    re.IGNORECASE,
+)
+_CHAPTER_PREVIEW_RE = re.compile(
+    r"(?:^|[\s\-_:\[\(])(?:preview|next\s+episode|aperçu|prochain\s+épisode)(?:$|[\s\-_:\]\)])",
+    re.IGNORECASE,
+)
+
+
+def _classify_media_chapter(title: str) -> Literal["intro", "outro", "recap", "preview", "chapter"]:
+    cleaned = (title or "").strip()
+    if not cleaned:
+        return "chapter"
+    if _CHAPTER_OUTRO_RE.search(cleaned):
+        return "outro"
+    if _CHAPTER_INTRO_RE.search(cleaned):
+        return "intro"
+    if _CHAPTER_RECAP_RE.search(cleaned):
+        return "recap"
+    if _CHAPTER_PREVIEW_RE.search(cleaned):
+        return "preview"
+    return "chapter"
+
+
+def _annotate_media_chapters(raw_chapters: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_chapters, list):
+        return []
+    annotated: list[dict[str, Any]] = []
+    for item in raw_chapters:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start_s = float(item.get("startSeconds", 0))
+            end_s = float(item.get("endSeconds", 0))
+        except (TypeError, ValueError):
+            continue
+        if not (0 <= start_s < end_s):
+            continue
+        title = str(item.get("title") or "").strip()
+        kind = item.get("kind")
+        if kind not in ("intro", "outro", "recap", "preview", "chapter"):
+            kind = _classify_media_chapter(title)
+        annotated.append({
+            "startSeconds": round(start_s, 3),
+            "endSeconds": round(end_s, 3),
+            "title": title,
+            "kind": kind,
+        })
+    return annotated
+
+
 def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str, Any]:
     """Inspect embedded audio & text subtitle streams of a local or SAF-exported MKV/MP4 via ffprobe (cached)."""
     target = _normalize_media_target(file_or_target)
@@ -733,6 +793,7 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
             "startSeconds": round(start_s, 3),
             "endSeconds": round(end_s, 3),
             "title": c_title,
+            "kind": _classify_media_chapter(c_title),
         })
 
     result = {
@@ -1031,6 +1092,7 @@ async def resolve_stream(
             "title": f"{animeName} - Épisode {episodeNumber}",
             "subtitles": subtitles,
             "audioTracks": audio_tracks,
+            "chapters": _annotate_media_chapters(probed.get("chapters")),
             "serverType": "Disque dur (Local)",
             "selectedQuality": "Original (Local)",
             "qualities": {},
@@ -1463,13 +1525,14 @@ async def get_local_media_tracks(task_id: str):
     """Return embedded audio tracks, container type, and subtitles (sidecar + embedded) for a local task."""
     task = _resolve_local_media_record(task_id)
     if not task:
-        return {"container": "", "audioTracks": [], "subtitles": []}
+        return {"container": "", "audioTracks": [], "subtitles": [], "chapters": []}
     subtitles = await get_subtitles_list(task_id)
     media_target = _local_task_media_target(task)
     probed = await asyncio.to_thread(_probe_local_media_tracks, media_target) if media_target else {
         "container": "",
         "audioTracks": [],
         "embeddedSubtitles": [],
+        "chapters": [],
     }
     audio_tracks = [
         {
@@ -1482,6 +1545,7 @@ async def get_local_media_tracks(task_id: str):
         "container": probed.get("container") or "",
         "audioTracks": audio_tracks,
         "subtitles": subtitles,
+        "chapters": _annotate_media_chapters(probed.get("chapters")),
     }
 
 

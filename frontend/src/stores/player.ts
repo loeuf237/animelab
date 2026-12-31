@@ -16,7 +16,11 @@ import {
   openNativeAndroidPlayer,
   waitForAndroidEngine,
 } from '@/utils/platform'
-import { readAndroidPlayerMode, readPlayerUxPreferences } from '@/utils/playerPreferences'
+import {
+  readAndroidPlayerMode,
+  readPlayerUxPreferences,
+  type MediaChapter,
+} from '@/utils/playerPreferences'
 import type { Episode, LocalAudioTrack, SubtitleTrack, SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
 
@@ -217,6 +221,7 @@ export const usePlayerStore = defineStore('player', () => {
   const progressNotice = ref('')
   const audioTracks = ref<PlaybackTrack[]>([])
   const selectedAudio = ref<string | null>(null)
+  const chapters = ref<MediaChapter[]>([])
   const container = ref<string | null>(null)
   const playbackRate = ref(1.0)
   let clock: { positionSeconds: number; durationSeconds: number } | null = null
@@ -301,6 +306,7 @@ export const usePlayerStore = defineStore('player', () => {
     progressNotice.value = ''
     audioTracks.value = []
     selectedAudio.value = null
+    chapters.value = []
     container.value = null
     activeResumeKey = buildResumeCacheKey(body)
     const applyOfflineResumeFallback = () => {
@@ -398,6 +404,12 @@ export const usePlayerStore = defineStore('player', () => {
         srclang: sub.srclang || '',
         selected: selectedSubtitle.value === sub.src,
       })),
+      chapters: chapters.value.map((ch) => ({
+        startSeconds: ch.startSeconds,
+        endSeconds: ch.endSeconds,
+        title: ch.title || '',
+        kind: ch.kind || 'chapter',
+      })),
     }
     const res = openNativeAndroidPlayer(payload)
     if (res?.launched) {
@@ -490,6 +502,7 @@ export const usePlayerStore = defineStore('player', () => {
       const finalUrl = res.streamUrl || res.videoUrl
       if (res && finalUrl) {
         container.value = res.container || null
+        chapters.value = Array.isArray(res.chapters) ? res.chapters : []
         const downloaded = Boolean(res.isDownloaded)
         const mappedLocalAudio = downloaded ? mapLocalAudioTracks(res.audioTracks) : []
         let resolvedUrl = finalUrl
@@ -640,6 +653,7 @@ export const usePlayerStore = defineStore('player', () => {
     container.value = null
     audioTracks.value = []
     selectedAudio.value = null
+    chapters.value = []
   }
 
   async function loadLocalEpisode(episode: Episode, request: number) {
@@ -679,6 +693,7 @@ export const usePlayerStore = defineStore('player', () => {
         if (request !== requestVersion) return
         container.value = media.container || null
         subtitles.value = media.subtitles || []
+        chapters.value = Array.isArray(media.chapters) ? media.chapters : []
         const mappedAudio = mapLocalAudioTracks(media.audioTracks)
         if (mappedAudio.length > 0) {
           audioTracks.value = mappedAudio
@@ -1027,6 +1042,7 @@ export const usePlayerStore = defineStore('player', () => {
     progressNotice,
     audioTracks,
     selectedAudio,
+    chapters,
     container,
     playbackRate,
     recordTime,
