@@ -14,6 +14,31 @@
 
     <!-- Main Content Area -->
     <main :inert="isPaletteOpen" id="main-content" class="main-content" tabindex="-1">
+      <div
+        v-if="startup.engineStarting"
+        class="engine-boot-banner"
+        role="status"
+        data-testid="engine-boot-banner"
+      >
+        <span class="engine-boot-dot" aria-hidden="true"></span>
+        <div class="engine-boot-copy">
+          <strong>{{ $t('ui.starting_the_engine') }}</strong>
+          <span>{{ $t('ui.the_local_engine_is_starting_in_the_background') }}</span>
+        </div>
+      </div>
+      <div
+        v-else-if="startup.error && !startup.snapshot"
+        class="engine-boot-banner engine-boot-error"
+        role="alert"
+        data-testid="engine-boot-error"
+      >
+        <div class="engine-boot-copy">
+          <strong>{{ startup.error }}</strong>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" @click="startup.initialize()">
+          {{ $t('ui.retry') }}
+        </button>
+      </div>
       <router-view v-slot="{ Component }">
         <transition name="fade" mode="out-in">
           <KeepAlive include="HomeView,SourcesView,LibraryView,DownloadsView" :max="4">
@@ -118,9 +143,13 @@ function clearScheduledStartupWork() {
 }
 
 watch(
-  () => startup.screen,
-  async (screen) => {
-    if (screen === 'app') {
+  [
+    () => startup.screen,
+    () => startup.engineStarting,
+    () => Boolean(startup.error && !startup.snapshot),
+  ],
+  async ([screen, booting, blockedByError]) => {
+    if (screen === 'app' && !booting && !blockedByError) {
       clearScheduledStartupWork()
       cancelSecondaryBoot = scheduleIdle(() => {
         downloadStore.startSSE()
@@ -149,9 +178,11 @@ watch(
           )
         }
       }
-    } else {
+    } else if (screen !== 'app') {
       clearScheduledStartupWork()
       downloadStore.stopSSE()
+    } else {
+      clearScheduledStartupWork()
     }
   },
   { immediate: true },
@@ -268,5 +299,59 @@ onUnmounted(() => {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+.engine-boot-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--surface-2, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.engine-boot-banner.engine-boot-error {
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.engine-boot-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent, #38bdf8);
+  animation: engineBootPulse 1.2s ease-in-out infinite;
+}
+
+.engine-boot-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.engine-boot-copy span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+@keyframes engineBootPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
 }
 </style>

@@ -33,6 +33,9 @@ const storeUrl = moduleUrl(
     '@/utils/episodes': inline(
       'export const episodeKey=e=>JSON.stringify([e.number,e.version,e.playerUrl]);',
     ),
+    '@/utils/platform': inline(
+      'export const platformRuntime={value:"desktop"}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{};',
+    ),
   },
 )
 const { usePlayerStore } = await import(storeUrl)

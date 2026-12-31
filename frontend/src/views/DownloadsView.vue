@@ -1364,6 +1364,7 @@ import OutputTracksDialog from '@/components/OutputTracksDialog.vue'
 import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
+import { isAndroidEngineBooting, waitForAndroidEngine } from '@/utils/platform'
 import { usePlayerStore } from '@/stores/player'
 import { useNotifications } from '@/stores/notifications'
 import { useVerificationStore } from '@/stores/verification'
@@ -1611,6 +1612,10 @@ async function performAction(action: () => Promise<unknown>) {
 }
 
 onMounted(async () => {
+  if (isAndroidEngineBooting()) {
+    const engine = await waitForAndroidEngine()
+    if (!engine.ready) return
+  }
   void playerStore.loadExternalPlayerConfig(true)
   void verification.refresh()
   api

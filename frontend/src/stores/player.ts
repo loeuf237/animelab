@@ -10,8 +10,57 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
 import { episodeKey } from '@/utils/episodes'
+import { isAndroidEngineBooting, waitForAndroidEngine } from '@/utils/platform'
 import type { Episode, LocalAudioTrack, SubtitleTrack, SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
+
+const LOCAL_RESUME_CACHE_KEY = 'animelab_local_resume_v1'
+
+interface CachedResumeEntry {
+  positionSeconds: number
+  durationSeconds: number
+  ended: boolean
+  updatedAt: number
+}
+
+function readLocalResumeCache(): Record<string, CachedResumeEntry> {
+  try {
+    const raw = globalThis.localStorage?.getItem(LOCAL_RESUME_CACHE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, CachedResumeEntry>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalResumeEntry(key: string, entry: CachedResumeEntry): void {
+  if (!key) return
+  try {
+    const map = readLocalResumeCache()
+    delete map[key]
+    map[key] = entry
+    const keys = Object.keys(map)
+    if (keys.length > 100) {
+      for (const old of keys.slice(0, keys.length - 100)) {
+        delete map[old]
+      }
+    }
+    globalThis.localStorage?.setItem(LOCAL_RESUME_CACHE_KEY, JSON.stringify(map))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function buildResumeCacheKey(body: PlaybackOpen): string {
+  if (body.taskId) return `task:${body.taskId}`
+  if (body.animeUrl && body.episodeNumber != null) {
+    return `ep:${body.source || ''}:${body.animeUrl}:${body.episodeNumber}:${normalizeEpisodeVersion(body.version)}`
+  }
+  return ''
+}
 
 export function mapLocalAudioTracks(raw?: LocalAudioTrack[] | null): PlaybackTrack[] {
   if (!Array.isArray(raw)) return []
@@ -141,6 +190,7 @@ export const usePlayerStore = defineStore('player', () => {
   const container = ref<string | null>(null)
   const playbackRate = ref(1.0)
   let clock: { positionSeconds: number; durationSeconds: number } | null = null
+  let activeResumeKey = ''
   let lastSave = -Infinity,
     sequence = 0,
     lastFingerprint = ''
@@ -151,6 +201,14 @@ export const usePlayerStore = defineStore('player', () => {
     clock = {
       positionSeconds: Math.min(position, duration, 604800),
       durationSeconds: Math.min(duration, 604800),
+    }
+    if (activeResumeKey) {
+      writeLocalResumeEntry(activeResumeKey, {
+        positionSeconds: clock.positionSeconds,
+        durationSeconds: clock.durationSeconds,
+        ended: false,
+        updatedAt: Date.now(),
+      })
     }
   }
   function selection() {
@@ -163,6 +221,14 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
   function savePlayback(final = false, ended = false): Promise<void> {
+    if (clock && activeResumeKey) {
+      writeLocalResumeEntry(activeResumeKey, {
+        positionSeconds: ended ? 0 : clock.positionSeconds,
+        durationSeconds: clock.durationSeconds,
+        ended,
+        updatedAt: Date.now(),
+      })
+    }
     const session = playback.value
     if (!session || !clock || !api.savePlaybackCheckpoint) return Promise.resolve()
     const fingerprint = JSON.stringify([session.sessionId, clock, selection(), ended])
@@ -206,20 +272,42 @@ export const usePlayerStore = defineStore('player', () => {
     audioTracks.value = []
     selectedAudio.value = null
     container.value = null
-    if (!api.openPlaybackSession) return
+    activeResumeKey = buildResumeCacheKey(body)
+    const applyOfflineResumeFallback = () => {
+      if (!activeResumeKey) return false
+      const cached = readLocalResumeCache()[activeResumeKey]
+      if (cached && !cached.ended && cached.positionSeconds > 0) {
+        resumePosition.value = cached.positionSeconds
+        return true
+      }
+      return false
+    }
+    if (!api.openPlaybackSession) {
+      applyOfflineResumeFallback()
+      return
+    }
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 2000)
     try {
       const result = await api.openPlaybackSession(body, controller.signal)
       if (request !== requestVersion) return
       playback.value = result
-      resumePosition.value = result.positionSeconds
+      const cached = activeResumeKey ? readLocalResumeCache()[activeResumeKey] : undefined
+      resumePosition.value =
+        result.positionSeconds && result.positionSeconds > 0
+          ? result.positionSeconds
+          : cached && !cached.ended && cached.positionSeconds > 0
+            ? cached.positionSeconds
+            : result.positionSeconds
       selectedQuality.value = result.selection.quality
       selectedServer.value = result.selection.server
       selectedAudio.value = result.selection.audio
     } catch {
-      if (request === requestVersion)
-        progressNotice.value = 'La reprise de lecture est momentanément indisponible.'
+      if (request === requestVersion) {
+        if (!applyOfflineResumeFallback()) {
+          progressNotice.value = 'La reprise de lecture est momentanément indisponible.'
+        }
+      }
     } finally {
       clearTimeout(timer)
     }
@@ -636,6 +724,10 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function loadExternalPlayerConfig(force = false) {
     if ((!force && externalPlayer.value) || !api.getExternalPlayerSettings) return
+    if (isAndroidEngineBooting()) {
+      const engine = await waitForAndroidEngine()
+      if (!engine.ready) return
+    }
     try {
       externalPlayer.value = await api.getExternalPlayerSettings()
     } catch {

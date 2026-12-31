@@ -1,7 +1,55 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
+import { isAndroidEngineBooting, waitForAndroidEngine } from '@/utils/platform'
 import type { DownloadTask, DownloadStats, OutputProfile } from '@/types'
+
+const DOWNLOADS_SNAPSHOT_KEY = 'animelab_downloads_snapshot_v1'
+const MAX_CACHED_DOWNLOAD_TASKS = 250
+
+function readCachedDownloadTasks(): DownloadTask[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(DOWNLOADS_SNAPSHOT_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.map((item) => ({
+      ...normalizeTask(item),
+      downloadSpeed: 0,
+    }))
+  } catch {
+    return []
+  }
+}
+
+function writeCachedDownloadTasks(list: DownloadTask[]): void {
+  try {
+    const compact = list.slice(0, MAX_CACHED_DOWNLOAD_TASKS).map((t) => ({
+      id: t.id,
+      animeName: t.animeName,
+      animeUrl: t.animeUrl,
+      episodeNumber: t.episodeNumber,
+      version: t.version,
+      source: t.source,
+      status: t.status,
+      rawStatus: t.rawStatus,
+      phase: t.phase,
+      fileName: t.fileName,
+      savePath: t.savePath,
+      exportStatus: t.exportStatus,
+      exportUris: t.exportUris,
+      bytesDownloaded: t.bytesDownloaded,
+      totalBytes: t.totalBytes,
+      verificationStatus: t.verificationStatus,
+      videoDuration: t.videoDuration,
+      formattedDuration: t.formattedDuration,
+      imageUrl: t.imageUrl,
+    }))
+    globalThis.localStorage?.setItem(DOWNLOADS_SNAPSHOT_KEY, JSON.stringify(compact))
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
 
 function normalizeStatus(status: any): string {
   if (!status) return 'queued'
@@ -38,7 +86,7 @@ function normalizeTask(raw: any): DownloadTask {
 }
 
 export const useDownloadStore = defineStore('downloads', () => {
-  const tasks = ref<DownloadTask[]>([])
+  const tasks = ref<DownloadTask[]>(readCachedDownloadTasks())
   const isDrawerOpen = ref(false)
   const isConnected = ref(false)
   let eventSource: EventSource | null = null
@@ -76,10 +124,15 @@ export const useDownloadStore = defineStore('downloads', () => {
   })
 
   async function fetchTasks() {
+    if (isAndroidEngineBooting()) {
+      const engine = await waitForAndroidEngine()
+      if (!engine.ready) return
+    }
     try {
       const res = await api.getDownloadTasks()
       const rawList = Array.isArray(res) ? res : (res as any)?.tasks || []
       tasks.value = rawList.map(normalizeTask)
+      writeCachedDownloadTasks(tasks.value)
     } catch (e) {
       console.warn('[DownloadStore] Error fetching tasks:', e)
     }
@@ -89,10 +142,12 @@ export const useDownloadStore = defineStore('downloads', () => {
     if (!payload) return
     if (Array.isArray(payload)) {
       tasks.value = payload.map(normalizeTask)
+      writeCachedDownloadTasks(tasks.value)
       return
     }
     if (payload.tasks && Array.isArray(payload.tasks)) {
       tasks.value = payload.tasks.map(normalizeTask)
+      writeCachedDownloadTasks(tasks.value)
       return
     }
 
@@ -105,11 +160,20 @@ export const useDownloadStore = defineStore('downloads', () => {
       } else {
         tasks.value.push(norm)
       }
+      if (norm.status === 'completed' || norm.status === 'error' || norm.status === 'paused') {
+        writeCachedDownloadTasks(tasks.value)
+      }
     }
   }
 
   function startSSE() {
     if (eventSource) return
+    if (isAndroidEngineBooting()) {
+      void waitForAndroidEngine().then((engine) => {
+        if (engine.ready && !eventSource) startSSE()
+      })
+      return
+    }
 
     try {
       eventSource = new EventSource('/api/download/stream')

@@ -275,6 +275,8 @@ watch(
 
 <style scoped>
 .poster-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
   animation: posterReveal 0.24s cubic-bezier(0.2, 0, 0, 1) both;
 }
 .poster-card.is-long-pressing {

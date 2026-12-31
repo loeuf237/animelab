@@ -770,3 +770,45 @@ select.header-select,
     transform: none !important;
   }
 }
+
+/* Long-list DOM & paint containment for 100-1000+ episodes & completed tasks */
+.anikku-ep-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 88px;
+}
+
+.task-row-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+
+/* Android WebView & reduced-transparency GPU profile: eliminate costly per-frame FBO blurs */
+html[data-runtime='android'] .app-sidebar,
+html[data-runtime='android'] .app-topbar,
+html[data-runtime='android'] .bottom-nav,
+html[data-runtime='android'] .navbar,
+html[data-runtime='android'] .glass-panel,
+html[data-runtime='android'] .download-drawer,
+html[data-runtime='android'] .drawer-backdrop,
+html[data-runtime='android'] .palette-backdrop,
+html[data-runtime='android'] .player-overlay,
+html[data-runtime='android'] .tracks-sheet-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-sidebar,
+  .app-topbar,
+  .bottom-nav,
+  .navbar,
+  .glass-panel,
+  .download-drawer,
+  .drawer-backdrop,
+  .palette-backdrop,
+  .player-overlay,
+  .tracks-sheet-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
