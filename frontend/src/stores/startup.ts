@@ -71,7 +71,7 @@ export const useStartupStore = defineStore('startup', () => {
     engineStarting.value = false
     const engineState = readAndroidEngineState()
     const hasCompletedBefore = readPreference('onboarding_completed') === '1'
-    if (hasCompletedBefore && (!engineState || engineState.ready)) {
+    if (hasCompletedBefore) {
       screen.value = 'app'
     } else {
       screen.value = 'loading'

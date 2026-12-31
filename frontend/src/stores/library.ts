@@ -2,28 +2,77 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api } from '@/api/client'
 import { useNotifications } from '@/stores/notifications'
+import { isAndroidEngineBooting, platformRuntime, waitForAndroidEngine } from '@/utils/platform'
 import type { AutoDownloadOptions, FavoriteItem, HistoryItem } from '@/types'
 
 const FAVORITES_CACHE_KEY = 'animelab_library_favorites_v1'
 const HISTORY_CACHE_KEY = 'animelab_library_history_v1'
+const WATCHED_CACHE_KEY = 'animelab_library_watched_v1'
+const PENDING_WATCHED_KEY = 'animelab_library_pending_watched_v1'
 
-function readCachedArray<T>(key: string): T[] | null {
+interface PendingWatchedMutation {
+  animeUrl: string
+  animeName: string
+  episodeNumber: string
+  watched: boolean
+  version: string
+  updatedAt: number
+}
+
+function readCachedJson<T>(key: string): T | null {
   try {
     const raw = globalThis.localStorage?.getItem(key)
     if (!raw) return null
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? (parsed as T[]) : null
+    return JSON.parse(raw) as T
   } catch {
     return null
   }
 }
 
-function writeCachedArray<T>(key: string, items: T[]): void {
+function writeCachedJson(key: string, value: unknown): void {
   try {
-    globalThis.localStorage?.setItem(key, JSON.stringify(items))
+    globalThis.localStorage?.setItem(key, JSON.stringify(value))
   } catch {
     /* ignore storage quota errors */
   }
+}
+
+function readCachedArray<T>(key: string): T[] | null {
+  const parsed = readCachedJson<unknown>(key)
+  return Array.isArray(parsed) ? (parsed as T[]) : null
+}
+
+function writeCachedArray<T>(key: string, items: T[]): void {
+  writeCachedJson(key, items)
+}
+
+function readCachedWatchedMap(): Record<string, Record<string, boolean>> {
+  const parsed = readCachedJson<unknown>(WATCHED_CACHE_KEY)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+  return parsed as Record<string, Record<string, boolean>>
+}
+
+function writeCachedWatchedMap(map: Record<string, Record<string, boolean>>): void {
+  const keys = Object.keys(map)
+  if (keys.length <= 200) {
+    writeCachedJson(WATCHED_CACHE_KEY, map)
+    return
+  }
+  const trimmed: Record<string, Record<string, boolean>> = {}
+  for (const k of keys.slice(keys.length - 200)) {
+    trimmed[k] = map[k]
+  }
+  writeCachedJson(WATCHED_CACHE_KEY, trimmed)
+}
+
+function isOfflineOrServerUnreachable(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true
+  if (isAndroidEngineBooting()) return true
+  const status =
+    err && typeof err === 'object' && 'status' in err
+      ? Number((err as { status?: unknown }).status)
+      : 0
+  return status === 0 || status === 502 || status === 503 || status === 504
 }
 
 export const useLibraryStore = defineStore('library', () => {
@@ -31,7 +80,11 @@ export const useLibraryStore = defineStore('library', () => {
   const cachedHistory = readCachedArray<HistoryItem>(HISTORY_CACHE_KEY)
   const favorites = ref<FavoriteItem[]>(cachedFavorites ?? [])
   const history = ref<HistoryItem[]>(cachedHistory ?? [])
-  const watchedMap = ref<Record<string, Record<string, boolean>>>({})
+  const watchedMap = ref<Record<string, Record<string, boolean>>>(readCachedWatchedMap())
+  const pendingWatched = ref<PendingWatchedMutation[]>(
+    readCachedArray<PendingWatchedMutation>(PENDING_WATCHED_KEY) ?? [],
+  )
+  let flushingWatched = false
   const isLoading = ref(false)
   const hasLoadedFavorites = ref(Boolean(cachedFavorites))
   const isLoadingHistory = ref(false)
@@ -43,16 +96,69 @@ export const useLibraryStore = defineStore('library', () => {
   )
   const notifications = useNotifications()
 
+  function persistPendingWatched() {
+    if (pendingWatched.value.length > 200) {
+      pendingWatched.value = pendingWatched.value.slice(pendingWatched.value.length - 200)
+    }
+    writeCachedArray(PENDING_WATCHED_KEY, pendingWatched.value)
+  }
+
+  async function flushPendingWatched() {
+    if (flushingWatched || pendingWatched.value.length === 0) return
+    if (isAndroidEngineBooting()) return
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false &&
+      platformRuntime.value !== 'android'
+    )
+      return
+    flushingWatched = true
+    try {
+      const queue = [...pendingWatched.value]
+      const remaining: PendingWatchedMutation[] = []
+      for (let i = 0; i < queue.length; i++) {
+        const item = queue[i]
+        try {
+          await api.markEpisodeWatched({
+            animeUrl: item.animeUrl,
+            animeName: item.animeName,
+            episodeNumber: item.episodeNumber,
+            watched: item.watched,
+            version: item.version,
+          })
+        } catch (err) {
+          if (isOfflineOrServerUnreachable(err)) {
+            remaining.push(...queue.slice(i))
+            break
+          }
+        }
+      }
+      pendingWatched.value = remaining
+      persistPendingWatched()
+    } finally {
+      flushingWatched = false
+    }
+  }
+
   if (typeof window !== 'undefined') {
     window.addEventListener('online', () => {
       isOffline.value = false
+      void flushPendingWatched()
     })
     window.addEventListener('offline', () => {
       isOffline.value = true
     })
+    window.addEventListener('animelab:engine-ready', () => {
+      void flushPendingWatched()
+    })
   }
 
   async function fetchFavorites() {
+    if (isAndroidEngineBooting()) {
+      const engine = await waitForAndroidEngine()
+      if (!engine.ready) return
+    }
+    void flushPendingWatched()
     isLoading.value = true
     favoritesError.value = ''
     try {
@@ -76,6 +182,10 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   async function fetchHistory(animeName?: string) {
+    if (isAndroidEngineBooting()) {
+      const engine = await waitForAndroidEngine()
+      if (!engine.ready) return
+    }
     isLoadingHistory.value = true
     try {
       const res = await api.getHistory(animeName)
@@ -92,6 +202,11 @@ export const useLibraryStore = defineStore('library', () => {
 
   async function loadWatchedForAnime(animeUrl: string) {
     if (!animeUrl) return
+    if (isAndroidEngineBooting()) {
+      const engine = await waitForAndroidEngine()
+      if (!engine.ready) return
+    }
+    await flushPendingWatched()
     try {
       const progressList = await api.getProgress(animeUrl)
       if (Array.isArray(progressList)) {
@@ -105,6 +220,7 @@ export const useLibraryStore = defineStore('library', () => {
             watchedMap.value[animeUrl][`${epNum}-${ver}`] = p.isWatched ?? p.watched ?? true
           }
         }
+        writeCachedWatchedMap(watchedMap.value)
       }
     } catch (e) {
       console.debug('[LibraryStore] loadWatchedForAnime error:', e)
@@ -211,18 +327,44 @@ export const useLibraryStore = defineStore('library', () => {
       watchedMap.value[animeUrl] = {}
     }
     const previous = watchedMap.value[animeUrl][key]
-    // Mise à jour optimiste
+    // Mise à jour optimiste + sauvegarde locale immédiate
     watchedMap.value[animeUrl][key] = watched
+    writeCachedWatchedMap(watchedMap.value)
+
+    const enqueueOffline = () => {
+      pendingWatched.value = pendingWatched.value.filter(
+        (m) => !(m.animeUrl === animeUrl && m.episodeNumber === epStr && m.version === version),
+      )
+      pendingWatched.value.push({
+        animeUrl,
+        animeName,
+        episodeNumber: epStr,
+        watched,
+        version,
+        updatedAt: Date.now(),
+      })
+      persistPendingWatched()
+    }
+
+    if (isAndroidEngineBooting()) {
+      enqueueOffline()
+      return
+    }
 
     try {
       await api.markEpisodeWatched({ animeUrl, animeName, episodeNumber: epStr, watched, version })
     } catch (e) {
-      // Rollback en cas d'échec
+      if (isOfflineOrServerUnreachable(e)) {
+        enqueueOffline()
+        return
+      }
+      // Rollback uniquement sur rejet serveur explicite (4xx)
       if (previous !== undefined) {
         watchedMap.value[animeUrl][key] = previous
       } else {
         delete watchedMap.value[animeUrl][key]
       }
+      writeCachedWatchedMap(watchedMap.value)
       console.error('[LibraryStore] markWatched error:', e)
       throw e
     }
@@ -240,6 +382,7 @@ export const useLibraryStore = defineStore('library', () => {
     favorites,
     history,
     watchedMap,
+    pendingWatched,
     isLoading,
     hasLoadedFavorites,
     isLoadingHistory,
@@ -248,6 +391,7 @@ export const useLibraryStore = defineStore('library', () => {
     fetchFavorites,
     fetchHistory,
     loadWatchedForAnime,
+    flushPendingWatched,
     toggleFavorite,
     toggleAutoDownload,
     saveAutoDownload,

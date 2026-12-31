@@ -49,6 +49,7 @@ logger = logging.getLogger("animelab.router.media")
 router = APIRouter(route_class=ContractRoute)
 
 import os
+import threading
 import weakref
 from collections import OrderedDict
 
@@ -279,7 +280,7 @@ async def proxy_image(url: str):
         return Response(content=content, media_type=ctype, headers=CACHE_HEADERS)
 
     # 2. Cache disque persistant (survit aux redémarrages et mode hors ligne)
-    disk_data = _get_disk_cached_image(url)
+    disk_data = await asyncio.to_thread(_get_disk_cached_image, url)
     if disk_data:
         content, ctype = disk_data
         _put_memory_cached_image(url, content, ctype)
@@ -304,7 +305,7 @@ async def proxy_image(url: str):
                 content, ctype = mem_data
                 return Response(content=content, media_type=ctype, headers=CACHE_HEADERS)
 
-            disk_data = _get_disk_cached_image(url)
+            disk_data = await asyncio.to_thread(_get_disk_cached_image, url)
             if disk_data:
                 content, ctype = disk_data
                 _put_memory_cached_image(url, content, ctype)
@@ -340,7 +341,7 @@ async def proxy_image(url: str):
                         final_bytes, ctype = media_data
                         if len(final_bytes) > MAX_IMAGE_SIZE:
                             raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
-                        _save_disk_cached_image(url, final_bytes, ctype)
+                        await asyncio.to_thread(_save_disk_cached_image, url, final_bytes, ctype)
                         _put_memory_cached_image(url, final_bytes, ctype)
                         return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
 
@@ -369,7 +370,7 @@ async def proxy_image(url: str):
                                 raise HTTPException(status_code=413, detail="Image trop volumineuse (max 10 Mo)")
 
                         final_bytes = bytes(content)
-                        _save_disk_cached_image(url, final_bytes, ctype)
+                        await asyncio.to_thread(_save_disk_cached_image, url, final_bytes, ctype)
                         _put_memory_cached_image(url, final_bytes, ctype)
 
                         return Response(content=final_bytes, media_type=ctype, headers=CACHE_HEADERS)
@@ -478,7 +479,52 @@ def _read_exported_bytes(uri: str, offset: int, total_bytes: int, chunk_size: in
 
 
 _LOCAL_TRACKS_CACHE: OrderedDict[tuple[str, int, int], dict[str, Any]] = OrderedDict()
-_MAX_LOCAL_TRACKS_CACHE = 128
+_MAX_LOCAL_TRACKS_CACHE = 300
+_LOCAL_TRACKS_DISK_LOCK = threading.Lock()
+_LOCAL_TRACKS_DISK_LOADED = False
+_LOCAL_TRACKS_DISK_FILE = settings.CACHE_DIR / "media_probes_v1.json"
+
+
+def _load_local_tracks_disk_cache() -> None:
+    global _LOCAL_TRACKS_DISK_LOADED
+    if _LOCAL_TRACKS_DISK_LOADED:
+        return
+    with _LOCAL_TRACKS_DISK_LOCK:
+        if _LOCAL_TRACKS_DISK_LOADED:
+            return
+        _LOCAL_TRACKS_DISK_LOADED = True
+        try:
+            if not _LOCAL_TRACKS_DISK_FILE.is_file():
+                return
+            raw = json.loads(_LOCAL_TRACKS_DISK_FILE.read_text(encoding="utf-8"))
+            if not isinstance(raw, list):
+                return
+            for entry in raw[-_MAX_LOCAL_TRACKS_CACHE:]:
+                if (
+                    isinstance(entry, dict)
+                    and isinstance(entry.get("k"), list)
+                    and len(entry["k"]) == 3
+                    and isinstance(entry.get("v"), dict)
+                ):
+                    key = (str(entry["k"][0]), int(entry["k"][1]), int(entry["k"][2]))
+                    _LOCAL_TRACKS_CACHE[key] = entry["v"]
+        except Exception as exc:
+            logger.debug("[media] Could not load persistent probe cache: %s", exc)
+
+
+def _save_local_tracks_disk_cache() -> None:
+    with _LOCAL_TRACKS_DISK_LOCK:
+        try:
+            _LOCAL_TRACKS_DISK_FILE.parent.mkdir(parents=True, exist_ok=True)
+            items = [
+                {"k": [k[0], k[1], k[2]], "v": v}
+                for k, v in list(_LOCAL_TRACKS_CACHE.items())[-_MAX_LOCAL_TRACKS_CACHE:]
+            ]
+            tmp = _LOCAL_TRACKS_DISK_FILE.with_suffix(f".tmp.{os.getpid()}")
+            tmp.write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, _LOCAL_TRACKS_DISK_FILE)
+        except Exception as exc:
+            logger.debug("[media] Could not save persistent probe cache: %s", exc)
 _TEXT_SUBTITLE_CODECS = frozenset({"subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "utf8"})
 _MP4_COPY_AUDIO_CODECS = frozenset({"aac", "mp3", "opus"})
 _LANG_DISPLAY_NAMES = {
@@ -557,10 +603,11 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
         if target is not None
         else (file_or_target.suffix.lstrip(".").lower() if isinstance(file_or_target, Path) else "")
     )
-    empty: dict[str, Any] = {"container": container, "audioTracks": [], "embeddedSubtitles": []}
+    empty: dict[str, Any] = {"container": container, "audioTracks": [], "embeddedSubtitles": [], "chapters": []}
     if target is None:
         return empty
 
+    _load_local_tracks_disk_cache()
     cache_key = target["cache_key"]
     cached = _LOCAL_TRACKS_CACHE.get(cache_key)
     if cached is not None:
@@ -573,7 +620,17 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
 
     try:
         proc = media_tools.run(
-            [ffprobe, "-v", "quiet", "-show_streams", "-show_format", "-of", "json", target["input"]],
+            [
+                ffprobe,
+                "-v",
+                "quiet",
+                "-show_streams",
+                "-show_format",
+                "-show_chapters",
+                "-of",
+                "json",
+                target["input"],
+            ],
             capture_output=True,
             text=True,
             timeout=15,
@@ -654,14 +711,40 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
     if audio_tracks and not any(t["default"] for t in audio_tracks):
         audio_tracks[0]["default"] = True
 
+    chapters: list[dict[str, Any]] = []
+    for raw_chap in payload.get("chapters") or []:
+        if not isinstance(raw_chap, dict):
+            continue
+        raw_start = raw_chap.get("start_time")
+        raw_end = raw_chap.get("end_time")
+        if raw_start is None or raw_end is None:
+            continue
+        try:
+            start_s = float(str(raw_start))
+            end_s = float(str(raw_end))
+        except (TypeError, ValueError):
+            continue
+        if not (0 <= start_s < end_s):
+            continue
+        raw_c_tags = raw_chap.get("tags")
+        c_tags: dict[str, Any] = raw_c_tags if isinstance(raw_c_tags, dict) else {}
+        c_title = str(c_tags.get("title") or c_tags.get("TITLE") or "").strip()
+        chapters.append({
+            "startSeconds": round(start_s, 3),
+            "endSeconds": round(end_s, 3),
+            "title": c_title,
+        })
+
     result = {
         "container": container,
         "audioTracks": audio_tracks,
         "embeddedSubtitles": embedded_subs,
+        "chapters": chapters,
     }
     _LOCAL_TRACKS_CACHE[cache_key] = result
     while len(_LOCAL_TRACKS_CACHE) > _MAX_LOCAL_TRACKS_CACHE:
         _LOCAL_TRACKS_CACHE.popitem(last=False)
+    _save_local_tracks_disk_cache()
     return result
 
 

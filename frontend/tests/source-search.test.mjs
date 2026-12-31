@@ -63,7 +63,9 @@ const browserUrl = await moduleUrl('../src/utils/browser.ts')
 const shared = {
   '@/api/client': apiUrl,
   '@/utils/browser': browserUrl,
-  '@/utils/platform': inline('export const platformRuntime = { value: "desktop" };'),
+  '@/utils/platform': inline(
+    'export const platformRuntime = { value: "desktop" }; export const isAndroidEngineBooting = () => false; export const waitForAndroidEngine = async () => ({ ready: true });',
+  ),
   '@/stores/notifications': notificationsUrl,
   vue: import.meta.resolve('vue'),
   pinia: import.meta.resolve('pinia'),

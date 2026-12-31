@@ -29,6 +29,10 @@ const pullRefreshStubUrl = tempModuleUrl(
   'export const usePullToRefresh=()=>{};',
   'pull-refresh-stub',
 )
+const platformStubUrl = tempModuleUrl(
+  'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`;',
+  'platform-stub',
+)
 
 // Load the actual TypeScript modules with the same dependencies as the app.
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
@@ -49,6 +53,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
     .replaceAll('"@/utils/media"', JSON.stringify(mediaUtilsUrl))
+    .replaceAll("'@/utils/platform'", JSON.stringify(platformStubUrl))
+    .replaceAll('"@/utils/platform"', JSON.stringify(platformStubUrl))
   return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 
