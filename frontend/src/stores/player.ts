@@ -327,6 +327,11 @@ export const usePlayerStore = defineStore('player', () => {
     return idx >= 0 && idx < episodes.value.length - 1
   })
 
+  const nextEpisode = computed<Episode | null>(() => {
+    const idx = findEpisodeIndex(episodes.value, currentEpisode.value)
+    return idx >= 0 && idx < episodes.value.length - 1 ? episodes.value[idx + 1] : null
+  })
+
   const hasPrev = computed(() => {
     const idx = findEpisodeIndex(episodes.value, currentEpisode.value)
     return idx > 0
@@ -929,6 +934,7 @@ export const usePlayerStore = defineStore('player', () => {
     canLaunchExternal,
     prefersExternal,
     hasNext,
+    nextEpisode,
     hasPrev,
     openPlayer,
     playLocalFile,
