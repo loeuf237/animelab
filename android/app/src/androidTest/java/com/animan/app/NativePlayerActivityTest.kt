@@ -57,6 +57,9 @@ class NativePlayerActivityTest {
                 .put("episodeNumber", "1")
                 .put("skipIntroSeconds", 85)
                 .put("playbackRate", 1.0)
+                .put("subtitleScalePercent", 110)
+                .put("subtitleFont", "vlc")
+                .put("subtitleBgOpacity", 0.0)
                 .put("hasPrev", false)
                 .put("hasNext", true)
                 .toString()
@@ -77,12 +80,20 @@ class NativePlayerActivityTest {
                 }
                 assertTrue("Expected duration >= 90s, got ${durationMs}ms", durationMs >= 90_000L)
 
-                // 2. Verify title and cinema controls overlay render cleanly
+                // 2. Verify title, cinema controls overlay, touch-isolation & lifted subtitles
                 scenario.onActivity { activity ->
                     val titleView = activity.findViewById<TextView>(R.id.titleText)
                     assertEquals("Sintel Open Animation", titleView.text.toString())
                     val controls = activity.findViewById<View>(R.id.controlsOverlay)
                     assertEquals(View.VISIBLE, controls.visibility)
+                    assertTrue("topBar must consume touches", activity.findViewById<View>(R.id.topBar).isClickable)
+                    assertTrue("bottomBar must consume touches", activity.findViewById<View>(R.id.bottomBar).isClickable)
+                    assertTrue("errorOverlay must consume touches", activity.findViewById<View>(R.id.errorOverlay).isClickable)
+                    assertEquals(110, activity.subtitleScalePercentForTest())
+                    assertTrue(
+                        "Subtitles should lift above bottom controls when visible (got ${activity.subtitleBottomPaddingForTest()})",
+                        activity.subtitleBottomPaddingForTest() >= 0.24f,
+                    )
                 }
 
                 // 3. Trigger Skip Intro (+85s) and verify position jumps forward
@@ -100,13 +111,21 @@ class NativePlayerActivityTest {
                 }
                 assertTrue("Expected position >= 75s after +85s skip, got ${afterSkipMs}ms", afterSkipMs >= 75_000L)
 
-                // 4. Toggle screen lock and verify controls hide
+                // 4. Toggle screen lock and verify controls hide and subtitles settle back down
                 scenario.onActivity { activity ->
                     activity.findViewById<View>(R.id.btnLock).performClick()
                     assertTrue("Expected screen lock enabled", activity.isLockedForTest())
                     assertEquals(View.GONE, activity.findViewById<View>(R.id.controlsOverlay).visibility)
+                    assertTrue(
+                        "Subtitles should lower when controls are hidden (got ${activity.subtitleBottomPaddingForTest()})",
+                        activity.subtitleBottomPaddingForTest() < 0.12f,
+                    )
                     activity.findViewById<View>(R.id.unlockOverlay).performClick()
                     assertFalse("Expected screen lock disabled", activity.isLockedForTest())
+                    assertTrue(
+                        "Subtitles should lift back up when unlocked (got ${activity.subtitleBottomPaddingForTest()})",
+                        activity.subtitleBottomPaddingForTest() >= 0.24f,
+                    )
                 }
 
                 // 5. Recreate activity (simulates config/process recreation) and assert position preserved

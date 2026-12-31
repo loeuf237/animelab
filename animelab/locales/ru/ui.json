@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "Веб-плеер (WebView)",
   "android_player_mode_saved": "Настройка плеера Android сохранена.",
   "player_skip_outro": "Пропустить эндинг",
-  "player_skip_recap": "Пропустить краткий пересказ"
+  "player_skip_recap": "Пропустить краткий пересказ",
+  "player_exit_pip": "Выйти из режима «Картинка в картинке»",
+  "player_subtitle_size": "Размер",
+  "player_subtitle_size_decrease": "Уменьшить размер субтитров",
+  "player_subtitle_size_increase": "Увеличить размер субтитров",
+  "player_subtitle_size_reset": "Сбросить размер на 100%",
+  "player_subtitle_font_vlc": "VLC Жирный",
+  "player_subtitle_font_clean": "Без засечек",
+  "player_subtitle_font_serif": "С засечками"
 }

@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "Lettore Web (WebView)",
   "android_player_mode_saved": "Preferenza del lettore Android salvata.",
   "player_skip_outro": "Salta sigla finale",
-  "player_skip_recap": "Salta riassunto"
+  "player_skip_recap": "Salta riassunto",
+  "player_exit_pip": "Esci da Picture-in-Picture",
+  "player_subtitle_size": "Dimensione",
+  "player_subtitle_size_decrease": "Riduci dimensione sottotitoli",
+  "player_subtitle_size_increase": "Aumenta dimensione sottotitoli",
+  "player_subtitle_size_reset": "Ripristina dimensione al 100%",
+  "player_subtitle_font_vlc": "VLC Grassetto",
+  "player_subtitle_font_clean": "Sans-serif",
+  "player_subtitle_font_serif": "Serif"
 }

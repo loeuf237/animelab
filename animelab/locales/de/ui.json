@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "Web-Player (WebView)",
   "android_player_mode_saved": "Android-Player-Einstellung gespeichert.",
   "player_skip_outro": "Outro überspringen",
-  "player_skip_recap": "Rückblick überspringen"
+  "player_skip_recap": "Rückblick überspringen",
+  "player_exit_pip": "Bild-in-Bild beenden",
+  "player_subtitle_size": "Größe",
+  "player_subtitle_size_decrease": "Untertitel verkleinern",
+  "player_subtitle_size_increase": "Untertitel vergrößern",
+  "player_subtitle_size_reset": "Größe auf 100 % zurücksetzen",
+  "player_subtitle_font_vlc": "VLC Fett",
+  "player_subtitle_font_clean": "Sans-Serif",
+  "player_subtitle_font_serif": "Serif"
 }

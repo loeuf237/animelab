@@ -58,6 +58,9 @@
     public static int loadingLayout;
     public static int playerView;
     public static int controlsOverlay;
+    public static int topBar;
+    public static int bottomBar;
+    public static int errorOverlay;
     public static int unlockOverlay;
     public static int btnPlayPause;
     public static int btnSkipIntro;

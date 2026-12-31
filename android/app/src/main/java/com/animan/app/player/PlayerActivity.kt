@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -49,6 +50,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.SubtitleView
 import com.animan.app.EngineHost
 import com.animan.app.MainActivity
 import com.animan.app.R
@@ -101,6 +103,9 @@ class PlayerActivity : AppCompatActivity() {
         val skipIntroSeconds: Int,
         val playbackRate: Float,
         val autoPlayNext: Boolean,
+        val subtitleScalePercent: Int,
+        val subtitleFont: String,
+        val subtitleBgOpacity: Float,
         val hasPrev: Boolean,
         val hasNext: Boolean,
         val nextEpisodeTitle: String,
@@ -116,8 +121,12 @@ class PlayerActivity : AppCompatActivity() {
         private const val STATE_LOCKED = "state_locked"
         private const val STATE_RESIZE_MODE = "state_resize_mode"
         private const val STATE_SHOW_REMAINING = "state_show_remaining"
+        private const val STATE_SUBTITLE_SCALE = "state_subtitle_scale"
+        private const val STATE_SUBTITLE_FONT = "state_subtitle_font"
 
         private val SPEED_STEPS = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+        private val SUBTITLE_SCALE_STEPS = intArrayOf(70, 85, 100, 115, 130, 150)
+        private val SUBTITLE_FONTS = arrayOf("vlc", "clean", "serif")
         private val RESIZE_MODES = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
@@ -156,6 +165,10 @@ class PlayerActivity : AppCompatActivity() {
     private var showRemainingTime = false
     private var resizeModeIndex = 0
     private var currentPlaybackRate = 1.0f
+    private var subtitleScalePercent = 100
+    private var subtitleFont = "vlc"
+    private var subtitleBgOpacity = 0.0f
+    private var subtitleBottomPaddingFraction = 0.28f
     private var savedResumeMs = 0L
     private var checkpointSequence = 0
     private var lastCheckpointMs = 0L
@@ -237,9 +250,15 @@ class PlayerActivity : AppCompatActivity() {
             isLocked = savedInstanceState.getBoolean(STATE_LOCKED, false)
             resizeModeIndex = savedInstanceState.getInt(STATE_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
             showRemainingTime = savedInstanceState.getBoolean(STATE_SHOW_REMAINING, false)
+            subtitleScalePercent = savedInstanceState.getInt(STATE_SUBTITLE_SCALE, config.subtitleScalePercent).coerceIn(60, 180)
+            subtitleFont = savedInstanceState.getString(STATE_SUBTITLE_FONT, config.subtitleFont) ?: config.subtitleFont
+            subtitleBgOpacity = config.subtitleBgOpacity
         } else {
             savedResumeMs = (config.resumeSeconds * 1000.0).toLong().coerceAtLeast(0L)
             currentPlaybackRate = config.playbackRate.coerceIn(0.25f, 4.0f)
+            subtitleScalePercent = config.subtitleScalePercent.coerceIn(60, 180)
+            subtitleFont = config.subtitleFont
+            subtitleBgOpacity = config.subtitleBgOpacity
         }
 
         setupSystemBars()
@@ -275,6 +294,20 @@ class PlayerActivity : AppCompatActivity() {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         setupSystemBars()
         ViewCompat.requestApplyInsets(binding.playerRoot)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isInPictureInPictureMode) {
+            setupSystemBars()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && !isInPictureInPictureMode) {
+            setupSystemBars()
+        }
     }
 
     private fun setupInsets() {
@@ -398,6 +431,10 @@ class PlayerActivity : AppCompatActivity() {
         applyResizeModeUi()
         applySpeedUi()
         updateSkipButtonUi()
+
+        binding.bottomBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateSubtitleBottomPadding()
+        }
 
         if (isLocked) {
             binding.controlsOverlay.visibility = View.GONE
@@ -602,16 +639,7 @@ class PlayerActivity : AppCompatActivity() {
 
         player = exo
         binding.playerView.player = exo
-        binding.playerView.subtitleView?.setStyle(
-            CaptionStyleCompat(
-                Color.WHITE,
-                Color.argb(180, 8, 11, 20),
-                Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                Color.BLACK,
-                null,
-            ),
-        )
+        applySubtitleAppearance()
         binding.playerView.resizeMode = RESIZE_MODES[resizeModeIndex]
 
         val subtitleConfigs = config.subtitles.mapNotNull { sub ->
@@ -852,14 +880,63 @@ class PlayerActivity : AppCompatActivity() {
         uiHandler.postDelayed(hideUnlockRunnable, 2600L)
     }
 
+    private fun applySubtitleAppearance() {
+        val subtitleView = binding.playerView.subtitleView ?: return
+        val typeface = when (subtitleFont) {
+            "serif" -> Typeface.SERIF
+            "clean" -> Typeface.SANS_SERIF
+            else -> Typeface.DEFAULT_BOLD
+        }
+        val bgAlpha = (subtitleBgOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
+        val bgColor = if (bgAlpha <= 2) Color.TRANSPARENT else Color.argb(bgAlpha, 8, 11, 20)
+        subtitleView.setApplyEmbeddedStyles(false)
+        subtitleView.setApplyEmbeddedFontSizes(false)
+        subtitleView.setStyle(
+            CaptionStyleCompat(
+                Color.WHITE,
+                bgColor,
+                Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                Color.BLACK,
+                typeface,
+            ),
+        )
+        // Proportional VLC-calibrated text fraction (~5.4% of viewport height at 100%)
+        val baseFraction = SubtitleView.DEFAULT_TEXT_SIZE_FRACTION
+        val scaledFraction = (baseFraction * (subtitleScalePercent.coerceIn(60, 180) / 100f))
+            .coerceIn(0.032f, 0.11f)
+        subtitleView.setFractionalTextSize(scaledFraction)
+        updateSubtitleBottomPadding()
+    }
+
+    private fun updateSubtitleBottomPadding() {
+        val subtitleView = binding.playerView.subtitleView ?: return
+        val controlsShown = controlsVisible && !isLocked && !isInPictureInPictureMode
+        val fraction = if (controlsShown) {
+            val playerH = binding.playerView.height
+            val bottomBarH = binding.bottomBar.height
+            if (playerH > 0 && bottomBarH > 0) {
+                ((bottomBarH.toFloat() / playerH.toFloat()) + 0.025f).coerceIn(0.24f, 0.42f)
+            } else {
+                0.28f
+            }
+        } else {
+            0.06f
+        }
+        subtitleBottomPaddingFraction = fraction
+        subtitleView.setBottomPaddingFraction(fraction)
+    }
+
     private fun setControlsVisible(visible: Boolean) {
         if (isInPictureInPictureMode) {
             controlsVisible = false
             binding.controlsOverlay.visibility = View.GONE
+            updateSubtitleBottomPadding()
             return
         }
         controlsVisible = visible
         binding.controlsOverlay.visibility = if (visible && !isLocked) View.VISIBLE else View.GONE
+        updateSubtitleBottomPadding()
         if (visible && !isLocked) {
             bumpControlsTimeout()
         } else {
@@ -928,6 +1005,17 @@ class PlayerActivity : AppCompatActivity() {
         if (textGroups.isNotEmpty()) {
             items += "${getString(R.string.player_subtitles)} (${textGroups.size})"
             actions += { showTrackPickerDialog(C.TRACK_TYPE_TEXT, getString(R.string.player_subtitles), allowOff = true) }
+
+            items += "${getString(R.string.player_subtitle_size)}: $subtitleScalePercent%"
+            actions += { showSubtitleSizePickerDialog() }
+
+            val fontLabel = when (subtitleFont) {
+                "serif" -> getString(R.string.player_subtitle_font_serif)
+                "clean" -> getString(R.string.player_subtitle_font_clean)
+                else -> getString(R.string.player_subtitle_font_vlc)
+            }
+            items += "${getString(R.string.player_subtitle_style)}: $fontLabel"
+            actions += { showSubtitleFontPickerDialog() }
         }
 
         // Speed
@@ -1011,6 +1099,39 @@ class PlayerActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showSubtitleSizePickerDialog() {
+        val labels = SUBTITLE_SCALE_STEPS.map { "$it%" }.toTypedArray()
+        val checked = SUBTITLE_SCALE_STEPS.indexOfFirst { it == subtitleScalePercent }
+            .let { if (it >= 0) it else SUBTITLE_SCALE_STEPS.indexOf(100).coerceAtLeast(0) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_subtitle_size)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                subtitleScalePercent = SUBTITLE_SCALE_STEPS[which]
+                applySubtitleAppearance()
+                showHud("${getString(R.string.player_subtitle_size)}: $subtitleScalePercent%")
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun showSubtitleFontPickerDialog() {
+        val labels = arrayOf(
+            getString(R.string.player_subtitle_font_vlc),
+            getString(R.string.player_subtitle_font_clean),
+            getString(R.string.player_subtitle_font_serif),
+        )
+        val checked = SUBTITLE_FONTS.indexOf(subtitleFont).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_subtitle_style)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                subtitleFont = SUBTITLE_FONTS[which]
+                applySubtitleAppearance()
+                showHud(labels[which])
+                dialog.dismiss()
+            }
+            .show()
+    }
+
     private fun buildPipParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
             .setAspectRatio(Rational(16, 9))
@@ -1052,6 +1173,7 @@ class PlayerActivity : AppCompatActivity() {
             binding.controlsOverlay.visibility = View.GONE
             binding.unlockOverlay.visibility = View.GONE
             binding.hudBadge.visibility = View.GONE
+            updateSubtitleBottomPadding()
         } else {
             setupSystemBars()
             setControlsVisible(true)
@@ -1139,6 +1261,8 @@ class PlayerActivity : AppCompatActivity() {
         outState.putBoolean(STATE_LOCKED, isLocked)
         outState.putInt(STATE_RESIZE_MODE, resizeModeIndex)
         outState.putBoolean(STATE_SHOW_REMAINING, showRemainingTime)
+        outState.putInt(STATE_SUBTITLE_SCALE, subtitleScalePercent)
+        outState.putString(STATE_SUBTITLE_FONT, subtitleFont)
     }
 
     override fun onPause() {
@@ -1177,6 +1301,8 @@ class PlayerActivity : AppCompatActivity() {
     fun durationMsForTest(): Long = player?.duration?.coerceAtLeast(0L) ?: 0L
     fun isPlayingForTest(): Boolean = player?.isPlaying == true
     fun isLockedForTest(): Boolean = isLocked
+    fun subtitleBottomPaddingForTest(): Float = subtitleBottomPaddingFraction
+    fun subtitleScalePercentForTest(): Int = subtitleScalePercent
 
     private fun parseLaunchConfig(raw: String?): PlayerLaunchConfig? {
         if (raw.isNullOrBlank()) return null
@@ -1249,6 +1375,11 @@ class PlayerActivity : AppCompatActivity() {
                 skipIntroSeconds = json.optInt("skipIntroSeconds", 85).coerceIn(15, 300),
                 playbackRate = json.optDouble("playbackRate", 1.0).toFloat().takeIf { it.isFinite() } ?: 1.0f,
                 autoPlayNext = json.optBoolean("autoPlayNext", true),
+                subtitleScalePercent = json.optInt("subtitleScalePercent", 100).coerceIn(60, 180),
+                subtitleFont = json.optString("subtitleFont", "vlc").trim().lowercase(Locale.US)
+                    .let { if (it in SUBTITLE_FONTS) it else "vlc" },
+                subtitleBgOpacity = json.optDouble("subtitleBgOpacity", 0.0).toFloat()
+                    .takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
                 hasPrev = json.optBoolean("hasPrev", false),
                 hasNext = json.optBoolean("hasNext", false),
                 nextEpisodeTitle = json.optString("nextEpisodeTitle", ""),

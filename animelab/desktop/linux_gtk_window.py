@@ -88,6 +88,7 @@ def build_bridge_script(expected_origin: str) -> str:
       platform_info: function () {{ return invoke('platform_info'); }},
       set_title: function (title) {{ return invoke('set_title', title); }},
       set_theme: function (theme) {{ return invoke('set_theme', theme); }},
+      set_pip: function (enabled) {{ return invoke('set_pip', Boolean(enabled)); }},
       choose_download_directory: function () {{ return invoke('choose_download_directory'); }},
       choose_external_player: function () {{ return invoke('choose_external_player'); }}
     }}
@@ -195,6 +196,7 @@ def run_window(config: dict) -> None:
     vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
     win.add(vbox)
 
+    menubar = None
     if has_control and not probe:
         menubar = Gtk.MenuBar()
         root_item = Gtk.MenuItem(label='AnimeLab')
@@ -208,6 +210,66 @@ def run_window(config: dict) -> None:
         root_item.set_submenu(submenu)
         menubar.append(root_item)
         vbox.pack_start(menubar, False, False, 0)
+
+    pip_state: dict[str, object] = {'active': False}
+
+    def set_pip_mode(enabled: bool) -> bool:
+        target = bool(enabled)
+        if target == bool(pip_state.get('active')):
+            return target
+        if target:
+            pip_state['size'] = win.get_size()
+            pip_state['pos'] = win.get_position()
+            pip_state['maximized'] = bool(win.is_maximized())
+            pip_state['active'] = True
+            if menubar is not None:
+                menubar.hide()
+            if pip_state['maximized']:
+                win.unmaximize()
+            pip_geom = Gdk.Geometry()
+            pip_geom.min_width = 320
+            pip_geom.min_height = 180
+            win.set_geometry_hints(None, pip_geom, Gdk.WindowHints.MIN_SIZE)
+            win.set_keep_above(True)
+            pip_w, pip_h = 480, 270
+            win.resize(pip_w, pip_h)
+            try:
+                display = Gdk.Display.get_default()
+                gdk_win = win.get_window()
+                monitor = (
+                    display.get_monitor_at_window(gdk_win)
+                    if display is not None and gdk_win is not None
+                    else (display.get_primary_monitor() if display is not None else None)
+                )
+                if monitor is not None:
+                    area = monitor.get_workarea()
+                    win.move(
+                        max(area.x, area.x + area.width - pip_w - 24),
+                        max(area.y, area.y + area.height - pip_h - 24),
+                    )
+            except Exception:
+                pass
+        else:
+            pip_state['active'] = False
+            win.set_keep_above(False)
+            restore_geom = Gdk.Geometry()
+            restore_geom.min_width = min_width
+            restore_geom.min_height = min_height
+            win.set_geometry_hints(None, restore_geom, Gdk.WindowHints.MIN_SIZE)
+            if menubar is not None:
+                menubar.show()
+            prev_size = pip_state.get('size')
+            if isinstance(prev_size, tuple) and len(prev_size) == 2:
+                win.resize(int(prev_size[0]), int(prev_size[1]))
+            prev_pos = pip_state.get('pos')
+            if isinstance(prev_pos, tuple) and len(prev_pos) == 2:
+                try:
+                    win.move(int(prev_pos[0]), int(prev_pos[1]))
+                except Exception:
+                    pass
+            if pip_state.get('maximized'):
+                win.maximize()
+        return target
 
     ucm = WebKit2.UserContentManager()
     wv = WebKit2.WebView.new_with_user_content_manager(ucm)
@@ -361,6 +423,9 @@ def run_window(config: dict) -> None:
                     dark = str(args[0] if args else 'dark').strip().lower() != 'light'
                     apply_theme(dark)
                     resolve_bridge_call(req_id, True, True)
+                elif method == 'set_pip':
+                    active = set_pip_mode(bool(args[0]) if args else False)
+                    resolve_bridge_call(req_id, True, active)
                 elif method == 'choose_download_directory':
                     resolve_bridge_call(req_id, True, choose_download_directory())
                 elif method == 'choose_external_player':

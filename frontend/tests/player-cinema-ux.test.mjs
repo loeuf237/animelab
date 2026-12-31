@@ -49,39 +49,102 @@ test('playerPreferences persists skipIntroSeconds, autoPlayNext, and subtitle ap
 
   assert.equal(prefsMod.readPlayerUxPreferences().skipIntroSeconds, 85)
   assert.equal(prefsMod.readPlayerUxPreferences().autoPlayNext, true)
+  assert.equal(prefsMod.readPlayerUxPreferences().subtitleFont, 'vlc')
+  assert.equal(prefsMod.readPlayerUxPreferences().subtitleScalePercent, 100)
+  assert.equal(prefsMod.readPlayerUxPreferences().subtitleBgOpacity, 0)
+
+  // Legacy SM/MD/LG/XL migration
+  store.set(
+    'animelab_player_ux_v1',
+    JSON.stringify({ subtitleScale: 'lg', subtitleBgOpacity: 0.5 }),
+  )
+  const migrated = prefsMod.readPlayerUxPreferences()
+  assert.equal(migrated.subtitleScalePercent, 120)
+  assert.equal(migrated.subtitleFont, 'vlc')
+  assert.equal(migrated.subtitleBgOpacity, 0.5)
 
   prefsMod.writePlayerUxPreferences({
     ...prefsMod.DEFAULT_PLAYER_UX_PREFS,
     skipIntroSeconds: 90,
     autoPlayNext: false,
-    subtitleScale: 'lg',
+    subtitleScalePercent: 130,
+    subtitleFont: 'serif',
     subtitleBgOpacity: 0.5,
   })
   const loaded = prefsMod.readPlayerUxPreferences()
   assert.equal(loaded.skipIntroSeconds, 90)
   assert.equal(loaded.autoPlayNext, false)
-  assert.equal(loaded.subtitleScale, 'lg')
+  assert.equal(loaded.subtitleScalePercent, 130)
+  assert.equal(loaded.subtitleFont, 'serif')
   assert.equal(loaded.subtitleBgOpacity, 0.5)
+  assert.equal(prefsMod.clampSubtitleScalePercent(240), 180)
+  assert.equal(prefsMod.clampSubtitleScalePercent(25), 60)
   assert.equal(prefsMod.subtitleScaleToEm('lg'), '1.25em')
 })
 
-test('VideoPlayerModal wires #50 Skip Intro / Auto-Play and #51 shortcuts / PiP', async () => {
-  const [modalSrc, controlsSrc, nextSrc, helpSrc] = await Promise.all([
+test('computeResponsiveSubtitleMetrics scales proportionally for desktop, PiP, and compact mobile', () => {
+  const desktop1080 = prefsMod.computeResponsiveSubtitleMetrics(1920, 1080, 100, 16 / 9)
+  const modal960 = prefsMod.computeResponsiveSubtitleMetrics(960, 540, 100, 16 / 9)
+  const pip480 = prefsMod.computeResponsiveSubtitleMetrics(480, 270, 100, 16 / 9)
+  const mobilePortrait = prefsMod.computeResponsiveSubtitleMetrics(390, 220, 100, 16 / 9)
+  const boosted = prefsMod.computeResponsiveSubtitleMetrics(960, 540, 130, 16 / 9)
+  const reduced = prefsMod.computeResponsiveSubtitleMetrics(960, 540, 70, 16 / 9)
+
+  // VLC ~5.4% height calibration on desktop/landscape
+  assert.ok(
+    desktop1080.fontSizePx >= 54 && desktop1080.fontSizePx <= 62,
+    `desktop1080=${desktop1080.fontSizePx}`,
+  )
+  assert.ok(
+    modal960.fontSizePx >= 27 && modal960.fontSizePx <= 31,
+    `modal960=${modal960.fontSizePx}`,
+  )
+  assert.ok(desktop1080.fontSizePx > modal960.fontSizePx)
+  assert.ok(modal960.fontSizePx > pip480.fontSizePx)
+  assert.equal(mobilePortrait.isCompactViewport, true)
+  assert.ok(
+    mobilePortrait.fontSizePx >= 13 && mobilePortrait.fontSizePx <= 16,
+    `mobile=${mobilePortrait.fontSizePx}`,
+  )
+  assert.ok(pip480.fontSizePx >= 14 && pip480.fontSizePx <= 17, `pip480=${pip480.fontSizePx}`)
+  assert.ok(boosted.fontSizePx > modal960.fontSizePx)
+  assert.ok(reduced.fontSizePx < modal960.fontSizePx)
+  assert.ok(modal960.strokePx >= 1.5 && modal960.bottomMarginPx >= 24)
+})
+
+test('VideoPlayerModal wires responsive VLC subtitles, controls pointer isolation, and desktop PiP', async () => {
+  const [modalSrc, controlsSrc, nextSrc, helpSrc, subsSrc] = await Promise.all([
     readFile(new URL('../src/components/VideoPlayerModal.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/player/PlayerControlsBar.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/player/PlayerNextOverlay.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/player/PlayerShortcutsHelp.vue', import.meta.url), 'utf8'),
+    readFile(
+      new URL('../src/components/player/PlayerSubtitlesOverlay.vue', import.meta.url),
+      'utf8',
+    ),
   ])
 
   assert.match(modalSrc, /isPlayerShortcutEditableTarget/)
   assert.match(modalSrc, /togglePictureInPicture/)
+  assert.match(modalSrc, /setDesktopNativePip/)
+  assert.match(modalSrc, /isInteractiveStageTarget/)
+  assert.match(modalSrc, /stagePointerActive/)
+  assert.match(modalSrc, /PlayerSubtitlesOverlay/)
+  assert.match(modalSrc, /data-testid="player-sub-size-dec"/)
+  assert.match(modalSrc, /data-testid="player-sub-size-inc"/)
+  assert.match(modalSrc, /player-sub-font-/)
   assert.match(modalSrc, /startNextCountdown/)
   assert.match(modalSrc, /skipIntro/)
+  assert.match(controlsSrc, /@pointerdown\.stop/)
+  assert.match(controlsSrc, /@pointerup\.stop/)
   assert.match(controlsSrc, /data-testid="player-skip-intro-btn"/)
   assert.match(controlsSrc, /data-testid="player-pip-btn"/)
   assert.match(controlsSrc, /data-testid="player-fullscreen-btn"/)
   assert.match(nextSrc, /data-testid="player-next-overlay"/)
+  assert.match(nextSrc, /@pointerdown\.stop/)
   assert.match(helpSrc, /data-testid="player-shortcuts-modal"/)
+  assert.match(subsSrc, /data-testid="player-subtitles-overlay"/)
+  assert.match(subsSrc, /DejaVu Sans/)
 })
 
 test('android player mode preference defaults to native and persists web fallback', (t) => {

@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "Webプレーヤー（WebView）",
   "android_player_mode_saved": "Androidプレーヤー設定を保存しました。",
   "player_skip_outro": "エンディングをスキップ",
-  "player_skip_recap": "あらすじをスキップ"
+  "player_skip_recap": "あらすじをスキップ",
+  "player_exit_pip": "ピクチャーインピクチャーを終了",
+  "player_subtitle_size": "サイズ",
+  "player_subtitle_size_decrease": "字幕サイズを小さくする",
+  "player_subtitle_size_increase": "字幕サイズを大きくする",
+  "player_subtitle_size_reset": "字幕サイズを100%にリセット",
+  "player_subtitle_font_vlc": "VLC 太字",
+  "player_subtitle_font_clean": "ゴシック",
+  "player_subtitle_font_serif": "明朝"
 }

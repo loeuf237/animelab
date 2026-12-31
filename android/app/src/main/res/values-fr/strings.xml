@@ -22,4 +22,9 @@
     <string name="unit_b_s">o/s</string>
     <string name="return_to_animan">Revenir à AnimeLab</string>
     <string name="storage_permission_error">Accès au stockage impossible. Autorisez un dossier dans Paramètres → Stockage.</string>
+    <string name="player_subtitle_size">Taille des sous-titres</string>
+    <string name="player_subtitle_style">Police des sous-titres</string>
+    <string name="player_subtitle_font_vlc">VLC Gras</string>
+    <string name="player_subtitle_font_clean">Sans-serif</string>
+    <string name="player_subtitle_font_serif">Serif</string>
 </resources>

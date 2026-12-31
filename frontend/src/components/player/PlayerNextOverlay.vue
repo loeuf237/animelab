@@ -5,7 +5,11 @@
     role="region"
     :aria-label="$t('ui.player_up_next')"
     data-testid="player-next-overlay"
+    @pointerdown.stop
+    @pointermove.stop
+    @pointerup.stop
     @click.stop
+    @dblclick.stop
   >
     <div class="next-ring-wrap" aria-hidden="true">
       <svg viewBox="0 0 36 36" class="next-ring-svg">

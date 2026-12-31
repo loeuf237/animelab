@@ -1,17 +1,59 @@
 <template>
-  <div v-if="playerStore.isOpen" class="player-overlay" @click.self="playerStore.closePlayer">
+  <div
+    v-if="playerStore.isOpen"
+    class="player-overlay"
+    :class="{ 'is-desktop-pip': isDesktopPip }"
+    @click.self="!isDesktopPip && closePlayerCleanly()"
+  >
     <div
       ref="modalRef"
       class="player-modal glass-panel"
       :class="{
         'is-fullscreen': isFullscreen,
-        'controls-hidden': isFullscreen && !controlsVisible && isPlaying,
+        'is-desktop-pip': isDesktopPip,
+        'controls-hidden': (isFullscreen || isDesktopPip) && !controlsVisible && isPlaying,
       }"
       :style="subtitleCssVars"
       @pointermove="onModalPointerMove"
     >
+      <!-- Compact floating top controls when in Desktop Native PiP mode -->
+      <div
+        v-if="isDesktopPip"
+        class="desktop-pip-topbar"
+        :class="{ 'is-visible': controlsVisible || !isPlaying }"
+        @pointerdown.stop
+        @pointermove.stop
+        @pointerup.stop
+        @click.stop
+        @dblclick.stop
+      >
+        <span class="desktop-pip-title">{{ tx(playerStore.animeTitle) }}</span>
+        <div class="desktop-pip-actions">
+          <button
+            type="button"
+            class="desktop-pip-btn"
+            data-testid="player-pip-restore-btn"
+            :title="$t('ui.player_exit_pip')"
+            :aria-label="$t('ui.player_exit_pip')"
+            @click="togglePictureInPicture"
+          >
+            <Maximize :size="15" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="desktop-pip-btn"
+            :title="$t('ui.close_escape')"
+            :aria-label="$t('ui.close_escape')"
+            @click="closePlayerCleanly"
+          >
+            <X :size="15" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
       <!-- Player Header -->
       <div
+        v-if="!isDesktopPip"
         class="player-header"
         :class="{ 'is-fullscreen-hidden': isFullscreen && !controlsVisible && isPlaying }"
       >
@@ -76,7 +118,7 @@
             class="btn-icon player-close-btn"
             :title="$t('ui.close_escape')"
             :aria-label="$t('ui.close_escape')"
-            @click="playerStore.closePlayer"
+            @click="closePlayerCleanly"
           >
             <X :size="18" aria-hidden="true" />
           </button>
@@ -193,7 +235,8 @@
                       sub.label ? tx(sub.label) : $t('ui.french_lang')
                     }}</span>
                     <span v-if="sub.embedded" class="track-meta-chip">
-                      MKV{{ sub.codec ? ` • ${sub.codec.toUpperCase()}` : '' }}
+                      {{ (playerStore.container || 'MKV').toUpperCase()
+                      }}{{ sub.codec ? ` • ${sub.codec.toUpperCase()}` : '' }}
                     </span>
                   </span>
                   <Check
@@ -255,24 +298,65 @@
               </label>
             </section>
 
-            <!-- Subtitle Appearance -->
+            <!-- Subtitle Appearance (Auto-scaled to window + -/+ & VLC font) -->
             <section v-if="playerStore.subtitles.length > 0" class="tracks-section">
               <div class="tracks-section-title">
                 <Subtitles :size="14" aria-hidden="true" />
                 <span>{{ $t('ui.player_subtitle_style') }}</span>
               </div>
+
+              <div class="sub-size-stepper-row">
+                <span class="sub-row-label">{{ $t('ui.player_subtitle_size') }}</span>
+                <div class="sub-size-stepper">
+                  <button
+                    type="button"
+                    class="speed-pill-btn sub-step-btn"
+                    data-testid="player-sub-size-dec"
+                    :disabled="uxPrefs.subtitleScalePercent <= SUBTITLE_SCALE_MIN"
+                    :title="$t('ui.player_subtitle_size_decrease')"
+                    :aria-label="$t('ui.player_subtitle_size_decrease')"
+                    @click="stepSubtitleScale(-SUBTITLE_SCALE_STEP)"
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    class="speed-pill-btn sub-step-val"
+                    :class="{ active: uxPrefs.subtitleScalePercent === 100 }"
+                    data-testid="player-sub-size-val"
+                    :title="$t('ui.player_subtitle_size_reset')"
+                    @click="resetSubtitleScale"
+                  >
+                    {{ uxPrefs.subtitleScalePercent }}%
+                  </button>
+                  <button
+                    type="button"
+                    class="speed-pill-btn sub-step-btn"
+                    data-testid="player-sub-size-inc"
+                    :disabled="uxPrefs.subtitleScalePercent >= SUBTITLE_SCALE_MAX"
+                    :title="$t('ui.player_subtitle_size_increase')"
+                    :aria-label="$t('ui.player_subtitle_size_increase')"
+                    @click="stepSubtitleScale(SUBTITLE_SCALE_STEP)"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
               <div class="speed-pills-row">
                 <button
-                  v-for="scale in SUBTITLE_SCALES"
-                  :key="scale"
+                  v-for="fontOpt in SUBTITLE_FONTS"
+                  :key="fontOpt"
                   type="button"
                   class="speed-pill-btn"
-                  :class="{ active: uxPrefs.subtitleScale === scale }"
-                  @click="setSubtitleScale(scale)"
+                  :class="{ active: uxPrefs.subtitleFont === fontOpt }"
+                  :data-testid="`player-sub-font-${fontOpt}`"
+                  @click="setSubtitleFont(fontOpt)"
                 >
-                  {{ scale.toUpperCase() }}
+                  {{ subtitleFontLabel(fontOpt) }}
                 </button>
               </div>
+
               <div class="speed-pills-row">
                 <button
                   v-for="opacity in SUBTITLE_BG_OPACITIES"
@@ -327,14 +411,16 @@
 
       <!-- Player Body -->
       <div
+        ref="stageRef"
         class="player-body"
         @pointerdown="onStagePointerDown"
         @pointermove="onStagePointerMove"
         @pointerup="onStagePointerUp"
-        @pointercancel="cancelHoldSpeedBoost"
+        @pointercancel="onStagePointerCancel"
         @dblclick="onStageDoubleClick"
+        @contextmenu.prevent
       >
-        <!-- Video element (custom cinema controls replace raw browser controls) -->
+        <!-- Video element (custom cinema controls & responsive subtitles overlay) -->
         <video
           ref="videoRef"
           class="video-element"
@@ -353,6 +439,8 @@
           @volumechange="onVolumeChange"
           @ended="onEnded"
           @error="onMediaError"
+          @enterpictureinpicture="onEnterBrowserPip"
+          @leavepictureinpicture="onLeaveBrowserPip"
         >
           <track
             v-for="(sub, i) in playerStore.subtitles"
@@ -372,6 +460,19 @@
           preload="auto"
           crossorigin="anonymous"
           style="display: none"
+        />
+
+        <!-- Custom Responsive VLC-capable Subtitles Overlay (lifted above progress bar when controls visible) -->
+        <PlayerSubtitlesOverlay
+          v-if="!isBrowserPip && Boolean(playerStore.selectedSubtitle)"
+          :cues="activeSubtitleCues"
+          :font="uxPrefs.subtitleFont"
+          :font-size-px="subtitleMetrics.fontSizePx"
+          :stroke-px="subtitleMetrics.strokePx"
+          :shadow-px="subtitleMetrics.shadowPx"
+          :bg-opacity="uxPrefs.subtitleBgOpacity"
+          :bottom-offset-px="subtitleBottomOffsetPx"
+          :max-width-css="subtitleMetrics.maxWidthCss"
         />
 
         <!-- Hold-to-2x Speed Boost Badge -->
@@ -400,7 +501,12 @@
           v-if="activeSkipChapter && !playerStore.isLoading && !playerStore.error"
           type="button"
           class="chapter-skip-pill"
+          :style="{ bottom: `${chapterSkipBottomPx}px` }"
           data-testid="player-contextual-skip-btn"
+          @pointerdown.stop
+          @pointermove.stop
+          @pointerup.stop
+          @dblclick.stop
           @click.stop="skipActiveChapter"
         >
           <FastForward :size="15" aria-hidden="true" />
@@ -423,7 +529,8 @@
         <!-- Custom Cinema Controls Overlay -->
         <PlayerControlsBar
           v-if="!playerStore.isLoading && !playerStore.error"
-          :visible="controlsVisible || !isPlaying || isScrubbing"
+          ref="controlsBarRef"
+          :visible="controlsBarShown"
           :is-playing="isPlaying"
           :current-time="currentTime"
           :duration="duration"
@@ -439,6 +546,7 @@
           :aspect-mode="uxPrefs.aspectMode"
           :show-remaining-time="uxPrefs.showRemainingTime"
           :chapters="playerStore.chapters"
+          :compact-pip="isDesktopPip"
           @toggle-play="togglePlayPause"
           @seek-to="seekTo"
           @seek-delta="seekBy"
@@ -534,10 +642,10 @@
         {{ tx(playerStore.progressNotice) }}
       </p>
       <!-- Player Footer (Episode Navigation) -->
-      <div v-if="playerStore.challenges.length" class="player-verification">
+      <div v-if="!isDesktopPip && playerStore.challenges.length" class="player-verification">
         <VerificationPrompt :challenges="playerStore.challenges" />
       </div>
-      <div class="player-footer">
+      <div v-if="!isDesktopPip" class="player-footer">
         <button
           type="button"
           class="btn btn-secondary"
@@ -569,7 +677,7 @@
 
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { triggerHaptic } from '@/utils/platform'
+import { hasDesktopNativePip, setDesktopNativePip, triggerHaptic } from '@/utils/platform'
 import { ref, reactive, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -579,6 +687,7 @@ import {
   FastForward,
   Gauge,
   HardDrive,
+  Maximize,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
@@ -594,19 +703,24 @@ import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import PlayerControlsBar from '@/components/player/PlayerControlsBar.vue'
 import PlayerNextOverlay from '@/components/player/PlayerNextOverlay.vue'
 import PlayerShortcutsHelp from '@/components/player/PlayerShortcutsHelp.vue'
+import PlayerSubtitlesOverlay from '@/components/player/PlayerSubtitlesOverlay.vue'
 import {
   PLAYBACK_SPEED_STEPS,
   SKIP_INTRO_PRESETS,
   SUBTITLE_BG_OPACITIES,
-  SUBTITLE_SCALES,
+  SUBTITLE_FONTS,
+  SUBTITLE_SCALE_MAX,
+  SUBTITLE_SCALE_MIN,
+  SUBTITLE_SCALE_STEP,
   clampSeekTime,
+  clampSubtitleScalePercent,
+  computeResponsiveSubtitleMetrics,
   findActiveSkipChapter,
   formatPlayerTime,
   isPlayerShortcutEditableTarget,
   readPlayerUxPreferences,
-  subtitleScaleToEm,
   writePlayerUxPreferences,
-  type SubtitleScale,
+  type SubtitleFont,
 } from '@/utils/playerPreferences'
 
 const { t: tUi } = useI18n()
@@ -616,6 +730,11 @@ const libraryStore = useLibraryStore()
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
 const AUTO_NEXT_SECONDS = 5
 const modalRef = ref<HTMLElement | null>(null)
+const stageRef = ref<HTMLElement | null>(null)
+const controlsBarRef = ref<{
+  barRef?: HTMLElement | null
+  trackRef?: HTMLElement | null
+} | null>(null)
 const isTracksSheetOpen = ref(false)
 const isShortcutsOpen = ref(false)
 const uxPrefs = reactive(readPlayerUxPreferences())
@@ -629,11 +748,20 @@ const volume = ref(1)
 const muted = ref(false)
 const isFullscreen = ref(false)
 const isPip = ref(false)
+const isBrowserPip = ref(false)
+const isDesktopPip = ref(false)
+const desktopPipBridgeReady = ref(hasDesktopNativePip())
 const speedBoostActive = ref(false)
 const hudMessage = ref('')
 const seekRipple = ref<{ side: 'left' | 'right'; delta: number } | null>(null)
 const nextCountdownActive = ref(false)
 const nextCountdownSeconds = ref(AUTO_NEXT_SECONDS)
+
+const stageWidth = ref(960)
+const stageHeight = ref(540)
+const videoAspect = ref(16 / 9)
+const controlsBarHeight = ref(86)
+const activeSubtitleCues = ref<string[]>([])
 
 let controlsHideTimer: ReturnType<typeof setTimeout> | null = null
 let hudTimer: ReturnType<typeof setTimeout> | null = null
@@ -648,18 +776,104 @@ let lastTouchTapSide: 'left' | 'right' | 'center' | null = null
 let singleTapTimer: ReturnType<typeof setTimeout> | null = null
 let lastSubtitleSrc: string | null = null
 let suppressStageClick = false
+let stagePointerActive = false
+let stageResizeObserver: ResizeObserver | null = null
+let trackedCueTrack: TextTrack | null = null
 
-const pipSupported = computed(() => {
+const nativeBrowserPipSupported = computed(() => {
   if (typeof document === 'undefined') return false
+  const doc = document as Document & { pictureInPictureEnabled?: boolean }
+  const vid = videoRef.value as
+    | (HTMLVideoElement & {
+        webkitSupportsPresentationMode?: (mode: string) => boolean
+      })
+    | null
   return Boolean(
-    (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled,
+    doc.pictureInPictureEnabled ||
+    (typeof vid?.webkitSupportsPresentationMode === 'function' &&
+      vid.webkitSupportsPresentationMode('picture-in-picture')),
   )
 })
 
+const pipSupported = computed(() => desktopPipBridgeReady.value || nativeBrowserPipSupported.value)
+
+const controlsBarShown = computed(
+  () =>
+    !playerStore.isLoading &&
+    !playerStore.error &&
+    (controlsVisible.value || !isPlaying.value || isScrubbing.value),
+)
+
+const subtitleMetrics = computed(() =>
+  computeResponsiveSubtitleMetrics(
+    stageWidth.value,
+    stageHeight.value,
+    uxPrefs.subtitleScalePercent,
+    videoAspect.value,
+  ),
+)
+
+const subtitleBottomOffsetPx = computed(() => {
+  if (controlsBarShown.value) {
+    const gap = subtitleMetrics.value.isCompactViewport || isDesktopPip.value ? 6 : 10
+    return Math.max(controlsBarHeight.value + gap, subtitleMetrics.value.bottomMarginPx)
+  }
+  return subtitleMetrics.value.bottomMarginPx
+})
+
+const chapterSkipBottomPx = computed(() => {
+  if (controlsBarShown.value) {
+    return Math.max(88, controlsBarHeight.value + 14)
+  }
+  return Math.max(20, subtitleMetrics.value.bottomMarginPx)
+})
+
 const subtitleCssVars = computed(() => ({
-  '--cue-font-size': subtitleScaleToEm(uxPrefs.subtitleScale),
+  '--cue-font-size': `${subtitleMetrics.value.fontSizePx}px`,
   '--cue-bg-color': `rgba(8, 11, 20, ${uxPrefs.subtitleBgOpacity})`,
 }))
+
+function measureStageBox() {
+  const stage = stageRef.value
+  if (stage && typeof stage.getBoundingClientRect === 'function') {
+    const rect = stage.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) {
+      stageWidth.value = rect.width
+      stageHeight.value = rect.height
+    }
+    const track = controlsBarRef.value?.trackRef
+    const bar = controlsBarRef.value?.barRef
+    if (track && typeof track.getBoundingClientRect === 'function') {
+      const trackRect = track.getBoundingClientRect()
+      const distFromBottom = Math.round(rect.bottom - trackRect.top)
+      if (distFromBottom > 20) {
+        controlsBarHeight.value = distFromBottom
+      }
+    } else if (bar && typeof bar.getBoundingClientRect === 'function') {
+      const h = bar.getBoundingClientRect().height
+      if (h > 20) controlsBarHeight.value = Math.max(48, Math.round(h - 20))
+    }
+  }
+}
+
+function attachStageObserver() {
+  if (stageResizeObserver) {
+    stageResizeObserver.disconnect()
+    stageResizeObserver = null
+  }
+  measureStageBox()
+  if (typeof ResizeObserver === 'undefined' || typeof Element === 'undefined') return
+  stageResizeObserver = new ResizeObserver(() => {
+    measureStageBox()
+  })
+  if (stageRef.value instanceof Element) stageResizeObserver.observe(stageRef.value)
+  if (controlsBarRef.value?.barRef instanceof Element) {
+    stageResizeObserver.observe(controlsBarRef.value.barRef)
+  }
+  if (controlsBarRef.value?.trackRef instanceof Element) {
+    stageResizeObserver.observe(controlsBarRef.value.trackRef)
+  }
+}
 
 function persistUxPrefs() {
   writePlayerUxPreferences({ ...uxPrefs })
@@ -700,14 +914,44 @@ function toggleAutoPlayNext() {
   if (!uxPrefs.autoPlayNext) cancelNextCountdown()
 }
 
-function setSubtitleScale(scale: SubtitleScale) {
-  uxPrefs.subtitleScale = scale
+function stepSubtitleScale(deltaPercent: number) {
+  uxPrefs.subtitleScalePercent = clampSubtitleScalePercent(
+    uxPrefs.subtitleScalePercent + deltaPercent,
+  )
   persistUxPrefs()
+  showHud(`${tUi('ui.player_subtitle_size')} ${uxPrefs.subtitleScalePercent}%`)
+}
+
+function resetSubtitleScale() {
+  uxPrefs.subtitleScalePercent = 100
+  persistUxPrefs()
+  showHud(`${tUi('ui.player_subtitle_size')} 100%`)
+}
+
+function setSubtitleFont(font: SubtitleFont) {
+  uxPrefs.subtitleFont = font
+  persistUxPrefs()
+  showHud(subtitleFontLabel(font))
+}
+
+function subtitleFontLabel(font: SubtitleFont): string {
+  if (font === 'vlc') return tUi('ui.player_subtitle_font_vlc')
+  if (font === 'serif') return tUi('ui.player_subtitle_font_serif')
+  return tUi('ui.player_subtitle_font_clean')
 }
 
 function setSubtitleBgOpacity(opacity: number) {
   uxPrefs.subtitleBgOpacity = opacity
   persistUxPrefs()
+}
+
+function closePlayerCleanly() {
+  if (isDesktopPip.value) {
+    isDesktopPip.value = false
+    isPip.value = false
+    void setDesktopNativePip(false)
+  }
+  playerStore.closePlayer()
 }
 
 function toggleAspectMode() {
@@ -885,9 +1129,34 @@ function stepPlaybackSpeed(direction: 1 | -1) {
 }
 
 async function togglePictureInPicture() {
+  // 1. Desktop native PiP (Linux GTK3 WebKit2GTK & Windows/macOS pywebview)
+  if (hasDesktopNativePip() || isDesktopPip.value) {
+    const next = !isDesktopPip.value
+    const applied = await setDesktopNativePip(next)
+    if (applied || !next) {
+      isDesktopPip.value = next
+      isPip.value = next
+      isTracksSheetOpen.value = false
+      isShortcutsOpen.value = false
+      if (next && isFullscreen.value) {
+        void toggleFullscreen()
+      }
+      showHud(next ? tUi('ui.player_pip') : tUi('ui.player_exit_pip'))
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => measureStageBox())
+      } else {
+        measureStageBox()
+      }
+      return
+    }
+  }
+
+  // 2. Standard W3C / Safari WebKit Picture-in-Picture
   const video = videoRef.value as
     | (HTMLVideoElement & {
         requestPictureInPicture?: () => Promise<unknown>
+        webkitPresentationMode?: string
+        webkitSetPresentationMode?: (mode: string) => void
       })
     | null
   const doc = document as Document & {
@@ -898,15 +1167,38 @@ async function togglePictureInPicture() {
   try {
     if (doc.pictureInPictureElement) {
       await doc.exitPictureInPicture?.()
+      isBrowserPip.value = false
       isPip.value = false
+      syncSubtitleTracks()
     } else if (typeof video.requestPictureInPicture === 'function') {
       await video.requestPictureInPicture()
+      isBrowserPip.value = true
       isPip.value = true
+      syncSubtitleTracks()
       showHud(tUi('ui.player_pip'))
+    } else if (typeof video.webkitSetPresentationMode === 'function') {
+      const entering = video.webkitPresentationMode !== 'picture-in-picture'
+      video.webkitSetPresentationMode(entering ? 'picture-in-picture' : 'inline')
+      isBrowserPip.value = entering
+      isPip.value = entering
+      syncSubtitleTracks()
+      showHud(entering ? tUi('ui.player_pip') : tUi('ui.player_exit_pip'))
     }
   } catch {
     /* ignore user-gesture or WebView PiP refusal */
   }
+}
+
+function onEnterBrowserPip() {
+  isBrowserPip.value = true
+  isPip.value = true
+  syncSubtitleTracks()
+}
+
+function onLeaveBrowserPip() {
+  isBrowserPip.value = false
+  isPip.value = isDesktopPip.value
+  syncSubtitleTracks()
 }
 
 async function toggleFullscreen() {
@@ -958,9 +1250,28 @@ function cancelHoldSpeedBoost() {
   }
 }
 
+function isInteractiveStageTarget(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false
+  return Boolean(
+    target.closest(
+      '.cinema-controls, .tracks-sheet-backdrop, .tracks-sheet-panel, .next-ep-overlay, .shortcuts-backdrop, .chapter-skip-pill, .desktop-pip-topbar, .player-state-overlay, button, a, input, select, label, [role="slider"]',
+    ),
+  )
+}
+
+function onStagePointerCancel() {
+  stagePointerActive = false
+  cancelHoldSpeedBoost()
+}
+
 function onStagePointerDown(e: PointerEvent) {
   if (playerStore.isLoading || playerStore.error) return
   if (e.button !== 0 && e.pointerType === 'mouse') return
+  if (isInteractiveStageTarget(e.target)) {
+    stagePointerActive = false
+    return
+  }
+  stagePointerActive = true
   suppressStageClick = false
   holdStartX = e.clientX
   holdStartY = e.clientY
@@ -968,7 +1279,7 @@ function onStagePointerDown(e: PointerEvent) {
   holdSpeedTimer = setTimeout(() => {
     holdSpeedTimer = null
     const video = videoRef.value
-    if (!video || video.paused) return
+    if (!video || video.paused || !stagePointerActive) return
     preBoostRate = playerStore.playbackRate
     speedBoostActive.value = true
     suppressStageClick = true
@@ -979,6 +1290,7 @@ function onStagePointerDown(e: PointerEvent) {
 }
 
 function onStagePointerMove(e: PointerEvent) {
+  if (!stagePointerActive) return
   if (holdSpeedTimer && Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > 12) {
     clearTimeout(holdSpeedTimer)
     holdSpeedTimer = null
@@ -986,8 +1298,14 @@ function onStagePointerMove(e: PointerEvent) {
 }
 
 function onStagePointerUp(e: PointerEvent) {
+  const startedOnStage = stagePointerActive
+  stagePointerActive = false
   const wasBoosting = speedBoostActive.value
   cancelHoldSpeedBoost()
+  if (!startedOnStage || isInteractiveStageTarget(e.target)) {
+    suppressStageClick = false
+    return
+  }
   if (wasBoosting || suppressStageClick) {
     suppressStageClick = false
     return
@@ -1025,6 +1343,7 @@ function onStagePointerUp(e: PointerEvent) {
 
 function onStageDoubleClick(e: MouseEvent) {
   if (playerStore.isLoading || playerStore.error) return
+  if (isInteractiveStageTarget(e.target)) return
   if ((e as PointerEvent).pointerType === 'touch') return
   void toggleFullscreen()
 }
@@ -1177,6 +1496,7 @@ function onProgress() {
 
 function onSeeking() {
   syncCompanionAudio(true)
+  updateActiveSubtitleCues(trackedCueTrack)
 }
 
 function onRateChange() {
@@ -1216,23 +1536,83 @@ function onVolumeChange() {
   syncCompanionAudio(false)
 }
 
+function detachCueTrackListener() {
+  if (trackedCueTrack) {
+    trackedCueTrack.removeEventListener('cuechange', onActiveTrackCueChange)
+    trackedCueTrack = null
+  }
+}
+
+function extractTrackActiveCueTexts(track: TextTrack | null): string[] {
+  if (!track || !track.activeCues) return []
+  const texts: string[] = []
+  for (let i = 0; i < track.activeCues.length; i++) {
+    const cue = track.activeCues[i] as TextTrackCue & { text?: unknown }
+    if (typeof cue?.text === 'string' && cue.text.trim()) {
+      texts.push(cue.text)
+    }
+  }
+  return texts
+}
+
+function updateActiveSubtitleCues(track: TextTrack | null) {
+  const next = extractTrackActiveCueTexts(track)
+  const prev = activeSubtitleCues.value
+  if (prev.length === next.length && prev.every((item, idx) => item === next[idx])) {
+    return
+  }
+  activeSubtitleCues.value = next
+}
+
+function onActiveTrackCueChange() {
+  updateActiveSubtitleCues(trackedCueTrack)
+}
+
 function syncSubtitleTracks() {
-  if (!videoRef.value) return
-  const tracks = videoRef.value.textTracks
+  detachCueTrackListener()
+  const video = videoRef.value
   const targetSrc = playerStore.selectedSubtitle
+  if (!video || !targetSrc) {
+    activeSubtitleCues.value = []
+    if (video) {
+      for (let i = 0; i < video.textTracks.length; i++) {
+        video.textTracks[i].mode = 'disabled'
+      }
+    }
+    return
+  }
+
+  const tracks = video.textTracks
+  let activeTrack: TextTrack | null = null
+
+  // Match the exact <track> element via its .track reference when DOM querying is available
+  // (avoids index drift if the browser or HLS.js injects native in-band TextTracks).
+  const trackEls =
+    typeof video.querySelectorAll === 'function' ? Array.from(video.querySelectorAll('track')) : []
+  const targetIndex = playerStore.subtitles.findIndex((s) => s.src === targetSrc)
+  if (targetIndex >= 0 && trackEls[targetIndex]?.track) {
+    activeTrack = trackEls[targetIndex].track
+  } else if (targetIndex >= 0 && tracks[targetIndex]) {
+    activeTrack = tracks[targetIndex]
+  }
 
   for (let i = 0; i < tracks.length; i++) {
     const track = tracks[i]
-    if (!targetSrc) {
-      track.mode = 'disabled'
+    if (activeTrack && track === activeTrack) {
+      // Render cues via PlayerSubtitlesOverlay ('hidden' loads & fires cuechange without
+      // shadow-DOM overlap); switch back to 'showing' only during native OS browser PiP.
+      track.mode = isBrowserPip.value ? 'showing' : 'hidden'
     } else {
-      const sub = playerStore.subtitles[i]
-      if (sub && sub.src === targetSrc) {
-        track.mode = 'showing'
-      } else {
-        track.mode = 'disabled'
-      }
+      track.mode = 'disabled'
     }
+  }
+
+  if (activeTrack) {
+    trackedCueTrack = activeTrack
+    activeTrack.addEventListener('cuechange', onActiveTrackCueChange)
+    updateActiveSubtitleCues(activeTrack)
+  } else {
+    activeSubtitleCues.value = []
   }
 }
 
@@ -1286,6 +1666,10 @@ function onMetadataLoaded() {
   if (videoRef.value && Number.isFinite(videoRef.value.duration)) {
     duration.value = videoRef.value.duration
   }
+  if (videoRef.value && videoRef.value.videoWidth > 0 && videoRef.value.videoHeight > 0) {
+    videoAspect.value = videoRef.value.videoWidth / videoRef.value.videoHeight
+  }
+  measureStageBox()
   applyResume()
   if (videoRef.value && Math.abs(videoRef.value.playbackRate - playerStore.playbackRate) > 0.01) {
     videoRef.value.playbackRate = playerStore.playbackRate
@@ -1346,6 +1730,9 @@ watch(
 function releaseVideo() {
   cancelNextCountdown()
   cancelHoldSpeedBoost()
+  detachCueTrackListener()
+  activeSubtitleCues.value = []
+  videoAspect.value = 16 / 9
   isPlaying.value = false
   currentTime.value = 0
   duration.value = 0
@@ -1541,6 +1928,7 @@ function onTimeUpdate() {
   const total = videoRef.value.duration
   if (Number.isFinite(current)) currentTime.value = current
   if (Number.isFinite(total) && total > 0) duration.value = total
+  updateActiveSubtitleCues(trackedCueTrack)
   playerStore.recordTime(current, total)
   void playerStore.savePlayback()
   if (markedWatched) return
@@ -1573,7 +1961,11 @@ function onKeyDown(e: KeyboardEvent) {
       void toggleFullscreen()
       return
     }
-    playerStore.closePlayer()
+    if (isDesktopPip.value) {
+      void togglePictureInPicture()
+      return
+    }
+    closePlayerCleanly()
     return
   }
   if (isPlayerShortcutEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
@@ -1629,6 +2021,12 @@ function onKeyDown(e: KeyboardEvent) {
   } else if (key === ']') {
     e.preventDefault()
     stepPlaybackSpeed(1)
+  } else if ((key === '-' || key === '_') && playerStore.subtitles.length > 0) {
+    e.preventDefault()
+    stepSubtitleScale(-SUBTITLE_SCALE_STEP)
+  } else if ((key === '+' || key === '=') && playerStore.subtitles.length > 0) {
+    e.preventDefault()
+    stepSubtitleScale(SUBTITLE_SCALE_STEP)
   } else if (e.shiftKey && lower === 'n') {
     e.preventDefault()
     if (playerStore.hasNext) void playerStore.playNext()
@@ -1644,6 +2042,18 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+function onPyWebViewReady() {
+  desktopPipBridgeReady.value = hasDesktopNativePip()
+}
+
+watch(
+  [stageRef, () => controlsBarRef.value?.barRef, () => controlsBarRef.value?.trackRef],
+  () => {
+    if (playerStore.isOpen) attachStageObserver()
+  },
+  { flush: 'post', immediate: true },
+)
+
 watch(
   () => playerStore.isOpen,
   (open) => {
@@ -1651,17 +2061,31 @@ watch(
       isTracksSheetOpen.value = false
       isShortcutsOpen.value = false
       cancelNextCountdown()
-    }
-    if (open && !playerStore.externalPlayer) {
-      void playerStore.loadExternalPlayerConfig()
+      if (isDesktopPip.value) {
+        isDesktopPip.value = false
+        isPip.value = false
+        void setDesktopNativePip(false)
+      }
+      if (stageResizeObserver) {
+        stageResizeObserver.disconnect()
+        stageResizeObserver = null
+      }
+    } else {
+      desktopPipBridgeReady.value = hasDesktopNativePip()
+      if (!playerStore.externalPlayer) {
+        void playerStore.loadExternalPlayerConfig()
+      }
     }
   },
   { immediate: true },
 )
 
 onMounted(() => {
+  desktopPipBridgeReady.value = hasDesktopNativePip()
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('pagehide', checkpoint)
+  window.addEventListener('resize', measureStageBox)
+  window.addEventListener('pywebviewready', onPyWebViewReady)
   if (typeof document !== 'undefined') {
     document.addEventListener('fullscreenchange', onFullscreenChange)
     document.addEventListener('webkitfullscreenchange', onFullscreenChange)
@@ -1671,16 +2095,28 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('pagehide', checkpoint)
+  window.removeEventListener('resize', measureStageBox)
+  window.removeEventListener('pywebviewready', onPyWebViewReady)
   if (typeof document !== 'undefined') {
     document.removeEventListener('fullscreenchange', onFullscreenChange)
     document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
+  }
+  if (stageResizeObserver) {
+    stageResizeObserver.disconnect()
+    stageResizeObserver = null
   }
   if (controlsHideTimer) clearTimeout(controlsHideTimer)
   if (hudTimer) clearTimeout(hudTimer)
   if (rippleTimer) clearTimeout(rippleTimer)
   if (singleTapTimer) clearTimeout(singleTapTimer)
+  if (isDesktopPip.value) {
+    isDesktopPip.value = false
+    isPip.value = false
+    void setDesktopNativePip(false)
+  }
   cancelNextCountdown()
   cancelHoldSpeedBoost()
+  detachCueTrackListener()
   checkpoint()
   releaseVideo()
   setKeepScreenOn(false)
@@ -1816,8 +2252,8 @@ onUnmounted(() => {
 }
 
 .tracks-sheet-panel {
-  width: min(340px, calc(100% - 16px));
-  max-height: min(460px, 72dvh);
+  width: min(350px, calc(100% - 16px));
+  max-height: min(600px, 84dvh);
   display: flex;
   flex-direction: column;
   background: rgba(18, 22, 36, 0.98);
@@ -1868,10 +2304,51 @@ onUnmounted(() => {
 
 .tracks-sheet-body {
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
   padding: 10px 14px 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
+}
+
+.sub-size-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sub-row-label {
+  font-size: 0.8rem;
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.sub-size-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sub-step-btn {
+  flex: 0 0 36px;
+  min-width: 36px;
+  padding: 5px 0;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.sub-step-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sub-step-val {
+  flex: 0 0 60px;
+  min-width: 60px;
+  font-variant-numeric: tabular-nums;
 }
 
 .tracks-section {
@@ -2216,6 +2693,96 @@ onUnmounted(() => {
   color: #f8fafc;
 }
 
+.player-overlay.is-desktop-pip {
+  padding: 0;
+  background: #000;
+  backdrop-filter: none;
+}
+
+.player-modal.is-desktop-pip {
+  max-width: none;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  background: #000;
+}
+
+.player-modal.is-desktop-pip .player-body {
+  max-height: none;
+  aspect-ratio: auto;
+  flex: 1 1 0;
+}
+
+.desktop-pip-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 18px;
+  background: linear-gradient(
+    to bottom,
+    rgba(6, 9, 16, 0.92) 0%,
+    rgba(6, 9, 16, 0.55) 60%,
+    rgba(6, 9, 16, 0) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+
+.player-modal.is-desktop-pip .player-hud-toast {
+  top: 30%;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
+.desktop-pip-topbar.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.desktop-pip-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.desktop-pip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.desktop-pip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 14, 24, 0.72);
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.desktop-pip-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 .player-body {
   position: relative;
   flex: 1 1 auto;
@@ -2227,6 +2794,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 
 .video-element {
@@ -2458,6 +3029,12 @@ onUnmounted(() => {
   }
 }
 
+:global([data-runtime='android']) .player-overlay,
+:global([data-runtime='android']) .tracks-sheet-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .chapter-skip-pill {
   position: absolute;
   right: 18px;
@@ -2476,6 +3053,7 @@ onUnmounted(() => {
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   transition:
+    bottom 0.18s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.14s ease,
     background 0.14s ease,
     border-color 0.14s ease;
