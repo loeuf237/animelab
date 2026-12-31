@@ -99,6 +99,26 @@
       </template>
 
       <template v-else>
+        <div v-if="nativeAndroidPlayerAvailable" class="ext-field-group">
+          <label class="setting-title-pro" for="android-integrated-player">
+            {{ $t('ui.android_integrated_player') }}
+          </label>
+          <select
+            id="android-integrated-player"
+            v-model="androidPlayerMode"
+            class="input-premium ext-select"
+            :disabled="saving || form.preferExternal"
+            data-testid="android-player-mode-select"
+            @change="onAndroidPlayerModeChange"
+          >
+            <option value="native">{{ $t('ui.android_player_native_media3') }}</option>
+            <option value="web">{{ $t('ui.android_player_web_builtin') }}</option>
+          </select>
+          <p class="setting-desc-pro">
+            {{ $t('ui.android_integrated_player_desc') }}
+          </p>
+        </div>
+
         <label class="ext-toggle-row">
           <input v-model="form.preferExternal" type="checkbox" :disabled="saving" @change="save" />
           <span>{{ $t('ui.open_episodes_in_an_external_player_by_default') }}</span>
@@ -123,7 +143,12 @@ import { ExternalLink } from 'lucide-vue-next'
 import { api } from '@/api/client'
 import { usePlayerStore } from '@/stores/player'
 import type { ExternalPlayerSettings } from '@/types/api'
-import { chooseDesktopExternalPlayer } from '@/utils/platform'
+import { chooseDesktopExternalPlayer, hasNativeAndroidPlayer } from '@/utils/platform'
+import {
+  readAndroidPlayerMode,
+  writeAndroidPlayerMode,
+  type AndroidPlayerMode,
+} from '@/utils/playerPreferences'
 import { tx } from '@/utils/locale'
 import { useI18n } from 'vue-i18n'
 
@@ -133,6 +158,14 @@ const loaded = ref(false)
 const saving = ref(false)
 const statusMessage = ref('')
 const isError = ref(false)
+const nativeAndroidPlayerAvailable = computed(() => hasNativeAndroidPlayer())
+const androidPlayerMode = ref<AndroidPlayerMode>(readAndroidPlayerMode())
+
+function onAndroidPlayerModeChange() {
+  writeAndroidPlayerMode(androidPlayerMode.value)
+  statusMessage.value = t('ui.android_player_mode_saved')
+  isError.value = false
+}
 
 const config = ref<ExternalPlayerSettings>({
   available: false,

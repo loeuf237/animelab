@@ -12,18 +12,26 @@ export const sharedUser = ref<SharedUser | null>(null)
 const identityKey = 'animelab_shared_identity'
 
 export async function initializeSharedSession(): Promise<boolean> {
-  if (
-    typeof window !== 'undefined' &&
-    Boolean((window as Window & { AnimeLabAndroid?: unknown }).AnimeLabAndroid)
-  ) {
-    return true
+  if (typeof window !== 'undefined') {
+    const win = window as Window & { AnimeLabAndroid?: unknown; pywebview?: unknown }
+    if (Boolean(win.AnimeLabAndroid) || Boolean(win.pywebview)) {
+      return true
+    }
   }
   let response: Response
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 1500)
   try {
-    response = await fetch('/api/auth/me', { cache: 'no-store', credentials: 'same-origin' })
+    response = await fetch('/api/auth/me', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal: controller.signal,
+    })
   } catch {
     // Personal-mode offline behavior stays available.
     return true
+  } finally {
+    clearTimeout(timer)
   }
   if (response.headers.get('X-AnimeLab-Shared') !== '1') return true
   if (!response.ok) {

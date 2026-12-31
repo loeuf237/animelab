@@ -1137,5 +1137,10 @@
   "player_skip_step": "Duración de salto de intro",
   "player_subtitle_style": "Estilo de subtítulos",
   "player_subtitle_bg": "Fondo",
-  "player_speed_boost": "Velocidad 2×"
+  "player_speed_boost": "Velocidad 2×",
+  "android_integrated_player": "Reproductor integrado de Android",
+  "android_integrated_player_desc": "El reproductor nativo Media3 usa decodificación por hardware, gestos de 120 Hz (brillo, volumen, avance) y PiP de Android.",
+  "android_player_native_media3": "Reproductor nativo (Media3 · 120 Hz, recomendado)",
+  "android_player_web_builtin": "Reproductor web (WebView)",
+  "android_player_mode_saved": "Preferencia del reproductor de Android guardada."
 }

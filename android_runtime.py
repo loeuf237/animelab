@@ -508,9 +508,10 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
             except Exception as _exc:
                 _log.warning("Android bridge setup step '%s' failed: %s", _step_name, _exc, exc_info=True)
 
-    # Guarantee Android WebView verification & extension bridges are registered immediately,
-    # before any Stage 0/Stage 1 router responds to /api/network/sessions or /api/sources.
-    _ensure_browser_verification_configured()
+    # Register Android WebView verification & extension bridges lazily on the
+    # progressive route hooks instead of eagerly importing httpx/websockets/curl_cffi
+    # before Stage 0 HTTP binds. The hooks execute before any matched router handles
+    # a request (/api/network/sessions, /api/sources, etc.).
     for _hook_group in (
         "core_services",
         "network",

@@ -1137,5 +1137,10 @@
   "player_skip_step": "مدة تخطي المقدمة",
   "player_subtitle_style": "مظهر الترجمة",
   "player_subtitle_bg": "الخلفية",
-  "player_speed_boost": "سرعة 2×"
+  "player_speed_boost": "سرعة 2×",
+  "android_integrated_player": "مشغّل أندرويد المدمج",
+  "android_integrated_player_desc": "يستخدم مشغّل Media3 الأصلي فك التشفير بالعتاد وإيماءات 120 هرتز (السطوع والصوت والتنقل) وصورة داخل صورة في أندرويد.",
+  "android_player_native_media3": "مشغّل أصلي (Media3 · 120 Hz، موصى به)",
+  "android_player_web_builtin": "مشغّل الويب (WebView)",
+  "android_player_mode_saved": "تم حفظ تفضيل مشغّل أندرويد."
 }

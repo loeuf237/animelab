@@ -64,7 +64,10 @@ const shared = {
   '@/api/client': apiUrl,
   '@/utils/browser': browserUrl,
   '@/utils/platform': inline(
-    'export const platformRuntime = { value: "desktop" }; export const isAndroidEngineBooting = () => false; export const waitForAndroidEngine = async () => ({ ready: true });',
+    'export const platformRuntime = { value: "desktop" }; export const isAndroidEngineBooting = () => false; export const waitForAndroidEngine = async () => ({ ready: true }); export const hasNativeAndroidPlayer = () => false; export const openNativeAndroidPlayer = () => null;',
+  ),
+  '@/utils/playerPreferences': inline(
+    'export const readAndroidPlayerMode = () => "native"; export const writeAndroidPlayerMode = () => {}; export const readPlayerUxPreferences = () => ({ skipIntroSeconds: 85, autoPlayNext: true, subtitleScale: "md", subtitleBgOpacity: 0.75, aspectMode: "contain", showRemainingTime: false });',
   ),
   '@/stores/notifications': notificationsUrl,
   vue: import.meta.resolve('vue'),

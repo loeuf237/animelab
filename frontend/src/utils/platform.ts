@@ -10,8 +10,12 @@ interface AndroidUiBridge {
   setKeepScreenOn?: (enabled: boolean) => void
   getPlatformInfo?: () => string
   getEngineState?: () => string
+  getStartupPref?: (key: string) => string
+  setStartupPref?: (key: string, value: string) => void
   exportDiagnostics?: (jsonPayload: string) => string
   openExternalPlayer?: (payloadJson: string) => string
+  hasNativePlayer?: () => boolean
+  openNativePlayer?: (payloadJson: string) => string
 }
 
 export interface AndroidEngineState {
@@ -230,6 +234,39 @@ export function openNativeExternalPlayer(
   }
 }
 
+export function hasNativeAndroidPlayer(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const bridge = (window as NativeWindow).AnimeLabAndroid
+    if (typeof bridge?.openNativePlayer !== 'function') return false
+    if (typeof bridge.hasNativePlayer === 'function') {
+      return Boolean(bridge.hasNativePlayer())
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function openNativeAndroidPlayer(
+  payload: Record<string, unknown>,
+): { launched: boolean; error?: string } | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const bridge = (window as NativeWindow).AnimeLabAndroid
+    if (typeof bridge?.openNativePlayer !== 'function') return null
+    const raw = bridge.openNativePlayer(JSON.stringify(payload))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { launched?: unknown; error?: unknown }
+    return {
+      launched: Boolean(parsed?.launched),
+      error: typeof parsed?.error === 'string' ? parsed.error : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function chooseDesktopExternalPlayer(): Promise<string | null> {
   if (typeof window === 'undefined') return null
   try {
@@ -267,6 +304,27 @@ export function readAndroidEngineState(): AndroidEngineState | null {
 export function isAndroidEngineBooting(): boolean {
   const state = readAndroidEngineState()
   return state !== null && !state.ready && !state.error
+}
+
+export function readAndroidStartupPref(key: string): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const bridge = (window as NativeWindow).AnimeLabAndroid
+    if (typeof bridge?.getStartupPref !== 'function') return null
+    const val = bridge.getStartupPref(key)
+    return typeof val === 'string' && val.trim() ? val.trim() : null
+  } catch {
+    return null
+  }
+}
+
+export function writeAndroidStartupPref(key: string, value: string): void {
+  if (typeof window === 'undefined') return
+  try {
+    ;(window as NativeWindow).AnimeLabAndroid?.setStartupPref?.(key, value)
+  } catch {
+    /* ignore unavailable Android hook */
+  }
 }
 
 export function waitForAndroidEngine(

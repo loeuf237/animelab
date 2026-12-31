@@ -10,8 +10,8 @@ import threading
 import uuid
 from urllib.parse import urlparse
 
-import httpx
-import websockets
+lazy import httpx
+lazy import websockets
 
 from animelab.services.network.verification.platform import ChromiumVerification, WebViewVerification
 from animelab.security.policy import is_safe_url

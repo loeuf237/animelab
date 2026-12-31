@@ -30,8 +30,12 @@ const pullRefreshStubUrl = tempModuleUrl(
   'pull-refresh-stub',
 )
 const platformStubUrl = tempModuleUrl(
-  'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`;',
+  'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null; export const readAndroidStartupPref=()=>null; export const writeAndroidStartupPref=()=>{};',
   'platform-stub',
+)
+const playerPrefsStubUrl = tempModuleUrl(
+  'export const readAndroidPlayerMode=()=>"native"; export const writeAndroidPlayerMode=()=>{}; export const readPlayerUxPreferences=()=>({skipIntroSeconds:85,autoPlayNext:true,subtitleScale:"md",subtitleBgOpacity:0.75,aspectMode:"contain",showRemainingTime:false});',
+  'player-prefs-stub',
 )
 
 // Load the actual TypeScript modules with the same dependencies as the app.
@@ -55,6 +59,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll('"@/utils/media"', JSON.stringify(mediaUtilsUrl))
     .replaceAll("'@/utils/platform'", JSON.stringify(platformStubUrl))
     .replaceAll('"@/utils/platform"', JSON.stringify(platformStubUrl))
+    .replaceAll("'@/utils/playerPreferences'", JSON.stringify(playerPrefsStubUrl))
+    .replaceAll('"@/utils/playerPreferences"', JSON.stringify(playerPrefsStubUrl))
   return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 

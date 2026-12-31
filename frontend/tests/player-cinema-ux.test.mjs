@@ -83,3 +83,41 @@ test('VideoPlayerModal wires #50 Skip Intro / Auto-Play and #51 shortcuts / PiP'
   assert.match(nextSrc, /data-testid="player-next-overlay"/)
   assert.match(helpSrc, /data-testid="player-shortcuts-modal"/)
 })
+
+test('android player mode preference defaults to native and persists web fallback', (t) => {
+  const store = new Map()
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    },
+  })
+  t.after(() => {
+    if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage)
+    else delete globalThis.localStorage
+  })
+
+  assert.equal(prefsMod.readAndroidPlayerMode(), 'native')
+  prefsMod.writeAndroidPlayerMode('web')
+  assert.equal(prefsMod.readAndroidPlayerMode(), 'web')
+  prefsMod.writeAndroidPlayerMode('native')
+  assert.equal(prefsMod.readAndroidPlayerMode(), 'native')
+})
+
+test('player store and App.vue wire native Android Media3 player bridge and sync event', async () => {
+  const [playerSrc, appSrc, settingsSrc] = await Promise.all([
+    readFile(new URL('../src/stores/player.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/App.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/ExternalPlayerSettings.vue', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(playerSrc, /openNativeAndroidPlayer/)
+  assert.match(playerSrc, /handleNativePlaybackSync/)
+  assert.match(playerSrc, /nativePlayerActive/)
+  assert.match(appSrc, /animelab:native-playback-sync/)
+  assert.match(appSrc, /!playerStore\.nativePlayerActive/)
+  assert.match(settingsSrc, /data-testid="android-player-mode-select"/)
+})

@@ -10,9 +10,30 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
 import { episodeKey } from '@/utils/episodes'
-import { isAndroidEngineBooting, waitForAndroidEngine } from '@/utils/platform'
+import {
+  hasNativeAndroidPlayer,
+  isAndroidEngineBooting,
+  openNativeAndroidPlayer,
+  waitForAndroidEngine,
+} from '@/utils/platform'
+import { readAndroidPlayerMode, readPlayerUxPreferences } from '@/utils/playerPreferences'
 import type { Episode, LocalAudioTrack, SubtitleTrack, SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
+
+export interface NativePlaybackSyncDetail {
+  action?: 'sync' | 'closed' | 'next' | 'prev' | 'fallback_web' | 'open_external'
+  sessionId?: string
+  taskId?: string
+  source?: string
+  animeUrl?: string
+  episodeNumber?: string | number
+  version?: string
+  positionSeconds?: number
+  durationSeconds?: number
+  ended?: boolean
+  watched?: boolean
+  playbackRate?: number
+}
 
 const LOCAL_RESUME_CACHE_KEY = 'animelab_local_resume_v1'
 
@@ -169,11 +190,20 @@ export const usePlayerStore = defineStore('player', () => {
   const externalPlayer = ref<ExternalPlayerSettings | null>(null)
   const externalLaunching = ref(false)
   const pendingExternalWatch = ref<ExternalWatchPromptState | null>(null)
+  const nativePlayerActive = ref(false)
+  const forceWebPlayer = ref(false)
   const canLaunchExternal = computed(() =>
     Boolean(externalPlayer.value?.available && externalPlayer.value?.configured),
   )
   const prefersExternal = computed(() =>
     Boolean(canLaunchExternal.value && externalPlayer.value?.preferExternal),
+  )
+  const shouldUseNativeAndroidPlayer = computed(
+    () =>
+      !forceWebPlayer.value &&
+      !prefersExternal.value &&
+      hasNativeAndroidPlayer() &&
+      readAndroidPlayerMode() === 'native',
   )
   function clearVerification() {
     challenges.value = []
@@ -337,6 +367,89 @@ export const usePlayerStore = defineStore('player', () => {
     return idx > 0
   })
 
+  function maybeLaunchNativeAndroidPlayer(): boolean {
+    if (!shouldUseNativeAndroidPlayer.value) return false
+    if (!videoUrl.value || !currentEpisode.value) return false
+    const ux = readPlayerUxPreferences()
+    const ep = currentEpisode.value
+    const payload: Record<string, unknown> = {
+      url: videoUrl.value,
+      audioStreamUrl: audioStreamUrl.value || '',
+      isHls: isHls.value,
+      isDownloaded: isDownloaded.value,
+      title: animeTitle.value,
+      episodeTitle: ep.title ? `Épisode ${ep.number} - ${ep.title}` : `Épisode ${ep.number}`,
+      episodeNumber: String(ep.number ?? ''),
+      version: ep.version || playback.value?.version || '',
+      source: source.value,
+      animeUrl: animeUrl.value || playback.value?.animeUrl || '',
+      taskId: ep.downloadTaskId != null ? String(ep.downloadTaskId) : '',
+      sessionId: playback.value?.sessionId || '',
+      resumeSeconds: resumePosition.value ?? 0,
+      skipIntroSeconds: ux.skipIntroSeconds,
+      playbackRate: playbackRate.value,
+      autoPlayNext: ux.autoPlayNext,
+      hasPrev: hasPrev.value,
+      hasNext: hasNext.value,
+      nextEpisodeTitle: nextEpisode.value?.title || '',
+      subtitles: subtitles.value.map((sub) => ({
+        src: sub.src,
+        label: sub.label || sub.srclang || '',
+        srclang: sub.srclang || '',
+        selected: selectedSubtitle.value === sub.src,
+      })),
+    }
+    const res = openNativeAndroidPlayer(payload)
+    if (res?.launched) {
+      nativePlayerActive.value = true
+      return true
+    }
+    nativePlayerActive.value = false
+    return false
+  }
+
+  function handleNativePlaybackSync(detail: NativePlaybackSyncDetail | null | undefined) {
+    if (!detail || typeof detail !== 'object') return
+    const pos = Number(detail.positionSeconds)
+    const dur = Number(detail.durationSeconds)
+    if (Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && pos >= 0) {
+      recordTime(pos, dur)
+      resumePosition.value = detail.ended ? 0 : pos
+    }
+    if (typeof detail.playbackRate === 'number' && Number.isFinite(detail.playbackRate)) {
+      setPlaybackRate(detail.playbackRate)
+    }
+    switch (detail.action) {
+      case 'closed':
+        nativePlayerActive.value = false
+        closePlayer()
+        break
+      case 'next':
+        nativePlayerActive.value = false
+        void playNext()
+        break
+      case 'prev':
+        nativePlayerActive.value = false
+        void playPrev()
+        break
+      case 'fallback_web':
+        nativePlayerActive.value = false
+        forceWebPlayer.value = true
+        if (Number.isFinite(pos) && pos > 0) {
+          resumePosition.value = pos
+        }
+        break
+      case 'open_external':
+        nativePlayerActive.value = false
+        void launchCurrentInExternalPlayer().catch(() => {
+          forceWebPlayer.value = true
+        })
+        break
+      default:
+        break
+    }
+  }
+
   async function resolveStream() {
     if (!currentEpisode.value) return
     const request = ++requestVersion
@@ -433,6 +546,7 @@ export const usePlayerStore = defineStore('player', () => {
             selectedServer.value = res.serverType
           }
         }
+        maybeLaunchNativeAndroidPlayer()
       } else {
         error.value = res.error || "Impossible d'extraire la vidéo directe pour cet hébergeur."
       }
@@ -461,6 +575,8 @@ export const usePlayerStore = defineStore('player', () => {
     void savePlayback(true)
     ++mediaEpoch.value
     clearVerification()
+    nativePlayerActive.value = false
+    forceWebPlayer.value = false
     videoUrl.value = null
     audioStreamUrl.value = null
     error.value = null
@@ -508,6 +624,8 @@ export const usePlayerStore = defineStore('player', () => {
     clock = null
     ++requestVersion
     isOpen.value = false
+    nativePlayerActive.value = false
+    forceWebPlayer.value = false
     videoUrl.value = null
     audioStreamUrl.value = null
     currentEpisode.value = null
@@ -591,6 +709,9 @@ export const usePlayerStore = defineStore('player', () => {
       } catch {
         // Optional captions/tracks must never prevent the local video from playing.
       }
+    }
+    if (request === requestVersion) {
+      maybeLaunchNativeAndroidPlayer()
     }
   }
 
@@ -700,6 +821,8 @@ export const usePlayerStore = defineStore('player', () => {
     void savePlayback(true)
     ++mediaEpoch.value
     const request = ++requestVersion
+    nativePlayerActive.value = false
+    forceWebPlayer.value = false
     animeTitle.value = title
     animeUrl.value = knownAnimeUrl
     source.value = 'local'
@@ -931,6 +1054,8 @@ export const usePlayerStore = defineStore('player', () => {
     externalPlayer,
     externalLaunching,
     pendingExternalWatch,
+    nativePlayerActive,
+    shouldUseNativeAndroidPlayer,
     canLaunchExternal,
     prefersExternal,
     hasNext,
@@ -947,6 +1072,7 @@ export const usePlayerStore = defineStore('player', () => {
     switchAudioTrack,
     setPlaybackRate,
     resolveStream,
+    handleNativePlaybackSync,
     setExternalPlayerConfig,
     loadExternalPlayerConfig,
     dismissExternalWatch,

@@ -7,4 +7,14 @@
         <item name="colorPrimaryVariant">@color/accent_teal_dark</item>
         <item name="colorOnPrimary">@color/on_accent</item>
     </style>
+
+    <style name="Theme.Animan.Player" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#000000</item>
+        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="colorPrimary">@color/accent_teal</item>
+        <item name="colorPrimaryVariant">@color/accent_teal_dark</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
+    </style>
 </resources>

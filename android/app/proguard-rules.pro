@@ -30,8 +30,11 @@
 # Keep the same entry points for release instrumentation and lifecycle callbacks.
 -keep class com.animan.app.EngineHost { *; }
 -keep class com.animan.app.MainActivity { *; }
+-keep class com.animan.app.MainActivity$Companion { *; }
 -keep class com.animan.app.VerificationActivity { *; }
 -keep class com.animan.app.VerificationActivity$Companion { *; }
+-keep class com.animan.app.player.PlayerActivity { *; }
+-keep class com.animan.app.player.PlayerActivity$Companion { *; }
 
 # AndroidX instrumentation shares this class with the optimized application.
 # Its null-check entry points may be called only by the external test APK.
@@ -53,6 +56,14 @@
 -keep class com.animan.app.R$id {
     public static int webView;
     public static int loadingLayout;
+    public static int playerView;
+    public static int controlsOverlay;
+    public static int unlockOverlay;
+    public static int btnPlayPause;
+    public static int btnSkipIntro;
+    public static int btnLock;
+    public static int btnBack;
+    public static int titleText;
 }
 
 # The runner and the Kotlin test source also use these shared facades. Retain
