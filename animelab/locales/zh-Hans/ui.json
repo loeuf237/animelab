@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "重置字幕大小为 100%",
   "player_subtitle_font_vlc": "VLC 粗体",
   "player_subtitle_font_clean": "无衬线",
-  "player_subtitle_font_serif": "衬线"
+  "player_subtitle_font_serif": "衬线",
+  "library_import_local_folder": "导入本地文件夹",
+  "local_folders_browse": "浏览…",
+  "local_folders_import_this": "导入此文件夹",
+  "local_folders_parent": "上级文件夹",
+  "local_folders_no_subdirs": "此处没有子文件夹。",
+  "local_meta_identify_title": "识别本地番剧",
+  "local_meta_identify_action": "识别 / 编辑元数据",
+  "local_meta_identify_short": "识别",
+  "local_meta_folder_label": "文件夹：",
+  "local_meta_search_placeholder": "在 AniList / MAL / TMDB 搜索标题…",
+  "local_meta_auto_match": "自动识别",
+  "local_meta_reset_generic": "恢复默认封面",
+  "local_meta_searching": "正在搜索元数据…",
+  "local_meta_no_results": "未找到匹配的番剧。",
+  "local_meta_updated": "本地番剧元数据已更新。"
 }

@@ -63,6 +63,7 @@
             class="anikku-lib-icon-btn"
             :title="$t('ui.more_options')"
             :aria-label="$t('ui.more_options')"
+            data-testid="library-overflow-btn"
             @click="overflowOpen = !overflowOpen"
           >
             <MoreVertical :size="20" aria-hidden="true" />
@@ -75,6 +76,18 @@
               @click="onRefreshLibrary"
             >
               <span>{{ $t('ui.refresh') }}</span>
+            </button>
+            <button
+              v-if="canImportLocalFolder"
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              data-testid="library-import-folder-btn"
+              :disabled="importingFolder"
+              @click="onImportLocalFolder"
+            >
+              <FolderPlus :size="16" aria-hidden="true" />
+              <span>{{ $t('ui.library_import_local_folder') }}</span>
             </button>
             <button
               v-if="favorites.length"
@@ -171,9 +184,7 @@
                   loading="lazy"
                   @error="brokenCovers.add(fav.url)"
                 />
-                <div v-else class="lib-cover-fallback">
-                  <Film :size="18" aria-hidden="true" />
-                </div>
+                <GenericCoverArtwork v-else :title="fav.title" compact />
               </div>
               <div class="lib-list-info">
                 <h3 class="lib-list-title">{{ tx(fav.title) }}</h3>
@@ -250,9 +261,7 @@
                   decoding="async"
                   @error="brokenCovers.add(fav.url)"
                 />
-                <div v-else class="lib-cover-fallback">
-                  <Film :size="26" aria-hidden="true" />
-                </div>
+                <GenericCoverArtwork v-else :title="fav.title" />
 
                 <!-- Top-left numeric badges (Downloaded / Unwatched) -->
                 <div
@@ -561,6 +570,12 @@
     >
       <p>{{ $t('ui.series_will_be_removed_from_your_library_downloa') }}</p>
     </ConfirmDialog>
+
+    <LocalFolderImportModal
+      :open="importModalOpen"
+      @close="importModalOpen = false"
+      @imported="onFolderImportedFromModal"
+    />
   </div>
 </template>
 
@@ -570,7 +585,7 @@ import {
   ArrowUp,
   Clock,
   Compass,
-  Film,
+  FolderPlus,
   LayoutGrid,
   ListFilter,
   MoreVertical,
@@ -579,9 +594,12 @@ import {
 } from 'lucide-vue-next'
 import { computed, nextTick, onActivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
+import { api } from '@/api/client'
 import { tx } from '@/utils/locale'
 import { proxyImageUrl } from '@/utils/media'
 import { getLanguageInfo } from '@/utils/languages'
+import { hasNativeLocalFolderPicker, pickNativeLocalFolder } from '@/utils/platform'
 import { useStartupStore } from '@/stores/startup'
 import { useLibraryStore } from '@/stores/library'
 import { useDownloadStore } from '@/stores/downloads'
@@ -589,6 +607,8 @@ import { useNotifications } from '@/stores/notifications'
 import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import AutoDownloadPreferences from '@/components/AutoDownloadPreferences.vue'
+import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
+import LocalFolderImportModal from '@/components/LocalFolderImportModal.vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useSwipeDismiss } from '@/utils/swipeDismiss'
 import type { FavoriteItem } from '@/types'
@@ -596,6 +616,7 @@ import type { FavoriteItem } from '@/types'
 defineOptions({ name: 'LibraryView' })
 
 const { t: tUi } = useI18n()
+const router = useRouter()
 const startup = useStartupStore()
 const libraryStore = useLibraryStore()
 const downloadStore = useDownloadStore()
@@ -605,6 +626,16 @@ const longPressStore = useLongPressLibraryStore()
 const clearDialogOpen = ref(false)
 const clearing = ref(false)
 const overflowOpen = ref(false)
+const importModalOpen = ref(false)
+const importingFolder = ref(false)
+const localFoldersEditable = ref(false)
+const nativePickerAvailable = ref(hasNativeLocalFolderPicker())
+const canImportLocalFolder = computed(
+  () => nativePickerAvailable.value || localFoldersEditable.value,
+)
+let enrichPollTimer: ReturnType<typeof setInterval> | null = null
+let enrichAutoTriggered = false
+let lastEnrichProcessed = 0
 const searchOpen = ref(false)
 const searchInputEl = ref<HTMLInputElement | null>(null)
 const isFilterSheetOpen = ref(false)
@@ -726,14 +757,130 @@ function clearAllFilters() {
   filterNsfw.value = false
 }
 
-function onRefreshLibrary() {
+function stopEnrichPolling() {
+  if (enrichPollTimer) {
+    clearInterval(enrichPollTimer)
+    enrichPollTimer = null
+  }
+}
+
+function startEnrichPolling() {
+  stopEnrichPolling()
+  let ticks = 0
+  enrichPollTimer = setInterval(() => {
+    ticks += 1
+    if (ticks > 36) {
+      stopEnrichPolling()
+      return
+    }
+    void api
+      .getLocalMetadataEnrichmentStatus()
+      .then((st) => {
+        const processed = Number(st.processed || 0)
+        if (
+          processed > lastEnrichProcessed &&
+          (processed - lastEnrichProcessed >= 3 || !st.running)
+        ) {
+          lastEnrichProcessed = processed
+          brokenCovers.clear()
+          void libraryStore.fetchFavorites()
+        }
+        if (!st.running) {
+          stopEnrichPolling()
+        }
+      })
+      .catch(() => {
+        stopEnrichPolling()
+      })
+  }, 2500)
+}
+
+async function maybeTriggerLocalMetadataEnrichment(force = false) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  const hasLocalWithoutCover = libraryStore.favorites.some(
+    (f) => f.source === 'local' && !f.imageUrl,
+  )
+  if (!force && !hasLocalWithoutCover) return
+  try {
+    const res = await api.triggerLocalMetadataEnrichment({ force })
+    if (res.started || res.status?.running) {
+      lastEnrichProcessed = Number(res.status?.processed || 0)
+      startEnrichPolling()
+    }
+  } catch {
+    /* ignore optional background enrichment error */
+  }
+}
+
+async function onRefreshLibrary() {
   overflowOpen.value = false
-  void libraryStore.fetchFavorites()
+  brokenCovers.clear()
+  await libraryStore.fetchFavorites()
+  void maybeTriggerLocalMetadataEnrichment(false)
+}
+
+async function onImportLocalFolder() {
+  overflowOpen.value = false
+  if (importingFolder.value) return
+  nativePickerAvailable.value = hasNativeLocalFolderPicker()
+  if (nativePickerAvailable.value) {
+    importingFolder.value = true
+    try {
+      const selectedPath = await pickNativeLocalFolder()
+      if (!selectedPath) return
+      const res = await api.addLocalWatchFolder(selectedPath)
+      brokenCovers.clear()
+      await libraryStore.fetchFavorites().catch(() => {})
+      notifications.notify(
+        tUi('ui.local_folders_scan_done', {
+          series: res.scan.seriesCount,
+          episodes: res.scan.episodeCount,
+        }),
+        'success',
+      )
+      startEnrichPolling()
+    } catch (err) {
+      notifications.notify(
+        err instanceof Error ? err.message : tUi('ui.local_folders_add'),
+        'error',
+      )
+    } finally {
+      importingFolder.value = false
+    }
+    return
+  }
+
+  if (localFoldersEditable.value) {
+    importModalOpen.value = true
+    return
+  }
+  void router.push('/settings')
+}
+
+async function onFolderImportedFromModal(result: {
+  seriesCount: number
+  episodeCount: number
+  path: string
+}) {
+  brokenCovers.clear()
+  await libraryStore.fetchFavorites().catch(() => {})
+  notifications.notify(
+    tUi('ui.local_folders_scan_done', {
+      series: result.seriesCount,
+      episodes: result.episodeCount,
+    }),
+    'success',
+  )
+  startEnrichPolling()
 }
 
 function openClearLibraryDialog() {
   overflowOpen.value = false
   clearDialogOpen.value = true
+}
+
+function onPyWebViewReady() {
+  nativePickerAvailable.value = hasNativeLocalFolderPicker()
 }
 
 let firstActivation = true
@@ -743,7 +890,25 @@ onActivated(() => {
 })
 
 onMounted(() => {
-  void libraryStore.fetchFavorites()
+  nativePickerAvailable.value = hasNativeLocalFolderPicker()
+  window.addEventListener('pywebviewready', onPyWebViewReady)
+  void api
+    .getLocalWatchFolders()
+    .then((res) => {
+      localFoldersEditable.value = Boolean(res.editable)
+    })
+    .catch(() => {})
+  void libraryStore.fetchFavorites().then(() => {
+    if (!enrichAutoTriggered) {
+      enrichAutoTriggered = true
+      void maybeTriggerLocalMetadataEnrichment(false)
+    }
+  })
+})
+
+onUnmounted(() => {
+  window.removeEventListener('pywebviewready', onPyWebViewReady)
+  stopEnrichPolling()
 })
 usePullToRefresh(() => libraryStore.fetchFavorites())
 
@@ -1097,7 +1262,7 @@ async function clearAll() {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  min-width: 196px;
+  min-width: 256px;
   background: var(--panel-strong, var(--panel));
   border: 1px solid var(--line-strong, var(--line));
   border-radius: 12px;
@@ -1108,6 +1273,10 @@ async function clearAll() {
 
 .anikku-lib-menu-item {
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
   border: none;
   background: transparent;
   color: var(--text);

@@ -348,13 +348,15 @@ async def register_local_watch_folder(
     body: LocalWatchFolderRequest,
 ) -> dict[str, Any]:
     from animelab.security.request_origin import is_local
+    from animelab.services.library.local_metadata import schedule_local_enrichment
     from animelab.services.library.local_scanner import add_watch_folder
 
     if not is_local(request):
         raise HTTPException(403, "Local watch folders can only be configured from the host machine.")
     try:
         result = await asyncio.to_thread(add_watch_folder, body.path, body.label)
-        return {"success": True, **result}
+        enrichment_started = schedule_local_enrichment()
+        return {"success": True, "enrichmentStarted": enrichment_started, **result}
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -379,8 +381,93 @@ async def unregister_local_watch_folder(
 @router.post("/api/system/local-folders/scan")
 async def trigger_local_watch_folders_scan(request: Request) -> dict[str, Any]:
     from animelab.security.request_origin import is_local
+    from animelab.services.library.local_metadata import schedule_local_enrichment
     from animelab.services.library.local_scanner import scan_watch_folders
 
     if not is_local(request):
         raise HTTPException(403, "Local folder scans can only be triggered from the host machine.")
-    return await asyncio.to_thread(scan_watch_folders)
+    result = await asyncio.to_thread(scan_watch_folders)
+    enrichment_started = schedule_local_enrichment()
+    return {**result, "enrichmentStarted": enrichment_started}
+
+
+@router.get("/api/system/local-folders/browse")
+async def browse_local_watch_directories(
+    request: Request,
+    path: str = Query(""),
+) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import browse_local_directories
+
+    if not is_local(request):
+        raise HTTPException(403, "Local filesystem browsing is only available on the host machine.")
+    try:
+        data = await asyncio.to_thread(browse_local_directories, path)
+        return {"success": True, **data}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class LocalMetadataEnrichRequest(BaseModel):
+    seriesUrl: Optional[str] = Field(default=None, max_length=512)
+    force: bool = False
+
+
+class LocalMetadataOverrideRequest(BaseModel):
+    seriesUrl: str = Field(min_length=8, max_length=512)
+    action: str = Field(default="apply", max_length=24)
+    candidate: Optional[dict[str, Any]] = None
+
+
+@router.post("/api/system/local-folders/enrich")
+async def trigger_local_metadata_enrichment(
+    body: Optional[LocalMetadataEnrichRequest] = None,
+) -> dict[str, Any]:
+    from animelab.services.library.local_metadata import (
+        get_enrichment_status,
+        schedule_local_enrichment,
+    )
+
+    urls = [body.seriesUrl] if body and body.seriesUrl else None
+    force = bool(body.force) if body else False
+    started = schedule_local_enrichment(series_urls=urls, force=force)
+    return {"success": True, "started": started, "status": get_enrichment_status()}
+
+
+@router.get("/api/system/local-folders/enrich/status")
+async def local_metadata_enrichment_status() -> dict[str, Any]:
+    from animelab.services.library.local_metadata import get_enrichment_status
+
+    return {"success": True, **get_enrichment_status()}
+
+
+@router.get("/api/system/local-metadata/search")
+async def search_local_metadata(
+    q: str = Query(..., min_length=1, max_length=200),
+    season: int = Query(1, ge=1, le=50),
+) -> dict[str, Any]:
+    from animelab.services.library.local_metadata import search_metadata_candidates
+
+    candidates = await search_metadata_candidates(q, season=season)
+    return {"success": True, "results": candidates}
+
+
+@router.put("/api/system/local-metadata")
+async def override_local_metadata(body: LocalMetadataOverrideRequest) -> dict[str, Any]:
+    from animelab.services.library.local_metadata import apply_manual_local_metadata
+    from animelab.services.library.local_scanner import get_local_series_detail
+
+    if body.action not in {"apply", "reset", "auto"}:
+        raise HTTPException(400, "Unsupported metadata action.")
+    try:
+        meta = await apply_manual_local_metadata(
+            body.seriesUrl,
+            action=body.action,
+            candidate=body.candidate,
+        )
+        detail = await asyncio.to_thread(get_local_series_detail, body.seriesUrl)
+        return {"success": True, "metadata": meta, "detail": detail}
+    except KeyError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc

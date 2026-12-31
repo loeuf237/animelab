@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "Größe auf 100 % zurücksetzen",
   "player_subtitle_font_vlc": "VLC Fett",
   "player_subtitle_font_clean": "Sans-Serif",
-  "player_subtitle_font_serif": "Serif"
+  "player_subtitle_font_serif": "Serif",
+  "library_import_local_folder": "Lokalen Ordner importieren",
+  "local_folders_browse": "Durchsuchen…",
+  "local_folders_import_this": "Diesen Ordner importieren",
+  "local_folders_parent": "Übergeordneter Ordner",
+  "local_folders_no_subdirs": "Hier gibt es keine Unterordner.",
+  "local_meta_identify_title": "Lokalen Anime identifizieren",
+  "local_meta_identify_action": "Identifizieren / Metadaten",
+  "local_meta_identify_short": "Identifizieren",
+  "local_meta_folder_label": "Ordner:",
+  "local_meta_search_placeholder": "Titel auf AniList / MAL / TMDB suchen…",
+  "local_meta_auto_match": "Automatisch erkennen",
+  "local_meta_reset_generic": "Standardcover verwenden",
+  "local_meta_searching": "Suche nach Metadaten…",
+  "local_meta_no_results": "Kein passender Anime gefunden.",
+  "local_meta_updated": "Metadaten des lokalen Anime aktualisiert."
 }

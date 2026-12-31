@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "Reset subtitle size to 100%",
   "player_subtitle_font_vlc": "VLC Bold",
   "player_subtitle_font_clean": "Clean Sans",
-  "player_subtitle_font_serif": "Serif"
+  "player_subtitle_font_serif": "Serif",
+  "library_import_local_folder": "Import local folder",
+  "local_folders_browse": "Browse…",
+  "local_folders_import_this": "Import this folder",
+  "local_folders_parent": "Parent folder",
+  "local_folders_no_subdirs": "No subfolders here.",
+  "local_meta_identify_title": "Identify local anime",
+  "local_meta_identify_action": "Identify / Edit metadata",
+  "local_meta_identify_short": "Identify",
+  "local_meta_folder_label": "Folder:",
+  "local_meta_search_placeholder": "Search anime title on AniList / MAL / TMDB…",
+  "local_meta_auto_match": "Auto-identify",
+  "local_meta_reset_generic": "Reset to generic cover",
+  "local_meta_searching": "Searching metadata providers…",
+  "local_meta_no_results": "No matching anime found.",
+  "local_meta_updated": "Local anime metadata updated."
 }

@@ -344,11 +344,21 @@ async def api_anime_detail(
 ):
     """Retourne la fiche anime complète avec épisodes et métadonnées en JSON pur."""
     if url.startswith("local://") or source == "local":
+        from animelab.services.library.local_metadata import (
+            enrich_single_local_series,
+            schedule_local_enrichment,
+        )
         from animelab.services.library.local_scanner import get_local_series_detail
 
+        if refresh:
+            await enrich_single_local_series(url, force=True)
         local_detail = await asyncio.to_thread(get_local_series_detail, url)
         if not local_detail:
             raise HTTPException(status_code=404, detail="Série locale introuvable")
+        if not refresh:
+            status = (local_detail.get("anime") or {}).get("metadataStatus")
+            if status in ("", None, "pending"):
+                schedule_local_enrichment([url])
         return {"success": True, **local_detail}
 
     is_seanime, fetch_url, _, fav, snapshot = _resolve_detail_context(url, source)

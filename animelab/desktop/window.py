@@ -87,6 +87,9 @@ class DesktopBridge:
         selected = self._window.create_file_dialog(webview.FOLDER_DIALOG)
         return selected[0] if selected else None
 
+    def choose_local_folder(self):
+        return self.choose_download_directory()
+
     def choose_external_player(self):
         self._require_local_origin()
         import webview

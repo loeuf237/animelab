@@ -90,6 +90,7 @@ def build_bridge_script(expected_origin: str) -> str:
       set_theme: function (theme) {{ return invoke('set_theme', theme); }},
       set_pip: function (enabled) {{ return invoke('set_pip', Boolean(enabled)); }},
       choose_download_directory: function () {{ return invoke('choose_download_directory'); }},
+      choose_local_folder: function () {{ return invoke('choose_local_folder'); }},
       choose_external_player: function () {{ return invoke('choose_external_player'); }}
     }}
   }};
@@ -306,12 +307,12 @@ def run_window(config: dict) -> None:
     apply_theme(initial_dark)
     vbox.pack_start(wv, True, True, 0)
 
-    def choose_download_directory() -> str | None:
+    def choose_download_directory(dialog_title: str = 'AnimeLab') -> str | None:
         selected = None
         if hasattr(Gtk, 'FileChooserNative'):
             try:
                 dialog = Gtk.FileChooserNative.new(
-                    'AnimeLab',
+                    dialog_title,
                     win,
                     Gtk.FileChooserAction.SELECT_FOLDER,
                     '_Open',
@@ -324,7 +325,7 @@ def run_window(config: dict) -> None:
             except Exception:
                 selected = None
         dialog = Gtk.FileChooserDialog(
-            title='AnimeLab',
+            title=dialog_title,
             parent=win,
             action=Gtk.FileChooserAction.SELECT_FOLDER,
         )
@@ -428,6 +429,10 @@ def run_window(config: dict) -> None:
                     resolve_bridge_call(req_id, True, active)
                 elif method == 'choose_download_directory':
                     resolve_bridge_call(req_id, True, choose_download_directory())
+                elif method == 'choose_local_folder':
+                    resolve_bridge_call(
+                        req_id, True, choose_download_directory('AnimeLab — Importer un dossier local')
+                    )
                 elif method == 'choose_external_player':
                     resolve_bridge_call(req_id, True, choose_external_player())
                 else:

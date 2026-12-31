@@ -274,6 +274,15 @@ def _active_watch_roots() -> list[tuple[str, Path]]:
 
 def scan_watch_folders() -> dict[str, Any]:
     """Scan all registered watch folders read-only, register episodes, and update library."""
+    from animelab.services.library.local_metadata import (
+        discover_local_poster,
+        read_all_local_metadata,
+        series_cover_hash,
+        write_all_local_metadata,
+    )
+
+    existing_metadata = read_all_local_metadata()
+    metadata_dirty = False
     folders = list_watch_folders(include_raw_paths=True)
     series_map: dict[str, dict[str, Any]] = {}
     task_index: dict[str, dict[str, Any]] = {}
@@ -356,11 +365,35 @@ def scan_watch_folders() -> dict[str, Any]:
                 }
 
                 if s_url not in series_map:
+                    existing_meta = existing_metadata.get(s_url) or {}
+                    local_poster_path = discover_local_poster(resolved_file, root)
+                    local_poster_url = (
+                        f"/api/media/local-cover/{series_cover_hash(s_url)}"
+                        if local_poster_path
+                        else ""
+                    )
+                    if local_poster_path and not existing_meta.get("localPosterPath"):
+                        existing_meta = {
+                            **existing_meta,
+                            "rawTitle": s_title,
+                            "localPosterPath": str(local_poster_path),
+                            "coverUrl": local_poster_url,
+                            "provider": existing_meta.get("provider") or "local_file",
+                            "matchStatus": existing_meta.get("matchStatus") or "pending",
+                            "updatedAt": now_iso,
+                        }
+                        existing_metadata[s_url] = existing_meta
+                        metadata_dirty = True
+
+                    display_title = str(existing_meta.get("canonicalTitle") or s_title).strip() or s_title
+                    display_cover = str(existing_meta.get("coverUrl") or local_poster_url or "").strip()
                     series_map[s_url] = {
                         "url": s_url,
                         "title": s_title,
+                        "rawTitle": s_title,
+                        "displayTitle": display_title,
                         "source": "local",
-                        "imageUrl": "",
+                        "imageUrl": display_cover,
                         "folderIds": [fid],
                         "episodes": [],
                     }
@@ -392,13 +425,16 @@ def scan_watch_folders() -> dict[str, Any]:
     for series in series_map.values():
         series["episodes"].sort(key=lambda e: (e["season"], e["number"], e["fileName"].lower()))
 
+    if metadata_dirty:
+        write_all_local_metadata(existing_metadata)
+
     _write_pref_json(WATCH_FOLDERS_PREF_KEY, updated_folders)
     _write_pref_json(
         SCAN_INDEX_PREF_KEY,
         {"scannedAt": now_iso, "series": series_map, "tasks": task_index},
     )
 
-    # Sync scanned series into favorites under source='local'
+    # Sync scanned series into favorites under source='local' (preserving cached covers & canonical titles)
     with sqlite_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         existing_local = {
@@ -412,11 +448,16 @@ def scan_watch_folders() -> dict[str, Any]:
 
         for s_url, series in series_map.items():
             max_ep = max((int(e["number"]) for e in series["episodes"]), default=0)
+            display_title = str(series.get("displayTitle") or series["title"])
+            display_cover = str(series.get("imageUrl") or "")
             conn.execute(
                 "INSERT INTO favorites(url, title, imageUrl, source, lastKnownEpisode, autoDownload, addedAt) "
-                "VALUES (?, ?, '', 'local', ?, 0, ?) "
-                "ON CONFLICT(url) DO UPDATE SET title=excluded.title, lastKnownEpisode=excluded.lastKnownEpisode",
-                (s_url, series["title"], max_ep, now_iso),
+                "VALUES (?, ?, ?, 'local', ?, 0, ?) "
+                "ON CONFLICT(url) DO UPDATE SET "
+                "title=excluded.title, "
+                "imageUrl=CASE WHEN excluded.imageUrl != '' THEN excluded.imageUrl ELSE favorites.imageUrl END, "
+                "lastKnownEpisode=excluded.lastKnownEpisode",
+                (s_url, display_title, display_cover, max_ep, now_iso),
             )
 
     return {
@@ -430,6 +471,15 @@ def scan_watch_folders() -> dict[str, Any]:
 
 def add_watch_folder(raw_path: str, label: str = "") -> dict[str, Any]:
     resolved = validate_watch_folder_path(raw_path)
+    from animelab.services.library.local_metadata import (
+        discover_local_poster,
+        read_all_local_metadata,
+        series_cover_hash,
+        write_all_local_metadata,
+    )
+
+    existing_metadata = read_all_local_metadata()
+    metadata_dirty = False
     folders = list_watch_folders(include_raw_paths=True)
     if len(folders) >= MAX_WATCH_FOLDERS:
         raise ValueError(f"Maximum of {MAX_WATCH_FOLDERS} watch folders reached.")
@@ -456,6 +506,15 @@ def add_watch_folder(raw_path: str, label: str = "") -> dict[str, Any]:
 
 
 def remove_watch_folder(folder_id: str) -> dict[str, Any]:
+    from animelab.services.library.local_metadata import (
+        discover_local_poster,
+        read_all_local_metadata,
+        series_cover_hash,
+        write_all_local_metadata,
+    )
+
+    existing_metadata = read_all_local_metadata()
+    metadata_dirty = False
     folders = list_watch_folders(include_raw_paths=True)
     remaining = [f for f in folders if str(f.get("id")) != folder_id]
     if len(remaining) == len(folders):
@@ -555,15 +614,33 @@ def get_local_series_detail(series_url: str) -> dict[str, Any] | None:
     if not live_episodes:
         return None
 
+    from animelab.services.library.local_metadata import get_series_metadata
+
+    meta = get_series_metadata(series_url) or {}
+    raw_title = str(series.get("rawTitle") or series.get("title") or series_url)
+    display_title = str(meta.get("canonicalTitle") or series.get("displayTitle") or raw_title).strip() or raw_title
+    cover_url = str(meta.get("coverUrl") or series.get("imageUrl") or "").strip()
+    banner_url = str(meta.get("bannerUrl") or "").strip()
+    genres = [str(g) for g in (meta.get("genres") or []) if isinstance(g, str) and g.strip()]
+    year = meta.get("year")
+    score = meta.get("score")
+
     versions = sorted({e["version"] for e in live_episodes if e["version"]})
     anime_payload = {
-        "title": str(series.get("title") or series_url),
+        "title": display_title,
+        "originalTitle": raw_title,
         "url": series_url,
         "source": "local",
-        "imageUrl": str(series.get("imageUrl") or ""),
-        "synopsis": "",
-        "genres": [],
+        "imageUrl": cover_url,
+        "bannerUrl": banner_url,
+        "backdropUrl": banner_url,
+        "synopsis": str(meta.get("synopsis") or "").strip(),
+        "genres": genres,
+        "releaseDate": str(year) if year else "",
+        "score": score,
         "status": "Local",
+        "metadataProvider": str(meta.get("provider") or "none"),
+        "metadataStatus": str(meta.get("matchStatus") or "pending"),
         "availableVersions": versions,
         "episodes": live_episodes,
     }
@@ -590,15 +667,20 @@ def list_local_series(query: str = "", order: str = "source") -> list[dict[str, 
     if not isinstance(series_map, dict):
         return []
 
+    from animelab.services.library.local_metadata import read_all_local_metadata
+
+    all_meta = read_all_local_metadata()
     q = (query or "").strip().casefold()
     items: list[dict[str, Any]] = []
     for s_url, series in series_map.items():
         if not isinstance(series, dict):
             continue
-        title = str(series.get("title") or "").strip()
+        meta = all_meta.get(s_url) or {}
+        raw_title = str(series.get("rawTitle") or series.get("title") or "").strip()
+        title = str(meta.get("canonicalTitle") or series.get("displayTitle") or raw_title).strip()
         if not title:
             continue
-        if q and q not in title.casefold():
+        if q and q not in title.casefold() and q not in raw_title.casefold():
             continue
         episodes = series.get("episodes") if isinstance(series.get("episodes"), list) else []
         if not episodes:
@@ -607,7 +689,7 @@ def list_local_series(query: str = "", order: str = "source") -> list[dict[str, 
             "title": title,
             "url": str(series.get("url") or s_url),
             "source": "local",
-            "imageUrl": str(series.get("imageUrl") or ""),
+            "imageUrl": str(meta.get("coverUrl") or series.get("imageUrl") or ""),
             "episodeInfo": f"{len(episodes)} ep.",
             "version": "",
         })
@@ -617,3 +699,43 @@ def list_local_series(query: str = "", order: str = "source") -> list[dict[str, 
     else:
         items.sort(key=lambda item: item["title"].casefold())
     return items
+
+
+def browse_local_directories(raw_path: str = "") -> dict[str, Any]:
+    """List child directories of a local path safely for the host-only folder import picker."""
+    cleaned = (raw_path or "").strip()
+    if not cleaned:
+        target = Path.home().resolve()
+    else:
+        candidate = Path(cleaned)
+        if not candidate.is_absolute() or ".." in candidate.parts or "\x00" in cleaned:
+            raise ValueError("Invalid directory path.")
+        try:
+            target = candidate.resolve(strict=True)
+        except OSError as exc:
+            raise ValueError("Directory does not exist or cannot be accessed.") from exc
+        if not target.is_dir():
+            raise ValueError("Path must point to an existing directory.")
+
+    entries: list[dict[str, Any]] = []
+    try:
+        for child in sorted(target.iterdir(), key=lambda p: p.name.casefold()):
+            if child.name.startswith("."):
+                continue
+            try:
+                if not child.is_dir() or child.is_symlink():
+                    continue
+                entries.append({"name": child.name, "path": str(child.resolve())})
+            except OSError:
+                continue
+            if len(entries) >= 200:
+                break
+    except OSError as exc:
+        raise ValueError("Unable to list directory contents.") from exc
+
+    parent = str(target.parent) if target.parent != target else None
+    return {
+        "currentPath": str(target),
+        "parentPath": parent,
+        "directories": entries,
+    }

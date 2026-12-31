@@ -304,9 +304,22 @@ function isGenericEpisodeTitle(item: HistoryItem): boolean {
 
 function itemRoute(item: HistoryItem) {
   if (!item.animeUrl) return '/home'
+  const query: Record<string, string> = {
+    url: item.animeUrl,
+    source: item.source || '',
+  }
+  if (item.episodeNumber != null && String(item.episodeNumber).trim() !== '') {
+    query.autoplayEpisode = String(item.episodeNumber)
+  }
+  if (item.version) {
+    query.autoplayVersion = String(item.version)
+  }
+  if (item.downloadTaskId != null && String(item.downloadTaskId).trim() !== '') {
+    query.autoplayTaskId = String(item.downloadTaskId)
+  }
   return {
     path: '/anime',
-    query: { url: item.animeUrl, source: item.source || '' },
+    query,
   }
 }
 
