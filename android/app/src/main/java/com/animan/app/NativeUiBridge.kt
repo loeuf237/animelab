@@ -190,6 +190,80 @@ class NativeUiBridge(
     @JavascriptInterface
     fun getEngineState(): String = EngineHost.engineStateJson()
 
+    @JavascriptInterface
+    fun getStartupPref(key: String?): String {
+        val clean = key?.trim().orEmpty()
+        if (clean !in setOf("onboarding_completed", "theme", "palette")) return ""
+        val prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.getString("startup_$clean", null)
+        if (!saved.isNullOrEmpty()) return saved
+        if (clean == "onboarding_completed") {
+            return try {
+                if (StorageAccess.isStorageChosen()) "1" else ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+        return ""
+    }
+
+    @JavascriptInterface
+    fun setStartupPref(key: String?, value: String?) {
+        val clean = key?.trim().orEmpty()
+        if (clean !in setOf("onboarding_completed", "theme", "palette")) return
+        if (!checkLocalOriginSync()) return
+        val safeVal = value?.trim()?.take(64).orEmpty()
+        activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putString("startup_$clean", safeVal)
+            .apply()
+    }
+
+    @JavascriptInterface
+    fun hasNativePlayer(): Boolean = true
+
+    @JavascriptInterface
+    fun openNativePlayer(payloadJson: String?): String {
+        if (payloadJson.isNullOrBlank() || payloadJson.length > 65536) {
+            return JSONObject().put("launched", false).put("error", "Charge utile lecteur invalide.").toString()
+        }
+        if (!checkLocalOriginSync()) {
+            return JSONObject().put("launched", false).put("error", "Origine non autorisée.").toString()
+        }
+        return try {
+            val payload = JSONObject(payloadJson)
+            val url = payload.optString("url", "").trim()
+            if (url.isEmpty()) {
+                return JSONObject().put("launched", false).put("error", "Flux média manquant.").toString()
+            }
+            var launched = false
+            var errorMessage = ""
+            val latch = CountDownLatch(1)
+            activity.runOnUiThread {
+                try {
+                    if (activity.isDestroyed || activity.isFinishing) {
+                        errorMessage = "Fenêtre fermée."
+                    } else {
+                        val intent = com.animan.app.player.PlayerActivity.createIntent(activity, payloadJson)
+                        activity.startActivity(intent)
+                        launched = true
+                    }
+                } catch (exc: Exception) {
+                    errorMessage = exc.message ?: "Impossible d’ouvrir le lecteur natif."
+                } finally {
+                    latch.countDown()
+                }
+            }
+            if (!latch.await(2, TimeUnit.SECONDS)) {
+                return JSONObject().put("launched", false).put("error", "Délai dépassé.").toString()
+            }
+            JSONObject().put("launched", launched).apply {
+                if (!launched) put("error", errorMessage.ifBlank { "Impossible d’ouvrir le lecteur natif." })
+            }.toString()
+        } catch (exc: Exception) {
+            JSONObject().put("launched", false).put("error", exc.message ?: "Impossible d’ouvrir le lecteur natif.").toString()
+        }
+    }
+
     private fun checkLocalOriginSync(): Boolean {
         if (activity.isDestroyed || activity.isFinishing) return false
         if (Looper.myLooper() == Looper.getMainLooper()) {

@@ -1137,5 +1137,10 @@
   "player_skip_step": "Длительность пропуска интро",
   "player_subtitle_style": "Стиль субтитров",
   "player_subtitle_bg": "Фон",
-  "player_speed_boost": "Скорость 2×"
+  "player_speed_boost": "Скорость 2×",
+  "android_integrated_player": "Встроенный плеер Android",
+  "android_integrated_player_desc": "Нативный плеер Media3 использует аппаратное декодирование, жесты 120 Гц (яркость, громкость, перемотка) и Android PiP.",
+  "android_player_native_media3": "Нативный плеер (Media3 · 120 Гц, рекомендуется)",
+  "android_player_web_builtin": "Веб-плеер (WebView)",
+  "android_player_mode_saved": "Настройка плеера Android сохранена."
 }

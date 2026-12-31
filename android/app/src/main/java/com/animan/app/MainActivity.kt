@@ -33,10 +33,43 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        private var activeRef: java.lang.ref.WeakReference<MainActivity>? = null
+        @Volatile
+        private var pendingNativeSyncJson: String? = null
+
+        @JvmStatic
+        fun dispatchNativePlaybackSync(payloadJson: String) {
+            pendingNativeSyncJson = payloadJson
+            EngineHost.main.post {
+                val instance = activeRef?.get()
+                if (instance != null && !instance.isDestroyed && !instance.isFinishing) {
+                    instance.flushPendingNativePlaybackSync()
+                }
+            }
+        }
+    }
+
+    internal fun flushPendingNativePlaybackSync() {
+        if (!shellLoaded) return
+        val json = pendingNativeSyncJson ?: return
+        pendingNativeSyncJson = null
+        try {
+            binding.webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('animelab:native-playback-sync', { detail: $json }))",
+                null,
+            )
+        } catch (_: Exception) {
+            pendingNativeSyncJson = json
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        activeRef = java.lang.ref.WeakReference(this)
         EngineHost.attachActivity(this)
         ExtensionBridge.resumePendingInstalls()
+        flushPendingNativePlaybackSync()
     }
 
     override fun onPause() {
@@ -161,8 +194,10 @@ class MainActivity : AppCompatActivity() {
             val cookies = CookieManager.getInstance()
             cookies.setAcceptCookie(true)
             cookies.setCookie(EngineHost.baseUrl, "animan_android_session=${EngineHost.token}; Path=/; HttpOnly; SameSite=Strict") {
-                cookies.flush()
                 if (!isDestroyed && !isFinishing) binding.webView.loadUrl(EngineHost.baseUrl + "/spa/")
+                lifecycleScope.launch(Dispatchers.IO) {
+                    try { cookies.flush() } catch (_: Exception) { }
+                }
             }
             connectJob = lifecycleScope.launch {
                 val ready = EngineHost.awaitHttpReady(TimeUnit.MINUTES.toMillis(3))
@@ -253,6 +288,7 @@ class MainActivity : AppCompatActivity() {
                 shellLoaded = true
                 EngineHost.markShellReady()
                 binding.progressBar.visibility = View.GONE; binding.loadingLayout.visibility = View.GONE
+                flushPendingNativePlaybackSync()
                 if (!firstPageLogged && EngineHost.startElapsedMs > 0L) {
                     firstPageLogged = true
                     val elapsed = android.os.SystemClock.elapsedRealtime() - EngineHost.startElapsedMs

@@ -156,6 +156,11 @@ dependencies {
     // Keep the runtime ABI aligned with AndroidX Test (including tracing on API 30+).
     implementation("androidx.tracing:tracing:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-datasource:1.5.1")
     implementation("dev.ffmpegkit-maintained:ffmpeg-kit-full-gpl:6.0.4")
     // The maintained AAR still references these original exception helpers but
     // does not declare them in its published dependency metadata.

@@ -22,6 +22,7 @@ object StorageAccess {
     @Volatile var actionHandler: ((String) -> Unit)? = null
 
     fun treeUri(): Uri? = preferences.getString("tree_uri", null)?.let(Uri::parse)
+    fun isStorageChosen(): Boolean = treeUri() != null || preferences.getBoolean("storage_chosen", false)
     fun directory(uri: Uri): Uri = DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))
 
     fun authorized(uri: Uri): Boolean = try {

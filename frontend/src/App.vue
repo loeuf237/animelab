@@ -63,7 +63,7 @@
     <!-- Global Video Streaming Modal -->
     <PullToRefreshHost />
     <LongPressRemoveDialog v-if="longPressStore.pendingRemove" />
-    <VideoPlayerModal v-if="playerStore.isOpen" />
+    <VideoPlayerModal v-if="playerStore.isOpen && !playerStore.nativePlayerActive" />
     <ExternalWatchPrompt v-if="playerStore.pendingExternalWatch && !playerStore.isOpen" />
     <AppNotifications />
   </div>
@@ -83,7 +83,8 @@ import { useAnimeStore } from '@/stores/anime'
 import { useDownloadStore } from '@/stores/downloads'
 import { useI18nStore } from '@/stores/i18n'
 import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
-import { usePlayerStore } from '@/stores/player'
+import { useLibraryStore } from '@/stores/library'
+import { usePlayerStore, type NativePlaybackSyncDetail } from '@/stores/player'
 import { useVerificationStore } from '@/stores/verification'
 import { useRoute, useRouter } from 'vue-router'
 import { preloadHomeView } from '@/router'
@@ -109,6 +110,22 @@ const searchContext = useSearchContext()
 const route = useRoute()
 const router = useRouter()
 const playerStore = usePlayerStore()
+const libraryStore = useLibraryStore()
+
+function onNativePlaybackSync(event: Event) {
+  const detail = (event as CustomEvent<NativePlaybackSyncDetail>)?.detail
+  if (!detail || typeof detail !== 'object') return
+  if (detail.watched && detail.animeUrl && detail.episodeNumber != null) {
+    void libraryStore.markWatched(
+      detail.animeUrl,
+      detail.episodeNumber,
+      true,
+      detail.version || '',
+      playerStore.animeTitle || '',
+    )
+  }
+  playerStore.handleNativePlaybackSync(detail)
+}
 const hideTopbarOnAndroid = computed(
   () =>
     platformRuntime.value === 'android' &&
@@ -277,13 +294,15 @@ onMounted(() => {
   // Initialize i18n
   i18nStore.init()
 
-  // Listen for desktop keyboard shortcuts & Android back gesture bridge
+  // Listen for desktop keyboard shortcuts & Android back gesture / native player bridge
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('animelab:native-playback-sync', onNativePlaybackSync)
   ;(window as BackWindow).__animelabHandleBack = handleBackAction
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('animelab:native-playback-sync', onNativePlaybackSync)
   delete (window as BackWindow).__animelabHandleBack
   clearScheduledStartupWork()
   downloadStore.stopSSE()

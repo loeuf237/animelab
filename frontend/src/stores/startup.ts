@@ -8,7 +8,9 @@ import {
   applyStartupPlatform,
   platformRuntime,
   readAndroidEngineState,
+  readAndroidStartupPref,
   waitForAndroidEngine,
+  writeAndroidStartupPref,
 } from '@/utils/platform'
 import type {
   AppPreferences,
@@ -57,6 +59,7 @@ export const useStartupStore = defineStore('startup', () => {
     const state = snapshot.value
     if (state?.preferences.onboardingCompleted) {
       writePreference('onboarding_completed', '1')
+      writeAndroidStartupPref('onboarding_completed', '1')
     }
     screen.value = state?.preferences.onboardingCompleted
       ? state.preferences.lastSeenVersion &&
@@ -70,9 +73,12 @@ export const useStartupStore = defineStore('startup', () => {
     error.value = ''
     engineStarting.value = false
     const engineState = readAndroidEngineState()
-    const hasCompletedBefore = readPreference('onboarding_completed') === '1'
+    const hasCompletedBefore =
+      readPreference('onboarding_completed') === '1' ||
+      readAndroidStartupPref('onboarding_completed') === '1'
     if (hasCompletedBefore) {
       screen.value = 'app'
+      writePreference('onboarding_completed', '1')
     } else {
       screen.value = 'loading'
     }
@@ -220,6 +226,7 @@ export const useStartupStore = defineStore('startup', () => {
         lastSeenVersion: snapshot.value?.currentVersion,
       })
       writePreference('onboarding_completed', '1')
+      writeAndroidStartupPref('onboarding_completed', '1')
       return true
     } catch (failure) {
       error.value = failure instanceof Error ? failure.message : String(failure)

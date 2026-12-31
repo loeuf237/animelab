@@ -1137,5 +1137,10 @@
   "player_skip_step": "イントロスキップ秒数",
   "player_subtitle_style": "字幕のスタイル",
   "player_subtitle_bg": "背景",
-  "player_speed_boost": "2倍速"
+  "player_speed_boost": "2倍速",
+  "android_integrated_player": "Android内蔵プレーヤー",
+  "android_integrated_player_desc": "ネイティブMedia3プレーヤーはハードウェアデコード、120 Hzジェスチャー（明るさ・音量・シーク）、Android PiPに対応します。",
+  "android_player_native_media3": "ネイティブプレーヤー（Media3 · 120 Hz・推奨）",
+  "android_player_web_builtin": "Webプレーヤー（WebView）",
+  "android_player_mode_saved": "Androidプレーヤー設定を保存しました。"
 }

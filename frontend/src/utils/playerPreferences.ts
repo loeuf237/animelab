@@ -1,5 +1,6 @@
 export type SubtitleScale = 'sm' | 'md' | 'lg' | 'xl'
 export type AspectMode = 'contain' | 'cover'
+export type AndroidPlayerMode = 'native' | 'web'
 
 export interface PlayerUxPreferences {
   skipIntroSeconds: number
@@ -14,9 +15,28 @@ export interface MediaChapter {
   startSeconds: number
   endSeconds: number
   title: string
+  kind?: 'intro' | 'outro' | 'recap' | 'preview' | 'chapter'
 }
 
 const PLAYER_UX_PREFS_KEY = 'animelab_player_ux_v1'
+const ANDROID_PLAYER_MODE_KEY = 'animelab_android_player_mode_v1'
+
+export function readAndroidPlayerMode(): AndroidPlayerMode {
+  try {
+    const raw = globalThis.localStorage?.getItem(ANDROID_PLAYER_MODE_KEY)
+    return raw === 'web' ? 'web' : 'native'
+  } catch {
+    return 'native'
+  }
+}
+
+export function writeAndroidPlayerMode(mode: AndroidPlayerMode): void {
+  try {
+    globalThis.localStorage?.setItem(ANDROID_PLAYER_MODE_KEY, mode === 'web' ? 'web' : 'native')
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
 
 export const SKIP_INTRO_PRESETS = [60, 85, 90, 120] as const
 export const SUBTITLE_SCALES: SubtitleScale[] = ['sm', 'md', 'lg', 'xl']

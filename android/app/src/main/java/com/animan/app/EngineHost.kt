@@ -185,6 +185,32 @@ object EngineHost {
         }
     }
 
+    private fun selectLoopbackPort(applicationContext: Context): Int {
+        // Keep the loopback origin stable across Android cold starts so WebView
+        // localStorage (instant-boot flag, offline caches, player preferences)
+        // and V8 bytecode caches persist instead of resetting every launch.
+        val pkg = applicationContext.packageName
+        val base = when {
+            pkg.endsWith(".a11test") -> 24795
+            pkg.endsWith(".core") -> 24793
+            pkg.endsWith(".standard") -> 24791
+            else -> 24789
+        }
+        val loopback = InetAddress.getByName("127.0.0.1")
+        for (offset in 0..8) {
+            val candidate = base + offset
+            try {
+                ServerSocket().use { sock ->
+                    sock.reuseAddress = true
+                    sock.bind(java.net.InetSocketAddress(loopback, candidate), 1)
+                    return sock.localPort
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return ServerSocket(0, 1, loopback).use { it.localPort }
+    }
+
     @Synchronized fun start(applicationContext: Context, testMode: Boolean = false) {
         if (started) return
         started = true
@@ -197,7 +223,7 @@ object EngineHost {
             },
         )
         CrashReporter.install(context)
-        port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        port = selectLoopbackPort(context)
         thread(name = "AnimanPythonEngine", isDaemon = true) {
             try {
                 if (!Python.isStarted()) Python.start(AndroidPlatform(context))

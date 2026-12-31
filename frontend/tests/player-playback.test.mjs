@@ -21,6 +21,10 @@ function moduleUrl(source, imports) {
 }
 const apiUrl = inline('export const api={};')
 const { api } = await import(apiUrl)
+const playerPrefsUrl = moduleUrl(
+  await readFile(new URL('../src/utils/playerPreferences.ts', import.meta.url), 'utf8'),
+  {},
+)
 const storeUrl = moduleUrl(
   await readFile(new URL('../src/stores/player.ts', import.meta.url), 'utf8'),
   {
@@ -33,8 +37,9 @@ const storeUrl = moduleUrl(
     '@/utils/episodes': inline(
       'export const episodeKey=e=>JSON.stringify([e.number,e.version,e.playerUrl]);',
     ),
+    '@/utils/playerPreferences': playerPrefsUrl,
     '@/utils/platform': inline(
-      'export const platformRuntime={value:"desktop"}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{};',
+      'export const platformRuntime={value:"desktop"}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null;',
     ),
   },
 )
@@ -58,10 +63,6 @@ function testT(key, params) {
   return msg
 }
 globalThis.__playbackT = testT
-const playerPrefsUrl = moduleUrl(
-  await readFile(new URL('../src/utils/playerPreferences.ts', import.meta.url), 'utf8'),
-  {},
-)
 const component = (
   await import(
     moduleUrl(

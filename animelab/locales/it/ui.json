@@ -1137,5 +1137,10 @@
   "player_skip_step": "Durata salto intro",
   "player_subtitle_style": "Stile sottotitoli",
   "player_subtitle_bg": "Sfondo",
-  "player_speed_boost": "Velocità 2×"
+  "player_speed_boost": "Velocità 2×",
+  "android_integrated_player": "Lettore integrato Android",
+  "android_integrated_player_desc": "Il lettore nativo Media3 usa la decodifica hardware, gesti a 120 Hz (luminosità, volume, ricerca) e Picture-in-Picture Android.",
+  "android_player_native_media3": "Lettore nativo (Media3 · 120 Hz, consigliato)",
+  "android_player_web_builtin": "Lettore Web (WebView)",
+  "android_player_mode_saved": "Preferenza del lettore Android salvata."
 }

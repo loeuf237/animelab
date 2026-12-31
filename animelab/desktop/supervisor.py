@@ -194,9 +194,11 @@ class Supervisor:
                                         '--control-url', self.control.url]
             if self.mode == 'browser':
                 args += ['--headless']
+            engine_env = {**os.environ, **engine_environment(self.config, self.directory)}
+            engine_env.setdefault('ANIMELAB_PROGRESSIVE_BOOT', '1')
             self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT, bufsize=0,
-                                            env={**os.environ, **engine_environment(self.config, self.directory)})
+                                            env=engine_env)
             self.console_thread = threading.Thread(target=self.capture_console, args=(self.process.stdout,), daemon=True)
             self.console_thread.start()
         deadline = time.monotonic() + 35

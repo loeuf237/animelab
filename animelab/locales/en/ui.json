@@ -1137,5 +1137,10 @@
   "player_skip_step": "Skip Intro duration",
   "player_subtitle_style": "Subtitle appearance",
   "player_subtitle_bg": "Background",
-  "player_speed_boost": "2× Speed"
+  "player_speed_boost": "2× Speed",
+  "android_integrated_player": "Built-in Android player",
+  "android_integrated_player_desc": "Native Media3 uses hardware decoding, 120 Hz gestures (brightness, volume, seek), and Android Picture-in-Picture.",
+  "android_player_native_media3": "Native player (Media3 · 120 Hz, recommended)",
+  "android_player_web_builtin": "Web player (WebView)",
+  "android_player_mode_saved": "Android player preference saved."
 }
