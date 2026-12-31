@@ -137,19 +137,42 @@ export interface Episode {
   nativeMetadata?: Record<string, unknown>
 }
 
+export interface LocalMetadataCandidate {
+  provider: string
+  providerId: string
+  malId?: number | null
+  title: string
+  romajiTitle?: string
+  englishTitle?: string
+  synopsis?: string
+  coverUrl?: string
+  bannerUrl?: string
+  genres?: string[]
+  year?: number | null
+  score?: number | null
+  status?: string
+  matchScore?: number
+}
+
 export interface AnimeDetail {
   studio?: string | null
   nativeMetadata?: Record<string, unknown>
   title: string
+  originalTitle?: string | null
   url: string
   imageUrl: string
+  bannerUrl?: string | null
   source: string
   synopsis?: string | null
   genres: string[]
   type?: string | null
   status?: string | null
   rating?: number | null
+  score?: number | null
+  releaseDate?: string | null
   backdropUrl?: string | null
+  metadataProvider?: string | null
+  metadataStatus?: string | null
   episodes: Episode[]
   version?: string | null
   availableVersions?: string[]
@@ -268,6 +291,8 @@ export interface HistoryItem {
   thumbnailUrl?: string
   episodeTitle?: string
   source?: string
+  version?: string
+  downloadTaskId?: string | number | null
   episodeNumber?: string | number
   lastPosition?: number
   duration?: number

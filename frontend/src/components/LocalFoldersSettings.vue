@@ -11,6 +11,16 @@
     </div>
 
     <div v-if="editable" class="local-folder-form">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        :disabled="busy"
+        data-testid="local-folder-browse-btn"
+        @click="browseAndPickFolder"
+      >
+        <FolderOpen :size="15" aria-hidden="true" />
+        <span>{{ $t('ui.local_folders_browse') }}</span>
+      </button>
       <input
         v-model="newPath"
         type="text"
@@ -84,15 +94,23 @@
     >
       {{ statusMessage }}
     </p>
+
+    <LocalFolderImportModal
+      :open="browseModalOpen"
+      @close="browseModalOpen = false"
+      @imported="onImportedFromBrowser"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { FolderPlus, FolderSearch, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { FolderOpen, FolderPlus, FolderSearch, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import { useLibraryStore } from '@/stores/library'
+import { hasNativeLocalFolderPicker, pickNativeLocalFolder } from '@/utils/platform'
+import LocalFolderImportModal from '@/components/LocalFolderImportModal.vue'
 
 const { t } = useI18n()
 const libraryStore = useLibraryStore()
@@ -109,8 +127,35 @@ const folders = ref<WatchFolder[]>([])
 const editable = ref(false)
 const newPath = ref('')
 const busy = ref(false)
+const browseModalOpen = ref(false)
 const statusMessage = ref('')
 const isError = ref(false)
+
+async function browseAndPickFolder() {
+  if (busy.value) return
+  if (hasNativeLocalFolderPicker()) {
+    const picked = await pickNativeLocalFolder()
+    if (picked) {
+      newPath.value = picked
+      await addFolder()
+    }
+    return
+  }
+  browseModalOpen.value = true
+}
+
+async function onImportedFromBrowser(result: {
+  seriesCount: number
+  episodeCount: number
+  path: string
+}) {
+  await loadFolders()
+  await libraryStore.fetchFavorites().catch(() => {})
+  statusMessage.value = t('ui.local_folders_scan_done', {
+    series: result.seriesCount,
+    episodes: result.episodeCount,
+  })
+}
 
 async function loadFolders() {
   try {

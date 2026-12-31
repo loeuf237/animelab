@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "字幕サイズを100%にリセット",
   "player_subtitle_font_vlc": "VLC 太字",
   "player_subtitle_font_clean": "ゴシック",
-  "player_subtitle_font_serif": "明朝"
+  "player_subtitle_font_serif": "明朝",
+  "library_import_local_folder": "ローカルフォルダをインポート",
+  "local_folders_browse": "参照…",
+  "local_folders_import_this": "このフォルダをインポート",
+  "local_folders_parent": "上のフォルダ",
+  "local_folders_no_subdirs": "サブフォルダはありません。",
+  "local_meta_identify_title": "ローカルアニメを識別",
+  "local_meta_identify_action": "識別 / メタデータ編集",
+  "local_meta_identify_short": "識別",
+  "local_meta_folder_label": "フォルダ:",
+  "local_meta_search_placeholder": "AniList / MAL / TMDB でタイトルを検索…",
+  "local_meta_auto_match": "自動識別",
+  "local_meta_reset_generic": "汎用カバーに戻す",
+  "local_meta_searching": "メタデータを検索中…",
+  "local_meta_no_results": "一致するアニメが見つかりません。",
+  "local_meta_updated": "ローカルアニメのメタデータを更新しました。"
 }

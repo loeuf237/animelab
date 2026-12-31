@@ -28,13 +28,11 @@
           @load="onImageLoad"
           @error="onImageError"
         />
-        <div
+        <GenericCoverArtwork
           v-else-if="!displayImageUrl || imageBroken"
-          class="poster-card-fallback"
-          aria-hidden="true"
-        >
-          <Film :size="28" />
-        </div>
+          :title="title"
+          class="poster-card-fallback-art"
+        />
 
         <div
           v-if="isInLibrary && !favorite"
@@ -76,7 +74,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { BookmarkCheck, Film } from 'lucide-vue-next'
+import { BookmarkCheck } from 'lucide-vue-next'
+import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
 import { tx } from '@/utils/locale'
 import { acquireImageSlot } from '@/utils/imageQueue'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'

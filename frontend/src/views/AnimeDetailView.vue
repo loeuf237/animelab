@@ -132,7 +132,16 @@
           </button>
           <div class="tachiyomi-menu-divider"></div>
           <button
-            v-if="detail.anime.url && verification.canOpenWebView"
+            v-if="detail.source === 'local'"
+            type="button"
+            class="tachiyomi-menu-item"
+            data-testid="detail-overflow-identify-btn"
+            @click="openLocalMetadataModal"
+          >
+            <span>{{ $t('ui.local_meta_identify_action') }}</span>
+          </button>
+          <button
+            v-else-if="detail.anime.url && verification.canOpenWebView"
             type="button"
             class="tachiyomi-menu-item"
             @click="openSourceInWebView"
@@ -182,13 +191,22 @@
               :alt="tx(detail.anime.title)"
               @error="onCoverError"
             />
-            <div v-else class="anikku-cover-placeholder" aria-hidden="true">
-              <span>{{ (detail.anime.title || 'A').slice(0, 2).toUpperCase() }}</span>
-            </div>
+            <GenericCoverArtwork v-else :title="detail.anime.title" class="anikku-cover" />
           </div>
 
           <div class="anikku-meta">
             <h1 class="anikku-main-title">{{ tx(detail.anime.title) }}</h1>
+            <div
+              v-if="
+                detail.source === 'local' &&
+                detail.anime.originalTitle &&
+                detail.anime.originalTitle !== detail.anime.title
+              "
+              class="anikku-meta-line"
+            >
+              <Folder :size="14" class="anikku-meta-icon" aria-hidden="true" />
+              <span>{{ tx(detail.anime.originalTitle) }}</span>
+            </div>
             <div class="anikku-meta-line">
               <Building2 :size="14" class="anikku-meta-icon" aria-hidden="true" />
               <span>{{
@@ -306,7 +324,17 @@
           </a>
 
           <button
-            v-if="detail.anime.url && verification.canOpenWebView"
+            v-if="detail.source === 'local'"
+            type="button"
+            class="anikku-action-btn"
+            data-testid="detail-identify-local-btn"
+            @click="openLocalMetadataModal"
+          >
+            <Sparkles :size="20" aria-hidden="true" />
+            <span>{{ $t('ui.local_meta_identify_short') }}</span>
+          </button>
+          <button
+            v-else-if="detail.anime.url && verification.canOpenWebView"
             type="button"
             class="anikku-action-btn"
             :disabled="verification.busy || !!verification.job"
@@ -1110,6 +1138,15 @@
         </p>
       </template>
     </ConfirmDialog>
+    <LocalMetadataModal
+      v-if="detail && detail.source === 'local'"
+      :open="isLocalMetaModalOpen"
+      :series-url="detail.anime.url"
+      :current-title="detail.anime.title"
+      :original-title="detail.anime.originalTitle"
+      @close="isLocalMetaModalOpen = false"
+      @updated="onLocalMetadataUpdated"
+    />
   </div>
 </template>
 
@@ -1123,12 +1160,14 @@ import {
   Building2,
   ChevronDown,
   Clock,
+  Folder,
   Globe,
   HardDrive,
   Languages,
   ListFilter,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
 } from 'lucide-vue-next'
 import { api } from '@/api/client'
@@ -1137,11 +1176,13 @@ import { usePlayerStore } from '@/stores/player'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
+import LocalMetadataModal from '@/components/LocalMetadataModal.vue'
 import { useSearchContext } from '@/stores/searchContext'
 import { useNotifications } from '@/stores/notifications'
 import { buildEpisodeRowKeys, episodeKey, episodeFileName } from '@/utils/episodes'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
-import type { Episode, OutputProfile } from '@/types'
+import type { AnimeDetailResponse, Episode, OutputProfile } from '@/types'
 import OutputProfilePicker from '@/components/OutputProfilePicker.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import { useVerificationStore } from '@/stores/verification'
@@ -1162,6 +1203,7 @@ const libraryStore = useLibraryStore()
 
 const isBatchMenuOpen = ref(false)
 const isOverflowMenuOpen = ref(false)
+const isLocalMetaModalOpen = ref(false)
 const isSynopsisExpanded = ref(false)
 const isRecsModalOpen = ref(false)
 const isFilterSheetOpen = ref(false)
@@ -1674,6 +1716,23 @@ function openSourceInWebView() {
   }
 }
 
+function openLocalMetadataModal() {
+  isOverflowMenuOpen.value = false
+  isLocalMetaModalOpen.value = true
+}
+
+function onLocalMetadataUpdated(updatedDetail: AnimeDetailResponse | null) {
+  coverBroken.value = false
+  coverUseProxy.value = false
+  if (updatedDetail && updatedDetail.anime) {
+    animeStore.currentDetail = { ...updatedDetail, success: true }
+  } else {
+    fetchDetail()
+  }
+  void libraryStore.fetchFavorites().catch(() => {})
+  showToast(tUi('ui.local_meta_updated'), 'success')
+}
+
 async function refreshDetail() {
   isOverflowMenuOpen.value = false
   const url = (route.query.url as string) || detail.value?.anime.url
@@ -1694,6 +1753,75 @@ async function refreshDetail() {
     showToast(tUi('ui.unable_to_refresh_details_showing_locally_saved'), 'info')
   }
 }
+
+const consumedAutoplayKey = ref('')
+
+function queryParamString(val: unknown): string {
+  if (Array.isArray(val)) return String(val[0] ?? '').trim()
+  return val == null ? '' : String(val).trim()
+}
+
+function tryConsumeAutoplay() {
+  const autoEp = queryParamString(route.query.autoplayEpisode)
+  const autoTaskId = queryParamString(route.query.autoplayTaskId)
+  const autoVer = queryParamString(route.query.autoplayVersion)
+  if (!autoEp && !autoTaskId) {
+    consumedAutoplayKey.value = ''
+    return
+  }
+  const current = detail.value
+  const targetUrl = queryParamString(route.query.url)
+  if (!current || !current.anime.episodes.length) return
+  if (
+    targetUrl &&
+    equivalentUrlStem(current.anime.url) !== equivalentUrlStem(targetUrl) &&
+    current.anime.url !== targetUrl
+  ) {
+    return
+  }
+
+  const key = `${current.anime.url}|${autoEp}|${autoVer}|${autoTaskId}`
+  if (consumedAutoplayKey.value === key) return
+
+  const episodes = current.anime.episodes
+  const normAutoVer = normalizeVersionKey(autoVer)
+  let matched: Episode | undefined
+  if (autoTaskId) {
+    matched = episodes.find(
+      (ep) =>
+        (ep.downloadTaskId != null && String(ep.downloadTaskId) === autoTaskId) ||
+        String(resolvedDownloadTaskId(ep) ?? '') === autoTaskId,
+    )
+  }
+  if (!matched && autoEp && normAutoVer) {
+    matched = episodes.find(
+      (ep) => String(ep.number) === autoEp && normalizeVersionKey(ep.version) === normAutoVer,
+    )
+  }
+  if (!matched && autoEp) {
+    matched = episodes.find((ep) => String(ep.number) === autoEp)
+  }
+  if (!matched) return
+
+  consumedAutoplayKey.value = key
+  const cleanQuery: Record<string, unknown> = { ...route.query }
+  delete cleanQuery.autoplayEpisode
+  delete cleanQuery.autoplayVersion
+  delete cleanQuery.autoplayTaskId
+  void router.replace({ query: cleanQuery as Record<string, string> }).catch(() => {})
+  void playEpisode(matched)
+}
+
+watch(
+  [
+    detail,
+    () => route.query.autoplayEpisode,
+    () => route.query.autoplayVersion,
+    () => route.query.autoplayTaskId,
+  ],
+  () => tryConsumeAutoplay(),
+  { immediate: true },
+)
 
 watch(
   () => [route.query.url, route.query.source],

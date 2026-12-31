@@ -1782,8 +1782,81 @@ export const api = {
     foldersScanned: number
     seriesCount: number
     episodeCount: number
+    enrichmentStarted?: boolean
   }> {
     return request('/api/system/local-folders/scan', { method: 'POST' })
+  },
+
+  async browseLocalWatchDirectories(path = ''): Promise<{
+    success: boolean
+    currentPath: string
+    parentPath: string | null
+    directories: { name: string; path: string }[]
+  }> {
+    const qs = path ? `?path=${encodeURIComponent(path)}` : ''
+    return request(`/api/system/local-folders/browse${qs}`)
+  },
+
+  async triggerLocalMetadataEnrichment(opts?: { seriesUrl?: string; force?: boolean }): Promise<{
+    success: boolean
+    started: boolean
+    status: {
+      running: boolean
+      processed: number
+      total: number
+      matched: number
+      unmatched: number
+      offline: boolean
+    }
+  }> {
+    return request('/api/system/local-folders/enrich', {
+      method: 'POST',
+      body: JSON.stringify(opts || {}),
+    })
+  },
+
+  async getLocalMetadataEnrichmentStatus(): Promise<{
+    success: boolean
+    running: boolean
+    processed: number
+    total: number
+    matched: number
+    unmatched: number
+    offline: boolean
+    updatedAt?: string | null
+  }> {
+    return request('/api/system/local-folders/enrich/status')
+  },
+
+  async searchLocalMetadata(
+    query: string,
+    season = 1,
+  ): Promise<{
+    success: boolean
+    results: import('@/types').LocalMetadataCandidate[]
+  }> {
+    return request(
+      `/api/system/local-metadata/search?q=${encodeURIComponent(query)}&season=${encodeURIComponent(String(season))}`,
+    )
+  },
+
+  async updateLocalMetadata(
+    seriesUrl: string,
+    action: 'apply' | 'reset' | 'auto',
+    candidate?: import('@/types').LocalMetadataCandidate | null,
+  ): Promise<{
+    success: boolean
+    metadata: Record<string, unknown>
+    detail?: import('@/types').AnimeDetailResponse | null
+  }> {
+    return request('/api/system/local-metadata', {
+      method: 'PUT',
+      body: JSON.stringify({
+        seriesUrl,
+        action,
+        candidate: candidate ?? null,
+      }),
+    })
   },
 }
 

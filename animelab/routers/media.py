@@ -181,6 +181,22 @@ def _get_media_async_client(timeout: float = 10.0) -> httpx.AsyncClient:
                                     event_hooks={"request": [_validate_media_request]})
 
 
+@router.get("/api/media/local-cover/{cover_hash}")
+async def get_local_cover(cover_hash: str):
+    """Serve a local series poster (folder poster.* or FFmpeg unmatched fallback thumbnail)."""
+    from animelab.services.library.local_metadata import resolve_local_cover_file
+
+    target = await asyncio.to_thread(resolve_local_cover_file, cover_hash)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Couverture locale introuvable")
+    ctype = mimetypes.guess_type(str(target))[0] or "image/jpeg"
+    return FileResponse(
+        path=str(target),
+        media_type=ctype,
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @router.api_route('/api/media/extension-resource/{token}', methods=['GET', 'HEAD'])
 async def extension_resource(token: str, request: Request):
     from animelab.services.extensions.media import extension_media

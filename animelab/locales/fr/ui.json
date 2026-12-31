@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "Réinitialiser la taille à 100 %",
   "player_subtitle_font_vlc": "VLC Gras",
   "player_subtitle_font_clean": "Sans-serif",
-  "player_subtitle_font_serif": "Serif"
+  "player_subtitle_font_serif": "Serif",
+  "library_import_local_folder": "Importer un dossier local",
+  "local_folders_browse": "Parcourir…",
+  "local_folders_import_this": "Importer ce dossier",
+  "local_folders_parent": "Dossier parent",
+  "local_folders_no_subdirs": "Aucun sous-dossier ici.",
+  "local_meta_identify_title": "Identifier l'animé local",
+  "local_meta_identify_action": "Identifier / Métadonnées",
+  "local_meta_identify_short": "Identifier",
+  "local_meta_folder_label": "Dossier :",
+  "local_meta_search_placeholder": "Rechercher le titre sur AniList / MAL / TMDB…",
+  "local_meta_auto_match": "Identifier automatiquement",
+  "local_meta_reset_generic": "Couverture générique",
+  "local_meta_searching": "Recherche des métadonnées…",
+  "local_meta_no_results": "Aucun animé correspondant trouvé.",
+  "local_meta_updated": "Métadonnées de l'animé local mises à jour."
 }

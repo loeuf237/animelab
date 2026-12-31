@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "إعادة ضبط الحجم إلى 100%",
   "player_subtitle_font_vlc": "VLC عريض",
   "player_subtitle_font_clean": "بسيط",
-  "player_subtitle_font_serif": "تقليدي"
+  "player_subtitle_font_serif": "تقليدي",
+  "library_import_local_folder": "استيراد مجلد محلي",
+  "local_folders_browse": "استعراض…",
+  "local_folders_import_this": "استيراد هذا المجلد",
+  "local_folders_parent": "المجلد الأعلى",
+  "local_folders_no_subdirs": "لا توجد مجلدات فرعية هنا.",
+  "local_meta_identify_title": "تحديد الأنمي المحلي",
+  "local_meta_identify_action": "تحديد / تعديل البيانات",
+  "local_meta_identify_short": "تحديد",
+  "local_meta_folder_label": "المجلد:",
+  "local_meta_search_placeholder": "ابحث عن العنوان في AniList / MAL / TMDB…",
+  "local_meta_auto_match": "تحديد تلقائي",
+  "local_meta_reset_generic": "غلاف افتراضي",
+  "local_meta_searching": "جارٍ البحث عن البيانات…",
+  "local_meta_no_results": "لم يتم العثور على أنمي مطابق.",
+  "local_meta_updated": "تم تحديث بيانات الأنمي المحلي."
 }

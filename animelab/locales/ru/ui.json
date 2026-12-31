@@ -1152,5 +1152,20 @@
   "player_subtitle_size_reset": "Сбросить размер на 100%",
   "player_subtitle_font_vlc": "VLC Жирный",
   "player_subtitle_font_clean": "Без засечек",
-  "player_subtitle_font_serif": "С засечками"
+  "player_subtitle_font_serif": "С засечками",
+  "library_import_local_folder": "Импортировать локальную папку",
+  "local_folders_browse": "Обзор…",
+  "local_folders_import_this": "Импортировать эту папку",
+  "local_folders_parent": "Родительская папка",
+  "local_folders_no_subdirs": "Подпапок нет.",
+  "local_meta_identify_title": "Определить локальное аниме",
+  "local_meta_identify_action": "Определить / Метаданные",
+  "local_meta_identify_short": "Определить",
+  "local_meta_folder_label": "Папка:",
+  "local_meta_search_placeholder": "Поиск названия на AniList / MAL / TMDB…",
+  "local_meta_auto_match": "Автоопределение",
+  "local_meta_reset_generic": "Стандартная обложка",
+  "local_meta_searching": "Поиск метаданных…",
+  "local_meta_no_results": "Подходящее аниме не найдено.",
+  "local_meta_updated": "Метаданные локального аниме обновлены."
 }

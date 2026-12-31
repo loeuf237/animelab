@@ -634,6 +634,8 @@ class LibraryService:
                         poster = matched_fav.imageUrl
                 return (ep_thumb or poster, poster, ep_title)
 
+            completed_task_id_by_key: dict[tuple[str, str, str], str] = {}
+            completed_task_id_by_ep: dict[tuple[str, str], str] = {}
             items: list[dict[str, Any]] = []
             seen_watch_keys: set[tuple[str, str]] = set()
             for row in task_rows:
@@ -641,6 +643,14 @@ class LibraryService:
                 anime_url = str(data.get("animeUrl") or "")
                 anime_title = str(data.get("animeName") or data.get("animeTitle") or "")
                 ep_num = data.get("episodeNumber")
+                ep_ver = str(data.get("version") or "").strip().upper()
+                task_status = str(data.get("rawStatus") or data.get("status") or "").strip().upper()
+                if task_status in {"COMPLETED", "TERMINÉ", "TERMINE", "DONE"} and data.get("id"):
+                    tid_str = str(data["id"])
+                    data["downloadTaskId"] = tid_str
+                    for v in equivalent_url_variants(anime_url):
+                        completed_task_id_by_key.setdefault((v, str(ep_num or "").strip(), ep_ver), tid_str)
+                        completed_task_id_by_ep.setdefault((v, str(ep_num or "").strip()), tid_str)
                 thumb, poster, ep_title = _lookup_media(anime_url, anime_title, ep_num)
                 if thumb:
                     data["thumbnailUrl"] = thumb
@@ -659,9 +669,32 @@ class LibraryService:
                         break
                 items.append(data)
 
+            # Build quick local-series episode -> local-<hash> taskId lookup for watch:* items
+            local_task_by_ep: dict[tuple[str, str], str] = {}
+            try:
+                from animelab.services.library.local_scanner import SCAN_INDEX_PREF_KEY, _read_pref_json
+
+                scan_idx = _read_pref_json(SCAN_INDEX_PREF_KEY, {})
+                series_map = scan_idx.get("series") if isinstance(scan_idx, dict) else None
+                if isinstance(series_map, dict):
+                    for s_url, s_data in series_map.items():
+                        if not isinstance(s_data, dict):
+                            continue
+                        for ep_rec in s_data.get("episodes") or []:
+                            if not isinstance(ep_rec, dict):
+                                continue
+                            tid = str(ep_rec.get("downloadTaskId") or "").strip()
+                            num_s = str(ep_rec.get("number") or "").strip()
+                            if tid and num_s:
+                                local_task_by_ep.setdefault((str(s_url), num_s), tid)
+            except Exception:
+                pass
+
             # Inclure aussi les épisodes visionnés en streaming (PlaybackProgress) non présents dans les tâches
             for pb in playback_rows:
                 ep_key = str(pb.episodeNumber)
+                pb_ver = str(getattr(pb, "version", "") or "").strip()
+                pb_ver_up = pb_ver.upper()
                 variants = equivalent_url_variants(pb.animeUrl)
                 if any((v, ep_key) in seen_watch_keys for v in variants):
                     continue
@@ -682,6 +715,14 @@ class LibraryService:
                 pos_sec = float(pb.positionSeconds or 0)
                 dur_sec = float(pb.durationSeconds or 0)
                 pct = round((pos_sec / dur_sec) * 100.0, 1) if dur_sec > 0 else 0.0
+                matched_task_id: str | None = local_task_by_ep.get((pb.animeUrl, ep_key))
+                if not matched_task_id:
+                    for v in variants:
+                        matched_task_id = completed_task_id_by_key.get(
+                            (v, ep_key, pb_ver_up)
+                        ) or completed_task_id_by_ep.get((v, ep_key))
+                        if matched_task_id:
+                            break
                 items.append(
                     {
                         "id": f"watch:{pb.id}",
@@ -692,6 +733,8 @@ class LibraryService:
                         "thumbnailUrl": thumb,
                         "episodeTitle": ep_title,
                         "source": pb.source,
+                        "version": pb_ver,
+                        "downloadTaskId": matched_task_id,
                         "episodeNumber": int(pb.episodeNumber or 0),
                         "fileName": "",
                         "progress": pct,

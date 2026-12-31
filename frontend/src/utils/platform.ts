@@ -30,6 +30,7 @@ interface PyWebViewBridge {
     set_theme?: (theme: 'dark' | 'light') => Promise<unknown> | void
     set_title?: (title: string) => Promise<unknown> | void
     choose_download_directory?: () => Promise<string | null>
+    choose_local_folder?: () => Promise<string | null>
     choose_external_player?: () => Promise<string | null>
     set_pip?: (enabled: boolean) => Promise<boolean> | boolean
   }
@@ -342,6 +343,28 @@ export function writeAndroidStartupPref(key: string, value: string): void {
     ;(window as NativeWindow).AnimeLabAndroid?.setStartupPref?.(key, value)
   } catch {
     /* ignore unavailable Android hook */
+  }
+}
+
+export function hasNativeLocalFolderPicker(): boolean {
+  if (typeof window === 'undefined') return false
+  const api = (window as NativeWindow).pywebview?.api
+  return Boolean(
+    typeof api?.choose_local_folder === 'function' ||
+    typeof api?.choose_download_directory === 'function',
+  )
+}
+
+export async function pickNativeLocalFolder(): Promise<string | null> {
+  if (typeof window === 'undefined') return null
+  const api = (window as NativeWindow).pywebview?.api
+  const picker = api?.choose_local_folder ?? api?.choose_download_directory
+  if (typeof picker !== 'function') return null
+  try {
+    const selected = await picker()
+    return typeof selected === 'string' && selected.trim() ? selected.trim() : null
+  } catch {
+    return null
   }
 }
 
