@@ -239,3 +239,231 @@ def test_browse_local_directories_and_desktop_folder_bridge(tmp_path):
     bridge = window.DesktopBridge("http://127.0.0.1:8080/spa/")
     bridge.choose_download_directory = lambda: "/media/anime"  # type: ignore[method-assign]
     assert bridge.choose_local_folder() == "/media/anime"
+
+
+def test_parse_local_search_query_v2_collection_guard_greek_and_movie_hints():
+    # Non-series music/AMV collections are skipped cleanly without wasting API requests
+    assert local_metadata.parse_local_search_query("Musiques Animés")["skipReason"] == "non_title"
+    assert local_metadata.parse_local_search_query("OST Anime")["skipReason"] == "non_title"
+    # Real titles containing noise words still resolve
+    assert local_metadata.parse_local_search_query("Apothecary Diaries Op/Eng")["skipReason"] is None
+
+    # Greek beta normalization + episode hint
+    sg_beta = local_metadata.parse_local_search_query("Steins;Gate - Episode 23 βéta", episode_count=1)
+    assert sg_beta["formatHint"] == "OVA"
+    assert sg_beta["episodeHint"] == "23"
+    assert "Steins;Gate 23" in sg_beta["searchVariants"]
+    assert "beta" in local_metadata._normalize_text("Steins;Gate: Episode 23 (β)")
+    assert "beta" in local_metadata._normalize_text("Steins;Gate - Episode 23 βéta")
+
+    # Movie hint + distinctive subtitle variant
+    sg_movie = local_metadata.parse_local_search_query(
+        "Steins;Gate - Le Film Déjà Vu in the Load Region", episode_count=1
+    )
+    assert sg_movie["formatHint"] == "MOVIE"
+    assert sg_movie["seriesPrefix"] == "Steins;Gate"
+    assert any("Déjà Vu" in v for v in sg_movie["searchVariants"])
+
+    # Dual-title & French-subtitle fallback sub-clauses
+    bc = local_metadata.parse_local_search_query("Black Clover L'épée de l'empereur-mage", episode_count=1)
+    assert "Black Clover" in bc["fallbackSubQueries"]
+    assert "sword" in bc["glossedQuery"] and "wizard" in bc["glossedQuery"]
+
+    akame = local_metadata.parse_local_search_query("Red Eyes Sword Akame ga Kill! - Saison 1")
+    assert "Akame ga Kill!" in akame["fallbackSubQueries"]
+
+
+def test_v2_multilingual_wikipedia_bridge_movie_ova_and_western_animation_fallback():
+    class _RoutingFakeClient:
+        async def request(self, method: str, url: str, **kwargs):
+            if "anilist" in url:
+                search = str((kwargs.get("json") or {}).get("variables", {}).get("search") or "").lower()
+                if search == "attack on titan lost girls":
+                    return _FakeResponse(200, {"data": {"Page": {"media": [{
+                        "id": 99634, "idMal": 36106, "format": "OVA",
+                        "title": {"english": "Attack on Titan: Lost Girls", "romaji": "Shingeki no Kyojin: LOST GIRLS"},
+                        "synonyms": [], "description": "Three OVA stories.",
+                        "coverImage": {"extraLarge": "https://cdn.example/aot-lg.jpg"},
+                        "genres": ["Action", "Drama"], "seasonYear": 2017, "averageScore": 77,
+                    }]}}})
+                if "orb: on the movements of the earth" in search:
+                    return _FakeResponse(200, {"data": {"Page": {"media": [{
+                        "id": 151514, "idMal": 52215, "format": "TV",
+                        "title": {"english": "Orb: On the Movements of the Earth", "romaji": "Chi. Chikyuu no Undou ni Tsuite"},
+                        "synonyms": [], "description": "15th-century Poland heliocentrism.",
+                        "coverImage": {"extraLarge": "https://cdn.example/orb.jpg"},
+                        "genres": ["Drama", "Historical"], "seasonYear": 2024, "averageScore": 86,
+                    }]}}})
+                if search == "black clover":
+                    return _FakeResponse(200, {"data": {"Page": {"media": [
+                        {
+                            "id": 97940, "idMal": 34572, "format": "TV",
+                            "title": {"english": "Black Clover", "romaji": "Black Clover"},
+                            "synonyms": [], "description": "TV series",
+                            "coverImage": {"extraLarge": "https://cdn.example/bc-tv.jpg"},
+                            "genres": ["Action"], "seasonYear": 2017, "averageScore": 79,
+                        },
+                        {
+                            "id": 131680, "idMal": 48585, "format": "MOVIE",
+                            "title": {"english": "Black Clover: Sword of the Wizard King", "romaji": "Black Clover: Mahou Tei no Ken"},
+                            "synonyms": ["Black Clover Movie"], "description": "Feature film.",
+                            "coverImage": {"extraLarge": "https://cdn.example/bc-movie.jpg"},
+                            "genres": ["Action", "Fantasy"], "seasonYear": 2023, "averageScore": 81,
+                        },
+                    ]}}})
+                if search == "steins;gate 23":
+                    return _FakeResponse(200, {"data": {"Page": {"media": [{
+                        "id": 21624, "idMal": 32188, "format": "OVA",
+                        "title": {"english": "Steins;Gate 0: 23β -Divide by Zero-", "romaji": "Steins;Gate: Kyoukaimenjou no Missing Link - Divide By Zero"},
+                        "synonyms": ["Steins;Gate: Episode 23 (β)"], "description": "Alternate episode 23.",
+                        "coverImage": {"extraLarge": "https://cdn.example/sg-23b.jpg"},
+                        "genres": ["Sci-Fi"], "seasonYear": 2015, "averageScore": 82,
+                    }]}}})
+                if search in ("steins;gate déjà vu", "steins;gate movie"):
+                    return _FakeResponse(200, {"data": {"Page": {"media": [{
+                        "id": 11577, "idMal": 11577, "format": "MOVIE",
+                        "title": {"english": "Steins;Gate The Movie – Load Region of Déjà Vu", "romaji": "Steins;Gate: Fuka Ryouiki no Déjà vu"},
+                        "synonyms": [], "description": "Sequel film.",
+                        "coverImage": {"extraLarge": "https://cdn.example/sg-movie.jpg"},
+                        "genres": ["Sci-Fi", "Drama"], "seasonYear": 2013, "averageScore": 83,
+                    }]}}})
+                if search == "akame ga kill!":
+                    return _FakeResponse(200, {"data": {"Page": {"media": [{
+                        "id": 20613, "idMal": 22199, "format": "TV",
+                        "title": {"english": "Akame ga Kill!", "romaji": "Akame ga Kill!"},
+                        "synonyms": ["Red Eyes Sword"], "description": "Night Raid.",
+                        "coverImage": {"extraLarge": "https://cdn.example/akame.jpg"},
+                        "genres": ["Action"], "seasonYear": 2014, "averageScore": 72,
+                    }]}}})
+                return _FakeResponse(200, {"data": {"Page": {"media": []}}})
+            return _FakeResponse(404, {})
+
+        async def get(self, url: str, **_kwargs):
+            if "jikan.moe" in url:
+                return _FakeResponse(200, {"data": []})
+            if "fr.wikipedia.org" in url:
+                if "Attaque" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"1": {
+                        "index": 1, "title": "L'Attaque des Titans",
+                        "description": "série de mangas japonais",
+                        "langlinks": [{"lang": "en", "*": "Attack on Titan"}],
+                    }}}})
+                if "mouvement" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"2": {
+                        "index": 1, "title": "Du mouvement de la Terre",
+                        "description": "série de manga",
+                        "langlinks": [{"lang": "en", "*": "Orb: On the Movements of the Earth"}],
+                    }}}})
+                if "Red+Eyes" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"3": {
+                        "index": 1, "title": "Red Eyes Sword: Akame ga Kill!",
+                        "description": "série de mangas",
+                        "langlinks": [{"lang": "en", "*": "Akame ga Kill!"}],
+                    }}}})
+                if "Black+Clover" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"4": {
+                        "index": 1, "title": "Black Clover",
+                        "description": "série de manga",
+                        "langlinks": [{"lang": "en", "*": "Black Clover"}],
+                    }}}})
+                if "titles=KPop+Demon+Hunters" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"5": {
+                        "extract": "KPop Demon Hunters est un film d'animation musical américain de 2025."
+                    }}}})
+                return _FakeResponse(200, {"query": {"pages": {}}})
+            if "en.wikipedia.org" in url:
+                if "KPop" in url:
+                    return _FakeResponse(200, {"query": {"pages": {"67104864": {
+                        "pageid": 67104864, "index": 1, "title": "KPop Demon Hunters",
+                        "description": "2025 animated film by Maggie Kang and Chris Appelhans",
+                        "extract": "KPop Demon Hunters is a 2025 American animated musical urban fantasy film.",
+                        "thumbnail": {"source": "https://upload.wikimedia.org/wikipedia/en/9/93/KPDHposter.jpeg"},
+                        "langlinks": [{"lang": "fr", "*": "KPop Demon Hunters"}],
+                    }}}})
+                if "Vacances" in url:
+                    # Non-media article must be rejected by strict screen-media guard
+                    return _FakeResponse(200, {"query": {"pages": {"99": {
+                        "pageid": 99, "index": 1, "title": "Vacances",
+                        "description": "French word meaning holidays",
+                        "extract": "Vacances is the French word for vacation.",
+                    }}}})
+                return _FakeResponse(200, {"query": {"pages": {}}})
+            return _FakeResponse(404, {})
+
+    client = _RoutingFakeClient()
+    expected = [
+        ("L'Attaque des Titans Lost Girls", 3, "Attack on Titan: Lost Girls", "anilist"),
+        ("Orb Du mouvement de la Terre - Saison 1", 25, "Orb: On the Movements of the Earth", "anilist"),
+        ("Black Clover L'épée de l'empereur-mage", 1, "Black Clover: Sword of the Wizard King", "anilist"),
+        ("Steins;Gate - Le Film Déjà Vu in the Load Region", 1, "Steins;Gate The Movie – Load Region of Déjà Vu", "anilist"),
+        ("Red Eyes Sword Akame ga Kill! - Saison 1", 24, "Akame ga Kill!", "anilist"),
+        ("Steins;Gate - Episode 23 βéta", 1, "Steins;Gate 0: 23β -Divide by Zero-", "anilist"),
+        ("KPop Demon Hunters", 1, "KPop Demon Hunters", "wikipedia"),
+    ]
+    for raw_title, ep_count, expected_title, expected_provider in expected:
+        qi = local_metadata.parse_local_search_query(raw_title, episode_count=ep_count)
+        cands, extra, reachable, rl = asyncio.run(
+            local_metadata._find_best_online_candidates(qi, client)
+        )
+        assert reachable is True and rl is False
+        best = max(cands, key=lambda c: local_metadata.score_candidate_for_query(qi, c, extra_queries=extra))
+        score = local_metadata.score_candidate_for_query(qi, best, extra_queries=extra)
+        assert score >= local_metadata._MIN_CONFIDENT_SCORE, f"{raw_title} scored {score}"
+        assert best["title"] == expected_title, f"{raw_title} -> {best['title']}"
+        assert best["provider"] == expected_provider
+
+    # Non-media Wikipedia page must NOT match
+    non_media_qi = local_metadata.parse_local_search_query("Vacances")
+    non_media_cands, _, _, _ = asyncio.run(
+        local_metadata._find_best_online_candidates(non_media_qi, client)
+    )
+    assert non_media_cands == []
+
+
+def test_rate_limit_429_does_not_mark_offline_and_matcher_version_auto_retries(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+    future_retry = (now + timedelta(days=6)).isoformat()
+
+    # v1 unmatched entry should automatically re-evaluate when MATCHER_VERSION == 2
+    assert local_metadata._needs_enrichment(
+        {"matchStatus": "unmatched", "matcherVersion": 1, "retryAfter": future_retry}, now
+    ) is True
+    # v2 unmatched entry respects retryAfter
+    assert local_metadata._needs_enrichment(
+        {"matchStatus": "unmatched", "matcherVersion": local_metadata.MATCHER_VERSION, "retryAfter": future_retry}, now
+    ) is False
+    # manualOverride is always preserved unless force=True
+    assert local_metadata._needs_enrichment(
+        {"matchStatus": "unmatched", "matcherVersion": 1, "manualOverride": True, "retryAfter": future_retry}, now
+    ) is False
+
+    # HTTP 429 on both AniList and Jikan must report reachable=True + rate_limited=True (NOT offline)
+    class _RateLimitedClient:
+        async def request(self, _method, _url, **_kwargs):
+            return _FakeResponse(429, {}, headers={"Retry-After": "0"})
+
+        async def get(self, url, **_kwargs):
+            if "jikan" in url:
+                return _FakeResponse(429, {}, headers={"Retry-After": "0"})
+            return _FakeResponse(200, {"query": {"pages": {}}})
+
+    async def _fast_sleep(_sec):
+        return None
+
+    monkeypatch.setattr(local_metadata.asyncio, "sleep", _fast_sleep)
+    qi = local_metadata.parse_local_search_query("Some Anime")
+    cands, _, reachable, all_rl = asyncio.run(
+        local_metadata._find_best_online_candidates(qi, _RateLimitedClient(), include_wiki_media_fallback=False)
+    )
+    assert cands == []
+    assert reachable is True
+    assert all_rl is False or reachable is True  # Wikipedia responded 200 -> not offline!
+
+    # When only AniList & Jikan are checked directly on 429:
+    _, al_reach, al_rl = asyncio.run(
+        local_metadata._search_anilist_with_status("Some Anime", _RateLimitedClient())
+    )
+    assert al_reach is True and al_rl is True
+

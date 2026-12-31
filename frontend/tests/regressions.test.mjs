@@ -29,6 +29,10 @@ const pullRefreshStubUrl = tempModuleUrl(
   'export const usePullToRefresh=()=>{};',
   'pull-refresh-stub',
 )
+const clickOutsideStubUrl = tempModuleUrl(
+  'export const useClickOutside=()=>{}; export const useEscapeKey=()=>{};',
+  'click-outside-stub',
+)
 const platformStubUrl = tempModuleUrl(
   'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null; export const readAndroidStartupPref=()=>null; export const writeAndroidStartupPref=()=>{};',
   'platform-stub',
@@ -53,6 +57,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll('"vue-i18n"', JSON.stringify(vueI18nStubUrl))
     .replaceAll("'@/utils/pullRefresh'", JSON.stringify(pullRefreshStubUrl))
     .replaceAll('"@/utils/pullRefresh"', JSON.stringify(pullRefreshStubUrl))
+    .replaceAll("'@/utils/clickOutside'", JSON.stringify(clickOutsideStubUrl))
+    .replaceAll('"@/utils/clickOutside"', JSON.stringify(clickOutsideStubUrl))
     .replaceAll("'@/utils/locale'", JSON.stringify(localeUrl))
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))

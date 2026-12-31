@@ -57,18 +57,25 @@
           <ListFilter :size="20" aria-hidden="true" />
         </button>
 
-        <div class="anikku-lib-overflow-wrap">
+        <div ref="overflowWrapRef" class="anikku-lib-overflow-wrap">
           <button
             type="button"
             class="anikku-lib-icon-btn"
             :title="$t('ui.more_options')"
             :aria-label="$t('ui.more_options')"
+            :aria-expanded="overflowOpen"
+            aria-haspopup="menu"
             data-testid="library-overflow-btn"
             @click="overflowOpen = !overflowOpen"
           >
             <MoreVertical :size="20" aria-hidden="true" />
           </button>
-          <div v-if="overflowOpen" class="anikku-lib-menu" role="menu">
+          <div
+            v-if="overflowOpen"
+            class="anikku-lib-menu"
+            role="menu"
+            data-testid="library-overflow-menu"
+          >
             <button
               type="button"
               class="anikku-lib-menu-item"
@@ -208,7 +215,11 @@
             </router-link>
 
             <div class="lib-list-controls" @click.stop>
-              <label class="native-switch lib-mini-switch" :title="$t('ui.auto_download')">
+              <label
+                v-if="fav.source !== 'local'"
+                class="native-switch lib-mini-switch"
+                :title="$t('ui.auto_download')"
+              >
                 <input type="checkbox" :checked="fav.autoDownload" @change="toggleAuto(fav)" />
                 <span class="native-switch-track" aria-hidden="true"></span>
               </label>
@@ -319,7 +330,7 @@
 
             <!-- Comfortable Grid Compact Controls -->
             <div v-if="displayMode === 'comfortable'" class="lib-comfortable-footer" @click.stop>
-              <label class="native-switch lib-mini-switch">
+              <label v-if="fav.source !== 'local'" class="native-switch lib-mini-switch">
                 <input type="checkbox" :checked="fav.autoDownload" @change="toggleAuto(fav)" />
                 <span class="native-switch-track" aria-hidden="true"></span>
                 <span>Auto-DL</span>
@@ -333,7 +344,10 @@
               >
                 <X :size="15" aria-hidden="true" />
               </button>
-              <AutoDownloadPreferences v-if="fav.autoDownload" :favorite="fav" />
+              <AutoDownloadPreferences
+                v-if="fav.source !== 'local' && fav.autoDownload"
+                :favorite="fav"
+              />
             </div>
           </article>
         </div>
@@ -611,6 +625,7 @@ import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
 import LocalFolderImportModal from '@/components/LocalFolderImportModal.vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useSwipeDismiss } from '@/utils/swipeDismiss'
+import { useClickOutside, useEscapeKey } from '@/utils/clickOutside'
 import type { FavoriteItem } from '@/types'
 
 defineOptions({ name: 'LibraryView' })
@@ -626,6 +641,7 @@ const longPressStore = useLongPressLibraryStore()
 const clearDialogOpen = ref(false)
 const clearing = ref(false)
 const overflowOpen = ref(false)
+const overflowWrapRef = ref<HTMLElement | null>(null)
 const importModalOpen = ref(false)
 const importingFolder = ref(false)
 const localFoldersEditable = ref(false)
@@ -640,6 +656,12 @@ const searchOpen = ref(false)
 const searchInputEl = ref<HTMLInputElement | null>(null)
 const isFilterSheetOpen = ref(false)
 const sheetTab = ref<'filter' | 'sort' | 'display' | 'group'>('filter')
+useClickOutside(overflowWrapRef, overflowOpen, () => {
+  overflowOpen.value = false
+})
+useEscapeKey(isFilterSheetOpen, () => {
+  isFilterSheetOpen.value = false
+})
 const brokenCovers = reactive(new Set<string>())
 const query = ref('')
 
@@ -797,10 +819,8 @@ function startEnrichPolling() {
 
 async function maybeTriggerLocalMetadataEnrichment(force = false) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
-  const hasLocalWithoutCover = libraryStore.favorites.some(
-    (f) => f.source === 'local' && !f.imageUrl,
-  )
-  if (!force && !hasLocalWithoutCover) return
+  const hasLocalSeries = libraryStore.favorites.some((f) => f.source === 'local')
+  if (!force && !hasLocalSeries) return
   try {
     const res = await api.triggerLocalMetadataEnrichment({ force })
     if (res.started || res.status?.running) {
@@ -1128,6 +1148,7 @@ onUnmounted(() => {
 })
 
 function toggleAuto(fav: FavoriteItem) {
+  if (fav.source === 'local') return
   void libraryStore.toggleAutoDownload(fav.url, fav.autoDownload).catch(() => {})
 }
 
@@ -1511,6 +1532,10 @@ async function clearAll() {
   width: 28px;
   height: 28px;
   color: var(--muted);
+}
+
+.lib-comfortable-footer .lib-remove-btn {
+  margin-left: auto;
 }
 
 /* List mode */

@@ -25,25 +25,82 @@
       </div>
 
       <div class="tachiyomi-topbar-actions" v-if="detail">
-        <!-- Bouton Téléchargement Massif -->
-        <button
-          type="button"
-          class="tachiyomi-bar-btn"
-          :title="$t('ui.bulk_download')"
-          :aria-label="$t('ui.bulk_download')"
-          @click="isBatchMenuOpen = !isBatchMenuOpen"
-        >
-          <svg viewBox="0 0 24 24">
-            <path
-              d="M12 3v11m-4-4 4 4 4-4M5 20h14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
+        <!-- Bouton & Menu Téléchargement Massif -->
+        <div ref="batchMenuWrapRef" class="tachiyomi-menu-wrap">
+          <button
+            type="button"
+            class="tachiyomi-bar-btn"
+            :title="$t('ui.bulk_download')"
+            :aria-label="$t('ui.bulk_download')"
+            :aria-expanded="isBatchMenuOpen"
+            aria-haspopup="menu"
+            data-testid="detail-batch-btn"
+            @click="toggleBatchMenu"
+          >
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M12 3v11m-4-4 4 4 4-4M5 20h14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <!-- Menu Déroulant Téléchargement Massif -->
+          <div
+            v-if="isBatchMenuOpen"
+            class="tachiyomi-popup-menu"
+            role="menu"
+            data-testid="detail-batch-menu"
+            style="display: block"
+          >
+            <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-1')">
+              <span>{{ $t('ui.next_episode') }}</span>
+              <small style="color: var(--muted)">{{ $t('ui.k_1_ep') }}</small>
+            </button>
+            <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-5')">
+              <span>{{ $t('ui.next_5_episodes') }}</span>
+              <small style="color: var(--muted)">{{ $t('ui.k_5_ep') }}</small>
+            </button>
+            <button
+              type="button"
+              class="tachiyomi-menu-item"
+              @click="triggerBatchPreset('next-10')"
+            >
+              <span>{{ $t('ui.next_10_episodes') }}</span>
+              <small style="color: var(--muted)">{{ $t('ui.k_10_ep') }}</small>
+            </button>
+            <button
+              type="button"
+              class="tachiyomi-menu-item"
+              @click="triggerBatchPreset('next-25')"
+            >
+              <span>{{ $t('ui.next_25_episodes') }}</span>
+              <small style="color: var(--muted)">{{ $t('ui.k_25_ep') }}</small>
+            </button>
+            <div class="tachiyomi-menu-divider"></div>
+            <button
+              type="button"
+              class="tachiyomi-menu-item"
+              @click="triggerBatchPreset('unwatched')"
+            >
+              <span>{{ $t('ui.unwatched') }}</span>
+            </button>
+            <button
+              type="button"
+              class="tachiyomi-menu-item"
+              @click="triggerBatchPreset('not-downloaded')"
+            >
+              <span>{{ $t('ui.not_downloaded') }}</span>
+            </button>
+            <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('all')">
+              <span>{{ $t('ui.all_episodes') }}</span>
+            </button>
+          </div>
+        </div>
 
         <!-- Bouton Filtre / Trier / Affichage (style Anikku) -->
         <button
@@ -58,106 +115,76 @@
           <ListFilter :size="19" aria-hidden="true" />
         </button>
 
-        <!-- Menu Déroulant Téléchargement Massif -->
-        <div v-if="isBatchMenuOpen" class="tachiyomi-popup-menu" style="display: block">
-          <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-1')">
-            <span>{{ $t('ui.next_episode') }}</span>
-            <small style="color: var(--muted)">{{ $t('ui.k_1_ep') }}</small>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-5')">
-            <span>{{ $t('ui.next_5_episodes') }}</span>
-            <small style="color: var(--muted)">{{ $t('ui.k_5_ep') }}</small>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-10')">
-            <span>{{ $t('ui.next_10_episodes') }}</span>
-            <small style="color: var(--muted)">{{ $t('ui.k_10_ep') }}</small>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('next-25')">
-            <span>{{ $t('ui.next_25_episodes') }}</span>
-            <small style="color: var(--muted)">{{ $t('ui.k_25_ep') }}</small>
-          </button>
-          <div class="tachiyomi-menu-divider"></div>
+        <!-- Overflow Button & Menu -->
+        <div ref="overflowMenuWrapRef" class="tachiyomi-menu-wrap">
           <button
             type="button"
-            class="tachiyomi-menu-item"
-            @click="triggerBatchPreset('unwatched')"
+            class="tachiyomi-bar-btn"
+            :title="$t('ui.more_options')"
+            :aria-label="$t('ui.more_options')"
+            :aria-expanded="isOverflowMenuOpen"
+            aria-haspopup="menu"
+            data-testid="detail-overflow-btn"
+            @click="toggleOverflowMenu"
           >
-            <span>{{ $t('ui.unwatched') }}</span>
+            <svg viewBox="0 0 24 24">
+              <circle cx="12" cy="6" r="1.8" fill="currentColor" />
+              <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+              <circle cx="12" cy="18" r="1.8" fill="currentColor" />
+            </svg>
           </button>
-          <button
-            type="button"
-            class="tachiyomi-menu-item"
-            @click="triggerBatchPreset('not-downloaded')"
-          >
-            <span>{{ $t('ui.not_downloaded') }}</span>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="triggerBatchPreset('all')">
-            <span>{{ $t('ui.all_episodes') }}</span>
-          </button>
-        </div>
 
-        <!-- Overflow Button -->
-        <button
-          type="button"
-          class="tachiyomi-bar-btn"
-          :title="$t('ui.more_options')"
-          @click="isOverflowMenuOpen = !isOverflowMenuOpen"
-        >
-          <svg viewBox="0 0 24 24">
-            <circle cx="12" cy="6" r="1.8" fill="currentColor" />
-            <circle cx="12" cy="12" r="1.8" fill="currentColor" />
-            <circle cx="12" cy="18" r="1.8" fill="currentColor" />
-          </svg>
-        </button>
-
-        <!-- Menu Déroulant Overflow -->
-        <div
-          v-if="isOverflowMenuOpen"
-          class="tachiyomi-popup-menu"
-          style="display: block; right: 0"
-        >
-          <button
-            type="button"
-            class="tachiyomi-menu-item"
-            :disabled="Boolean(animeStore.isDetailRefreshing)"
-            @click="refreshDetail"
+          <!-- Menu Déroulant Overflow -->
+          <div
+            v-if="isOverflowMenuOpen"
+            class="tachiyomi-popup-menu"
+            role="menu"
+            data-testid="detail-overflow-menu"
+            style="display: block; right: 0"
           >
-            <span>{{ $t('ui.refresh_details') }}</span>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="markAll(true)">
-            <span>{{ $t('ui.mark_all_as_watched') }}</span>
-          </button>
-          <button type="button" class="tachiyomi-menu-item" @click="markAll(false)">
-            <span>{{ $t('ui.mark_all_as_unwatched') }}</span>
-          </button>
-          <div class="tachiyomi-menu-divider"></div>
-          <button
-            v-if="detail.source === 'local'"
-            type="button"
-            class="tachiyomi-menu-item"
-            data-testid="detail-overflow-identify-btn"
-            @click="openLocalMetadataModal"
-          >
-            <span>{{ $t('ui.local_meta_identify_action') }}</span>
-          </button>
-          <button
-            v-else-if="detail.anime.url && verification.canOpenWebView"
-            type="button"
-            class="tachiyomi-menu-item"
-            @click="openSourceInWebView"
-          >
-            <span>{{ $t('ui.open_source_website') }}</span>
-          </button>
-          <a
-            v-else
-            :href="detail.anime.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="tachiyomi-menu-item"
-            style="text-decoration: none"
-          >
-            <span>{{ $t('ui.open_source_website') }}</span>
-          </a>
+            <button
+              type="button"
+              class="tachiyomi-menu-item"
+              :disabled="Boolean(animeStore.isDetailRefreshing)"
+              @click="refreshDetail"
+            >
+              <span>{{ $t('ui.refresh_details') }}</span>
+            </button>
+            <button type="button" class="tachiyomi-menu-item" @click="markAll(true)">
+              <span>{{ $t('ui.mark_all_as_watched') }}</span>
+            </button>
+            <button type="button" class="tachiyomi-menu-item" @click="markAll(false)">
+              <span>{{ $t('ui.mark_all_as_unwatched') }}</span>
+            </button>
+            <div class="tachiyomi-menu-divider"></div>
+            <button
+              v-if="detail.source === 'local'"
+              type="button"
+              class="tachiyomi-menu-item"
+              data-testid="detail-overflow-identify-btn"
+              @click="openLocalMetadataModal"
+            >
+              <span>{{ $t('ui.local_meta_identify_action') }}</span>
+            </button>
+            <button
+              v-else-if="detail.anime.url && verification.canOpenWebView"
+              type="button"
+              class="tachiyomi-menu-item"
+              @click="openSourceInWebView"
+            >
+              <span>{{ $t('ui.open_source_website') }}</span>
+            </button>
+            <a
+              v-else
+              :href="detail.anime.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="tachiyomi-menu-item"
+              style="text-decoration: none"
+            >
+              <span>{{ $t('ui.open_source_website') }}</span>
+            </a>
+          </div>
         </div>
       </div>
     </header>
@@ -279,49 +306,52 @@
             <span>{{ tx(detail.anime.episodes.length) }} {{ $t('ui.ep') }}</span>
           </div>
 
-          <button
-            v-if="detail.isFavorite"
-            type="button"
-            class="anikku-action-btn"
-            :class="{ active: detail.autoDownload }"
-            @click="toggleAutoDl"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="7 10 12 15 17 10" />
-              <line x1="12" y1="15" x2="12" y2="3" />
-            </svg>
-            <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
-          </button>
+          <template v-if="detail.source !== 'local'">
+            <button
+              v-if="detail.isFavorite"
+              type="button"
+              class="anikku-action-btn"
+              :class="{ active: detail.autoDownload }"
+              data-testid="detail-auto-dl-btn"
+              @click="toggleAutoDl"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>{{ detail.autoDownload ? $t('ui.auto_dl_on') : $t('ui.auto_dl_off') }}</span>
+            </button>
 
-          <button
-            v-else-if="detail.anime.url && verification.canOpenWebView"
-            type="button"
-            class="anikku-action-btn"
-            :disabled="verification.busy || !!verification.job"
-            @click="verification.openWebView(detail.anime.url)"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-              <polyline points="15 3 21 3 21 9" />
-              <line x1="10" y1="14" x2="21" y2="3" />
-            </svg>
-            <span>{{ $t('ui.web_source') }}</span>
-          </button>
-          <a
-            v-else
-            :href="detail.anime.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="anikku-action-btn"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-              <polyline points="15 3 21 3 21 9" />
-              <line x1="10" y1="14" x2="21" y2="3" />
-            </svg>
-            <span>{{ $t('ui.web_source') }}</span>
-          </a>
+            <button
+              v-else-if="detail.anime.url && verification.canOpenWebView"
+              type="button"
+              class="anikku-action-btn"
+              :disabled="verification.busy || !!verification.job"
+              @click="verification.openWebView(detail.anime.url)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+              <span>{{ $t('ui.web_source') }}</span>
+            </button>
+            <a
+              v-else
+              :href="detail.anime.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="anikku-action-btn"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                <polyline points="15 3 21 3 21 9" />
+                <line x1="10" y1="14" x2="21" y2="3" />
+              </svg>
+              <span>{{ $t('ui.web_source') }}</span>
+            </a>
+          </template>
 
           <button
             v-if="detail.source === 'local'"
@@ -1187,6 +1217,7 @@ import OutputProfilePicker from '@/components/OutputProfilePicker.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import { useVerificationStore } from '@/stores/verification'
 import { usePullToRefresh } from '@/utils/pullRefresh'
+import { useClickOutside, useEscapeKey } from '@/utils/clickOutside'
 import { useI18n } from 'vue-i18n'
 
 const { t: tUi } = useI18n()
@@ -1203,10 +1234,34 @@ const libraryStore = useLibraryStore()
 
 const isBatchMenuOpen = ref(false)
 const isOverflowMenuOpen = ref(false)
+const batchMenuWrapRef = ref<HTMLElement | null>(null)
+const overflowMenuWrapRef = ref<HTMLElement | null>(null)
 const isLocalMetaModalOpen = ref(false)
 const isSynopsisExpanded = ref(false)
 const isRecsModalOpen = ref(false)
 const isFilterSheetOpen = ref(false)
+function toggleBatchMenu() {
+  const next = !isBatchMenuOpen.value
+  isOverflowMenuOpen.value = false
+  isBatchMenuOpen.value = next
+}
+function toggleOverflowMenu() {
+  const next = !isOverflowMenuOpen.value
+  isBatchMenuOpen.value = false
+  isOverflowMenuOpen.value = next
+}
+useClickOutside(batchMenuWrapRef, isBatchMenuOpen, () => {
+  isBatchMenuOpen.value = false
+})
+useClickOutside(overflowMenuWrapRef, isOverflowMenuOpen, () => {
+  isOverflowMenuOpen.value = false
+})
+useEscapeKey(isFilterSheetOpen, () => {
+  isFilterSheetOpen.value = false
+})
+useEscapeKey(isRecsModalOpen, () => {
+  isRecsModalOpen.value = false
+})
 const filterSheetTab = ref<'filter' | 'sort' | 'display'>('filter')
 const epSearchOpen = ref(false)
 usePullToRefresh(() => refreshDetail())
@@ -2049,7 +2104,7 @@ async function toggleFav() {
 }
 
 async function toggleAutoDl() {
-  if (!detail.value) return
+  if (!detail.value || detail.value.source === 'local') return
   const newAuto = !detail.value.autoDownload
   try {
     await libraryStore.toggleAutoDownload(
@@ -2159,6 +2214,12 @@ async function markAll(watched: boolean) {
   position: relative;
   display: flex;
   gap: 8px;
+}
+
+.tachiyomi-menu-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
 }
 
 .tachiyomi-bar-btn {
@@ -2330,7 +2391,8 @@ async function markAll(watched: boolean) {
   position: relative;
   z-index: 2;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   margin-top: 14px;
 }

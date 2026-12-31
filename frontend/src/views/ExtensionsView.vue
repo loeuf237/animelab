@@ -9,7 +9,7 @@
         </p>
       </div>
 
-      <div class="anikku-ext-topbar-actions" @click.stop>
+      <div class="anikku-ext-topbar-actions">
         <button
           type="button"
           class="anikku-topbar-icon-btn"
@@ -33,13 +33,14 @@
           18
         </button>
 
-        <div class="anikku-overflow-wrap">
+        <div ref="topMenuWrapRef" class="anikku-overflow-wrap">
           <button
             type="button"
             class="anikku-topbar-icon-btn"
             :aria-label="$t('ui.more_options')"
             :title="$t('ui.more_options')"
             :aria-expanded="isTopMenuOpen"
+            aria-haspopup="menu"
             data-testid="extensions-overflow-btn"
             @click="isTopMenuOpen = !isTopMenuOpen"
           >
@@ -527,6 +528,7 @@ import SeanimeExtensionsPanel from '@/components/SeanimeExtensionsPanel.vue'
 import { useVerificationStore, challengeFromError } from '@/stores/verification'
 import { useExtensionFiltersStore } from '@/stores/extensionFilters'
 import { usePullToRefresh } from '@/utils/pullRefresh'
+import { useClickOutside } from '@/utils/clickOutside'
 import { getLanguageInfo } from '@/utils/languages'
 import type { SourceChallenge } from '@/types'
 import { tx } from '@/utils/locale'
@@ -877,6 +879,7 @@ const extensionFilters = useExtensionFiltersStore()
 const { t: tUi } = useI18n()
 
 const isTopMenuOpen = ref(false)
+const topMenuWrapRef = ref<HTMLElement | null>(null)
 const isFilterDialogOpen = ref(false)
 const isDirectoryModalOpen = ref(false)
 const settingsTarget = ref<ExtensionSettingsTarget | null>(null)
@@ -885,6 +888,7 @@ const settingsExtensionRef = ref<ExtensionSource | null>(null)
 function closeTopMenu() {
   isTopMenuOpen.value = false
 }
+useClickOutside(topMenuWrapRef, isTopMenuOpen, closeTopMenu)
 function openFilterDialog() {
   isTopMenuOpen.value = false
   isFilterDialogOpen.value = true
@@ -1127,13 +1131,11 @@ async function handleToggleExtension(ext: ExtensionSource, enabled: boolean) {
 }
 
 onMounted(() => {
-  window.addEventListener('click', closeTopMenu)
   fetchExtensions()
   void fetchDesktopJvmStatus(true)
 })
 usePullToRefresh(() => fetchExtensions({ silent: false }))
 onUnmounted(() => {
-  window.removeEventListener('click', closeTopMenu)
   stopDesktopJvmPolling()
 })
 </script>

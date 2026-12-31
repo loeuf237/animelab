@@ -443,6 +443,7 @@ import { resolveImageUrl } from '@/utils/media'
 import { ref, computed, watch, onMounted, onActivated, onUnmounted } from 'vue'
 import { usePullToRefresh } from '@/utils/pullRefresh'
 import { useSwipeDismiss } from '@/utils/swipeDismiss'
+import { useEscapeKey } from '@/utils/clickOutside'
 import { getLanguageInfo } from '@/utils/languages'
 import {
   applyFeedOrder,
@@ -692,6 +693,7 @@ function closeReorderSheet() {
 }
 
 const reorderSwipe = useSwipeDismiss(closeReorderSheet)
+useEscapeKey(reorderSheetOpen, closeReorderSheet)
 
 function reorderSource(id: string, target: 'up' | 'down' | 'top' | number) {
   const ids = sourceOptions.value.map((src) => src.id)
