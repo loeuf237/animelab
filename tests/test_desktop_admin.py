@@ -418,3 +418,38 @@ def test_desktop_replace_instance_stops_running_supervisor_and_starts_new_instan
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait(timeout=5)
+
+
+def test_desktop_pip_bridge_linux_script_and_pywebview_api(monkeypatch):
+    from animelab.desktop import linux_gtk_window
+
+    script = linux_gtk_window.build_bridge_script('http://127.0.0.1:8080')
+    assert 'set_pip' in script
+
+    class _FakeWin:
+        def __init__(self):
+            self.width = 1280
+            self.height = 820
+            self.on_top = False
+            self.resizes = []
+
+        def get_current_url(self):
+            return 'http://127.0.0.1:8080/spa/'
+
+        def resize(self, w, h):
+            self.width = w
+            self.height = h
+            self.resizes.append((w, h))
+
+    fake_win = _FakeWin()
+    bridge = window.DesktopBridge('http://127.0.0.1:8080/spa/')
+    bridge._window = fake_win
+
+    assert bridge.set_pip(True) is True
+    assert fake_win.on_top is True
+    assert fake_win.resizes[-1] == (480, 270)
+
+    assert bridge.set_pip(False) is False
+    assert fake_win.on_top is False
+    assert fake_win.resizes[-1] == (1280, 820)
+

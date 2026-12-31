@@ -52,6 +52,11 @@
     <string name="player_audio_tracks">Audio</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_subtitles_off">Off</string>
+    <string name="player_subtitle_size">Subtitle size</string>
+    <string name="player_subtitle_style">Subtitle font</string>
+    <string name="player_subtitle_font_vlc">VLC Bold</string>
+    <string name="player_subtitle_font_clean">Clean Sans</string>
+    <string name="player_subtitle_font_serif">Serif</string>
     <string name="player_playback_speed">Speed</string>
     <string name="player_open_web_fallback">Switch to Web player</string>
     <string name="player_open_external">Open in external player</string>

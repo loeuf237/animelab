@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "网页播放器（WebView）",
   "android_player_mode_saved": "已保存 Android 播放器偏好设置。",
   "player_skip_outro": "跳过片尾",
-  "player_skip_recap": "跳过前情回顾"
+  "player_skip_recap": "跳过前情回顾",
+  "player_exit_pip": "退出画中画",
+  "player_subtitle_size": "大小",
+  "player_subtitle_size_decrease": "减小字幕大小",
+  "player_subtitle_size_increase": "增大字幕大小",
+  "player_subtitle_size_reset": "重置字幕大小为 100%",
+  "player_subtitle_font_vlc": "VLC 粗体",
+  "player_subtitle_font_clean": "无衬线",
+  "player_subtitle_font_serif": "衬线"
 }

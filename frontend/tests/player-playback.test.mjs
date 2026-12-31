@@ -83,14 +83,17 @@ const component = (
         '@/components/player/PlayerShortcutsHelp.vue': inline(
           'export default {name:"PlayerShortcutsHelp",render(){return null}};',
         ),
+        '@/components/player/PlayerSubtitlesOverlay.vue': inline(
+          'export default {name:"PlayerSubtitlesOverlay",render(){return null}};',
+        ),
         '@/utils/playerPreferences': playerPrefsUrl,
         '@/utils/platform': inline(
-          'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{};',
+          'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasDesktopNativePip=()=>false; export const setDesktopNativePip=async()=>false;',
         ),
         '@/utils/locale': inline('export const tx=v=>String(v??"");'),
         '@/stores/library': inline('export const useLibraryStore=()=>({markWatched(){}});'),
         'lucide-vue-next': inline(
-          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, FastForward=Icon, Gauge=Icon, HardDrive=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
+          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, FastForward=Icon, Gauge=Icon, HardDrive=Icon, Maximize=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
         ),
         'hls.js': inline(`export default class Hls {
  static Events={MANIFEST_PARSED:'manifest',ERROR:'error'};

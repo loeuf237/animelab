@@ -1144,5 +1144,13 @@
   "android_player_web_builtin": "Player Web (WebView)",
   "android_player_mode_saved": "Preferência do player Android salva.",
   "player_skip_outro": "Pular encerramento",
-  "player_skip_recap": "Pular resumo"
+  "player_skip_recap": "Pular resumo",
+  "player_exit_pip": "Sair do Picture-in-Picture",
+  "player_subtitle_size": "Tamanho",
+  "player_subtitle_size_decrease": "Diminuir tamanho das legendas",
+  "player_subtitle_size_increase": "Aumentar tamanho das legendas",
+  "player_subtitle_size_reset": "Redefinir tamanho para 100%",
+  "player_subtitle_font_vlc": "VLC Negrito",
+  "player_subtitle_font_clean": "Sans-serif",
+  "player_subtitle_font_serif": "Serif"
 }

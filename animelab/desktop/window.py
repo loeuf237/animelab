@@ -112,6 +112,57 @@ class DesktopBridge:
         _apply_native_window_theme(self._window, dark)
         return True
 
+    def set_pip(self, enabled: bool):
+        self._require_local_origin()
+        active = bool(enabled)
+        win = self._window
+        if win is None:
+            return False
+        if active:
+            if not getattr(self, '_pip_active', False):
+                self._pip_prev_size = (getattr(win, 'width', 1280) or 1280, getattr(win, 'height', 820) or 820)
+            self._pip_active = True
+            try:
+                win.on_top = True
+            except Exception:
+                pass
+            if hasattr(win, 'resize'):
+                try:
+                    win.resize(480, 270)
+                except Exception:
+                    pass
+            if sys.platform == 'win32':
+                try:
+                    native = getattr(win, 'native', None)
+                    handle = getattr(native, 'Handle', None)
+                    hwnd = int(handle.ToInt64()) if hasattr(handle, 'ToInt64') else int(handle or 0)
+                    if hwnd:
+                        ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)
+                except Exception:
+                    pass
+        else:
+            self._pip_active = False
+            try:
+                win.on_top = False
+            except Exception:
+                pass
+            if sys.platform == 'win32':
+                try:
+                    native = getattr(win, 'native', None)
+                    handle = getattr(native, 'Handle', None)
+                    hwnd = int(handle.ToInt64()) if hasattr(handle, 'ToInt64') else int(handle or 0)
+                    if hwnd:
+                        ctypes.windll.user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)
+                except Exception:
+                    pass
+            prev = getattr(self, '_pip_prev_size', None)
+            if prev and hasattr(win, 'resize'):
+                try:
+                    win.resize(int(prev[0]), int(prev[1]))
+                except Exception:
+                    pass
+        return active
+
 
 DirectoryPicker = DesktopBridge
 

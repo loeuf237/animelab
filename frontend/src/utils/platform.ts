@@ -31,6 +31,7 @@ interface PyWebViewBridge {
     set_title?: (title: string) => Promise<unknown> | void
     choose_download_directory?: () => Promise<string | null>
     choose_external_player?: () => Promise<string | null>
+    set_pip?: (enabled: boolean) => Promise<boolean> | boolean
   }
 }
 
@@ -276,6 +277,23 @@ export async function chooseDesktopExternalPlayer(): Promise<string | null> {
     return typeof selected === 'string' && selected.trim() ? selected.trim() : null
   } catch {
     return null
+  }
+}
+
+export function hasDesktopNativePip(): boolean {
+  if (typeof window === 'undefined') return false
+  return typeof (window as NativeWindow).pywebview?.api?.set_pip === 'function'
+}
+
+export async function setDesktopNativePip(enabled: boolean): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const api = (window as NativeWindow).pywebview?.api
+    if (typeof api?.set_pip !== 'function') return false
+    const res = await api.set_pip(Boolean(enabled))
+    return Boolean(res)
+  } catch {
+    return false
   }
 }
 

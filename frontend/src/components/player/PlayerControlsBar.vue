@@ -1,5 +1,14 @@
 <template>
-  <div class="cinema-controls" :class="{ 'is-visible': visible }" @click.stop>
+  <div
+    ref="barRef"
+    class="cinema-controls"
+    :class="{ 'is-visible': visible, 'is-compact-pip': compactPip }"
+    @pointerdown.stop
+    @pointermove.stop
+    @pointerup.stop
+    @click.stop
+    @dblclick.stop
+  >
     <!-- Interactive Scrub Timeline -->
     <div
       ref="trackRef"
@@ -249,6 +258,7 @@ const props = defineProps<{
   aspectMode: AspectMode
   showRemainingTime: boolean
   chapters?: MediaChapter[]
+  compactPip?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -267,9 +277,15 @@ const emit = defineEmits<{
   (e: 'scrub-state', dragging: boolean): void
 }>()
 
+const barRef = ref<HTMLElement | null>(null)
 const trackRef = ref<HTMLElement | null>(null)
 const hoverRatio = ref<number | null>(null)
 let isScrubbing = false
+
+defineExpose({
+  barRef,
+  trackRef,
+})
 
 const playedPercent = computed(() => {
   if (!props.duration || props.duration <= 0) return 0
@@ -350,6 +366,9 @@ function onTrackPointerMove(e: PointerEvent) {
 }
 
 function onTrackPointerUp(e: PointerEvent) {
+  if (e.pointerType !== 'mouse') {
+    hoverRatio.value = null
+  }
   if (!isScrubbing) return
   isScrubbing = false
   emit('scrub-state', false)
@@ -395,6 +414,30 @@ function onVolumeInput(e: Event) {
   opacity: 1;
   transform: translateY(0);
   pointer-events: auto;
+}
+
+.cinema-controls.is-compact-pip {
+  padding: 18px 10px 8px;
+  gap: 4px;
+}
+
+.cinema-controls.is-compact-pip .ctrl-seek-step,
+.cinema-controls.is-compact-pip .volume-slider,
+.cinema-controls.is-compact-pip .hide-on-touch-compact,
+.cinema-controls.is-compact-pip [data-testid='player-aspect-btn'],
+.cinema-controls.is-compact-pip [data-testid='player-fullscreen-btn'] {
+  display: none;
+}
+
+.cinema-controls.is-compact-pip .ctrl-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.cinema-controls.is-compact-pip .ctrl-pill {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 0.72rem;
 }
 
 .timeline-wrap {
@@ -522,6 +565,7 @@ function onVolumeInput(e: Event) {
   background: transparent;
   color: #f1f5f9;
   cursor: pointer;
+  touch-action: manipulation;
   transition:
     background 0.14s ease,
     color 0.14s ease,
@@ -557,6 +601,7 @@ function onVolumeInput(e: Event) {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
+  touch-action: manipulation;
 }
 
 .ctrl-pill:hover {
@@ -640,6 +685,24 @@ function onVolumeInput(e: Event) {
     font-size: 0.72rem;
     padding: 4px 4px;
     flex-shrink: 0;
+    touch-action: manipulation;
+  }
+}
+
+@media (max-width: 430px) {
+  .ctrl-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ctrl-pill {
+    padding: 0 7px;
+    font-size: 0.7rem;
+  }
+
+  .time-sep,
+  .time-total {
+    display: none;
   }
 }
 </style>

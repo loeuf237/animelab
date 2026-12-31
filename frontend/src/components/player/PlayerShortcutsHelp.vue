@@ -3,6 +3,10 @@
     v-if="open"
     class="shortcuts-backdrop"
     data-testid="player-shortcuts-modal"
+    @pointerdown.stop
+    @pointermove.stop
+    @pointerup.stop
+    @dblclick.stop
     @click.self="$emit('close')"
   >
     <div
@@ -55,6 +59,10 @@
         <div class="shortcut-row">
           <span class="shortcut-keys"><kbd>C</kbd></span>
           <span>{{ $t('ui.subtitles').replace(/\s*:\s*$/, '') }}</span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-keys"><kbd>−</kbd> / <kbd>+</kbd></span>
+          <span>{{ $t('ui.player_subtitle_size') }}</span>
         </div>
         <div class="shortcut-row">
           <span class="shortcut-keys"><kbd>[</kbd> / <kbd>]</kbd></span>
