@@ -359,6 +359,7 @@ export interface VideoStreamInfo {
   title?: string
   subtitles?: SubtitleTrack[]
   audioTracks?: LocalAudioTrack[]
+  chapters?: import('../utils/playerPreferences').MediaChapter[]
   container?: string | null
   isDownloaded?: boolean
   taskId?: string | number | null

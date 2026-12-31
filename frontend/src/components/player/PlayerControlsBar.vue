@@ -25,9 +25,26 @@
         class="timeline-tooltip"
         :style="{ left: `${Math.min(96, Math.max(4, hoverRatio * 100))}%` }"
       >
-        {{ formatPlayerTime(hoverRatio * duration) }}
+        <span>{{ formatPlayerTime(hoverRatio * duration) }}</span>
+        <span v-if="hoverChapterTitle" class="timeline-tooltip-chapter">
+          · {{ hoverChapterTitle }}
+        </span>
       </div>
       <div class="timeline-rail">
+        <div
+          v-for="(band, idx) in chapterBands"
+          :key="`band-${idx}`"
+          class="timeline-chapter-band"
+          :class="`kind-${band.kind}`"
+          :style="{ left: `${band.left}%`, width: `${band.width}%` }"
+          data-testid="player-chapter-band"
+        ></div>
+        <div
+          v-for="(tick, idx) in chapterTicks"
+          :key="`tick-${idx}`"
+          class="timeline-chapter-tick"
+          :style="{ left: `${tick}%` }"
+        ></div>
         <div class="timeline-buffered" :style="{ width: `${bufferedPercent}%` }"></div>
         <div class="timeline-played" :style="{ width: `${playedPercent}%` }"></div>
         <div class="timeline-thumb" :style="{ left: `${playedPercent}%` }"></div>
@@ -208,7 +225,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-vue-next'
-import { formatPlayerTime, type AspectMode } from '@/utils/playerPreferences'
+import {
+  findChapterAtTime,
+  formatPlayerTime,
+  type AspectMode,
+  type MediaChapter,
+} from '@/utils/playerPreferences'
 
 const props = defineProps<{
   visible: boolean
@@ -226,6 +248,7 @@ const props = defineProps<{
   isFullscreen: boolean
   aspectMode: AspectMode
   showRemainingTime: boolean
+  chapters?: MediaChapter[]
 }>()
 
 const emit = defineEmits<{
@@ -256,6 +279,37 @@ const playedPercent = computed(() => {
 const bufferedPercent = computed(() => {
   if (!props.duration || props.duration <= 0) return 0
   return Math.max(0, Math.min(100, (props.bufferedEnd / props.duration) * 100))
+})
+
+const chapterBands = computed(() => {
+  const dur = props.duration
+  const list = props.chapters
+  if (!dur || dur <= 0 || !Array.isArray(list) || !list.length) return []
+  return list
+    .filter((ch) => ch.kind === 'intro' || ch.kind === 'outro' || ch.kind === 'recap')
+    .map((ch) => {
+      const start = Math.max(0, Math.min(dur, ch.startSeconds))
+      const end = Math.max(start, Math.min(dur, ch.endSeconds))
+      return {
+        left: (start / dur) * 100,
+        width: ((end - start) / dur) * 100,
+        kind: ch.kind || 'intro',
+      }
+    })
+    .filter((b) => b.width > 0.2)
+})
+
+const chapterTicks = computed(() => {
+  const dur = props.duration
+  const list = props.chapters
+  if (!dur || dur <= 0 || !Array.isArray(list) || list.length < 2) return []
+  return list.map((ch) => (ch.startSeconds / dur) * 100).filter((pct) => pct > 0.5 && pct < 99.5)
+})
+
+const hoverChapterTitle = computed(() => {
+  if (hoverRatio.value === null || !props.duration || props.duration <= 0) return ''
+  const ch = findChapterAtTime(props.chapters, hoverRatio.value * props.duration)
+  return ch?.title?.trim() || ''
 })
 
 const formattedCurrent = computed(() => formatPlayerTime(props.currentTime))
@@ -369,6 +423,36 @@ function onVolumeInput(e: Event) {
   inset: 0 auto 0 0;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.34);
+}
+
+.timeline-chapter-band {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  z-index: 2;
+  border-radius: 999px;
+  background: rgba(128, 211, 220, 0.55);
+  pointer-events: none;
+}
+
+.timeline-chapter-band.kind-outro {
+  background: rgba(167, 139, 250, 0.55);
+}
+
+.timeline-chapter-tick {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  z-index: 3;
+  background: rgba(6, 9, 16, 0.85);
+  pointer-events: none;
+}
+
+.timeline-tooltip-chapter {
+  color: rgba(226, 232, 240, 0.85);
+  font-weight: 500;
+  margin-left: 4px;
 }
 
 .timeline-played {

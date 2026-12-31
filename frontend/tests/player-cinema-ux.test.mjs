@@ -121,3 +121,29 @@ test('player store and App.vue wire native Android Media3 player bridge and sync
   assert.match(appSrc, /!playerStore\.nativePlayerActive/)
   assert.match(settingsSrc, /data-testid="android-player-mode-select"/)
 })
+
+test('MKV chapter helpers detect active intro/outro/recap windows and UI wires contextual skip', async () => {
+  const chapters = [
+    { startSeconds: 0, endSeconds: 30, title: 'Prologue', kind: 'chapter' },
+    { startSeconds: 30, endSeconds: 120, title: 'Opening', kind: 'intro' },
+    { startSeconds: 120, endSeconds: 1320, title: 'Episode', kind: 'chapter' },
+    { startSeconds: 1320, endSeconds: 1410, title: 'Ending', kind: 'outro' },
+  ]
+
+  assert.equal(prefsMod.findChapterAtTime(chapters, 10)?.title, 'Prologue')
+  assert.equal(prefsMod.findActiveSkipChapter(chapters, 10), null)
+  assert.equal(prefsMod.findActiveSkipChapter(chapters, 45)?.kind, 'intro')
+  assert.equal(prefsMod.findActiveSkipChapter(chapters, 119.5), null)
+  assert.equal(prefsMod.findActiveSkipChapter(chapters, 1350)?.kind, 'outro')
+
+  const [modalSrc, controlsSrc, playerSrc] = await Promise.all([
+    readFile(new URL('../src/components/VideoPlayerModal.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/player/PlayerControlsBar.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/stores/player.ts', import.meta.url), 'utf8'),
+  ])
+
+  assert.match(modalSrc, /data-testid="player-contextual-skip-btn"/)
+  assert.match(modalSrc, /findActiveSkipChapter/)
+  assert.match(controlsSrc, /data-testid="player-chapter-band"/)
+  assert.match(playerSrc, /chapters\.value/)
+})

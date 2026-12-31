@@ -60,8 +60,8 @@ def test_persistent_media_probe_cache_survives_memory_reset_and_invalidates_on_c
     assert len(first["audioTracks"]) == 1
     assert len(first["embeddedSubtitles"]) == 1
     assert first["chapters"] == [
-        {"startSeconds": 89.5, "endSeconds": 179.5, "title": "Opening"},
-        {"startSeconds": 1310.0, "endSeconds": 1400.0, "title": "Ending"},
+        {"startSeconds": 89.5, "endSeconds": 179.5, "title": "Opening", "kind": "intro"},
+        {"startSeconds": 1310.0, "endSeconds": 1400.0, "title": "Ending", "kind": "outro"},
     ]
     assert cache_file.is_file()
 
@@ -78,3 +78,32 @@ def test_persistent_media_probe_cache_survives_memory_reset_and_invalidates_on_c
     third = media_router._probe_local_media_tracks(video)
     assert len(calls) == 2
     assert third["chapters"][0]["title"] == "Opening"
+    assert third["chapters"][0]["kind"] == "intro"
+
+
+def test_classify_and_annotate_media_chapters():
+    assert media_router._classify_media_chapter("OP") == "intro"
+    assert media_router._classify_media_chapter("OP 1 - Theme") == "intro"
+    assert media_router._classify_media_chapter("Opening") == "intro"
+    assert media_router._classify_media_chapter("Générique de début") == "intro"
+    assert media_router._classify_media_chapter("ED") == "outro"
+    assert media_router._classify_media_chapter("Ending Credits") == "outro"
+    assert media_router._classify_media_chapter("Générique de fin") == "outro"
+    assert media_router._classify_media_chapter("Recap") == "recap"
+    assert media_router._classify_media_chapter("Résumé") == "recap"
+    assert media_router._classify_media_chapter("Next Episode Preview") == "preview"
+    assert media_router._classify_media_chapter("Part A") == "chapter"
+    assert media_router._classify_media_chapter("") == "chapter"
+
+    # Legacy cached entries without "kind" are automatically enriched.
+    annotated = media_router._annotate_media_chapters([
+        {"startSeconds": 0, "endSeconds": 90, "title": "OP"},
+        {"startSeconds": 90, "endSeconds": 1200, "title": "Episode"},
+        {"startSeconds": 1200, "endSeconds": 1290, "title": "ED"},
+        {"startSeconds": 50, "endSeconds": 40, "title": "Invalid"},
+    ])
+    assert annotated == [
+        {"startSeconds": 0.0, "endSeconds": 90.0, "title": "OP", "kind": "intro"},
+        {"startSeconds": 90.0, "endSeconds": 1200.0, "title": "Episode", "kind": "chapter"},
+        {"startSeconds": 1200.0, "endSeconds": 1290.0, "title": "ED", "kind": "outro"},
+    ]

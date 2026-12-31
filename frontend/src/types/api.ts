@@ -203,6 +203,7 @@ export interface LocalMediaTracksResponse {
   container: string
   audioTracks: import('./index').LocalAudioTrack[]
   subtitles: import('./index').SubtitleTrack[]
+  chapters?: import('../utils/playerPreferences').MediaChapter[]
 }
 export interface ExtensionHealth {
   operation: string
