@@ -1,8 +1,20 @@
 <template>
   <div v-if="playerStore.isOpen" class="player-overlay" @click.self="playerStore.closePlayer">
-    <div class="player-modal glass-panel">
+    <div
+      ref="modalRef"
+      class="player-modal glass-panel"
+      :class="{
+        'is-fullscreen': isFullscreen,
+        'controls-hidden': isFullscreen && !controlsVisible && isPlaying,
+      }"
+      :style="subtitleCssVars"
+      @pointermove="onModalPointerMove"
+    >
       <!-- Player Header -->
-      <div class="player-header">
+      <div
+        class="player-header"
+        :class="{ 'is-fullscreen-hidden': isFullscreen && !controlsVisible && isPlaying }"
+      >
         <div class="header-info">
           <div class="header-title-row">
             <h2 class="anime-title">{{ tx(playerStore.animeTitle) }}</h2>
@@ -214,6 +226,67 @@
               </div>
             </section>
 
+            <!-- Skip Intro & Auto-Play Next (#50) -->
+            <section class="tracks-section">
+              <div class="tracks-section-title">
+                <FastForward :size="14" aria-hidden="true" />
+                <span>{{ $t('ui.player_skip_step') }}</span>
+              </div>
+              <div class="speed-pills-row">
+                <button
+                  v-for="sec in SKIP_INTRO_PRESETS"
+                  :key="sec"
+                  type="button"
+                  class="speed-pill-btn"
+                  :class="{ active: uxPrefs.skipIntroSeconds === sec }"
+                  @click="setSkipIntroSeconds(sec)"
+                >
+                  +{{ sec }}s
+                </button>
+              </div>
+              <label class="sheet-toggle-row">
+                <span>{{ $t('ui.player_autoplay_next') }}</span>
+                <input
+                  type="checkbox"
+                  :checked="uxPrefs.autoPlayNext"
+                  data-testid="player-autoplay-toggle"
+                  @change="toggleAutoPlayNext"
+                />
+              </label>
+            </section>
+
+            <!-- Subtitle Appearance -->
+            <section v-if="playerStore.subtitles.length > 0" class="tracks-section">
+              <div class="tracks-section-title">
+                <Subtitles :size="14" aria-hidden="true" />
+                <span>{{ $t('ui.player_subtitle_style') }}</span>
+              </div>
+              <div class="speed-pills-row">
+                <button
+                  v-for="scale in SUBTITLE_SCALES"
+                  :key="scale"
+                  type="button"
+                  class="speed-pill-btn"
+                  :class="{ active: uxPrefs.subtitleScale === scale }"
+                  @click="setSubtitleScale(scale)"
+                >
+                  {{ scale.toUpperCase() }}
+                </button>
+              </div>
+              <div class="speed-pills-row">
+                <button
+                  v-for="opacity in SUBTITLE_BG_OPACITIES"
+                  :key="opacity"
+                  type="button"
+                  class="speed-pill-btn"
+                  :class="{ active: Math.abs(uxPrefs.subtitleBgOpacity - opacity) < 0.01 }"
+                  @click="setSubtitleBgOpacity(opacity)"
+                >
+                  {{ $t('ui.player_subtitle_bg') }} {{ Math.round(opacity * 100) }}%
+                </button>
+              </div>
+            </section>
+
             <!-- Streaming Server & Quality -->
             <section
               v-if="playerStore.availableServers.length > 1 || hasQualities"
@@ -253,18 +326,26 @@
       </div>
 
       <!-- Player Body -->
-      <div class="player-body">
-        <!-- Video element -->
+      <div
+        class="player-body"
+        @pointerdown="onStagePointerDown"
+        @pointermove="onStagePointerMove"
+        @pointerup="onStagePointerUp"
+        @pointercancel="cancelHoldSpeedBoost"
+        @dblclick="onStageDoubleClick"
+      >
+        <!-- Video element (custom cinema controls replace raw browser controls) -->
         <video
           ref="videoRef"
           class="video-element"
-          controls
+          :class="{ 'aspect-cover': uxPrefs.aspectMode === 'cover' }"
           autoplay
           playsinline
           webkit-playsinline
           :crossorigin="videoCrossOrigin"
           @play="onPlay"
           @timeupdate="onTimeUpdate"
+          @progress="onProgress"
           @loadedmetadata="onMetadataLoaded"
           @pause="onPause"
           @seeking="onSeeking"
@@ -291,6 +372,80 @@
           preload="auto"
           crossorigin="anonymous"
           style="display: none"
+        />
+
+        <!-- Hold-to-2x Speed Boost Badge -->
+        <div v-if="speedBoostActive" class="speed-boost-pill" role="status">
+          <FastForward :size="14" aria-hidden="true" />
+          <span>{{ $t('ui.player_speed_boost') }}</span>
+        </div>
+
+        <!-- Double-Tap Seek Ripple Feedback -->
+        <div
+          v-if="seekRipple"
+          class="seek-ripple-badge"
+          :class="seekRipple.side === 'left' ? 'is-left' : 'is-right'"
+          role="status"
+        >
+          <span>{{ seekRipple.delta > 0 ? `+${seekRipple.delta}s` : `${seekRipple.delta}s` }}</span>
+        </div>
+
+        <!-- Center HUD Feedback Toast -->
+        <div v-if="hudMessage" class="player-hud-toast" role="status" data-testid="player-hud">
+          {{ hudMessage }}
+        </div>
+
+        <!-- Auto-Play Next Episode Countdown (#50) -->
+        <PlayerNextOverlay
+          :visible="nextCountdownActive && Boolean(playerStore.nextEpisode)"
+          :seconds-left="nextCountdownSeconds"
+          :total-seconds="AUTO_NEXT_SECONDS"
+          :next-episode-number="playerStore.nextEpisode?.number ?? ''"
+          :next-episode-title="
+            playerStore.nextEpisode?.title ? tx(playerStore.nextEpisode.title) : ''
+          "
+          @play-now="triggerAutoNextNow"
+          @cancel="cancelNextCountdown"
+        />
+
+        <!-- Custom Cinema Controls Overlay -->
+        <PlayerControlsBar
+          v-if="!playerStore.isLoading && !playerStore.error"
+          :visible="controlsVisible || !isPlaying || isScrubbing"
+          :is-playing="isPlaying"
+          :current-time="currentTime"
+          :duration="duration"
+          :buffered-end="bufferedEnd"
+          :volume="volume"
+          :muted="muted"
+          :skip-intro-seconds="uxPrefs.skipIntroSeconds"
+          :has-subtitles="playerStore.subtitles.length > 0"
+          :subtitles-active="Boolean(playerStore.selectedSubtitle)"
+          :pip-supported="pipSupported"
+          :is-pip="isPip"
+          :is-fullscreen="isFullscreen"
+          :aspect-mode="uxPrefs.aspectMode"
+          :show-remaining-time="uxPrefs.showRemainingTime"
+          @toggle-play="togglePlayPause"
+          @seek-to="seekTo"
+          @seek-delta="seekBy"
+          @skip-intro="skipIntro"
+          @toggle-mute="toggleMute"
+          @set-volume="setVolume"
+          @toggle-subtitles="toggleSubtitlesQuick"
+          @toggle-aspect="toggleAspectMode"
+          @toggle-shortcuts="isShortcutsOpen = !isShortcutsOpen"
+          @toggle-pip="togglePictureInPicture"
+          @toggle-fullscreen="toggleFullscreen"
+          @toggle-remaining="toggleRemainingTime"
+          @scrub-state="onScrubState"
+        />
+
+        <!-- Keyboard Shortcuts Help Modal (#51) -->
+        <PlayerShortcutsHelp
+          :open="isShortcutsOpen"
+          :skip-intro-seconds="uxPrefs.skipIntroSeconds"
+          @close="isShortcutsOpen = false"
         />
 
         <!-- Loading overlay -->
@@ -401,12 +556,14 @@
 
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { ref, watch, onMounted, onUnmounted, computed } from 'vue'
+import { triggerHaptic } from '@/utils/platform'
+import { ref, reactive, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   Check,
   ChevronDown,
   ExternalLink,
+  FastForward,
   Gauge,
   HardDrive,
   SkipBack,
@@ -421,13 +578,419 @@ import type { PlaybackTrack } from '@/types/api'
 import { usePlayerStore, playbackTrackKey } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
+import PlayerControlsBar from '@/components/player/PlayerControlsBar.vue'
+import PlayerNextOverlay from '@/components/player/PlayerNextOverlay.vue'
+import PlayerShortcutsHelp from '@/components/player/PlayerShortcutsHelp.vue'
+import {
+  PLAYBACK_SPEED_STEPS,
+  SKIP_INTRO_PRESETS,
+  SUBTITLE_BG_OPACITIES,
+  SUBTITLE_SCALES,
+  clampSeekTime,
+  isPlayerShortcutEditableTarget,
+  readPlayerUxPreferences,
+  subtitleScaleToEm,
+  writePlayerUxPreferences,
+  type SubtitleScale,
+} from '@/utils/playerPreferences'
 
 const { t: tUi } = useI18n()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2]
+const AUTO_NEXT_SECONDS = 5
+const modalRef = ref<HTMLElement | null>(null)
 const isTracksSheetOpen = ref(false)
+const isShortcutsOpen = ref(false)
+const uxPrefs = reactive(readPlayerUxPreferences())
+const controlsVisible = ref(true)
+const isPlaying = ref(false)
+const isScrubbing = ref(false)
+const currentTime = ref(0)
+const duration = ref(0)
+const bufferedEnd = ref(0)
+const volume = ref(1)
+const muted = ref(false)
+const isFullscreen = ref(false)
+const isPip = ref(false)
+const speedBoostActive = ref(false)
+const hudMessage = ref('')
+const seekRipple = ref<{ side: 'left' | 'right'; delta: number } | null>(null)
+const nextCountdownActive = ref(false)
+const nextCountdownSeconds = ref(AUTO_NEXT_SECONDS)
+
+let controlsHideTimer: ReturnType<typeof setTimeout> | null = null
+let hudTimer: ReturnType<typeof setTimeout> | null = null
+let rippleTimer: ReturnType<typeof setTimeout> | null = null
+let nextCountdownTimer: ReturnType<typeof setInterval> | null = null
+let holdSpeedTimer: ReturnType<typeof setTimeout> | null = null
+let holdStartX = 0
+let holdStartY = 0
+let preBoostRate = 1
+let lastTouchTapTime = 0
+let lastTouchTapSide: 'left' | 'right' | 'center' | null = null
+let singleTapTimer: ReturnType<typeof setTimeout> | null = null
+let lastSubtitleSrc: string | null = null
+let suppressStageClick = false
+
+const pipSupported = computed(() => {
+  if (typeof document === 'undefined') return false
+  return Boolean(
+    (document as Document & { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled,
+  )
+})
+
+const subtitleCssVars = computed(() => ({
+  '--cue-font-size': subtitleScaleToEm(uxPrefs.subtitleScale),
+  '--cue-bg-color': `rgba(8, 11, 20, ${uxPrefs.subtitleBgOpacity})`,
+}))
+
+function persistUxPrefs() {
+  writePlayerUxPreferences({ ...uxPrefs })
+}
+
+function showHud(text: string) {
+  hudMessage.value = text
+  if (hudTimer) clearTimeout(hudTimer)
+  hudTimer = setTimeout(() => {
+    hudMessage.value = ''
+  }, 950)
+}
+
+function bumpControlsVisibility() {
+  controlsVisible.value = true
+  if (controlsHideTimer) clearTimeout(controlsHideTimer)
+  if (isPlaying.value && !isScrubbing.value && !isTracksSheetOpen.value && !isShortcutsOpen.value) {
+    controlsHideTimer = setTimeout(() => {
+      if (isPlaying.value && !isScrubbing.value && !isTracksSheetOpen.value) {
+        controlsVisible.value = false
+      }
+    }, 2600)
+  }
+}
+
+function onModalPointerMove() {
+  bumpControlsVisibility()
+}
+
+function setSkipIntroSeconds(seconds: number) {
+  uxPrefs.skipIntroSeconds = seconds
+  persistUxPrefs()
+}
+
+function toggleAutoPlayNext() {
+  uxPrefs.autoPlayNext = !uxPrefs.autoPlayNext
+  persistUxPrefs()
+  if (!uxPrefs.autoPlayNext) cancelNextCountdown()
+}
+
+function setSubtitleScale(scale: SubtitleScale) {
+  uxPrefs.subtitleScale = scale
+  persistUxPrefs()
+}
+
+function setSubtitleBgOpacity(opacity: number) {
+  uxPrefs.subtitleBgOpacity = opacity
+  persistUxPrefs()
+}
+
+function toggleAspectMode() {
+  uxPrefs.aspectMode = uxPrefs.aspectMode === 'cover' ? 'contain' : 'cover'
+  persistUxPrefs()
+  showHud(
+    uxPrefs.aspectMode === 'cover' ? tUi('ui.player_aspect_fill') : tUi('ui.player_aspect_fit'),
+  )
+}
+
+function toggleRemainingTime() {
+  uxPrefs.showRemainingTime = !uxPrefs.showRemainingTime
+  persistUxPrefs()
+}
+
+function cancelNextCountdown() {
+  nextCountdownActive.value = false
+  nextCountdownSeconds.value = AUTO_NEXT_SECONDS
+  if (nextCountdownTimer) {
+    clearInterval(nextCountdownTimer)
+    nextCountdownTimer = null
+  }
+}
+
+function startNextCountdown() {
+  cancelNextCountdown()
+  if (!uxPrefs.autoPlayNext || !playerStore.hasNext) return
+  nextCountdownActive.value = true
+  nextCountdownSeconds.value = AUTO_NEXT_SECONDS
+  controlsVisible.value = true
+  nextCountdownTimer = setInterval(() => {
+    nextCountdownSeconds.value -= 1
+    if (nextCountdownSeconds.value <= 0) {
+      triggerAutoNextNow()
+    }
+  }, 1000)
+}
+
+function triggerAutoNextNow() {
+  cancelNextCountdown()
+  void playerStore.playNext()
+}
+
+function togglePlayPause() {
+  const video = videoRef.value
+  if (!video) return
+  if (video.paused) {
+    video.play().catch(() => {})
+    showHud(tUi('ui.player_play'))
+  } else {
+    video.pause()
+    showHud(tUi('ui.pause'))
+  }
+  bumpControlsVisibility()
+}
+
+function seekTo(seconds: number) {
+  const video = videoRef.value
+  if (!video) return
+  const target = clampSeekTime(seconds, 0, video.duration || duration.value)
+  video.currentTime = target
+  currentTime.value = target
+  syncCompanionAudio(true)
+  bumpControlsVisibility()
+}
+
+function seekBy(delta: number, showRippleSide?: 'left' | 'right') {
+  const video = videoRef.value
+  if (!video) return
+  const target = clampSeekTime(video.currentTime || 0, delta, video.duration || duration.value)
+  video.currentTime = target
+  currentTime.value = target
+  syncCompanionAudio(true)
+  if (showRippleSide) {
+    const prev = seekRipple.value
+    const nextDelta =
+      prev && prev.side === showRippleSide && Math.sign(prev.delta) === Math.sign(delta)
+        ? prev.delta + delta
+        : delta
+    seekRipple.value = { side: showRippleSide, delta: nextDelta }
+    if (rippleTimer) clearTimeout(rippleTimer)
+    rippleTimer = setTimeout(() => {
+      seekRipple.value = null
+    }, 650)
+  } else {
+    showHud(delta > 0 ? `+${delta}s` : `${delta}s`)
+  }
+  bumpControlsVisibility()
+}
+
+function skipIntro() {
+  seekBy(uxPrefs.skipIntroSeconds)
+}
+
+function setVolume(val: number) {
+  const video = videoRef.value
+  const clamped = Math.max(0, Math.min(1, val))
+  volume.value = clamped
+  if (video) {
+    video.volume = clamped
+    if (clamped > 0 && video.muted) video.muted = false
+  }
+  muted.value = clamped === 0
+  syncCompanionAudio(false)
+  showHud(`${tUi('ui.player_volume')} ${Math.round(clamped * 100)}%`)
+}
+
+function toggleMute() {
+  const video = videoRef.value
+  if (!video) return
+  video.muted = !video.muted
+  muted.value = video.muted
+  syncCompanionAudio(false)
+  showHud(
+    video.muted
+      ? tUi('ui.player_mute')
+      : `${tUi('ui.player_volume')} ${Math.round(video.volume * 100)}%`,
+  )
+}
+
+function toggleSubtitlesQuick() {
+  if (!playerStore.subtitles.length) return
+  if (playerStore.selectedSubtitle) {
+    lastSubtitleSrc = playerStore.selectedSubtitle
+    selectSubtitleTrack(null)
+    showHud(`${tUi('ui.subtitles')} ${tUi('ui.disabled_2')}`)
+  } else {
+    const candidate =
+      (lastSubtitleSrc && playerStore.subtitles.find((s) => s.src === lastSubtitleSrc)?.src) ||
+      playerStore.subtitles[0]?.src ||
+      null
+    selectSubtitleTrack(candidate)
+    const active = playerStore.subtitles.find((s) => s.src === candidate)
+    showHud(active?.label ? tx(active.label) : tUi('ui.subtitles'))
+  }
+}
+
+function stepPlaybackSpeed(direction: 1 | -1) {
+  const current = playerStore.playbackRate
+  let nearestIdx = 0
+  let bestDiff = Infinity
+  PLAYBACK_SPEED_STEPS.forEach((step, idx) => {
+    const diff = Math.abs(step - current)
+    if (diff < bestDiff) {
+      bestDiff = diff
+      nearestIdx = idx
+    }
+  })
+  const nextIdx = Math.max(0, Math.min(PLAYBACK_SPEED_STEPS.length - 1, nearestIdx + direction))
+  const nextRate = PLAYBACK_SPEED_STEPS[nextIdx]
+  selectPlaybackRate(nextRate)
+  showHud(`${nextRate}×`)
+}
+
+async function togglePictureInPicture() {
+  const video = videoRef.value as
+    | (HTMLVideoElement & {
+        requestPictureInPicture?: () => Promise<unknown>
+      })
+    | null
+  const doc = document as Document & {
+    pictureInPictureElement?: Element | null
+    exitPictureInPicture?: () => Promise<void>
+  }
+  if (!video || !pipSupported.value) return
+  try {
+    if (doc.pictureInPictureElement) {
+      await doc.exitPictureInPicture?.()
+      isPip.value = false
+    } else if (typeof video.requestPictureInPicture === 'function') {
+      await video.requestPictureInPicture()
+      isPip.value = true
+      showHud(tUi('ui.player_pip'))
+    }
+  } catch {
+    /* ignore user-gesture or WebView PiP refusal */
+  }
+}
+
+async function toggleFullscreen() {
+  const host = modalRef.value as
+    (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }) | null
+  const video = videoRef.value as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element | null
+    webkitExitFullscreen?: () => Promise<void> | void
+  }
+  if (!host) return
+  try {
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      await (doc.exitFullscreen?.() ?? doc.webkitExitFullscreen?.())
+    } else if (typeof host.requestFullscreen === 'function') {
+      await host.requestFullscreen()
+    } else if (typeof host.webkitRequestFullscreen === 'function') {
+      await host.webkitRequestFullscreen()
+    } else if (typeof video?.webkitEnterFullscreen === 'function') {
+      video.webkitEnterFullscreen()
+    }
+  } catch {
+    /* ignore fullscreen refusal */
+  }
+}
+
+function onFullscreenChange() {
+  if (typeof document === 'undefined') return
+  const doc = document as Document & { webkitFullscreenElement?: Element | null }
+  isFullscreen.value = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
+  bumpControlsVisibility()
+}
+
+function onScrubState(dragging: boolean) {
+  isScrubbing.value = dragging
+  bumpControlsVisibility()
+}
+
+function cancelHoldSpeedBoost() {
+  if (holdSpeedTimer) {
+    clearTimeout(holdSpeedTimer)
+    holdSpeedTimer = null
+  }
+  if (speedBoostActive.value) {
+    speedBoostActive.value = false
+    if (videoRef.value) videoRef.value.playbackRate = preBoostRate
+    playerStore.setPlaybackRate(preBoostRate)
+    syncCompanionAudio(false)
+  }
+}
+
+function onStagePointerDown(e: PointerEvent) {
+  if (playerStore.isLoading || playerStore.error) return
+  if (e.button !== 0 && e.pointerType === 'mouse') return
+  suppressStageClick = false
+  holdStartX = e.clientX
+  holdStartY = e.clientY
+  if (holdSpeedTimer) clearTimeout(holdSpeedTimer)
+  holdSpeedTimer = setTimeout(() => {
+    holdSpeedTimer = null
+    const video = videoRef.value
+    if (!video || video.paused) return
+    preBoostRate = playerStore.playbackRate
+    speedBoostActive.value = true
+    suppressStageClick = true
+    video.playbackRate = 2
+    syncCompanionAudio(false)
+    triggerHaptic('selection')
+  }, 450)
+}
+
+function onStagePointerMove(e: PointerEvent) {
+  if (holdSpeedTimer && Math.hypot(e.clientX - holdStartX, e.clientY - holdStartY) > 12) {
+    clearTimeout(holdSpeedTimer)
+    holdSpeedTimer = null
+  }
+}
+
+function onStagePointerUp(e: PointerEvent) {
+  const wasBoosting = speedBoostActive.value
+  cancelHoldSpeedBoost()
+  if (wasBoosting || suppressStageClick) {
+    suppressStageClick = false
+    return
+  }
+  if (playerStore.isLoading || playerStore.error) return
+  if (e.pointerType === 'touch') {
+    const rect = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect()
+    const relX = rect && rect.width > 0 ? (e.clientX - rect.left) / rect.width : 0.5
+    const side: 'left' | 'right' | 'center' =
+      relX < 0.34 ? 'left' : relX > 0.66 ? 'right' : 'center'
+    const now = Date.now()
+    if (side !== 'center' && lastTouchTapSide === side && now - lastTouchTapTime < 300) {
+      if (singleTapTimer) {
+        clearTimeout(singleTapTimer)
+        singleTapTimer = null
+      }
+      lastTouchTapTime = now
+      triggerHaptic('impact')
+      seekBy(side === 'left' ? -10 : 10, side)
+      return
+    }
+    lastTouchTapTime = now
+    lastTouchTapSide = side
+    if (singleTapTimer) clearTimeout(singleTapTimer)
+    singleTapTimer = setTimeout(() => {
+      singleTapTimer = null
+      controlsVisible.value = !controlsVisible.value
+      if (controlsVisible.value) bumpControlsVisibility()
+    }, 240)
+    return
+  }
+  // Fine pointer (mouse) single-click toggles play/pause
+  togglePlayPause()
+}
+
+function onStageDoubleClick(e: MouseEvent) {
+  if (playerStore.isLoading || playerStore.error) return
+  if ((e as PointerEvent).pointerType === 'touch') return
+  void toggleFullscreen()
+}
 const tracksDragOffset = ref(0)
 let tracksTouchStartY = 0
 let tracksDragging = false
@@ -545,7 +1108,10 @@ function syncCompanionAudio(forceSeek = false) {
 }
 
 function onPlay() {
+  isPlaying.value = true
+  cancelNextCountdown()
   setKeepScreenOn(true)
+  bumpControlsVisibility()
   const audio = companionAudioRef.value
   if (audio && playerStore.audioStreamUrl) {
     syncCompanionAudio(true)
@@ -554,9 +1120,22 @@ function onPlay() {
 }
 
 function onPause() {
+  isPlaying.value = false
+  controlsVisible.value = true
+  if (controlsHideTimer) clearTimeout(controlsHideTimer)
   const audio = companionAudioRef.value
   if (audio && !audio.paused) audio.pause()
   checkpoint()
+}
+
+function onProgress() {
+  const video = videoRef.value
+  if (!video || !video.buffered || video.buffered.length === 0) return
+  try {
+    bufferedEnd.value = video.buffered.end(video.buffered.length - 1)
+  } catch {
+    /* ignore range index error */
+  }
 }
 
 function onSeeking() {
@@ -593,6 +1172,10 @@ function selectAudioTrack(track: PlaybackTrack) {
 }
 
 function onVolumeChange() {
+  if (videoRef.value) {
+    volume.value = Number.isFinite(videoRef.value.volume) ? videoRef.value.volume : 1
+    muted.value = Boolean(videoRef.value.muted)
+  }
   syncCompanionAudio(false)
 }
 
@@ -663,6 +1246,9 @@ function applyResume() {
 }
 function onMetadataLoaded() {
   if (!ownsMedia()) return
+  if (videoRef.value && Number.isFinite(videoRef.value.duration)) {
+    duration.value = videoRef.value.duration
+  }
   applyResume()
   if (videoRef.value && Math.abs(videoRef.value.playbackRate - playerStore.playbackRate) > 0.01) {
     videoRef.value.playbackRate = playerStore.playbackRate
@@ -705,10 +1291,13 @@ function checkpoint() {
   void playerStore.savePlayback(true)
 }
 function onEnded() {
+  isPlaying.value = false
+  controlsVisible.value = true
   setKeepScreenOn(false)
   if (!ownsMedia()) return
   if (videoRef.value) playerStore.recordTime(videoRef.value.currentTime, videoRef.value.duration)
   void playerStore.savePlayback(true, true)
+  startNextCountdown()
 }
 watch(
   () => playerStore.resumePosition,
@@ -718,6 +1307,12 @@ watch(
 )
 
 function releaseVideo() {
+  cancelNextCountdown()
+  cancelHoldSpeedBoost()
+  isPlaying.value = false
+  currentTime.value = 0
+  duration.value = 0
+  bufferedEnd.value = 0
   setKeepScreenOn(false)
   attachedUrl = null
   attachedEpoch = -1
@@ -905,11 +1500,13 @@ function onQualityChange(e: Event) {
 
 function onTimeUpdate() {
   if (!videoRef.value || !ownsMedia()) return
-  playerStore.recordTime(videoRef.value.currentTime, videoRef.value.duration)
-  void playerStore.savePlayback()
-  if (markedWatched) return
   const current = videoRef.value.currentTime
   const total = videoRef.value.duration
+  if (Number.isFinite(current)) currentTime.value = current
+  if (Number.isFinite(total) && total > 0) duration.value = total
+  playerStore.recordTime(current, total)
+  void playerStore.savePlayback()
+  if (markedWatched) return
   if (total > 0 && current / total >= 0.85) {
     markedWatched = true
     if (playerStore.currentEpisode && playerStore.animeUrl) {
@@ -927,16 +1524,85 @@ function onTimeUpdate() {
 function onKeyDown(e: KeyboardEvent) {
   if (!playerStore.isOpen) return
   if (e.key === 'Escape') {
+    if (isShortcutsOpen.value) {
+      isShortcutsOpen.value = false
+      return
+    }
     if (isTracksSheetOpen.value) {
       isTracksSheetOpen.value = false
       return
     }
+    if (isFullscreen.value) {
+      void toggleFullscreen()
+      return
+    }
     playerStore.closePlayer()
-  } else if (e.key === ' ' && e.target === document.body) {
+    return
+  }
+  if (isPlayerShortcutEditableTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+
+  const key = e.key
+  const lower = key.toLowerCase()
+  if (key === '?' || (e.shiftKey && key === '/')) {
     e.preventDefault()
-    if (videoRef.value) {
-      if (videoRef.value.paused) videoRef.value.play().catch(() => {})
-      else videoRef.value.pause()
+    isShortcutsOpen.value = !isShortcutsOpen.value
+    return
+  }
+  if (isShortcutsOpen.value) return
+
+  if (key === ' ' || lower === 'k') {
+    e.preventDefault()
+    togglePlayPause()
+  } else if (lower === 'j') {
+    e.preventDefault()
+    seekBy(-10)
+  } else if (lower === 'l') {
+    e.preventDefault()
+    seekBy(10)
+  } else if (key === 'ArrowLeft') {
+    e.preventDefault()
+    seekBy(-5)
+  } else if (key === 'ArrowRight') {
+    e.preventDefault()
+    seekBy(5)
+  } else if (key === 'ArrowUp') {
+    e.preventDefault()
+    setVolume((videoRef.value?.volume ?? volume.value) + 0.05)
+  } else if (key === 'ArrowDown') {
+    e.preventDefault()
+    setVolume((videoRef.value?.volume ?? volume.value) - 0.05)
+  } else if (lower === 'm') {
+    e.preventDefault()
+    toggleMute()
+  } else if (lower === 'f') {
+    e.preventDefault()
+    void toggleFullscreen()
+  } else if (lower === 'p' && !e.shiftKey) {
+    e.preventDefault()
+    void togglePictureInPicture()
+  } else if (lower === 'c') {
+    e.preventDefault()
+    toggleSubtitlesQuick()
+  } else if (lower === 's') {
+    e.preventDefault()
+    skipIntro()
+  } else if (key === '[') {
+    e.preventDefault()
+    stepPlaybackSpeed(-1)
+  } else if (key === ']') {
+    e.preventDefault()
+    stepPlaybackSpeed(1)
+  } else if (e.shiftKey && lower === 'n') {
+    e.preventDefault()
+    if (playerStore.hasNext) void playerStore.playNext()
+  } else if (e.shiftKey && lower === 'p') {
+    e.preventDefault()
+    if (playerStore.hasPrev) void playerStore.playPrev()
+  } else if (key >= '0' && key <= '9' && !e.shiftKey) {
+    const total = videoRef.value?.duration || duration.value
+    if (total > 0) {
+      e.preventDefault()
+      seekTo((Number(key) / 10) * total)
     }
   }
 }
@@ -944,7 +1610,11 @@ function onKeyDown(e: KeyboardEvent) {
 watch(
   () => playerStore.isOpen,
   (open) => {
-    if (!open) isTracksSheetOpen.value = false
+    if (!open) {
+      isTracksSheetOpen.value = false
+      isShortcutsOpen.value = false
+      cancelNextCountdown()
+    }
     if (open && !playerStore.externalPlayer) {
       void playerStore.loadExternalPlayerConfig()
     }
@@ -955,11 +1625,25 @@ watch(
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('pagehide', checkpoint)
+  if (typeof document !== 'undefined') {
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange)
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('pagehide', checkpoint)
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('fullscreenchange', onFullscreenChange)
+    document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
+  }
+  if (controlsHideTimer) clearTimeout(controlsHideTimer)
+  if (hudTimer) clearTimeout(hudTimer)
+  if (rippleTimer) clearTimeout(rippleTimer)
+  if (singleTapTimer) clearTimeout(singleTapTimer)
+  cancelNextCountdown()
+  cancelHoldSpeedBoost()
   checkpoint()
   releaseVideo()
   setKeepScreenOn(false)
@@ -1270,10 +1954,130 @@ onUnmounted(() => {
 
 .video-element::cue {
   color: #ffffff;
-  background: rgba(8, 11, 20, 0.72);
-  font-size: 1.05em;
+  background: var(--cue-bg-color, rgba(8, 11, 20, 0.75));
+  font-size: var(--cue-font-size, 1.05em);
   line-height: 1.35;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.video-element.aspect-cover {
+  object-fit: cover;
+}
+
+.player-modal.is-fullscreen {
+  max-width: none;
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: 0;
+}
+
+.player-modal.is-fullscreen .player-body {
+  max-height: none;
+  flex: 1 1 0;
+}
+
+.player-modal.is-fullscreen .player-footer {
+  display: none;
+}
+
+.player-modal.controls-hidden {
+  cursor: none;
+}
+
+.player-header.is-fullscreen-hidden {
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+}
+
+.player-modal.is-fullscreen .player-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 22;
+  background: linear-gradient(to bottom, rgba(6, 9, 16, 0.88), rgba(6, 9, 16, 0));
+  border-bottom: none;
+  transition: opacity 0.2s ease;
+}
+
+.sheet-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 2px 0;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.speed-boost-pill {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(14, 18, 30, 0.88);
+  border: 1px solid rgba(var(--accent-rgb, 56, 189, 248), 0.55);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.seek-ripple-badge {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.seek-ripple-badge.is-left {
+  left: 16%;
+}
+
+.seek-ripple-badge.is-right {
+  right: 16%;
+}
+
+.player-hud-toast {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 26;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(10, 14, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+  font-size: 0.88rem;
+  font-weight: 700;
+  pointer-events: none;
 }
 
 .player-header {

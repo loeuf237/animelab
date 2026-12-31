@@ -58,6 +58,10 @@ function testT(key, params) {
   return msg
 }
 globalThis.__playbackT = testT
+const playerPrefsUrl = moduleUrl(
+  await readFile(new URL('../src/utils/playerPreferences.ts', import.meta.url), 'utf8'),
+  {},
+)
 const component = (
   await import(
     moduleUrl(
@@ -69,10 +73,23 @@ const component = (
         '@/components/VerificationPrompt.vue': inline(
           'export default {props:["challenges"],render(){return null}};',
         ),
+        '@/components/player/PlayerControlsBar.vue': inline(
+          'export default {name:"PlayerControlsBar",render(){return null}};',
+        ),
+        '@/components/player/PlayerNextOverlay.vue': inline(
+          'export default {name:"PlayerNextOverlay",render(){return null}};',
+        ),
+        '@/components/player/PlayerShortcutsHelp.vue': inline(
+          'export default {name:"PlayerShortcutsHelp",render(){return null}};',
+        ),
+        '@/utils/playerPreferences': playerPrefsUrl,
+        '@/utils/platform': inline(
+          'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{};',
+        ),
         '@/utils/locale': inline('export const tx=v=>String(v??"");'),
         '@/stores/library': inline('export const useLibraryStore=()=>({markWatched(){}});'),
         'lucide-vue-next': inline(
-          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, Gauge=Icon, HardDrive=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
+          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, FastForward=Icon, Gauge=Icon, HardDrive=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
         ),
         'hls.js': inline(`export default class Hls {
  static Events={MANIFEST_PARSED:'manifest',ERROR:'error'};
