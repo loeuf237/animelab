@@ -22,7 +22,7 @@
       </router-link>
 
       <!-- Search Bar -->
-      <div class="search-box">
+      <div ref="searchBoxRef" class="search-box">
         <div class="search-input-wrapper">
           <svg
             class="search-icon"
@@ -131,6 +131,7 @@
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
 import { resolveImageUrl } from '@/utils/media'
+import { useClickOutside } from '@/utils/clickOutside'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAnimeStore } from '@/stores/anime'
@@ -143,6 +144,10 @@ const downloadStore = useDownloadStore()
 
 const searchQuery = ref('')
 const isSearchDropdownOpen = ref(false)
+const searchBoxRef = ref<HTMLElement | null>(null)
+useClickOutside(searchBoxRef, isSearchDropdownOpen, () => {
+  isSearchDropdownOpen.value = false
+})
 let debounceTimer: any = null
 
 function onSearchInput() {

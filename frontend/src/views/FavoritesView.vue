@@ -37,7 +37,7 @@
             {{ tx(fav.title) }}
           </h3>
 
-          <div class="card-options">
+          <div v-if="fav.source !== 'local'" class="card-options">
             <label class="auto-dl-checkbox">
               <input
                 type="checkbox"

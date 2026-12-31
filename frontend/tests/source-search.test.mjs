@@ -7,6 +7,10 @@ import { reactive, nextTick } from 'vue'
 import { tempModuleUrl } from './_temp-module.mjs'
 
 const inline = (source, label = 'inline') => tempModuleUrl(source, label)
+const clickOutsideStubUrl = inline(
+  'export const useClickOutside=()=>{}; export const useEscapeKey=()=>{};',
+  'click-outside-stub',
+)
 async function moduleUrl(path, replacements = {}, transform = (s) => s) {
   const source = transform(await readFile(new URL(path, import.meta.url), 'utf8'))
   let code = ts.transpileModule(source, {
@@ -19,6 +23,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll("'@/stores/sourcePreferences'", JSON.stringify(sourcePreferencesUrl))
     .replaceAll("'@/utils/media'", JSON.stringify(mediaUtilsUrl))
     .replaceAll('"@/utils/media"', JSON.stringify(mediaUtilsUrl))
+    .replaceAll("'@/utils/clickOutside'", JSON.stringify(clickOutsideStubUrl))
+    .replaceAll('"@/utils/clickOutside"', JSON.stringify(clickOutsideStubUrl))
   return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 const localeSource = await readFile(new URL('../src/utils/locale.ts', import.meta.url), 'utf8')

@@ -7,7 +7,7 @@
           <h1 class="page-title">{{ $t('ui.explore') }}</h1>
           <p class="page-sub">{{ $t('ui.browse_catalogs_and_installed_extensions') }}</p>
         </div>
-        <div class="anikku-ext-topbar-actions" @click.stop>
+        <div class="anikku-ext-topbar-actions">
           <button
             type="button"
             class="anikku-topbar-icon-btn"
@@ -31,13 +31,14 @@
             18
           </button>
 
-          <div class="anikku-overflow-wrap">
+          <div ref="topMenuWrapRef" class="anikku-overflow-wrap">
             <button
               type="button"
               class="anikku-topbar-icon-btn"
               :aria-label="$t('ui.more_options')"
               :title="$t('ui.more_options')"
               :aria-expanded="isTopMenuOpen"
+              aria-haspopup="menu"
               data-testid="sources-overflow-btn"
               @click="isTopMenuOpen = !isTopMenuOpen"
             >
@@ -414,6 +415,7 @@ import AnimeCard from '@/components/AnimeCard.vue'
 import VerificationPrompt from '@/components/VerificationPrompt.vue'
 import ProxyRotationButton from '@/components/ProxyRotationButton.vue'
 import NativeSourceFilters from '@/components/NativeSourceFilters.vue'
+import { useClickOutside } from '@/utils/clickOutside'
 import type { NativeFilter } from '@/types/extensions'
 import type { AnimeResult, CatalogueSource, CatalogueFilters, SourceChallenge } from '@/types'
 
@@ -424,9 +426,11 @@ const libraryStore = useLibraryStore()
 const extensionFilters = useExtensionFiltersStore()
 const isFilterDialogOpen = ref(false)
 const isTopMenuOpen = ref(false)
+const topMenuWrapRef = ref<HTMLElement | null>(null)
 function closeTopMenu() {
   isTopMenuOpen.value = false
 }
+useClickOutside(topMenuWrapRef, isTopMenuOpen, closeTopMenu)
 function openFilterDialog() {
   isTopMenuOpen.value = false
   isFilterDialogOpen.value = true
@@ -833,7 +837,6 @@ watch(
   },
 )
 onMounted(async () => {
-  window.addEventListener('click', closeTopMenu)
   void verification.refresh()
   if (!libraryStore.hasLoadedFavorites && !libraryStore.isLoading) {
     void libraryStore.fetchFavorites()
@@ -868,7 +871,6 @@ onDeactivated(() => {
   verification.clearPending('source-filters')
 })
 onUnmounted(() => {
-  window.removeEventListener('click', closeTopMenu)
   disposed = true
   generation++
   pageAbort?.abort()
