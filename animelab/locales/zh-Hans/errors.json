@@ -6,7 +6,7 @@
     "media": "无法处理该媒体，请重新尝试下载。",
     "network": "连接网站失败，请重试。",
     "not_found": "未找到请求的资源。",
-    "permission": "请在设置中授予存储访问权限。",
+    "permission": "访问被拒绝：不允许执行此操作。",
     "protection": "该网站需要验证。",
     "rate_limit": "该网站正在限制请求频率，请稍后重试。",
     "validation": "部分参数无效。"
@@ -26,6 +26,9 @@
     "rate_limited": "已达到服务器请求频率限制",
     "source_operation_unsupported": "此源不支持该操作。",
     "storage_permission_required": "请在设置中授予存储访问权限。",
+    "download_folder_not_writable": "无法写入下载文件夹“{path}”。请检查该文件夹的权限，或选择其他文件夹。",
+    "download_folder_not_writable_private": "无法写入下载文件夹。请检查其权限或联系服务器管理员。",
+    "csrf_rejected": "请求已被 CSRF 保护拦截：页面地址与服务器地址不一致。请使用常用地址重新打开 AnimeLab，或检查代理配置。",
     "upstream_error": "连接网站失败，请重试。",
     "verification_cancelled": "此验证会话已关闭，请打开新窗口。",
     "verification_mode_unavailable": "此验证模式在当前平台或代理下不可用。",

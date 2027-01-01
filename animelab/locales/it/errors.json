@@ -6,7 +6,7 @@
     "media": "Impossibile elaborare il file multimediale. Riprova il download.",
     "network": "Connessione al sito non riuscita. Riprova.",
     "not_found": "La risorsa richiesta non è stata trovata.",
-    "permission": "Consenti l'accesso all'archiviazione nelle Impostazioni.",
+    "permission": "Accesso negato: questa azione non è consentita.",
     "protection": "Il sito richiede una verifica.",
     "rate_limit": "Il sito sta limitando le richieste. Attendi prima di riprovare.",
     "validation": "Alcuni parametri non sono validi."
@@ -26,6 +26,9 @@
     "rate_limited": "Limite di richieste del server raggiunto",
     "source_operation_unsupported": "Questa fonte non supporta questa operazione.",
     "storage_permission_required": "Consenti l'accesso all'archiviazione nelle Impostazioni.",
+    "download_folder_not_writable": "Impossibile scrivere nella cartella dei download “{path}”. Controlla i permessi di questa cartella o scegline un’altra.",
+    "download_folder_not_writable_private": "Impossibile scrivere nella cartella dei download. Controlla i permessi o contatta l’amministratore del server.",
+    "csrf_rejected": "Richiesta bloccata dalla protezione CSRF: l’indirizzo della pagina non corrisponde a quello del server. Riapri AnimeLab al suo indirizzo abituale o controlla la configurazione del proxy.",
     "upstream_error": "Connessione al sito non riuscita. Riprova.",
     "verification_cancelled": "Questa sessione di verifica è chiusa. Apri una nuova finestra.",
     "verification_mode_unavailable": "Questa modalità di verifica non è disponibile per questa piattaforma o proxy.",

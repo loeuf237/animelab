@@ -519,6 +519,21 @@ class StoragePermissionError(AnimeLabError, PermissionError):
         PermissionError.__init__(self, message or self.localized_message())
 
 
+class DownloadFolderNotWritable(StoragePermissionError):
+    """The download folder refused a write.
+
+    The default message carries no path, so `str(exc)` stays safe to store or show
+    to remote users. The HTTP handler names `folder` for local requests only.
+    """
+
+    def __init__(self, folder: str) -> None:
+        super().__init__(
+            code="download_folder_not_writable",
+            message_key="errors.code.download_folder_not_writable_private",
+        )
+        self.folder = folder
+
+
 class ValidationError(AnimeLabError, ValueError):
     def __init__(self, message: str = "", **kwargs: Any) -> None:
         self._set_error_metadata(

@@ -1,20 +1,62 @@
 """Filename normalization, destination conflict checks, and Android private storage cleanup."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
+import logging
+import os
 from pathlib import Path
 import re
+import stat
 import time
 from typing import Dict, List, Optional, Tuple
 
 from animelab.core import platform_events
+from animelab.core.environment import getenv
+from animelab.errors import DownloadFolderNotWritable
 from animelab.models.download_task import DownloadStatus, DownloadTask, ExportStatus
-from animelab.security.policy import is_safe_path
+from animelab.security.policy import anonymize_path, is_safe_path
 from animelab.services.downloads.stages.state import transition
 from animelab.services.library.service import library_service
 
+logger = logging.getLogger("animelab.download_manager")
+
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".ts", ".m4v", ".flv"}
+WRITE_REFUSED = (errno.EACCES, errno.EPERM, errno.EROFS)
+
+
+def make_download_folder(download_dir: str, folder: Path) -> None:
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if exc.errno not in WRITE_REFUSED:
+            raise
+        _log_refused_write(download_dir, folder, exc)
+        raise DownloadFolderNotWritable(download_dir) from None
+
+
+def _log_refused_write(download_dir: str, folder: Path, exc: OSError) -> None:
+    reason = errno.errorcode[exc.errno]
+    if getenv("ANIMELAB_SHARED_WORKER") == "1":
+        logger.warning("Download folder not writable: %s (%s)", reason, exc.strerror)
+        return
+    # The closest existing folder is the one whose owner or mode refused the write.
+    existing, details = folder, "unavailable"
+    try:
+        while not existing.exists() and existing != existing.parent:
+            existing = existing.parent
+        info = existing.stat()
+        details = f"owner_uid={info.st_uid} mode={stat.S_IMODE(info.st_mode):o}"
+        if hasattr(os, "getuid"):
+            details += f" process_uid={os.getuid()}"
+    except OSError:
+        pass
+    logger.warning(
+        "Download folder not writable: %s (%s) download_dir=%s target=%s checked=%s %s",
+        reason, exc.strerror, anonymize_path(download_dir), anonymize_path(str(folder)),
+        anonymize_path(str(existing)), details,
+    )
 
 
 def sanitize_file_name(name: str) -> str:

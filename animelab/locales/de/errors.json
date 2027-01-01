@@ -6,7 +6,7 @@
     "media": "Die Mediendatei konnte nicht verarbeitet werden. Wiederholen Sie den Download.",
     "network": "Verbindung zur Website fehlgeschlagen. Bitte versuchen Sie es erneut.",
     "not_found": "Die angeforderte Ressource wurde nicht gefunden.",
-    "permission": "Erlauben Sie den Speicherzugriff in den Einstellungen.",
+    "permission": "Zugriff verweigert: Diese Aktion ist nicht erlaubt.",
     "protection": "Die Website erfordert eine Überprüfung.",
     "rate_limit": "Die Website begrenzt Anfragen. Warten Sie vor einem erneuten Versuch.",
     "validation": "Einige Parameter sind ungültig."
@@ -26,6 +26,9 @@
     "rate_limited": "Server-Ratenlimit erreicht",
     "source_operation_unsupported": "Diese Quelle unterstützt diesen Vorgang nicht.",
     "storage_permission_required": "Erlauben Sie den Speicherzugriff in den Einstellungen.",
+    "download_folder_not_writable": "In den Download-Ordner „{path}“ kann nicht geschrieben werden. Prüfen Sie die Berechtigungen dieses Ordners oder wählen Sie einen anderen.",
+    "download_folder_not_writable_private": "In den Download-Ordner kann nicht geschrieben werden. Prüfen Sie die Berechtigungen oder wenden Sie sich an die Serveradministration.",
+    "csrf_rejected": "Anfrage durch den CSRF-Schutz blockiert: Die Adresse der Seite stimmt nicht mit der des Servers überein. Öffnen Sie AnimeLab erneut unter der gewohnten Adresse oder prüfen Sie die Proxy-Konfiguration.",
     "upstream_error": "Verbindung zur Website fehlgeschlagen. Bitte versuchen Sie es erneut.",
     "verification_cancelled": "Diese Überprüfungssitzung ist geschlossen. Öffnen Sie ein neues Fenster.",
     "verification_mode_unavailable": "Dieser Überprüfungsmodus ist für diese Plattform oder diesen Proxy nicht verfügbar.",

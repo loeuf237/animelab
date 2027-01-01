@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 
 from animelab.api.contracts import ContractRoute, DownloadTaskResponse, install_contract_schema
-from animelab.errors import ErrorContractMiddleware, install_error_handlers, APIProblem
+from animelab.errors import ErrorContractMiddleware, install_error_handlers, APIProblem, StoragePermissionError
 from animelab.services.network.http import VerificationRequired, SourceNetworkError, RateLimited
 
 
@@ -24,7 +24,8 @@ def api_app():
 @pytest.mark.parametrize('error,status,category,action', [
     (VerificationRequired('https://source.example/blocked'), 409, 'protection', 'verify'),
     (SourceNetworkError('private URL', 'dns', 'https://source.example'), 502, 'network', 'retry'),
-    (PermissionError('private path'), 403, 'permission', 'storage_settings'),
+    (PermissionError('private path'), 403, 'permission', 'none'),
+    (StoragePermissionError(), 403, 'permission', 'storage_settings'),
     (APIProblem('mux_failed', status=422, category='media'), 422, 'media', 'retry'),
     (APIProblem('export_failed', status=409, category='export'), 409, 'export', 'retry_export'),
 ])

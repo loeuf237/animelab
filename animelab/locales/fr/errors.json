@@ -4,7 +4,7 @@
     "network": "La connexion au site a échoué. Réessayez.",
     "rate_limit": "Le site limite les requêtes. Patientez avant de réessayer.",
     "media": "Le média ne peut pas être traité. Réessayez le téléchargement.",
-    "permission": "Autorisez le stockage dans les paramètres.",
+    "permission": "Accès refusé : cette action n’est pas autorisée.",
     "export": "La publication a échoué. Réessayez depuis la copie locale.",
     "validation": "Certains paramètres sont invalides.",
     "conflict": "Une opération est déjà en cours ou entre en conflit.",
@@ -30,6 +30,9 @@
     "rate_limited": "Limitation de débit du serveur",
     "geo_blocked": "Contenu indisponible dans votre pays ou région.",
     "storage_permission_required": "Autorisez le stockage dans les paramètres.",
+    "download_folder_not_writable": "Impossible d’écrire dans le dossier de téléchargement « {path} ». Vérifiez les droits sur ce dossier ou choisissez-en un autre.",
+    "download_folder_not_writable_private": "Impossible d’écrire dans le dossier de téléchargement. Vérifiez ses droits ou contactez l’administrateur du serveur.",
+    "csrf_rejected": "Requête bloquée par la protection CSRF : l’adresse de la page ne correspond pas à celle du serveur. Rouvrez AnimeLab à son adresse habituelle ou vérifiez la configuration du proxy.",
     "upstream_error": "La connexion au site a échoué. Réessayez."
   },
   "health": {

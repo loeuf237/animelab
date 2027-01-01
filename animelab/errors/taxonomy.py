@@ -37,7 +37,6 @@ ACTIONS: frozendict[Category, Action] = frozendict({
     "network": "retry",
     "rate_limit": "wait",
     "media": "retry",
-    "permission": "storage_settings",
     "export": "retry_export",
 })
 
@@ -73,6 +72,7 @@ CODE_I18N_KEYS: frozendict[str, str] = frozendict({
     "rate_limited": "errors.code.rate_limited",
     "geo_blocked": "errors.code.geo_blocked",
     "storage_permission_required": "errors.code.storage_permission_required",
+    "csrf_rejected": "errors.code.csrf_rejected",
     "upstream_error": "errors.code.upstream_error",
 })
 
@@ -165,7 +165,8 @@ def problem_for(
         code=effective_code,
         category=resolved_category,
         messageKey=rendered,
-        action=ACTIONS.get(resolved_category, "none"),
+        action="storage_settings" if effective_code == "storage_permission_required"
+        else ACTIONS.get(resolved_category, "none"),
         retryAfter=retry_after,
         domain=domain_val,
         url=url_val,

@@ -6,7 +6,7 @@
     "media": "No se pudo procesar el archivo multimedia. Vuelve a intentar la descarga.",
     "network": "Error al conectar con el sitio. Inténtalo de nuevo.",
     "not_found": "No se encontró el recurso solicitado.",
-    "permission": "Permite el acceso al almacenamiento en Configuración.",
+    "permission": "Acceso denegado: esta acción no está permitida.",
     "protection": "El sitio requiere verificación.",
     "rate_limit": "El sitio está limitando las solicitudes. Espera antes de volver a intentarlo.",
     "validation": "Algunos parámetros no son válidos."
@@ -26,6 +26,9 @@
     "rate_limited": "Se alcanzó el límite de solicitudes del servidor",
     "source_operation_unsupported": "Esta fuente no admite esta operación.",
     "storage_permission_required": "Permite el acceso al almacenamiento en Configuración.",
+    "download_folder_not_writable": "No se puede escribir en la carpeta de descargas «{path}». Comprueba los permisos de esta carpeta o elige otra.",
+    "download_folder_not_writable_private": "No se puede escribir en la carpeta de descargas. Comprueba sus permisos o contacta con el administrador del servidor.",
+    "csrf_rejected": "Solicitud bloqueada por la protección CSRF: la dirección de la página no coincide con la del servidor. Vuelve a abrir AnimeLab en su dirección habitual o revisa la configuración del proxy.",
     "upstream_error": "Error al conectar con el sitio. Inténtalo de nuevo.",
     "verification_cancelled": "Esta sesión de verificación está cerrada. Abre una ventana nueva.",
     "verification_mode_unavailable": "Este modo de verificación no está disponible para esta plataforma o proxy.",
