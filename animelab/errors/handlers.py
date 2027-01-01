@@ -20,9 +20,11 @@ from animelab.core.diagnostics import (
     telemetry,
     unbind_log_context,
 )
+from animelab.core.environment import getenv
 from animelab.errors.base import (
     APIProblem,
     AnimeLabError,
+    DownloadFolderNotWritable,
     RateLimited,
     SeanimeRuntimeError,
     SourceNetworkError,
@@ -32,10 +34,12 @@ from animelab.errors.taxonomy import (
     Action,
     CATEGORY_I18N_KEYS,
     Category,
+    ErrorParam,
     Problem,
     message_for_key,
     problem_for,
 )
+from animelab.security.request_origin import is_local
 from animelab.i18n import (
     SUPPORTED_LANGUAGES,
     current_lang,
@@ -193,16 +197,44 @@ def install_error_handlers(app: FastAPI) -> None:
             content={"error": msg, "code": "upstream_error", "problem": problem.model_dump()},
         )
 
+    @app.exception_handler(DownloadFolderNotWritable)
+    async def download_folder_not_writable(request: Request, exc: DownloadFolderNotWritable) -> JSONResponse:
+        lang = current_lang()
+        problem = exc.to_problem(lang=lang, trace_id=get_trace_id() or None)
+        if is_local(request):
+            from animelab.security.policy import anonymize_path
+
+            key = "errors.code.download_folder_not_writable"
+            params: dict[str, ErrorParam] = {"path": anonymize_path(exc.folder)}
+            problem = problem.model_copy(update={
+                "messageKey": message_for_key(key, lang=lang, params=params),
+                "i18nKey": key,
+                "params": params,
+            })
+        return JSONResponse(
+            status_code=exc.http_status,
+            content={"error": problem.messageKey, "code": exc.code, "problem": problem.model_dump()},
+        )
+
     @app.exception_handler(PermissionError)
     async def permission_error(request: Request, exc: PermissionError) -> JSONResponse:
         lang = current_lang()
         trace_id = get_trace_id() or None
+        # A shared server's traceback could expose another account's file paths.
+        shared = getenv("ANIMELAB_SHARED_WORKER") == "1"
+        _api_logger().warning(
+            "access_denied",
+            route=request.url.path[:120],
+            error_type=type(exc).__name__,
+            errno=exc.errno,
+            trace_id=trace_id or "",
+            exc_info=None if shared else exc,
+        )
         msg = message_for_key(CATEGORY_I18N_KEYS["permission"], lang=lang)
         problem = Problem(
-            code="storage_permission_required",
+            code="permission_denied",
             category="permission",
             messageKey=msg,
-            action="storage_settings",
             i18nKey=CATEGORY_I18N_KEYS["permission"],
             traceId=trace_id,
         )
@@ -210,7 +242,7 @@ def install_error_handlers(app: FastAPI) -> None:
             status_code=403,
             content={
                 "error": msg,
-                "code": "storage_permission_required",
+                "code": "permission_denied",
                 "problem": problem.model_dump(),
             },
         )

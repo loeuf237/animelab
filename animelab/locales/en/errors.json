@@ -4,7 +4,7 @@
     "network": "Connection to the site failed. Please try again.",
     "rate_limit": "The site is rate-limiting requests. Wait before retrying.",
     "media": "The media could not be processed. Retry the download.",
-    "permission": "Allow storage access in Settings.",
+    "permission": "Access denied: this action is not allowed.",
     "export": "Publishing failed. Retry from the local copy.",
     "validation": "Some parameters are invalid.",
     "conflict": "An operation is already in progress or conflicts with another.",
@@ -30,6 +30,9 @@
     "rate_limited": "Server rate limit reached",
     "geo_blocked": "Content unavailable in your country or region.",
     "storage_permission_required": "Allow storage access in Settings.",
+    "download_folder_not_writable": "Cannot write to the download folder “{path}”. Check the permissions on this folder or choose another one.",
+    "download_folder_not_writable_private": "Cannot write to the download folder. Check its permissions or contact the server administrator.",
+    "csrf_rejected": "Request blocked by CSRF protection: the page address does not match the server address. Reopen AnimeLab at its usual address or check the proxy configuration.",
     "upstream_error": "Connection to the site failed. Please try again."
   },
   "health": {

@@ -162,7 +162,7 @@ async def test_problem_i18n_and_trace_id_propagation_without_leaks() -> None:
         assert res_en.status_code == 403
         body_en = res_en.json()
         assert body_en["problem"]["i18nKey"] == "errors.category.permission"
-        assert body_en["problem"]["messageKey"] == "Allow storage access in Settings."
+        assert body_en["problem"]["messageKey"] == "Access denied: this action is not allowed."
         assert body_en["problem"]["traceId"]
         assert res_en.headers["x-request-id"] == body_en["problem"]["traceId"]
 

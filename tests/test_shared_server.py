@@ -123,7 +123,7 @@ def login(client, username='admin'):
     return { 'Cookie': f'{COOKIE}={client.cookies.get(COOKIE)}', 'Origin': ORIGIN }
 
 
-def test_gateway_guards_proxy_headers_permissions_csrf_and_media(accounts):
+def test_gateway_guards_proxy_headers_permissions_csrf_and_media(accounts, caplog):
     accounts.create('alice', PASSWORD, permissions=[])
     calls = []
     def upstream(request):
@@ -140,7 +140,10 @@ def test_gateway_guards_proxy_headers_permissions_csrf_and_media(accounts):
         assert client.get('/auth/login').status_code == 200
         assert client.get('/healthz', headers={'Host': 'evil.example'}).status_code == 400
         assert client.post('/api/auth/login', json={}).status_code == 403
-        assert client.post('/api/auth/login', json={}, headers={'Origin': 'http://testserver'}).status_code == 403
+        rejected = client.post('/api/auth/login', json={}, headers={'Origin': 'http://testserver', 'Accept-Language': 'en'})
+        assert rejected.status_code == 403 and rejected.json()['code'] == 'csrf_rejected'
+        assert 'CSRF' in rejected.json()['problem']['messageKey']
+        assert 'CSRF blocked' in caplog.text
         assert client.post('/api/auth/login', content='{}', headers={'Origin': ORIGIN}).status_code == 415
         assert client.post('/api/auth/login', content='x' * (2 * 1024 * 1024 + 1), headers={'Origin': ORIGIN}).status_code == 413
         alice = login(client, 'alice')

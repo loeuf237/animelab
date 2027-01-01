@@ -157,6 +157,21 @@ async def i18n_middleware(request: Request, call_next):
         response.set_cookie(key="animan_lang", value=lang, max_age=31536000, httponly=False, samesite="lax")
     return response
 
+def _csrf_rejection(request: Request, source_url: str | None, error: str) -> JSONResponse:
+    # Only host names are logged: a Referer can carry a private path or token.
+    try:
+        from urllib.parse import urlsplit
+        source_host = urlsplit(source_url or "").hostname or "unknown"
+    except ValueError:
+        source_host = "invalid"
+    logger.warning(
+        "CSRF blocked: %s for %s %s (page host=%s, server Host header=%s, sec-fetch-site=%s)",
+        error, request.method, request.url.path, source_host,
+        request.headers.get("host", ""), request.headers.get("sec-fetch-site", "absent"),
+    )
+    return JSONResponse(status_code=403, content={"error": error, "code": "csrf_rejected"})
+
+
 @app.middleware("http")
 async def security_headers_and_csrf_middleware(request: Request, call_next):
     if request.method in ("POST", "PUT", "DELETE", "PATCH"):
@@ -179,8 +194,7 @@ async def security_headers_and_csrf_middleware(request: Request, call_next):
 
         sec_fetch_site = request.headers.get("sec-fetch-site", "").lower()
         if sec_fetch_site == "cross-site" and not is_cors_allowed:
-            logger.warning("CSRF blocked: cross-site sec-fetch-site for %s %s", request.method, request.url.path)
-            return JSONResponse(status_code=403, content={"error": "Cross-site request blocked"})
+            return _csrf_rejection(request, source_url, "Cross-site request blocked")
 
         if source_url and not is_cors_allowed:
             try:
@@ -190,10 +204,9 @@ async def security_headers_and_csrf_middleware(request: Request, call_next):
                 request_host = (request.url.hostname or "").lower()
                 allowed_hosts = {"localhost", "127.0.0.1", "0.0.0.0", "testserver", settings.HOST.lower(), request_host}
                 if source_host and source_host not in allowed_hosts:
-                    logger.warning("CSRF blocked: Origin '%s' rejected for %s %s", source_url, request.method, request.url.path)
-                    return JSONResponse(status_code=403, content={"error": "Forbidden origin (CSRF blocked)"})
+                    return _csrf_rejection(request, source_url, "Forbidden origin (CSRF blocked)")
             except Exception:
-                return JSONResponse(status_code=403, content={"error": "Invalid origin"})
+                return _csrf_rejection(request, source_url, "Invalid origin")
 
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"

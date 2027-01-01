@@ -446,7 +446,7 @@ class DownloadManagerService:
         if not is_safe_path(anime_dir, [self.download_dir]):
             anime_dir = Path(self.download_dir) / "Downloads"
 
-        anime_dir.mkdir(parents=True, exist_ok=True)
+        _storage.make_download_folder(self.download_dir, anime_dir)
         final_file_name, save_path = self._ensure_unique_save_path(
             anime_dir,
             final_file_name,
@@ -519,7 +519,7 @@ class DownloadManagerService:
                 anime_dir = Path(self.download_dir) / clean_anime
             if not is_safe_path(anime_dir, [self.download_dir]):
                 anime_dir = Path(self.download_dir) / "Downloads"
-            anime_dir.mkdir(parents=True, exist_ok=True)
+            _storage.make_download_folder(self.download_dir, anime_dir)
 
             sub_url = ep.get("subtitleUrl")
             dl_subs = require_available(profile_json).mode != "ORIGINAL"

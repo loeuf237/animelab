@@ -22,6 +22,8 @@ from animelab.shared import accounts as account_module
 from animelab.shared.accounts import Accounts, PasswordBusy, digest
 from animelab.shared.workers import Workers
 from animelab.desktop.state import InstanceLock
+from animelab.errors import problem_for
+from animelab.i18n import detect_client_language, match_supported_language
 from animelab import __version__
 
 logger = logging.getLogger('animelab.shared.gateway')
@@ -210,6 +212,22 @@ def check_action(user, path, method):
         raise HTTPException(403, 'Administrator required for server proxy connections')
 
 
+def csrf_rejection(request, public_url, error):
+    # Only host and port are logged: the client controls the rest of the Origin.
+    try:
+        origin = urlsplit(request.headers.get('origin', ''))
+        seen = f'{origin.hostname or "absent"}:{origin.port or "default"}'
+    except ValueError:
+        seen = 'invalid'
+    expected = urlsplit(public_url)
+    logger.warning('CSRF blocked: %s for %s %s (page=%s, expected=%s:%s)', error, request.method,
+                   request.url.path, seen, expected.hostname, expected.port or 'default')
+    lang = (match_supported_language(request.cookies.get('animan_lang'))
+            or detect_client_language(request.headers.get('accept-language')))
+    problem = problem_for(403, {'code': 'csrf_rejected'}, lang=lang)
+    return JSONResponse({'error': error, 'code': 'csrf_rejected', 'problem': problem.model_dump()}, status_code=403)
+
+
 def create_app(config: SharedConfig, *, accounts=None, workers=None, transport=None):
     for warning in proxy_configuration_warnings(config):
         logger.warning(warning)
@@ -266,9 +284,9 @@ def create_app(config: SharedConfig, *, accounts=None, workers=None, transport=N
         if request.method not in SAFE:
             # Compare the complete configured origin, including scheme and port.
             if request.headers.get('origin') != config.public_url:
-                return JSONResponse({'error': 'Same-origin request required'}, status_code=403)
+                return csrf_rejection(request, config.public_url, 'Same-origin request required')
             if request.headers.get('sec-fetch-site') == 'cross-site':
-                return JSONResponse({'error': 'Cross-site request blocked'}, status_code=403)
+                return csrf_rejection(request, config.public_url, 'Cross-site request blocked')
             if request.headers.get('content-type', '').split(';')[0].strip() != 'application/json':
                 return JSONResponse({'error': 'JSON request required'}, status_code=415)
         response = await call_next(request)
