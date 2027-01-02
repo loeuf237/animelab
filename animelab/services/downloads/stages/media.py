@@ -573,6 +573,21 @@ class MediaPipeline:
             task.fileName = output_path.name
             task.savePath = str(output_path)
             task.totalBytes = task.downloadedBytes = output_path.stat().st_size
+            # Preserve episode-numbered subtitles in <anime_dir>/subtitles/ alongside the muxed episode
+            from animelab.services.downloads.storage import publish_task_subtitles_folder
+
+            sub_pairs = [
+                (
+                    sf,
+                    subtitle_language(
+                        (metadata.get(str(sf)) or {}).get("lang")
+                        or (metadata.get(str(sf)) or {}).get("srclang")
+                        or "und"
+                    ),
+                )
+                for sf in existing_subs
+            ]
+            publish_task_subtitles_folder(task, sub_pairs, ctx.download_dir, video_path=output_path)
             task.savePathSubtitle = None
             tracks = normalize_subtitles(task.subtitlesJson)
             for track in tracks:

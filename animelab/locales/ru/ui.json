@@ -1202,5 +1202,20 @@
   "library_bulk_marked_watched": "{count} сериал(ов) отмечено как просмотренное.",
   "library_bulk_marked_unwatched": "{count} сериал(ов) отмечено как непросмотренное.",
   "library_bulk_updated": "{count} сериал(ов) обновлено.",
-  "local_folders_restore_hidden": "Восстановить {count} скрытых"
+  "local_folders_restore_hidden": "Восстановить {count} скрытых",
+  "custom_cover_title": "Настроить обложку",
+  "custom_cover_action": "Изменить обложку",
+  "custom_cover_choose": "Выбрать изображение",
+  "custom_cover_hint": "JPG, PNG, WebP, GIF или AVIF (макс. 10 МБ)",
+  "custom_cover_reset": "Сбросить обложку",
+  "custom_cover_saved": "Обложка обновлена.",
+  "player_media_info": "Сведения о файле",
+  "player_info_name": "Имя",
+  "player_info_location": "Расположение",
+  "player_info_created": "Создан",
+  "player_info_size": "Размер",
+  "player_info_resolution": "Разрешение",
+  "player_info_duration": "Длительность",
+  "player_info_codecs": "Кодеки",
+  "player_info_copied": "Путь скопирован"
 }

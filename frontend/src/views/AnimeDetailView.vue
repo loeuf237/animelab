@@ -166,6 +166,15 @@
               <span>{{ $t('ui.local_meta_identify_action') }}</span>
             </button>
             <button
+              v-if="detail.isFavorite || detail.source === 'local'"
+              type="button"
+              class="tachiyomi-menu-item"
+              data-testid="detail-overflow-cover-btn"
+              @click="openCustomCoverModal"
+            >
+              <span>{{ $t('ui.custom_cover_action') }}</span>
+            </button>
+            <button
               v-if="detail.source !== 'local' && detail.anime.url && verification.canOpenWebView"
               type="button"
               class="tachiyomi-menu-item"
@@ -218,6 +227,17 @@
               @error="onCoverError"
             />
             <GenericCoverArtwork v-else :title="detail.anime.title" class="anikku-cover" />
+            <button
+              v-if="detail.isFavorite || detail.source === 'local'"
+              type="button"
+              class="anikku-cover-edit-btn"
+              :title="$t('ui.custom_cover_action')"
+              :aria-label="$t('ui.custom_cover_action')"
+              data-testid="detail-edit-cover-btn"
+              @click.stop="openCustomCoverModal"
+            >
+              <ImagePlus :size="14" aria-hidden="true" />
+            </button>
           </div>
 
           <div class="anikku-meta">
@@ -1231,6 +1251,16 @@
       @close="isLocalMetaModalOpen = false"
       @updated="onLocalMetadataUpdated"
     />
+    <CustomCoverModal
+      v-if="detail"
+      :open="isCustomCoverModalOpen"
+      :series-url="detail.anime.url"
+      :series-title="detail.anime.title"
+      :current-image-url="detail.anime.imageUrl"
+      :has-custom-cover="Boolean(detail.anime.hasCustomCover)"
+      @close="isCustomCoverModalOpen = false"
+      @updated="onCustomCoverUpdated"
+    />
   </div>
 </template>
 
@@ -1248,6 +1278,7 @@ import {
   Folder,
   Globe,
   HardDrive,
+  ImagePlus,
   Languages,
   ListFilter,
   RotateCcw,
@@ -1261,6 +1292,7 @@ import { usePlayerStore } from '@/stores/player'
 import { useDownloadStore } from '@/stores/downloads'
 import { useLibraryStore } from '@/stores/library'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CustomCoverModal from '@/components/CustomCoverModal.vue'
 import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
 import LocalMetadataModal from '@/components/LocalMetadataModal.vue'
 import { useSearchContext } from '@/stores/searchContext'
@@ -1406,6 +1438,10 @@ function applyMetadataPatch(
   const series = patch.series || {}
   const forceOverwrite = Boolean(options.overwriteExisting)
 
+  const newTitle = typeof series.title === 'string' ? series.title.trim() : ''
+  if (newTitle && forceOverwrite && detail.value.source === 'local') {
+    anime.title = newTitle
+  }
   const syn = typeof series.synopsis === 'string' ? series.synopsis.trim() : ''
   if (syn && (forceOverwrite || !anime.synopsis || anime.synopsis.trim().length < 40)) {
     anime.synopsis = syn
@@ -1416,21 +1452,25 @@ function applyMetadataPatch(
     anime.backdropUrl = banner
   }
   const cover = typeof series.coverUrl === 'string' ? series.coverUrl.trim() : ''
-  if (cover && !anime.imageUrl) {
+  if (cover && !anime.hasCustomCover && (forceOverwrite || !anime.imageUrl)) {
     anime.imageUrl = cover
   }
-  if (Array.isArray(series.genres) && series.genres.length && !anime.genres?.length) {
+  if (
+    Array.isArray(series.genres) &&
+    series.genres.length &&
+    (forceOverwrite || !anime.genres?.length)
+  ) {
     anime.genres = series.genres.map(String)
   }
   const studio = typeof series.studio === 'string' ? series.studio.trim() : ''
-  if (studio && !anime.studio) {
+  if (studio && (forceOverwrite || !anime.studio)) {
     anime.studio = studio
   }
   const releaseDate = String(series.releaseDate || series.year || '').trim()
-  if (releaseDate && !anime.releaseDate) {
+  if (releaseDate && (forceOverwrite || !anime.releaseDate)) {
     anime.releaseDate = releaseDate
   }
-  if (typeof series.score === 'number' && series.score > 0 && !anime.score) {
+  if (typeof series.score === 'number' && series.score > 0 && (forceOverwrite || !anime.score)) {
     anime.score = series.score
   }
   if (typeof patch.provider === 'string' && patch.provider) {
@@ -2032,6 +2072,31 @@ function openLocalMetadataModal() {
   isLocalMetaModalOpen.value = true
 }
 
+const isCustomCoverModalOpen = ref(false)
+let lastMetaToastAt = 0
+
+function openCustomCoverModal() {
+  isOverflowMenuOpen.value = false
+  isCustomCoverModalOpen.value = true
+}
+
+function onCustomCoverUpdated(payload: { coverUrl: string; hasCustomCover: boolean }) {
+  coverBroken.value = false
+  coverUseProxy.value = false
+  if (detail.value?.anime) {
+    animeStore.currentDetail = {
+      ...detail.value,
+      anime: {
+        ...detail.value.anime,
+        imageUrl: payload.coverUrl,
+        hasCustomCover: payload.hasCustomCover,
+      },
+    }
+  }
+  void libraryStore.fetchFavorites().catch(() => {})
+  showToast(tUi('ui.custom_cover_saved'), 'success')
+}
+
 function onLocalMetadataUpdated(
   updatedDetail: AnimeDetailResponse | null,
   enriched?: UniversalMetadataEnrichResponse | null,
@@ -2039,16 +2104,34 @@ function onLocalMetadataUpdated(
   coverBroken.value = false
   coverUseProxy.value = false
   if (updatedDetail && updatedDetail.anime) {
-    animeStore.currentDetail = { ...updatedDetail, success: true }
+    animeStore.currentDetail = {
+      ...updatedDetail,
+      success: true,
+      anime: { ...updatedDetail.anime },
+    }
+    if (enriched && enriched.status === 'ready' && enriched.episodes) {
+      applyMetadataPatch(enriched, { overwriteExisting: true })
+    }
   } else if (enriched && enriched.status === 'ready') {
     applyMetadataPatch(enriched, { overwriteExisting: true })
-    if (detail.value) detail.value.metadataEnrichmentStatus = 'ready'
+    if (detail.value) {
+      detail.value.metadataEnrichmentStatus = 'ready'
+      // Trigger clean reactive update on hero cover & synopsis
+      animeStore.currentDetail = {
+        ...detail.value,
+        anime: { ...detail.value.anime },
+      }
+    }
   } else {
     lastEnrichedSignature = ''
     fetchDetail()
   }
   void libraryStore.fetchFavorites().catch(() => {})
-  showToast(tUi('ui.local_meta_updated'), 'success')
+  const now = Date.now()
+  if (now - lastMetaToastAt > 1500) {
+    lastMetaToastAt = now
+    showToast(tUi('ui.local_meta_updated'), 'success')
+  }
 }
 
 async function refreshDetail() {
@@ -2593,8 +2676,35 @@ async function markAll(watched: boolean) {
 }
 
 .anikku-cover-wrap {
+  position: relative;
   flex-shrink: 0;
   width: 112px;
+}
+
+.anikku-cover-edit-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 14, 24, 0.78);
+  color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition:
+    background 0.14s ease,
+    transform 0.14s ease;
+}
+
+.anikku-cover-edit-btn:hover {
+  background: var(--accent);
+  color: var(--accent-ink, #0b1020);
+  transform: scale(1.06);
 }
 
 .anikku-cover {

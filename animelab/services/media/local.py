@@ -68,30 +68,63 @@ def _parse_filename_meta(path: Path) -> tuple[Optional[int], Optional[int], str,
 
 
 def discover_sidecar_subtitles(video_path: Path, allowed_root: Path) -> list[str]:
-    """Discover non-empty sidecar subtitle files alongside a local video file."""
+    """Discover non-empty sidecar subtitle files alongside a video or inside its `<anime>/subtitles/` folder."""
     parent = video_path.parent
     if not parent.is_dir():
         return []
     stem = video_path.stem
     base_stem, _ = _strip_variant_suffix(stem)
     prefixes = (f"{stem}.", f"{base_stem}.") if base_stem != stem else (f"{stem}.",)
+    video_season, video_ep, video_ver, _ = _parse_filename_meta(video_path)
 
     found: list[str] = []
+    seen: set[str] = set()
+
+    def _add(candidate: Path) -> None:
+        if not is_safe_path(candidate, [allowed_root]):
+            return
+        try:
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                resolved_str = str(candidate.resolve())
+                if resolved_str not in seen:
+                    seen.add(resolved_str)
+                    found.append(resolved_str)
+        except OSError:
+            return
+
     try:
         for candidate in sorted(parent.iterdir(), key=lambda p: p.name.lower()):
             if candidate.suffix.lower() not in _SUBTITLE_EXTENSIONS:
                 continue
             if not any(candidate.name.startswith(prefix) for prefix in prefixes):
                 continue
-            if not is_safe_path(candidate, [allowed_root]):
-                continue
-            try:
-                if candidate.is_file() and candidate.stat().st_size > 0:
-                    found.append(str(candidate.resolve()))
-            except OSError:
-                continue
+            _add(candidate)
     except OSError:
         return []
+
+    # Also check `<video_dir>/subtitles` and `<anime_dir>/subtitles` (for Season XX layouts)
+    sub_dirs = [parent / "subtitles"]
+    if _SEASON_DIR_RE.match(parent.name):
+        sub_dirs.append(parent.parent / "subtitles")
+    for sub_dir in sub_dirs:
+        if not sub_dir.is_dir() or not is_safe_path(sub_dir, [allowed_root]):
+            continue
+        try:
+            for candidate in sorted(sub_dir.iterdir(), key=lambda p: p.name.lower()):
+                if candidate.suffix.lower() not in _SUBTITLE_EXTENSIONS:
+                    continue
+                if any(candidate.name.startswith(prefix) for prefix in prefixes):
+                    _add(candidate)
+                    continue
+                if video_ep is not None:
+                    sub_season, sub_ep, sub_ver, _ = _parse_filename_meta(candidate)
+                    if sub_ep == video_ep and (
+                        video_season is None or sub_season is None or sub_season == video_season
+                    ) and (not video_ver or not sub_ver or sub_ver == video_ver):
+                        _add(candidate)
+        except OSError:
+            continue
+
     return found
 
 

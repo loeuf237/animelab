@@ -10,6 +10,7 @@ exported_copy_exists_handler = None
 exported_copy_size_handler = None
 read_exported_copy_handler = None
 delete_exported_copy_handler = None
+exported_copy_metadata_handler = None
 export_update_apk_handler = None
 delete_update_apk_handler = None
 scan_saf_folder_handler = None
@@ -70,6 +71,13 @@ def delete_exported_copy(uri: str) -> bool:
     return bool(delete_exported_copy_handler(uri))
 
 
+def exported_copy_metadata(uri: str) -> dict | None:
+    if not exported_copy_metadata_handler or not uri:
+        return None
+    res = exported_copy_metadata_handler(uri)
+    return res if isinstance(res, dict) else None
+
+
 def export_update_apk(path: str) -> str | None:
     if not export_update_apk_handler or not path:
         return None
@@ -99,6 +107,25 @@ def saf_folder_fingerprint(uri: str) -> str | None:
 def release_saf_folder(uri: str) -> None:
     if release_saf_folder_handler and uri:
         release_saf_folder_handler(uri)
+
+
+def subtitle_folder_paths(task) -> list[str]:
+    import json
+
+    try:
+        info = json.loads(getattr(task, "mediaJson", "{}") or "{}")
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(info, dict):
+        return []
+    raw = info.get("subtitleFolderFiles")
+    if not isinstance(raw, list):
+        return []
+    return list(dict.fromkeys(str(p) for p in raw if isinstance(p, str) and p.strip()))
+
+
+def export_paths(task) -> list[str]:
+    return list(dict.fromkeys([*completed_paths(task), *subtitle_folder_paths(task)]))
 
 
 def completed_paths(task):

@@ -211,6 +211,7 @@ _MIN_WIKI_MEDIA_SCORE = 0.80
 _UNMATCHED_RETRY_DAYS = 7
 
 _enrichment_task: asyncio.Task[Any] | None = None
+_main_loop: asyncio.AbstractEventLoop | None = None
 _enrichment_status: dict[str, Any] = {
     "running": False,
     "processed": 0,
@@ -220,6 +221,26 @@ _enrichment_status: dict[str, Any] = {
     "offline": False,
     "updatedAt": None,
 }
+
+
+def register_enrichment_loop(loop: asyncio.AbstractEventLoop | None) -> None:
+    """Capture the active FastAPI event loop so worker threads can schedule background enrichment."""
+    global _main_loop
+    if loop is not None and not loop.is_closed():
+        _main_loop = loop
+
+
+def has_pending_local_enrichment() -> bool:
+    """Return True if at least one scanned local series still needs online cover/metadata lookup."""
+    from animelab.services.library.local_scanner import SCAN_INDEX_PREF_KEY, _read_pref_json
+
+    index = _read_pref_json(SCAN_INDEX_PREF_KEY, {})
+    series_map = index.get("series") if isinstance(index, dict) else None
+    if not isinstance(series_map, dict) or not series_map:
+        return False
+    existing_all = read_all_local_metadata()
+    now = datetime.now(timezone.utc)
+    return any(_needs_enrichment(existing_all.get(url), now, force=False) for url in series_map)
 
 
 def series_cover_hash(series_url: str) -> str:
@@ -1530,6 +1551,7 @@ async def search_metadata_candidates(query: str, *, season: int = 1) -> list[dic
 
 def _sync_metadata_into_library(series_url: str, meta: dict[str, Any]) -> None:
     """Persist metadata into local_series_metadata_v1, local_scan_index, and SQLite favorites."""
+    from animelab.services.library.custom_covers import get_custom_cover_url
     from animelab.services.library.local_scanner import (
         SCAN_INDEX_PREF_KEY,
         _read_pref_json,
@@ -1541,7 +1563,8 @@ def _sync_metadata_into_library(series_url: str, meta: dict[str, Any]) -> None:
     write_all_local_metadata(all_meta)
 
     display_title = str(meta.get("canonicalTitle") or meta.get("rawTitle") or "").strip()
-    display_cover = str(meta.get("coverUrl") or "").strip()
+    custom_cover = get_custom_cover_url(series_url)
+    display_cover = custom_cover or str(meta.get("coverUrl") or "").strip()
 
     index = _read_pref_json(SCAN_INDEX_PREF_KEY, {})
     if isinstance(index, dict) and isinstance(index.get("series"), dict):
@@ -1620,13 +1643,6 @@ async def apply_manual_local_metadata(
         raise ValueError("Missing metadata candidate.")
 
     cover_url = str(candidate.get("coverUrl") or "").strip()
-    if cover_url.startswith(("http://", "https://")):
-        async with source_http.async_client(
-            headers={"User-Agent": _HTTP_USER_AGENT},
-            timeout=6.0,
-        ) as client:
-            await pin_remote_cover_to_disk(cover_url, client)
-
     meta = {
         "rawTitle": raw_title,
         "canonicalTitle": str(candidate.get("title") or raw_title).strip(),
@@ -1650,6 +1666,23 @@ async def apply_manual_local_metadata(
         "retryAfter": None,
     }
     await asyncio.to_thread(_sync_metadata_into_library, series_url, meta)
+
+    if cover_url.startswith(("http://", "https://")):
+        async def _pin_bg() -> None:
+            try:
+                async with source_http.async_client(
+                    headers={"User-Agent": _HTTP_USER_AGENT},
+                    timeout=6.0,
+                ) as client:
+                    await pin_remote_cover_to_disk(cover_url, client)
+            except Exception:
+                pass
+
+        try:
+            asyncio.get_running_loop().create_task(_pin_bg())
+        except RuntimeError:
+            pass
+
     return meta
 
 
@@ -1736,8 +1769,16 @@ async def enrich_single_local_series(
     if ep_file and allowed_root:
         local_poster_path = await asyncio.to_thread(discover_local_poster, ep_file, allowed_root)
 
+    existing_saf_poster = str(existing.get("localPosterPath") or "").strip()
+    if local_poster_path is not None:
+        effective_local_poster = str(local_poster_path)
+    elif existing_saf_poster.startswith("content://"):
+        effective_local_poster = existing_saf_poster
+    else:
+        effective_local_poster = ""
+
     local_cover_url = (
-        f"/api/media/local-cover/{series_cover_hash(series_url)}" if local_poster_path else ""
+        f"/api/media/local-cover/{series_cover_hash(series_url)}" if effective_local_poster else ""
     )
 
     query_info = parse_local_search_query(raw_title, episode_count=episode_count)
@@ -1751,12 +1792,12 @@ async def enrich_single_local_series(
             "synopsis": "",
             "genres": [],
             "coverUrl": thumb_url,
-            "localPosterPath": str(local_poster_path) if local_poster_path else "",
+            "localPosterPath": effective_local_poster,
             "remoteCoverUrl": "",
             "bannerUrl": "",
             "year": None,
             "score": None,
-            "provider": "local_file" if local_poster_path else ("ffmpeg" if thumb_url else "none"),
+            "provider": "local_file" if effective_local_poster else ("ffmpeg" if thumb_url else "none"),
             "providerId": "",
             "matchStatus": "unmatched",
             "manualOverride": False,
@@ -1799,13 +1840,13 @@ async def enrich_single_local_series(
                 "synopsis": existing.get("synopsis") or "",
                 "genres": existing.get("genres") or [],
                 "coverUrl": local_cover_url or existing.get("coverUrl") or "",
-                "localPosterPath": str(local_poster_path) if local_poster_path else "",
+                "localPosterPath": effective_local_poster,
                 "remoteCoverUrl": existing.get("remoteCoverUrl") or "",
                 "bannerUrl": existing.get("bannerUrl") or "",
                 "year": existing.get("year"),
                 "score": existing.get("score"),
                 "provider": (
-                    "local_file" if local_poster_path else (existing.get("provider") or "none")
+                    "local_file" if effective_local_poster else (existing.get("provider") or "none")
                 ),
                 "providerId": existing.get("providerId") or "",
                 "matchStatus": "pending",
@@ -1831,7 +1872,7 @@ async def enrich_single_local_series(
                 "synopsis": str(enriched.get("synopsis") or "").strip(),
                 "genres": enriched.get("genres") or [],
                 "coverUrl": final_cover,
-                "localPosterPath": str(local_poster_path) if local_poster_path else "",
+                "localPosterPath": effective_local_poster,
                 "remoteCoverUrl": remote_cover,
                 "bannerUrl": str(enriched.get("bannerUrl") or "").strip(),
                 "year": enriched.get("year"),
@@ -1858,12 +1899,12 @@ async def enrich_single_local_series(
             "synopsis": "",
             "genres": [],
             "coverUrl": thumb_url,
-            "localPosterPath": str(local_poster_path) if local_poster_path else "",
+            "localPosterPath": effective_local_poster,
             "remoteCoverUrl": "",
             "bannerUrl": "",
             "year": None,
             "score": None,
-            "provider": "local_file" if local_poster_path else ("ffmpeg" if thumb_url else "none"),
+            "provider": "local_file" if effective_local_poster else ("ffmpeg" if thumb_url else "none"),
             "providerId": "",
             "matchStatus": "unmatched",
             "manualOverride": False,
@@ -1972,11 +2013,17 @@ def schedule_local_enrichment(
     *,
     force: bool = False,
 ) -> bool:
-    """Schedule background local metadata enrichment without blocking the caller."""
-    global _enrichment_task
+    """Schedule background local metadata enrichment safely from async OR worker threads."""
+    global _enrichment_task, _main_loop
     try:
         loop = asyncio.get_running_loop()
+        _main_loop = loop
+        on_loop = True
     except RuntimeError:
+        loop = _main_loop
+        on_loop = False
+
+    if loop is None or loop.is_closed():
         return False
 
     if _enrichment_task is not None and not _enrichment_task.done():
@@ -1989,5 +2036,17 @@ def schedule_local_enrichment(
             logger.debug("Background local metadata enrichment stopped: %s", exc)
             _enrichment_status["running"] = False
 
-    _enrichment_task = loop.create_task(_runner())
-    return True
+    if on_loop:
+        _enrichment_task = loop.create_task(_runner())
+        return True
+
+    def _spawn_on_main() -> None:
+        global _enrichment_task
+        if _enrichment_task is None or _enrichment_task.done():
+            _enrichment_task = loop.create_task(_runner())
+
+    try:
+        loop.call_soon_threadsafe(_spawn_on_main)
+        return True
+    except RuntimeError:
+        return False

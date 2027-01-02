@@ -638,8 +638,13 @@ def scan_watch_folders(*, unhide_folder_ids: set[str] | None = None) -> dict[str
                 existing_metadata[s_url] = existing_meta
                 metadata_dirty = True
 
+            from animelab.services.library.custom_covers import get_custom_cover_url
+
             display_title = str(existing_meta.get("canonicalTitle") or s_title).strip() or s_title
-            display_cover = str(existing_meta.get("coverUrl") or local_poster_url or "").strip()
+            display_cover = (
+                get_custom_cover_url(s_url)
+                or str(existing_meta.get("coverUrl") or local_poster_url or "").strip()
+            )
             series_map[s_url] = {
                 "url": s_url,
                 "title": s_title,
@@ -1096,12 +1101,14 @@ def get_local_series_detail(series_url: str) -> dict[str, Any] | None:
     if not live_episodes:
         return None
 
+    from animelab.services.library.custom_covers import get_custom_cover_url
     from animelab.services.library.local_metadata import get_series_metadata
 
     meta = get_series_metadata(series_url) or {}
     raw_title = str(series.get("rawTitle") or series.get("title") or series_url)
     display_title = str(meta.get("canonicalTitle") or series.get("displayTitle") or raw_title).strip() or raw_title
-    cover_url = str(meta.get("coverUrl") or series.get("imageUrl") or "").strip()
+    custom_cover = get_custom_cover_url(series_url)
+    cover_url = custom_cover or str(meta.get("coverUrl") or series.get("imageUrl") or "").strip()
     banner_url = str(meta.get("bannerUrl") or "").strip()
     genres = [str(g) for g in (meta.get("genres") or []) if isinstance(g, str) and g.strip()]
     year = meta.get("year")
@@ -1114,6 +1121,7 @@ def get_local_series_detail(series_url: str) -> dict[str, Any] | None:
         "url": series_url,
         "source": "local",
         "imageUrl": cover_url,
+        "hasCustomCover": bool(custom_cover),
         "bannerUrl": banner_url,
         "backdropUrl": banner_url,
         "synopsis": str(meta.get("synopsis") or "").strip(),
@@ -1149,6 +1157,7 @@ def list_local_series(query: str = "", order: str = "source") -> list[dict[str, 
     if not isinstance(series_map, dict):
         return []
 
+    from animelab.services.library.custom_covers import get_custom_cover_url
     from animelab.services.library.local_metadata import read_all_local_metadata
 
     all_meta = read_all_local_metadata()
@@ -1171,7 +1180,9 @@ def list_local_series(query: str = "", order: str = "source") -> list[dict[str, 
             "title": title,
             "url": str(series.get("url") or s_url),
             "source": "local",
-            "imageUrl": str(meta.get("coverUrl") or series.get("imageUrl") or ""),
+            "imageUrl": str(
+                get_custom_cover_url(s_url) or meta.get("coverUrl") or series.get("imageUrl") or ""
+            ),
             "episodeInfo": f"{len(episodes)} ep.",
             "version": "",
         })

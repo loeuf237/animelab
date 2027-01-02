@@ -74,7 +74,12 @@ import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
+import java.net.URLEncoder
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -638,6 +643,7 @@ class PlayerActivity : AppCompatActivity() {
         bindConfigChrome()
 
         binding.btnBack.setOnClickListener { finishWithAction("closed", bringMainToFront = true) }
+        binding.btnMediaInfo.setOnClickListener { showMediaInfoDialog() }
         binding.btnLock.setOnClickListener { toggleLock() }
         binding.unlockOverlay.setOnClickListener { toggleLock() }
         binding.btnPip.setOnClickListener { enterPipModeIfPossible() }
@@ -1376,6 +1382,158 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         updateSkipButtonUi()
+    }
+
+    private fun formatByteSize(bytes: Long): String {
+        if (bytes < 0L) return ""
+        val kb = 1024.0
+        val mb = kb * 1024.0
+        val gb = mb * 1024.0
+        return when {
+            bytes >= gb -> String.format(Locale.getDefault(), "%.2f Go", bytes / gb)
+            bytes >= mb -> String.format(Locale.getDefault(), "%.1f Mo", bytes / mb)
+            bytes >= kb -> String.format(Locale.getDefault(), "%.1f Ko", bytes / kb)
+            else -> "$bytes o"
+        }
+    }
+
+    private fun formatIsoDateTime(iso: String): String {
+        if (iso.isBlank()) return ""
+        val clean = iso.trim().replace("Z", "+00:00")
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSSSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "yyyy-MM-dd'T'HH:mm:ss",
+        )
+        for (pattern in patterns) {
+            try {
+                val parser = SimpleDateFormat(pattern, Locale.US)
+                parser.timeZone = TimeZone.getTimeZone("UTC")
+                val parsed: Date = parser.parse(clean) ?: continue
+                return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(parsed)
+            } catch (_: Exception) {
+            }
+        }
+        return iso
+    }
+
+    private fun prettyMediaMime(mime: String?, codecs: String?): String {
+        val raw = (codecs?.takeIf { it.isNotBlank() } ?: mime.orEmpty()).lowercase(Locale.US)
+        return when {
+            raw.contains("hevc") || raw.contains("hvc1") || raw.contains("hev1") || raw.contains("h265") -> "HEVC (H.265)"
+            raw.contains("avc") || raw.contains("h264") -> "H.264 (AVC)"
+            raw.contains("av01") || raw.contains("av1") -> "AV1"
+            raw.contains("vp9") || raw.contains("vp09") -> "VP9"
+            raw.contains("mp4a") || raw.contains("aac") -> "AAC"
+            raw.contains("opus") -> "Opus"
+            raw.contains("flac") -> "FLAC"
+            raw.contains("ec-3") || raw.contains("eac3") -> "E-AC-3"
+            raw.contains("ac-3") || raw.contains("ac3") -> "AC-3"
+            else -> mime?.substringAfter('/')?.uppercase(Locale.US).orEmpty()
+        }
+    }
+
+    private fun buildMediaInfoText(remote: JSONObject?): String {
+        val p = player
+        val vFmt = p?.videoFormat
+        val aFmt = p?.audioFormat
+        val lines = mutableListOf<String>()
+
+        val name = remote?.optString("fileName", "").orEmpty().ifBlank {
+            config.episodeTitle.ifBlank { config.title }
+        }
+        if (name.isNotBlank()) lines += "${getString(R.string.player_info_name)} : $name"
+
+        val location = remote?.optString("location", "").orEmpty().ifBlank {
+            if (!config.isDownloaded) config.serverType.ifBlank { config.source } else ""
+        }
+        if (location.isNotBlank()) lines += "${getString(R.string.player_info_location)} : $location"
+
+        val createdRaw = remote?.optString("createdAt", "").orEmpty()
+        val created = formatIsoDateTime(createdRaw)
+        if (created.isNotBlank()) lines += "${getString(R.string.player_info_created)} : $created"
+
+        val sizeBytes = remote?.optLong("sizeBytes", -1L) ?: -1L
+        if (sizeBytes > 0L) lines += "${getString(R.string.player_info_size)} : ${formatByteSize(sizeBytes)}"
+
+        val w = remote?.optInt("width", 0)?.takeIf { it > 0 } ?: (vFmt?.width?.takeIf { it > 0 } ?: 0)
+        val h = remote?.optInt("height", 0)?.takeIf { it > 0 } ?: (vFmt?.height?.takeIf { it > 0 } ?: 0)
+        val fps = remote?.optDouble("fps", 0.0)?.takeIf { it > 0.0 }
+            ?: (vFmt?.frameRate?.toDouble()?.takeIf { it > 0.0 } ?: 0.0)
+        if (w > 0 && h > 0) {
+            val resStr = if (fps > 0.0) "${w}×${h} · ${String.format(Locale.US, "%.2f", fps)} fps" else "${w}×${h}"
+            lines += "${getString(R.string.player_info_resolution)} : $resStr"
+        }
+
+        val durSec = remote?.optDouble("durationSeconds", 0.0)?.takeIf { it > 0.0 }
+            ?: ((p?.duration?.takeIf { it > 0L }?.toDouble() ?: 0.0) / 1000.0)
+        if (durSec > 0.0) {
+            lines += "${getString(R.string.player_info_duration)} : ${formatTimeMs((durSec * 1000.0).toLong())}"
+        }
+
+        val vCodec = remote?.optString("videoCodec", "").orEmpty().ifBlank {
+            prettyMediaMime(vFmt?.sampleMimeType, vFmt?.codecs)
+        }
+        val aCodecBase = remote?.optString("audioCodec", "").orEmpty().ifBlank {
+            prettyMediaMime(aFmt?.sampleMimeType, aFmt?.codecs)
+        }
+        val channels = remote?.optInt("audioChannels", 0)?.takeIf { it > 0 }
+            ?: (aFmt?.channelCount?.takeIf { it > 0 } ?: 0)
+        val aCodec = if (aCodecBase.isNotBlank() && channels > 0) "$aCodecBase (${channels}ch)" else aCodecBase
+        val container = remote?.optString("container", "").orEmpty().ifBlank { config.container.uppercase(Locale.US) }
+        val codecsSummary = listOf(vCodec, aCodec, container).filter { it.isNotBlank() }.joinToString(" · ")
+        if (codecsSummary.isNotBlank()) {
+            lines += "${getString(R.string.player_info_codecs)} : $codecsSummary"
+        }
+
+        return lines.joinToString("\n\n")
+    }
+
+    private fun showMediaInfoDialog() {
+        uiHandler.removeCallbacks(hideControlsRunnable)
+        val initialMessage = buildMediaInfoText(null)
+        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(getString(R.string.player_media_info))
+            .setMessage(if (initialMessage.isNotBlank()) initialMessage else getString(R.string.player_info_loading))
+            .setPositiveButton(android.R.string.ok, null)
+            .setOnDismissListener { bumpControlsTimeout() }
+            .show()
+
+        val taskId = config.taskId.trim()
+        if (taskId.isNotEmpty() && EngineHost.port > 0) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val infoJson = try {
+                    val url = URL("${EngineHost.baseUrl}/api/media/info/${URLEncoder.encode(taskId, "UTF-8")}")
+                    val conn = (url.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 4000
+                        readTimeout = 6000
+                        if (EngineHost.token.isNotBlank()) {
+                            setRequestProperty("X-Animan-Session", EngineHost.token)
+                            setRequestProperty("Cookie", "animan_android_session=${EngineHost.token}")
+                        }
+                    }
+                    try {
+                        if (conn.responseCode == 200) {
+                            JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        } else null
+                    } finally {
+                        conn.disconnect()
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                if (infoJson != null && !isFinishing && !isDestroyed) {
+                    val updated = buildMediaInfoText(infoJson)
+                    runOnUiThread {
+                        if (dialog.isShowing && updated.isNotBlank()) {
+                            dialog.setMessage(updated)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun showTracksAndSettingsDialog() {

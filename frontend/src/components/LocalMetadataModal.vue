@@ -106,9 +106,10 @@
               :key="`${cand.provider}-${cand.providerId}-${idx}`"
               type="button"
               class="meta-candidate-row"
+              :class="{ 'is-applying': applyingIndex === idx }"
               :disabled="applying"
               :data-testid="`local-meta-candidate-${idx}`"
-              @click="applyCandidate(cand)"
+              @click="applyCandidate(cand, idx)"
             >
               <div class="meta-cand-cover">
                 <img
@@ -180,6 +181,7 @@ const results = ref<LocalMetadataCandidate[]>([])
 const searching = ref(false)
 const searched = ref(false)
 const applying = ref(false)
+const applyingIndex = ref<number | null>(null)
 const errorMsg = ref('')
 
 watch(
@@ -216,15 +218,33 @@ async function runSearch() {
   }
 }
 
-async function applyCandidate(cand: LocalMetadataCandidate) {
+async function applyCandidate(cand: LocalMetadataCandidate, idx = -1) {
   if (applying.value) return
   applying.value = true
+  applyingIndex.value = idx
   errorMsg.value = ''
   try {
     const isLocal = props.source === 'local' || props.seriesUrl.startsWith('local://')
+    const optimisticEnriched: UniversalMetadataEnrichResponse = {
+      success: true,
+      status: 'ready',
+      provider: cand.provider,
+      series: {
+        title: cand.title,
+        synopsis: cand.synopsis || '',
+        coverUrl: cand.coverUrl || '',
+        bannerUrl: cand.bannerUrl || '',
+        genres: cand.genres || [],
+        year: cand.year ?? null,
+        score: cand.score ?? null,
+      },
+    }
     if (isLocal) {
       const res = await api.updateLocalMetadata(props.seriesUrl, 'apply', cand)
-      const enriched = await api
+      // Update UI & close modal IMMEDIATELY — do not block on slow episode summary calls
+      emit('updated', res.detail ?? null, optimisticEnriched)
+      emit('close')
+      void api
         .overrideUniversalMetadata({
           seriesUrl: props.seriesUrl,
           source: 'local',
@@ -233,36 +253,48 @@ async function applyCandidate(cand: LocalMetadataCandidate) {
           candidate: cand,
           lang: language.value,
         })
-        .catch(() => null)
-      emit('updated', enriched?.detail ?? res.detail ?? null, enriched)
+        .then((enriched) => {
+          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+        })
+        .catch(() => {})
     } else {
-      const enriched = await api.overrideUniversalMetadata({
-        seriesUrl: props.seriesUrl,
-        source: props.source || '',
-        rawTitle: props.originalTitle || props.currentTitle,
-        action: 'apply',
-        candidate: cand,
-        lang: language.value,
-      })
-      emit('updated', enriched.detail ?? null, enriched)
+      // Immediately reflect candidate title/cover/synopsis & close modal, then hydrate episodes in background
+      emit('updated', null, optimisticEnriched)
+      emit('close')
+      void api
+        .overrideUniversalMetadata({
+          seriesUrl: props.seriesUrl,
+          source: props.source || '',
+          rawTitle: props.originalTitle || props.currentTitle,
+          action: 'apply',
+          candidate: cand,
+          lang: language.value,
+        })
+        .then((enriched) => {
+          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+        })
+        .catch(() => {})
     }
-    emit('close')
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Update failed'
   } finally {
     applying.value = false
+    applyingIndex.value = null
   }
 }
 
 async function applyAction(action: 'reset' | 'auto') {
   if (applying.value) return
   applying.value = true
+  applyingIndex.value = null
   errorMsg.value = ''
   try {
     const isLocal = props.source === 'local' || props.seriesUrl.startsWith('local://')
     if (isLocal) {
       const res = await api.updateLocalMetadata(props.seriesUrl, action, null)
-      const enriched = await api
+      emit('updated', res.detail ?? null, null)
+      emit('close')
+      void api
         .overrideUniversalMetadata({
           seriesUrl: props.seriesUrl,
           source: 'local',
@@ -271,8 +303,10 @@ async function applyAction(action: 'reset' | 'auto') {
           candidate: null,
           lang: language.value,
         })
-        .catch(() => null)
-      emit('updated', enriched?.detail ?? res.detail ?? null, enriched)
+        .then((enriched) => {
+          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+        })
+        .catch(() => {})
     } else {
       const enriched = await api.overrideUniversalMetadata({
         seriesUrl: props.seriesUrl,
@@ -283,12 +317,13 @@ async function applyAction(action: 'reset' | 'auto') {
         lang: language.value,
       })
       emit('updated', enriched.detail ?? null, enriched)
+      emit('close')
     }
-    emit('close')
   } catch (err) {
     errorMsg.value = err instanceof Error ? err.message : 'Update failed'
   } finally {
     applying.value = false
+    applyingIndex.value = null
   }
 }
 </script>

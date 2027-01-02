@@ -379,8 +379,13 @@ async def api_anime_detail(
             source="local",
             requested_lang=lang,
         )
+        from animelab.services.library.custom_covers import get_custom_cover_url
+        custom_cover = get_custom_cover_url(url)
+        if custom_cover and isinstance(hydrated.get("anime"), dict):
+            hydrated["anime"]["imageUrl"] = custom_cover
+            hydrated["anime"]["hasCustomCover"] = True
         resolved_cover = str((hydrated.get("anime") or {}).get("imageUrl") or "").strip()
-        if resolved_cover and hydrated.get("isFavorite"):
+        if resolved_cover and hydrated.get("isFavorite") and not custom_cover:
             library_service.update_favorite_image(url, resolved_cover, overwrite=True)
         return {"success": True, **hydrated}
 
@@ -410,8 +415,14 @@ async def api_anime_detail(
         source=str(output.get("source") or source),
         requested_lang=lang,
     )
+    from animelab.services.library.custom_covers import get_custom_cover_url
+
+    custom_cover = get_custom_cover_url(fetch_url) or get_custom_cover_url(url)
+    if custom_cover and isinstance(hydrated.get("anime"), dict):
+        hydrated["anime"]["imageUrl"] = custom_cover
+        hydrated["anime"]["hasCustomCover"] = True
     resolved_cover = str((hydrated.get("anime") or {}).get("imageUrl") or "").strip()
-    if resolved_cover and hydrated.get("isFavorite"):
+    if resolved_cover and hydrated.get("isFavorite") and not custom_cover:
         library_service.update_favorite_image(fetch_url, resolved_cover, overwrite=False)
     return {"success": True, **hydrated}
 

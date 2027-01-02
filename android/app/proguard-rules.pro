@@ -65,6 +65,7 @@
     public static int btnPlayPause;
     public static int btnSkipIntro;
     public static int btnLock;
+    public static int btnMediaInfo;
     public static int btnBack;
     public static int titleText;
     public static int mediaBadge;

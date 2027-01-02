@@ -53,4 +53,13 @@
     <string name="player_pip_play">Lire</string>
     <string name="player_pip_pause">Pause</string>
     <string name="player_pip_forward">Avancer de 10 s</string>
+    <string name="player_media_info">Infos du fichier</string>
+    <string name="player_info_name">Nom</string>
+    <string name="player_info_location">Emplacement</string>
+    <string name="player_info_created">Date de création</string>
+    <string name="player_info_size">Taille</string>
+    <string name="player_info_resolution">Résolution</string>
+    <string name="player_info_duration">Durée</string>
+    <string name="player_info_codecs">Codecs</string>
+    <string name="player_info_loading">Chargement…</string>
 </resources>
