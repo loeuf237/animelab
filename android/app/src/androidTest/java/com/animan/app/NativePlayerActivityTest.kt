@@ -44,32 +44,62 @@ class NativePlayerActivityTest {
     }
 
     @Test
-    fun playerActivityPlaysSeeksLocksAndSurvivesRecreation() {
+    fun smartResumePolicyEnforcesShortVideoAnd15SecondEdges() {
+        // Videos < 3 minutes (< 180_000ms) never auto-resume
+        assertEquals(0L, PlayerActivity.computeEffectiveResumeMs(45_000L, 100_000L))
+        assertEquals(0L, PlayerActivity.computeEffectiveResumeMs(90_000L, 179_000L))
+        // Videos >= 3 minutes closed within first 15s or last 15s restart at 0
+        assertEquals(0L, PlayerActivity.computeEffectiveResumeMs(15_000L, 1_440_000L))
+        assertEquals(0L, PlayerActivity.computeEffectiveResumeMs(1_425_000L, 1_440_000L))
+        // Mid-episode timestamps resume normally
+        assertEquals(16_000L, PlayerActivity.computeEffectiveResumeMs(16_000L, 1_440_000L))
+        assertEquals(600_000L, PlayerActivity.computeEffectiveResumeMs(600_000L, 1_440_000L))
+        assertEquals(1_424_000L, PlayerActivity.computeEffectiveResumeMs(1_424_000L, 1_440_000L))
+    }
+
+    @Test
+    fun playerActivityPlaysShortVideoFromZeroSupportsLegacyParityAndSurvivesRecreation() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val mediaFile = ensureTestMp4(context)
         try {
+            val qualities = JSONObject()
+                .put("1080p", Uri.fromFile(mediaFile).toString())
+                .put("720p", Uri.fromFile(mediaFile).toString())
+            val servers = JSONArray().put("Server A").put("Server B")
             val payload = JSONObject()
                 .put("url", Uri.fromFile(mediaFile).toString())
                 .put("isHls", false)
                 .put("isDownloaded", true)
+                .put("container", "mp4")
                 .put("title", "Sintel Open Animation")
                 .put("episodeTitle", "Épisode 1 - Démo 120 Hz")
                 .put("episodeNumber", "1")
+                // Even if a stale resumeSeconds (45s) is passed for a 100s (< 3 min) clip,
+                // fresh open MUST restart at 0s and auto-play!
+                .put("resumeSeconds", 45.0)
+                .put("durationSeconds", 100.0)
                 .put("skipIntroSeconds", 85)
                 .put("playbackRate", 1.0)
+                .put("autoPlayNext", true)
                 .put("subtitleScalePercent", 110)
                 .put("subtitleFont", "vlc")
-                .put("subtitleBgOpacity", 0.0)
+                .put("subtitleBgOpacity", 0.5)
                 .put("hasPrev", false)
                 .put("hasNext", true)
+                .put("nextEpisodeNumber", "2")
+                .put("nextEpisodeTitle", "Chapitre suivant")
+                .put("selectedServer", "Server A")
+                .put("availableServers", servers)
+                .put("selectedQuality", "1080p")
+                .put("availableQualities", qualities)
                 .toString()
 
             val intent = PlayerActivity.createIntent(context, payload)
             ActivityScenario.launch<PlayerActivity>(intent).use { scenario ->
-                // 1. Wait for ExoPlayer to become ready and start playback
+                // 1. Wait for ExoPlayer ready and confirm short (<3 min) video auto-replays from near 0s (not 45s!)
                 val readyDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
                 var durationMs = 0L
-                var positionMs = 0L
+                var positionMs = -1L
                 while (System.nanoTime() < readyDeadline) {
                     scenario.onActivity { activity ->
                         durationMs = activity.durationMsForTest()
@@ -79,11 +109,25 @@ class NativePlayerActivityTest {
                     SystemClock.sleep(150)
                 }
                 assertTrue("Expected duration >= 90s, got ${durationMs}ms", durationMs >= 90_000L)
+                assertTrue(
+                    "Short video (<3 min) must restart near 0s instead of resuming at 45s (got ${positionMs}ms)",
+                    positionMs in 100L..12_000L,
+                )
 
-                // 2. Verify title, cinema controls overlay, touch-isolation & lifted subtitles
+                // 2. Verify title, media badge, legacy parity state, touch-isolation & zero web fallback
                 scenario.onActivity { activity ->
                     val titleView = activity.findViewById<TextView>(R.id.titleText)
                     assertEquals("Sintel Open Animation", titleView.text.toString())
+                    assertTrue(
+                        "Expected Local MP4 media badge, got '${activity.mediaBadgeTextForTest()}'",
+                        activity.mediaBadgeTextForTest().contains("MP4"),
+                    )
+                    assertEquals("1080p", activity.selectedQualityForTest())
+                    assertEquals(0.5f, activity.subtitleBgOpacityForTest(), 0.01f)
+                    assertEquals(85, activity.skipIntroSecondsForTest())
+                    assertTrue(activity.autoPlayNextForTest())
+                    assertNotNull("Expected external player button on error overlay", activity.findViewById<View>(R.id.btnErrorExternal))
+                    assertNotNull("Expected switch server button on error overlay", activity.findViewById<View>(R.id.btnErrorSwitchServer))
                     val controls = activity.findViewById<View>(R.id.controlsOverlay)
                     assertEquals(View.VISIBLE, controls.visibility)
                     assertTrue("topBar must consume touches", activity.findViewById<View>(R.id.topBar).isClickable)
@@ -128,7 +172,7 @@ class NativePlayerActivityTest {
                     )
                 }
 
-                // 5. Recreate activity (simulates config/process recreation) and assert position preserved
+                // 5. Recreate activity mid-session (config/rotation) and assert live position preserved
                 scenario.recreate()
                 val restoreDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
                 var restoredPosMs = 0L

@@ -1138,11 +1138,7 @@
   "player_subtitle_style": "Untertitel-Darstellung",
   "player_subtitle_bg": "Hintergrund",
   "player_speed_boost": "2× Tempo",
-  "android_integrated_player": "Integrierter Android-Player",
   "android_integrated_player_desc": "Der native Media3-Player nutzt Hardware-Dekodierung, 120-Hz-Gesten (Helligkeit, Lautstärke, Spulen) und Android-PiP.",
-  "android_player_native_media3": "Nativer Player (Media3 · 120 Hz, empfohlen)",
-  "android_player_web_builtin": "Web-Player (WebView)",
-  "android_player_mode_saved": "Android-Player-Einstellung gespeichert.",
   "player_skip_outro": "Outro überspringen",
   "player_skip_recap": "Rückblick überspringen",
   "player_exit_pip": "Bild-in-Bild beenden",
@@ -1188,5 +1184,6 @@
   "metadata_settings_saved": "Metadaten-Einstellungen gespeichert.",
   "metadata_settings_save_error": "Metadaten-Einstellungen konnten nicht gespeichert werden.",
   "metadata_identify_universal_title": "Serie & Metadaten zuordnen",
-  "metadata_disable_for_series": "Anreicherung deaktivieren"
+  "metadata_disable_for_series": "Anreicherung deaktivieren",
+  "player_return_to_video": "Zurück zum Video"
 }

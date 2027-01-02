@@ -35,12 +35,22 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
     companion object {
         private var activeRef: java.lang.ref.WeakReference<MainActivity>? = null
-        @Volatile
-        private var pendingNativeSyncJson: String? = null
+        private val pendingNativeSyncQueue = ArrayDeque<String>()
+
+        @JvmStatic
+        fun hasActiveInstance(): Boolean {
+            val inst = activeRef?.get()
+            return inst != null && !inst.isDestroyed && !inst.isFinishing
+        }
 
         @JvmStatic
         fun dispatchNativePlaybackSync(payloadJson: String) {
-            pendingNativeSyncJson = payloadJson
+            synchronized(pendingNativeSyncQueue) {
+                if (pendingNativeSyncQueue.size >= 8) {
+                    pendingNativeSyncQueue.removeFirst()
+                }
+                pendingNativeSyncQueue.addLast(payloadJson)
+            }
             EngineHost.main.post {
                 val instance = activeRef?.get()
                 if (instance != null && !instance.isDestroyed && !instance.isFinishing) {
@@ -52,15 +62,27 @@ class MainActivity : AppCompatActivity() {
 
     internal fun flushPendingNativePlaybackSync() {
         if (!shellLoaded) return
-        val json = pendingNativeSyncJson ?: return
-        pendingNativeSyncJson = null
-        try {
-            binding.webView.evaluateJavascript(
-                "window.dispatchEvent(new CustomEvent('animelab:native-playback-sync', { detail: $json }))",
-                null,
-            )
-        } catch (_: Exception) {
-            pendingNativeSyncJson = json
+        val batch = mutableListOf<String>()
+        synchronized(pendingNativeSyncQueue) {
+            while (pendingNativeSyncQueue.isNotEmpty()) {
+                batch += pendingNativeSyncQueue.removeFirst()
+            }
+        }
+        for (idx in batch.indices) {
+            val json = batch[idx]
+            try {
+                binding.webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('animelab:native-playback-sync', { detail: $json }))",
+                    null,
+                )
+            } catch (_: Exception) {
+                synchronized(pendingNativeSyncQueue) {
+                    for (rem in batch.size - 1 downTo idx) {
+                        pendingNativeSyncQueue.addFirst(batch[rem])
+                    }
+                }
+                break
+            }
         }
     }
 

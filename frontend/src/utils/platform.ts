@@ -16,6 +16,8 @@ interface AndroidUiBridge {
   openExternalPlayer?: (payloadJson: string) => string
   hasNativePlayer?: () => boolean
   openNativePlayer?: (payloadJson: string) => string
+  resumeNativePlayer?: () => string
+  isNativePlayerActive?: () => boolean
 }
 
 export interface AndroidEngineState {
@@ -26,12 +28,15 @@ export interface AndroidEngineState {
 
 interface PyWebViewBridge {
   api?: {
-    platform_info?: () => Promise<{ runtime?: string; os?: string }>
+    platform_info?: () => Promise<{ runtime?: string; os?: string; pipWindow?: boolean }>
     set_theme?: (theme: 'dark' | 'light') => Promise<unknown> | void
     set_title?: (title: string) => Promise<unknown> | void
     choose_download_directory?: () => Promise<string | null>
     choose_local_folder?: () => Promise<string | null>
     choose_external_player?: () => Promise<string | null>
+    open_pip?: (url: string, title?: string) => Promise<boolean> | boolean
+    close_pip?: (payload?: unknown) => Promise<boolean> | boolean
+    restore_pip?: (payload?: unknown) => Promise<boolean> | boolean
     set_pip?: (enabled: boolean) => Promise<boolean> | boolean
   }
 }
@@ -269,6 +274,31 @@ export function openNativeAndroidPlayer(
   }
 }
 
+export function resumeNativeAndroidPlayer(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const bridge = (window as NativeWindow).AnimeLabAndroid
+    if (typeof bridge?.resumeNativePlayer !== 'function') return false
+    const raw = bridge.resumeNativePlayer()
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as { resumed?: unknown }
+    return Boolean(parsed?.resumed)
+  } catch {
+    return false
+  }
+}
+
+export function isNativeAndroidPlayerActive(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const bridge = (window as NativeWindow).AnimeLabAndroid
+    if (typeof bridge?.isNativePlayerActive !== 'function') return false
+    return Boolean(bridge.isNativePlayerActive())
+  } catch {
+    return false
+  }
+}
+
 export async function chooseDesktopExternalPlayer(): Promise<string | null> {
   if (typeof window === 'undefined') return null
   try {
@@ -281,21 +311,53 @@ export async function chooseDesktopExternalPlayer(): Promise<string | null> {
   }
 }
 
-export function hasDesktopNativePip(): boolean {
+export function hasDesktopPipWindow(): boolean {
   if (typeof window === 'undefined') return false
-  return typeof (window as NativeWindow).pywebview?.api?.set_pip === 'function'
+  return typeof (window as NativeWindow).pywebview?.api?.open_pip === 'function'
 }
 
-export async function setDesktopNativePip(enabled: boolean): Promise<boolean> {
+export async function openDesktopPipWindow(url: string, title?: string): Promise<boolean> {
   if (typeof window === 'undefined') return false
   try {
     const api = (window as NativeWindow).pywebview?.api
-    if (typeof api?.set_pip !== 'function') return false
-    const res = await api.set_pip(Boolean(enabled))
-    return Boolean(res)
+    if (typeof api?.open_pip !== 'function') return false
+    return Boolean(await api.open_pip(url, title || 'AnimeLab — PiP'))
   } catch {
     return false
   }
+}
+
+export async function closeDesktopPipWindow(payload?: unknown): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const api = (window as NativeWindow).pywebview?.api
+    if (typeof api?.close_pip !== 'function') return false
+    return Boolean(await api.close_pip(payload ?? null))
+  } catch {
+    return false
+  }
+}
+
+export async function restoreDesktopPipWindow(payload?: unknown): Promise<boolean> {
+  if (typeof window === 'undefined') return false
+  try {
+    const api = (window as NativeWindow).pywebview?.api
+    if (typeof api?.restore_pip !== 'function') return false
+    return Boolean(await api.restore_pip(payload ?? null))
+  } catch {
+    return false
+  }
+}
+
+export function hasDesktopNativePip(): boolean {
+  return hasDesktopPipWindow()
+}
+
+export async function setDesktopNativePip(enabled: boolean): Promise<boolean> {
+  if (!enabled) {
+    return closeDesktopPipWindow()
+  }
+  return false
 }
 
 export function readAndroidEngineState(): AndroidEngineState | null {

@@ -677,7 +677,9 @@
 
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { hasDesktopNativePip, setDesktopNativePip, triggerHaptic } from '@/utils/platform'
+import { hasDesktopPipWindow, openDesktopPipWindow, triggerHaptic } from '@/utils/platform'
+import { createDesktopPipHandoffId, saveDesktopPipHandoff } from '@/utils/desktopPip'
+import { getRouterBase } from '@/router/base'
 import { ref, reactive, watch, onMounted, onUnmounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
@@ -714,6 +716,7 @@ import {
   SUBTITLE_SCALE_STEP,
   clampSeekTime,
   clampSubtitleScalePercent,
+  computeEffectiveResumeSeconds,
   computeResponsiveSubtitleMetrics,
   findActiveSkipChapter,
   formatPlayerTime,
@@ -750,7 +753,7 @@ const isFullscreen = ref(false)
 const isPip = ref(false)
 const isBrowserPip = ref(false)
 const isDesktopPip = ref(false)
-const desktopPipBridgeReady = ref(hasDesktopNativePip())
+const desktopPipBridgeReady = ref(hasDesktopPipWindow())
 const speedBoostActive = ref(false)
 const hudMessage = ref('')
 const seekRipple = ref<{ side: 'left' | 'right'; delta: number } | null>(null)
@@ -946,11 +949,8 @@ function setSubtitleBgOpacity(opacity: number) {
 }
 
 function closePlayerCleanly() {
-  if (isDesktopPip.value) {
-    isDesktopPip.value = false
-    isPip.value = false
-    void setDesktopNativePip(false)
-  }
+  isDesktopPip.value = false
+  isPip.value = false
   playerStore.closePlayer()
 }
 
@@ -1129,24 +1129,60 @@ function stepPlaybackSpeed(direction: 1 | -1) {
 }
 
 async function togglePictureInPicture() {
-  // 1. Desktop native PiP (Linux GTK3 WebKit2GTK & Windows/macOS pywebview)
-  if (hasDesktopNativePip() || isDesktopPip.value) {
-    const next = !isDesktopPip.value
-    const applied = await setDesktopNativePip(next)
-    if (applied || !next) {
-      isDesktopPip.value = next
-      isPip.value = next
+  // 1. Desktop detached floating PiP window (Linux GTK3 WebKit2GTK & Windows/macOS pywebview)
+  // Opens a separate always-on-top player-only window so the main AnimeLab app stays full-size & usable.
+  if (hasDesktopPipWindow() && playerStore.videoUrl && playerStore.currentEpisode) {
+    const v = videoRef.value
+    const curPos = v && Number.isFinite(v.currentTime) ? v.currentTime : currentTime.value
+    const curDur = v && Number.isFinite(v.duration) && v.duration > 0 ? v.duration : duration.value
+    const wasPaused = Boolean(v?.paused)
+    if (isFullscreen.value) {
+      await toggleFullscreen()
+    }
+    const handoffId = createDesktopPipHandoffId()
+    saveDesktopPipHandoff({
+      id: handoffId,
+      createdAt: Date.now(),
+      animeTitle: playerStore.animeTitle,
+      animeUrl: playerStore.animeUrl,
+      source: playerStore.source,
+      serverType: playerStore.serverType,
+      episode: { ...playerStore.currentEpisode },
+      episodes: playerStore.episodes.map((ep) => ({ ...ep })),
+      videoUrl: playerStore.videoUrl,
+      audioStreamUrl: playerStore.audioStreamUrl,
+      isHls: playerStore.isHls,
+      isDownloaded: playerStore.isDownloaded,
+      container: playerStore.container,
+      subtitles: playerStore.subtitles.map((s) => ({ ...s })),
+      selectedSubtitle: playerStore.selectedSubtitle,
+      audioTracks: playerStore.audioTracks.map((a) => ({ ...a })),
+      selectedAudio: playerStore.selectedAudio,
+      availableQualities: { ...playerStore.availableQualities },
+      availableServers: [...playerStore.availableServers],
+      selectedQuality: playerStore.selectedQuality,
+      selectedServer: playerStore.selectedServer,
+      chapters: playerStore.chapters.map((c) => ({ ...c })),
+      sessionId: playerStore.playback?.sessionId || '',
+      positionSeconds: curPos,
+      durationSeconds: curDur,
+      playbackRate: playerStore.playbackRate,
+      volume: volume.value,
+      muted: muted.value,
+      paused: wasPaused,
+    })
+    const base = getRouterBase(window.location.pathname)
+    const pipUrl = new URL(
+      `${base}pip-player?handoff=${encodeURIComponent(handoffId)}`,
+      window.location.origin,
+    ).toString()
+    const pipTitle = `${playerStore.animeTitle} — Ép. ${playerStore.currentEpisode.number}`
+    const opened = await openDesktopPipWindow(pipUrl, pipTitle)
+    if (opened) {
+      if (v && !v.paused) v.pause()
       isTracksSheetOpen.value = false
       isShortcutsOpen.value = false
-      if (next && isFullscreen.value) {
-        void toggleFullscreen()
-      }
-      showHud(next ? tUi('ui.player_pip') : tUi('ui.player_exit_pip'))
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => measureStageBox())
-      } else {
-        measureStageBox()
-      }
+      playerStore.detachToDesktopPip()
       return
     }
   }
@@ -1658,7 +1694,17 @@ function applyResume() {
     video.duration <= 0
   )
     return
-  if (position > 0 && position < video.duration - 5) video.currentTime = position
+  const exactRestore = playerStore.exactResumeOnRestore
+  playerStore.exactResumeOnRestore = false
+  const target = exactRestore
+    ? Math.max(0, Math.min(video.duration - 0.5, position))
+    : computeEffectiveResumeSeconds(position, video.duration)
+  if (target > 0) {
+    video.currentTime = target
+  } else {
+    if (video.currentTime > 0.5) video.currentTime = 0
+    if (video.paused) video.play().catch(() => {})
+  }
   playerStore.resumePosition = null
 }
 function onMetadataLoaded() {
@@ -2043,7 +2089,7 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 function onPyWebViewReady() {
-  desktopPipBridgeReady.value = hasDesktopNativePip()
+  desktopPipBridgeReady.value = hasDesktopPipWindow()
 }
 
 watch(
@@ -2061,17 +2107,14 @@ watch(
       isTracksSheetOpen.value = false
       isShortcutsOpen.value = false
       cancelNextCountdown()
-      if (isDesktopPip.value) {
-        isDesktopPip.value = false
-        isPip.value = false
-        void setDesktopNativePip(false)
-      }
+      isDesktopPip.value = false
+      isPip.value = false
       if (stageResizeObserver) {
         stageResizeObserver.disconnect()
         stageResizeObserver = null
       }
     } else {
-      desktopPipBridgeReady.value = hasDesktopNativePip()
+      desktopPipBridgeReady.value = hasDesktopPipWindow()
       if (!playerStore.externalPlayer) {
         void playerStore.loadExternalPlayerConfig()
       }
@@ -2081,7 +2124,7 @@ watch(
 )
 
 onMounted(() => {
-  desktopPipBridgeReady.value = hasDesktopNativePip()
+  desktopPipBridgeReady.value = hasDesktopPipWindow()
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('pagehide', checkpoint)
   window.addEventListener('resize', measureStageBox)
@@ -2109,15 +2152,14 @@ onUnmounted(() => {
   if (hudTimer) clearTimeout(hudTimer)
   if (rippleTimer) clearTimeout(rippleTimer)
   if (singleTapTimer) clearTimeout(singleTapTimer)
-  if (isDesktopPip.value) {
-    isDesktopPip.value = false
-    isPip.value = false
-    void setDesktopNativePip(false)
-  }
+  isDesktopPip.value = false
+  isPip.value = false
   cancelNextCountdown()
   cancelHoldSpeedBoost()
   detachCueTrackListener()
-  checkpoint()
+  if (!playerStore.desktopPipActive) {
+    checkpoint()
+  }
   releaseVideo()
   setKeepScreenOn(false)
 })

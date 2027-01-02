@@ -126,7 +126,8 @@ test('VideoPlayerModal wires responsive VLC subtitles, controls pointer isolatio
 
   assert.match(modalSrc, /isPlayerShortcutEditableTarget/)
   assert.match(modalSrc, /togglePictureInPicture/)
-  assert.match(modalSrc, /setDesktopNativePip/)
+  assert.match(modalSrc, /openDesktopPipWindow/)
+  assert.match(modalSrc, /computeEffectiveResumeSeconds/)
   assert.match(modalSrc, /isInteractiveStageTarget/)
   assert.match(modalSrc, /stagePointerActive/)
   assert.match(modalSrc, /PlayerSubtitlesOverlay/)
@@ -147,42 +148,46 @@ test('VideoPlayerModal wires responsive VLC subtitles, controls pointer isolatio
   assert.match(subsSrc, /DejaVu Sans/)
 })
 
-test('android player mode preference defaults to native and persists web fallback', (t) => {
-  const store = new Map()
-  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v)),
-      removeItem: (k) => store.delete(k),
-    },
-  })
-  t.after(() => {
-    if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage)
-    else delete globalThis.localStorage
-  })
-
-  assert.equal(prefsMod.readAndroidPlayerMode(), 'native')
-  prefsMod.writeAndroidPlayerMode('web')
-  assert.equal(prefsMod.readAndroidPlayerMode(), 'web')
-  prefsMod.writeAndroidPlayerMode('native')
-  assert.equal(prefsMod.readAndroidPlayerMode(), 'native')
+test('computeEffectiveResumeSeconds enforces <3min no-resume and 15s start/end auto-replay rules', () => {
+  // Short videos (< 180s) never auto-resume
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(45, 90), 0)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(90, 179), 0)
+  // Videos >= 180s closed at <= 15s or within 15s of end restart from 0
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(15, 1440), 0)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(10, 1440), 0)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(1425, 1440), 0)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(1432, 1440), 0)
+  // Videos >= 180s strictly inside (15s, duration - 15s) resume normally
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(16, 1440), 16)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(600, 1440), 600)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(1424, 1440), 1424)
+  assert.equal(prefsMod.computeEffectiveResumeSeconds(90, 180), 90)
 })
 
-test('player store and App.vue wire native Android Media3 player bridge and sync event', async () => {
-  const [playerSrc, appSrc, settingsSrc] = await Promise.all([
+test('player store, App.vue and Settings enforce native Android Media3 player exclusively (no legacy WebView fallback)', async () => {
+  const [playerSrc, appSrc, settingsSrc, androidOverlaySrc, pipViewSrc] = await Promise.all([
     readFile(new URL('../src/stores/player.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/App.vue', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/ExternalPlayerSettings.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/AndroidPlayerOverlay.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/views/DesktopPipPlayerView.vue', import.meta.url), 'utf8'),
   ])
 
   assert.match(playerSrc, /openNativeAndroidPlayer/)
+  assert.match(playerSrc, /resumeNativeAndroidPlayer/)
   assert.match(playerSrc, /handleNativePlaybackSync/)
   assert.match(playerSrc, /nativePlayerActive/)
+  assert.match(playerSrc, /nativePlayerInPip/)
+  assert.match(playerSrc, /handleDesktopPipSync/)
+  assert.doesNotMatch(playerSrc, /fallback_web/)
+  assert.doesNotMatch(playerSrc, /readAndroidPlayerMode/)
   assert.match(appSrc, /animelab:native-playback-sync/)
-  assert.match(appSrc, /!playerStore\.nativePlayerActive/)
-  assert.match(settingsSrc, /data-testid="android-player-mode-select"/)
+  assert.match(appSrc, /animelab:desktop-pip-sync/)
+  assert.match(appSrc, /!isAndroidNativeApp/)
+  assert.match(appSrc, /AndroidPlayerOverlay/)
+  assert.doesNotMatch(settingsSrc, /android-player-mode-select/)
+  assert.match(androidOverlaySrc, /data-testid="android-pip-return-pill"/)
+  assert.match(pipViewSrc, /data-testid="desktop-pip-restore-btn"/)
 })
 
 test('MKV chapter helpers detect active intro/outro/recap windows and UI wires contextual skip', async () => {

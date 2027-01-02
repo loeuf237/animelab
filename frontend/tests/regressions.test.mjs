@@ -34,11 +34,15 @@ const clickOutsideStubUrl = tempModuleUrl(
   'click-outside-stub',
 )
 const platformStubUrl = tempModuleUrl(
-  'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null; export const readAndroidStartupPref=()=>null; export const writeAndroidStartupPref=()=>{};',
+  'export const platformRuntime={value:"desktop"}; export const platformOs={value:"linux"}; export const isTouchDevice={value:false}; export const isStandalonePwa={value:false}; export const isMacOs={value:false}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const syncNativeChrome=()=>{}; export const syncNativeTitle=()=>{}; export const formatShortcut=(k)=>`Ctrl + ${k}`; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null; export const resumeNativeAndroidPlayer=()=>false; export const closeDesktopPipWindow=async()=>false; export const readAndroidStartupPref=()=>null; export const writeAndroidStartupPref=()=>{};',
   'platform-stub',
 )
+const desktopPipStubUrl = tempModuleUrl(
+  'export const clearDesktopPipHandoff=()=>{}; export const readDesktopPipHandoff=()=>null;',
+  'desktop-pip-stub',
+)
 const playerPrefsStubUrl = tempModuleUrl(
-  'export const readAndroidPlayerMode=()=>"native"; export const writeAndroidPlayerMode=()=>{}; export const readPlayerUxPreferences=()=>({skipIntroSeconds:85,autoPlayNext:true,subtitleScale:"md",subtitleBgOpacity:0.75,aspectMode:"contain",showRemainingTime:false});',
+  'export const computeEffectiveResumeSeconds=(p,d)=>{if(!Number.isFinite(p)||p<=0)return 0; if(Number.isFinite(d)&&d>0&&d<180)return 0; if(p<=15)return 0; if(Number.isFinite(d)&&d>0&&d-p<=15)return 0; return p;}; export const readPlayerUxPreferences=()=>({skipIntroSeconds:85,autoPlayNext:true,subtitleScalePercent:100,subtitleFont:"vlc",subtitleBgOpacity:0,aspectMode:"contain",showRemainingTime:false}); export const writePlayerUxPreferences=()=>{};',
   'player-prefs-stub',
 )
 
@@ -67,6 +71,8 @@ async function moduleUrl(path, replacements = {}, transform = (s) => s) {
     .replaceAll('"@/utils/platform"', JSON.stringify(platformStubUrl))
     .replaceAll("'@/utils/playerPreferences'", JSON.stringify(playerPrefsStubUrl))
     .replaceAll('"@/utils/playerPreferences"', JSON.stringify(playerPrefsStubUrl))
+    .replaceAll("'@/utils/desktopPip'", JSON.stringify(desktopPipStubUrl))
+    .replaceAll('"@/utils/desktopPip"', JSON.stringify(desktopPipStubUrl))
   return tempModuleUrl(code, path.split('/').pop() || 'module')
 }
 

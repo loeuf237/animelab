@@ -67,6 +67,10 @@
     public static int btnLock;
     public static int btnBack;
     public static int titleText;
+    public static int mediaBadge;
+    public static int nextEpisodeOverlay;
+    public static int btnErrorExternal;
+    public static int btnErrorSwitchServer;
 }
 
 # The runner and the Kotlin test source also use these shared facades. Retain

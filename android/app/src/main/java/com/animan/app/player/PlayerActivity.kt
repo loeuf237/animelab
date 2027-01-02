@@ -1,13 +1,19 @@
 package com.animan.app.player
 
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -26,10 +32,12 @@ import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -40,6 +48,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -61,6 +70,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.lang.ref.WeakReference
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
@@ -77,6 +87,19 @@ class PlayerActivity : AppCompatActivity() {
         val language: String,
         val mimeType: String,
         val selected: Boolean,
+        val embedded: Boolean = false,
+        val codec: String = "",
+    )
+
+    data class AudioTrackSpec(
+        val key: String,
+        val label: String,
+        val language: String,
+        val src: String,
+        val audioIndex: Int,
+        val codec: String,
+        val channels: Int,
+        val selected: Boolean,
     )
 
     data class ChapterSpec(
@@ -91,6 +114,8 @@ class PlayerActivity : AppCompatActivity() {
         val audioStreamUrl: String?,
         val isHls: Boolean,
         val isDownloaded: Boolean,
+        val container: String,
+        val serverType: String,
         val title: String,
         val episodeTitle: String,
         val episodeNumber: String,
@@ -100,6 +125,8 @@ class PlayerActivity : AppCompatActivity() {
         val taskId: String,
         val sessionId: String,
         val resumeSeconds: Double,
+        val durationSeconds: Double,
+        val exactResume: Boolean,
         val skipIntroSeconds: Int,
         val playbackRate: Float,
         val autoPlayNext: Boolean,
@@ -109,6 +136,14 @@ class PlayerActivity : AppCompatActivity() {
         val hasPrev: Boolean,
         val hasNext: Boolean,
         val nextEpisodeTitle: String,
+        val nextEpisodeNumber: String,
+        val canLaunchExternal: Boolean,
+        val selectedServer: String,
+        val availableServers: List<String>,
+        val selectedQuality: String,
+        val availableQualities: LinkedHashMap<String, String>,
+        val selectedAudio: String,
+        val audioTracks: List<AudioTrackSpec>,
         val headers: Map<String, String>,
         val subtitles: List<SubtitleSpec>,
         val chapters: List<ChapterSpec>,
@@ -116,6 +151,18 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PAYLOAD_JSON = "animelab_player_payload_json"
+        const val EXTRA_RESUME_ONLY = "animelab_player_resume_only"
+
+        const val SHORT_VIDEO_NO_RESUME_MS = 180_000L
+        const val RESUME_EDGE_RESET_MS = 15_000L
+        private const val AUTO_NEXT_COUNTDOWN_SECONDS = 5
+
+        private const val ACTION_PIP_CONTROL = "com.animan.app.player.ACTION_PIP_CONTROL"
+        private const val EXTRA_PIP_CMD = "pip_cmd"
+        private const val PIP_CMD_REWIND = 1
+        private const val PIP_CMD_TOGGLE_PLAY = 2
+        private const val PIP_CMD_FORWARD = 3
+
         private const val STATE_POSITION_MS = "state_position_ms"
         private const val STATE_PLAYBACK_RATE = "state_playback_rate"
         private const val STATE_LOCKED = "state_locked"
@@ -123,20 +170,63 @@ class PlayerActivity : AppCompatActivity() {
         private const val STATE_SHOW_REMAINING = "state_show_remaining"
         private const val STATE_SUBTITLE_SCALE = "state_subtitle_scale"
         private const val STATE_SUBTITLE_FONT = "state_subtitle_font"
+        private const val STATE_SUBTITLE_BG = "state_subtitle_bg"
+        private const val STATE_SKIP_INTRO_SEC = "state_skip_intro_sec"
+        private const val STATE_AUTOPLAY_NEXT = "state_autoplay_next"
+        private const val STATE_ACTIVE_URL = "state_active_url"
+        private const val STATE_SELECTED_QUALITY = "state_selected_quality"
+        private const val STATE_SELECTED_AUDIO = "state_selected_audio"
+        private const val STATE_SELECTED_SUBTITLE = "state_selected_subtitle"
 
         private val SPEED_STEPS = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-        private val SUBTITLE_SCALE_STEPS = intArrayOf(70, 85, 100, 115, 130, 150)
+        private val SKIP_INTRO_PRESETS = intArrayOf(60, 85, 90, 120)
+        private val SUBTITLE_SCALE_STEPS = intArrayOf(60, 70, 85, 100, 115, 130, 150, 180)
         private val SUBTITLE_FONTS = arrayOf("vlc", "clean", "serif")
+        private val SUBTITLE_BG_OPACITIES = floatArrayOf(0.0f, 0.5f, 0.75f)
         private val RESIZE_MODES = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
             AspectRatioFrameLayout.RESIZE_MODE_FILL,
         )
 
+        @Volatile
+        private var activeRef: WeakReference<PlayerActivity>? = null
+
+        @JvmStatic
+        fun isActive(): Boolean {
+            val inst = activeRef?.get()
+            return inst != null && !inst.isDestroyed && !inst.isFinishing
+        }
+
+        @JvmStatic
+        fun resumeIfActive(context: Context): Boolean {
+            val inst = activeRef?.get()
+            if (inst == null || inst.isDestroyed || inst.isFinishing) return false
+            val intent = Intent(context, PlayerActivity::class.java).apply {
+                putExtra(EXTRA_RESUME_ONLY, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            }
+            context.startActivity(intent)
+            return true
+        }
+
         fun createIntent(context: Context, payloadJson: String): Intent =
             Intent(context, PlayerActivity::class.java).apply {
                 putExtra(EXTRA_PAYLOAD_JSON, payloadJson)
             }
+
+        /**
+         * Shared smart-resume policy when reopening a closed video:
+         * - Videos shorter than 3 minutes (< 180s) never auto-resume (restart from 0).
+         * - Videos closed within the first 15s (<= 15s) or within 15s of the end restart from 0.
+         */
+        fun computeEffectiveResumeMs(resumeMs: Long, durationMs: Long): Long {
+            if (resumeMs <= 0L) return 0L
+            if (durationMs in 1L until SHORT_VIDEO_NO_RESUME_MS) return 0L
+            if (resumeMs <= RESUME_EDGE_RESET_MS) return 0L
+            if (durationMs > 0L && (durationMs - resumeMs) <= RESUME_EDGE_RESET_MS) return 0L
+            return resumeMs
+        }
 
         fun formatTimeMs(ms: Long): String {
             if (ms <= 0L) return "0:00"
@@ -157,6 +247,7 @@ class PlayerActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var trackSelector: DefaultTrackSelector? = null
     private var mediaSession: MediaSession? = null
+    private var mediaSourceFactory: DefaultMediaSourceFactory? = null
 
     private val uiHandler = Handler(Looper.getMainLooper())
     private var isScrubbing = false
@@ -165,15 +256,28 @@ class PlayerActivity : AppCompatActivity() {
     private var showRemainingTime = false
     private var resizeModeIndex = 0
     private var currentPlaybackRate = 1.0f
+    private var skipIntroSeconds = 85
+    private var autoPlayNext = true
     private var subtitleScalePercent = 100
     private var subtitleFont = "vlc"
     private var subtitleBgOpacity = 0.0f
     private var subtitleBottomPaddingFraction = 0.28f
+    private var activeMediaUrl = ""
+    private var selectedQuality = "HD"
+    private var selectedAudioKey = ""
+    private var selectedSubtitleUrl: String? = null
+    private var videoAspectRatio = Rational(16, 9)
+
     private var savedResumeMs = 0L
+    private var enforceFreshResumeRules = true
+    private var initialDurationChecked = false
     private var checkpointSequence = 0
     private var lastCheckpointMs = 0L
     private var exitActionDispatched = false
     private var markedWatched = false
+    private var pipReceiverRegistered = false
+    private var wasPlayingBeforeBackground = false
+    private var nextCountdownRemaining = 0
     private var checkpointJob: Job? = null
 
     // Gesture state
@@ -192,6 +296,20 @@ class PlayerActivity : AppCompatActivity() {
     private var accumulatedSeekSec = 0
     private var pendingSingleTap: Runnable? = null
     private var holdBoostRunnable: Runnable? = null
+
+    private val pipControlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_PIP_CONTROL) return
+            when (intent.getIntExtra(EXTRA_PIP_CMD, 0)) {
+                PIP_CMD_REWIND -> seekBySeconds(-10, showRipple = false)
+                PIP_CMD_TOGGLE_PLAY -> {
+                    togglePlayPause()
+                    updatePipParams()
+                }
+                PIP_CMD_FORWARD -> seekBySeconds(10, showRipple = false)
+            }
+        }
+    }
 
     private val hideControlsRunnable = Runnable {
         if (player?.isPlaying == true && !isScrubbing && !isLocked) {
@@ -212,6 +330,18 @@ class PlayerActivity : AppCompatActivity() {
         binding.seekRightBadge.visibility = View.GONE
         accumulatedSeekSec = 0
     }
+    private val nextCountdownRunnable = object : Runnable {
+        override fun run() {
+            if (nextCountdownRemaining <= 1) {
+                cancelNextCountdown()
+                finishWithAction("next", ended = true)
+                return
+            }
+            nextCountdownRemaining -= 1
+            binding.nextCountdownLabel.text = getString(R.string.player_up_next, nextCountdownRemaining)
+            uiHandler.postDelayed(this, 1_000L)
+        }
+    }
     private val progressTicker = object : Runnable {
         override fun run() {
             updateTimelineUi()
@@ -229,6 +359,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeRef = WeakReference(this)
         WindowCompat.setDecorFitsSystemWindows(window, isInMultiWindowMode)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -239,10 +370,13 @@ class PlayerActivity : AppCompatActivity() {
         val rawPayload = intent.getStringExtra(EXTRA_PAYLOAD_JSON)
         val parsed = parseLaunchConfig(rawPayload)
         if (parsed == null) {
-            finish()
+            finishAndRemoveTask()
             return
         }
         config = parsed
+
+        val isRecreated = savedInstanceState != null
+        enforceFreshResumeRules = !isRecreated && !config.exactResume
 
         if (savedInstanceState != null) {
             savedResumeMs = savedInstanceState.getLong(STATE_POSITION_MS, (config.resumeSeconds * 1000.0).toLong())
@@ -250,17 +384,20 @@ class PlayerActivity : AppCompatActivity() {
             isLocked = savedInstanceState.getBoolean(STATE_LOCKED, false)
             resizeModeIndex = savedInstanceState.getInt(STATE_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
             showRemainingTime = savedInstanceState.getBoolean(STATE_SHOW_REMAINING, false)
+            skipIntroSeconds = savedInstanceState.getInt(STATE_SKIP_INTRO_SEC, config.skipIntroSeconds).coerceIn(15, 300)
+            autoPlayNext = savedInstanceState.getBoolean(STATE_AUTOPLAY_NEXT, config.autoPlayNext)
             subtitleScalePercent = savedInstanceState.getInt(STATE_SUBTITLE_SCALE, config.subtitleScalePercent).coerceIn(60, 180)
             subtitleFont = savedInstanceState.getString(STATE_SUBTITLE_FONT, config.subtitleFont) ?: config.subtitleFont
-            subtitleBgOpacity = config.subtitleBgOpacity
+            subtitleBgOpacity = savedInstanceState.getFloat(STATE_SUBTITLE_BG, config.subtitleBgOpacity).coerceIn(0f, 1f)
+            activeMediaUrl = savedInstanceState.getString(STATE_ACTIVE_URL, config.url) ?: config.url
+            selectedQuality = savedInstanceState.getString(STATE_SELECTED_QUALITY, config.selectedQuality) ?: config.selectedQuality
+            selectedAudioKey = savedInstanceState.getString(STATE_SELECTED_AUDIO, config.selectedAudio) ?: config.selectedAudio
+            selectedSubtitleUrl = savedInstanceState.getString(STATE_SELECTED_SUBTITLE, initialSelectedSubtitleUrl(config))
         } else {
-            savedResumeMs = (config.resumeSeconds * 1000.0).toLong().coerceAtLeast(0L)
-            currentPlaybackRate = config.playbackRate.coerceIn(0.25f, 4.0f)
-            subtitleScalePercent = config.subtitleScalePercent.coerceIn(60, 180)
-            subtitleFont = config.subtitleFont
-            subtitleBgOpacity = config.subtitleBgOpacity
+            applyConfigFields(config)
         }
 
+        registerPipReceiver()
         setupSystemBars()
         setupInsets()
         setupControls()
@@ -273,9 +410,116 @@ class PlayerActivity : AppCompatActivity() {
                     showUnlockHint()
                     return
                 }
-                finishWithAction("closed")
+                if (binding.nextEpisodeOverlay.visibility == View.VISIBLE) {
+                    cancelNextCountdown()
+                    return
+                }
+                finishWithAction("closed", bringMainToFront = true)
             }
         })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        activeRef = WeakReference(this)
+
+        if (intent.getBooleanExtra(EXTRA_RESUME_ONLY, false)) {
+            restoreFromPipOrBackground()
+            return
+        }
+
+        val rawPayload = intent.getStringExtra(EXTRA_PAYLOAD_JSON)
+        val incoming = parseLaunchConfig(rawPayload) ?: run {
+            restoreFromPipOrBackground()
+            return
+        }
+
+        // If user tapped the exact same episode already loaded (e.g. while floating in PiP),
+        // bring the player cleanly back to fullscreen without dropping playback position.
+        if (sameMediaIdentity(config, incoming) && !incoming.exactResume) {
+            restoreFromPipOrBackground()
+            return
+        }
+
+        // Switching to a different episode or server/stream cleanly inside the existing PlayerActivity
+        cancelNextCountdown()
+        sendCheckpoint(final = true, ended = false)
+        releasePlayerOnly()
+
+        config = incoming
+        enforceFreshResumeRules = !incoming.exactResume
+        initialDurationChecked = false
+        exitActionDispatched = false
+        markedWatched = false
+        applyConfigFields(incoming)
+        bindConfigChrome()
+        initPlayer()
+        restoreFromPipOrBackground()
+    }
+
+    private fun sameMediaIdentity(a: PlayerLaunchConfig, b: PlayerLaunchConfig): Boolean {
+        if (a.taskId.isNotBlank() && b.taskId.isNotBlank()) return a.taskId == b.taskId
+        return a.source == b.source &&
+            a.animeUrl == b.animeUrl &&
+            a.episodeNumber == b.episodeNumber &&
+            a.version == b.version &&
+            a.url == b.url
+    }
+
+    private fun initialSelectedSubtitleUrl(cfg: PlayerLaunchConfig): String? =
+        cfg.subtitles.firstOrNull { it.selected }?.url
+
+    private fun applyConfigFields(cfg: PlayerLaunchConfig) {
+        val rawResumeMs = (cfg.resumeSeconds * 1000.0).toLong().coerceAtLeast(0L)
+        val knownDurMs = (cfg.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
+        savedResumeMs = if (enforceFreshResumeRules) {
+            computeEffectiveResumeMs(rawResumeMs, knownDurMs)
+        } else {
+            rawResumeMs
+        }
+        currentPlaybackRate = cfg.playbackRate.coerceIn(0.25f, 4.0f)
+        skipIntroSeconds = cfg.skipIntroSeconds.coerceIn(15, 300)
+        autoPlayNext = cfg.autoPlayNext
+        subtitleScalePercent = cfg.subtitleScalePercent.coerceIn(60, 180)
+        subtitleFont = cfg.subtitleFont
+        subtitleBgOpacity = cfg.subtitleBgOpacity.coerceIn(0f, 1f)
+        activeMediaUrl = cfg.url
+        selectedQuality = cfg.selectedQuality
+        selectedAudioKey = cfg.selectedAudio
+        selectedSubtitleUrl = initialSelectedSubtitleUrl(cfg)
+    }
+
+    private fun restoreFromPipOrBackground() {
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        setupSystemBars()
+        binding.playerView.onResume()
+        setControlsVisible(true)
+        updatePipParams()
+        MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson("pip_exit", ended = false))
+    }
+
+    private fun registerPipReceiver() {
+        if (pipReceiverRegistered) return
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                pipControlReceiver,
+                IntentFilter(ACTION_PIP_CONTROL),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            pipReceiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterPipReceiver() {
+        if (!pipReceiverRegistered) return
+        pipReceiverRegistered = false
+        try {
+            unregisterReceiver(pipControlReceiver)
+        } catch (_: Exception) {
+        }
     }
 
     private fun setupSystemBars() {
@@ -296,10 +540,22 @@ class PlayerActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(binding.playerRoot)
     }
 
+    override fun onStart() {
+        super.onStart()
+        activeRef = WeakReference(this)
+        binding.playerView.onResume()
+    }
+
     override fun onResume() {
         super.onResume()
+        activeRef = WeakReference(this)
+        binding.playerView.onResume()
         if (!isInPictureInPictureMode) {
             setupSystemBars()
+            if (wasPlayingBeforeBackground) {
+                wasPlayingBeforeBackground = false
+                player?.play()
+            }
         }
     }
 
@@ -341,19 +597,47 @@ class PlayerActivity : AppCompatActivity() {
         ViewCompat.requestApplyInsets(binding.playerRoot)
     }
 
-    private fun setupControls() {
+    private fun bindConfigChrome() {
         binding.titleText.text = config.title.ifBlank { getString(R.string.app_name) }
         binding.subtitleText.text = config.episodeTitle.ifBlank {
             if (config.episodeNumber.isNotBlank()) "Épisode ${config.episodeNumber}" else ""
         }
         binding.subtitleText.visibility = if (binding.subtitleText.text.isNullOrBlank()) View.GONE else View.VISIBLE
 
+        val badgeParts = mutableListOf<String>()
+        if (config.isDownloaded) {
+            badgeParts += getString(R.string.player_local_badge)
+            if (config.container.isNotBlank()) badgeParts += config.container.uppercase(Locale.US)
+        } else {
+            if (config.source.isNotBlank()) badgeParts += config.source
+            if (config.serverType.isNotBlank()) badgeParts += config.serverType
+        }
+        if (badgeParts.isNotEmpty()) {
+            binding.mediaBadge.text = badgeParts.joinToString(" · ")
+            binding.mediaBadge.visibility = View.VISIBLE
+        } else {
+            binding.mediaBadge.visibility = View.GONE
+        }
+
         binding.btnPrev.visibility = if (config.hasPrev) View.VISIBLE else View.GONE
         binding.btnNext.visibility = if (config.hasNext) View.VISIBLE else View.GONE
         val pipSupported = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         binding.btnPip.visibility = if (pipSupported) View.VISIBLE else View.GONE
 
-        binding.btnBack.setOnClickListener { finishWithAction("closed") }
+        binding.btnErrorSwitchServer.visibility =
+            if (config.availableServers.size > 1) View.VISIBLE else View.GONE
+        binding.btnErrorExternal.visibility =
+            if (config.canLaunchExternal) View.VISIBLE else View.GONE
+
+        applyResizeModeUi()
+        applySpeedUi()
+        updateSkipButtonUi()
+    }
+
+    private fun setupControls() {
+        bindConfigChrome()
+
+        binding.btnBack.setOnClickListener { finishWithAction("closed", bringMainToFront = true) }
         binding.btnLock.setOnClickListener { toggleLock() }
         binding.unlockOverlay.setOnClickListener { toggleLock() }
         binding.btnPip.setOnClickListener { enterPipModeIfPossible() }
@@ -371,8 +655,8 @@ class PlayerActivity : AppCompatActivity() {
             seekBySeconds(10, showRipple = true)
             bumpControlsTimeout()
         }
-        binding.btnPrev.setOnClickListener { finishWithAction("prev") }
-        binding.btnNext.setOnClickListener { finishWithAction("next") }
+        binding.btnPrev.setOnClickListener { finishWithAction("prev", bringMainToFront = true) }
+        binding.btnNext.setOnClickListener { finishWithAction("next", bringMainToFront = true) }
 
         binding.btnSkipIntro.setOnClickListener {
             performSkipIntro()
@@ -392,13 +676,25 @@ class PlayerActivity : AppCompatActivity() {
             bumpControlsTimeout()
         }
 
+        binding.btnNextPlayNow.setOnClickListener {
+            cancelNextCountdown()
+            finishWithAction("next", ended = true, bringMainToFront = true)
+        }
+        binding.btnNextCancel.setOnClickListener {
+            cancelNextCountdown()
+            setControlsVisible(true)
+        }
+
         binding.btnErrorRetry.setOnClickListener {
             binding.errorOverlay.visibility = View.GONE
             player?.prepare()
             player?.play()
         }
-        binding.btnErrorWebFallback.setOnClickListener {
-            finishWithAction("fallback_web")
+        binding.btnErrorSwitchServer.setOnClickListener {
+            showServerPickerDialog()
+        }
+        binding.btnErrorExternal.setOnClickListener {
+            finishWithAction("open_external", bringMainToFront = true)
         }
 
         binding.seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -427,10 +723,6 @@ class PlayerActivity : AppCompatActivity() {
                 bumpControlsTimeout()
             }
         })
-
-        applyResizeModeUi()
-        applySpeedUi()
-        updateSkipButtonUi()
 
         binding.bottomBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateSubtitleBottomPadding()
@@ -591,13 +883,70 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildSubtitleConfigurations(): List<MediaItem.SubtitleConfiguration> =
+        config.subtitles.mapNotNull { sub ->
+            val subUri = resolvePlayableUri(sub.url) ?: return@mapNotNull null
+            val isChosen = selectedSubtitleUrl != null && sub.url == selectedSubtitleUrl
+            val labelText = buildString {
+                append(sub.label.ifBlank { sub.language.uppercase(Locale.US) })
+                if (sub.embedded && sub.codec.isNotBlank()) {
+                    append(" • ")
+                    append(sub.codec.uppercase(Locale.US))
+                }
+            }
+            MediaItem.SubtitleConfiguration.Builder(subUri)
+                .setMimeType(sub.mimeType)
+                .setLanguage(sub.language.ifBlank { null })
+                .setLabel(labelText)
+                .setSelectionFlags(if (isChosen) C.SELECTION_FLAG_DEFAULT else 0)
+                .build()
+        }
+
+    private fun buildMediaItem(mediaUri: Uri): MediaItem {
+        val builder = MediaItem.Builder()
+            .setUri(mediaUri)
+            .setSubtitleConfigurations(buildSubtitleConfigurations())
+        if (config.isHls || mediaUri.toString().contains(".m3u8", ignoreCase = true)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        return builder.build()
+    }
+
+    private fun applyMediaSource(exo: ExoPlayer, rawUrl: String, seekPositionMs: Long, playImmediately: Boolean): Boolean {
+        val resolvedMediaUri = resolvePlayableUri(rawUrl) ?: return false
+        val factory = mediaSourceFactory ?: return false
+        val mainItem = buildMediaItem(resolvedMediaUri)
+        val companionAudioUri = config.audioStreamUrl?.let { resolvePlayableUri(it) }
+        if (companionAudioUri != null) {
+            val videoSource = factory.createMediaSource(mainItem)
+            val audioSource = factory.createMediaSource(MediaItem.fromUri(companionAudioUri))
+            exo.setMediaSource(MergingMediaSource(videoSource, audioSource))
+        } else {
+            exo.setMediaItem(mainItem)
+        }
+        exo.setPlaybackParameters(PlaybackParameters(currentPlaybackRate))
+        if (seekPositionMs > 1_000L) {
+            exo.seekTo(seekPositionMs)
+        } else {
+            exo.seekTo(0L)
+        }
+        exo.prepare()
+        exo.playWhenReady = playImmediately
+        return true
+    }
+
     private fun initPlayer() {
         val selector = DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setPreferredTextLanguage(Locale.getDefault().language))
+            val paramsBuilder = buildUponParameters()
+                .setPreferredTextLanguage(Locale.getDefault().language)
+            if (selectedSubtitleUrl == null && config.subtitles.isNotEmpty()) {
+                paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            }
+            setParameters(paramsBuilder)
         }
         trackSelector = selector
 
-        val resolvedMediaUri = resolvePlayableUri(config.url)
+        val resolvedMediaUri = resolvePlayableUri(activeMediaUrl)
         if (resolvedMediaUri == null) {
             showPlaybackError("Cible média non autorisée ou invalide.")
             return
@@ -623,7 +972,8 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val factory = DefaultMediaSourceFactory(dataSourceFactory)
+        mediaSourceFactory = factory
 
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -632,7 +982,7 @@ class PlayerActivity : AppCompatActivity() {
 
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(selector)
-            .setMediaSourceFactory(mediaSourceFactory)
+            .setMediaSourceFactory(factory)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -642,39 +992,20 @@ class PlayerActivity : AppCompatActivity() {
         applySubtitleAppearance()
         binding.playerView.resizeMode = RESIZE_MODES[resizeModeIndex]
 
-        val subtitleConfigs = config.subtitles.mapNotNull { sub ->
-            val subUri = resolvePlayableUri(sub.url) ?: return@mapNotNull null
-            MediaItem.SubtitleConfiguration.Builder(subUri)
-                .setMimeType(sub.mimeType)
-                .setLanguage(sub.language.ifBlank { null })
-                .setLabel(sub.label.ifBlank { sub.language.uppercase(Locale.US) })
-                .setSelectionFlags(if (sub.selected) C.SELECTION_FLAG_DEFAULT else 0)
-                .build()
-        }
-
-        val mediaItemBuilder = MediaItem.Builder()
-            .setUri(resolvedMediaUri)
-            .setSubtitleConfigurations(subtitleConfigs)
-        if (config.isHls || resolvedMediaUri.toString().contains(".m3u8", ignoreCase = true)) {
-            mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_M3U8)
-        }
-        val mainItem = mediaItemBuilder.build()
-
-        val companionAudioUri = config.audioStreamUrl?.let { resolvePlayableUri(it) }
-        if (companionAudioUri != null) {
-            val videoSource = mediaSourceFactory.createMediaSource(mainItem)
-            val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(companionAudioUri))
-            exo.setMediaSource(MergingMediaSource(videoSource, audioSource))
-        } else {
-            exo.setMediaItem(mainItem)
-        }
-
-        exo.setPlaybackParameters(PlaybackParameters(currentPlaybackRate))
-        if (savedResumeMs > 1_000L) {
-            exo.seekTo(savedResumeMs)
-        }
-
         exo.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val ratio = videoSize.width.toFloat() / videoSize.height.toFloat()
+                    // Android PiP requires aspect ratio between 1/2.39 and 2.39/1
+                    videoAspectRatio = when {
+                        ratio < 0.45f -> Rational(9, 20)
+                        ratio > 2.35f -> Rational(21, 9)
+                        else -> Rational(videoSize.width, videoSize.height)
+                    }
+                    updatePipParams()
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 binding.loadingSpinner.visibility =
                     if (playbackState == Player.STATE_BUFFERING) View.VISIBLE else View.GONE
@@ -682,12 +1013,24 @@ class PlayerActivity : AppCompatActivity() {
                 updateTimelineUi()
                 if (playbackState == Player.STATE_READY) {
                     binding.errorOverlay.visibility = View.GONE
+                    val durMs = exo.duration
+                    if (enforceFreshResumeRules && !initialDurationChecked && durMs > 0L) {
+                        initialDurationChecked = true
+                        val effectiveMs = computeEffectiveResumeMs(savedResumeMs, durMs)
+                        if (effectiveMs == 0L && exo.currentPosition > 1_500L) {
+                            savedResumeMs = 0L
+                            exo.seekTo(0L)
+                            exo.playWhenReady = true
+                        }
+                    }
                     updatePipParams()
                 } else if (playbackState == Player.STATE_ENDED) {
                     markedWatched = true
                     sendCheckpoint(final = true, ended = true)
-                    if (config.autoPlayNext && config.hasNext) {
-                        finishWithAction("next", ended = true)
+                    if (autoPlayNext && config.hasNext && !isInPictureInPictureMode) {
+                        startNextCountdown()
+                    } else if (autoPlayNext && config.hasNext && isInPictureInPictureMode) {
+                        finishWithAction("next", ended = true, bringMainToFront = false)
                     } else {
                         setControlsVisible(true)
                     }
@@ -698,6 +1041,7 @@ class PlayerActivity : AppCompatActivity() {
                 updatePlayPauseIcon()
                 updatePipParams()
                 if (isPlaying) {
+                    cancelNextCountdown()
                     bumpControlsTimeout()
                 } else {
                     uiHandler.removeCallbacks(hideControlsRunnable)
@@ -714,11 +1058,21 @@ class PlayerActivity : AppCompatActivity() {
             .setId("animelab_player_${SystemClock.elapsedRealtime()}")
             .build()
 
-        exo.prepare()
-        exo.playWhenReady = true
+        applyMediaSource(exo, activeMediaUrl, savedResumeMs, playImmediately = true)
         lastCheckpointMs = SystemClock.elapsedRealtime()
+        uiHandler.removeCallbacks(progressTicker)
         uiHandler.post(progressTicker)
         bumpControlsTimeout()
+    }
+
+    private fun releasePlayerOnly() {
+        uiHandler.removeCallbacks(progressTicker)
+        uiHandler.removeCallbacks(hideControlsRunnable)
+        mediaSession?.release()
+        mediaSession = null
+        binding.playerView.player = null
+        player?.release()
+        player = null
     }
 
     private fun resolvePlayableUri(raw: String?): Uri? {
@@ -754,6 +1108,7 @@ class PlayerActivity : AppCompatActivity() {
         if (p.isPlaying) {
             p.pause()
         } else {
+            cancelNextCountdown()
             if (p.playbackState == Player.STATE_ENDED) {
                 p.seekTo(0L)
             }
@@ -767,6 +1122,32 @@ class PlayerActivity : AppCompatActivity() {
         binding.btnPlayPause.setImageResource(
             if (playing) R.drawable.ic_player_pause else R.drawable.ic_player_play,
         )
+    }
+
+    private fun startNextCountdown() {
+        cancelNextCountdown()
+        if (!autoPlayNext || !config.hasNext) return
+        nextCountdownRemaining = AUTO_NEXT_COUNTDOWN_SECONDS
+        binding.nextCountdownLabel.text = getString(R.string.player_up_next, nextCountdownRemaining)
+        val nextLabel = buildString {
+            if (config.nextEpisodeNumber.isNotBlank()) {
+                append("Épisode ${config.nextEpisodeNumber}")
+                if (config.nextEpisodeTitle.isNotBlank()) append(" — ")
+            }
+            if (config.nextEpisodeTitle.isNotBlank()) append(config.nextEpisodeTitle)
+        }.ifBlank { getString(R.string.player_next_episode) }
+        binding.nextEpisodeTitleText.text = nextLabel
+        binding.nextEpisodeOverlay.visibility = View.VISIBLE
+        setControlsVisible(true)
+        uiHandler.postDelayed(nextCountdownRunnable, 1_000L)
+    }
+
+    private fun cancelNextCountdown() {
+        uiHandler.removeCallbacks(nextCountdownRunnable)
+        nextCountdownRemaining = 0
+        if (::binding.isInitialized) {
+            binding.nextEpisodeOverlay.visibility = View.GONE
+        }
     }
 
     private fun seekBySeconds(deltaSeconds: Int, showRipple: Boolean) {
@@ -797,7 +1178,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun activeChapterAt(positionMs: Long): ChapterSpec? =
         config.chapters.firstOrNull { chapter ->
-            (chapter.kind == "intro" || chapter.kind == "outro") &&
+            (chapter.kind == "intro" || chapter.kind == "outro" || chapter.kind == "recap") &&
                 positionMs >= chapter.startMs &&
                 positionMs < chapter.endMs - 1_000L
         }
@@ -810,12 +1191,15 @@ class PlayerActivity : AppCompatActivity() {
             val dur = p.duration.takeIf { it > 0L } ?: chapter.endMs
             p.seekTo(chapter.endMs.coerceAtMost(dur))
             showHud(
-                if (chapter.kind == "outro") getString(R.string.player_skip_chapter_outro)
-                else getString(R.string.player_skip_chapter_intro),
+                when (chapter.kind) {
+                    "outro" -> getString(R.string.player_skip_chapter_outro)
+                    "recap" -> getString(R.string.player_skip_chapter_recap)
+                    else -> getString(R.string.player_skip_chapter_intro)
+                },
             )
             updateTimelineUi()
         } else {
-            seekBySeconds(config.skipIntroSeconds, showRipple = false)
+            seekBySeconds(skipIntroSeconds, showRipple = false)
         }
     }
 
@@ -825,7 +1209,8 @@ class PlayerActivity : AppCompatActivity() {
         binding.btnSkipIntro.text = when (chapter?.kind) {
             "intro" -> getString(R.string.player_skip_chapter_intro)
             "outro" -> getString(R.string.player_skip_chapter_outro)
-            else -> "+${config.skipIntroSeconds}s"
+            "recap" -> getString(R.string.player_skip_chapter_recap)
+            else -> "+${skipIntroSeconds}s"
         }
     }
 
@@ -834,6 +1219,7 @@ class PlayerActivity : AppCompatActivity() {
         currentPlaybackRate = SPEED_STEPS[(idx + 1) % SPEED_STEPS.size]
         player?.setPlaybackParameters(PlaybackParameters(currentPlaybackRate))
         applySpeedUi()
+        dispatchLiveSync()
         showHud("${formatRate(currentPlaybackRate)}×")
     }
 
@@ -961,6 +1347,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun showPlaybackError(message: String) {
         binding.loadingSpinner.visibility = View.GONE
         binding.errorMessage.text = message
+        binding.btnErrorSwitchServer.visibility =
+            if (config.availableServers.size > 1) View.VISIBLE else View.GONE
+        binding.btnErrorExternal.visibility =
+            if (config.canLaunchExternal) View.VISIBLE else View.GONE
         binding.errorOverlay.visibility = View.VISIBLE
     }
 
@@ -993,17 +1383,22 @@ class PlayerActivity : AppCompatActivity() {
         val items = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
 
-        // Audio tracks
+        // 1. Audio tracks (backend-probed local MKV multi-audio OR ExoPlayer in-band audio)
+        val hasLocalAudioUrls = config.isDownloaded && config.audioTracks.size > 1 && config.audioTracks.any { it.src.isNotBlank() }
         val audioGroups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        if (audioGroups.isNotEmpty()) {
+        if (hasLocalAudioUrls) {
+            items += "${getString(R.string.player_audio_tracks)} (${config.audioTracks.size})"
+            actions += { showLocalAudioPickerDialog() }
+        } else if (audioGroups.isNotEmpty()) {
             items += "${getString(R.string.player_audio_tracks)} (${audioGroups.size})"
             actions += { showTrackPickerDialog(C.TRACK_TYPE_AUDIO, getString(R.string.player_audio_tracks), allowOff = false) }
         }
 
-        // Subtitles
+        // 2. Subtitles & full styling (size, font, background opacity)
         val textGroups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-        if (textGroups.isNotEmpty()) {
-            items += "${getString(R.string.player_subtitles)} (${textGroups.size})"
+        if (textGroups.isNotEmpty() || config.subtitles.isNotEmpty()) {
+            val count = maxOf(textGroups.size, config.subtitles.size)
+            items += "${getString(R.string.player_subtitles)} ($count)"
             actions += { showTrackPickerDialog(C.TRACK_TYPE_TEXT, getString(R.string.player_subtitles), allowOff = true) }
 
             items += "${getString(R.string.player_subtitle_size)}: $subtitleScalePercent%"
@@ -1016,24 +1411,173 @@ class PlayerActivity : AppCompatActivity() {
             }
             items += "${getString(R.string.player_subtitle_style)}: $fontLabel"
             actions += { showSubtitleFontPickerDialog() }
+
+            items += "${getString(R.string.player_subtitle_bg)}: ${(subtitleBgOpacity * 100f).roundToInt()}%"
+            actions += { showSubtitleBgPickerDialog() }
         }
 
-        // Speed
+        // 3. Playback Speed
         items += "${getString(R.string.player_playback_speed)}: ${formatRate(currentPlaybackRate)}×"
         actions += { showSpeedPickerDialog() }
 
-        // Web player fallback
-        items += getString(R.string.player_open_web_fallback)
-        actions += { finishWithAction("fallback_web") }
+        // 4. Skip Intro step preset (+60s/+85s/+90s/+120s)
+        items += "${getString(R.string.player_skip_step)}: +${skipIntroSeconds}s"
+        actions += { showSkipStepPickerDialog() }
 
-        // External player
+        // 5. Auto-Play Next toggle
+        items += "${getString(R.string.player_autoplay_next)}: ${getString(if (autoPlayNext) R.string.player_on else R.string.player_off)}"
+        actions += {
+            autoPlayNext = !autoPlayNext
+            dispatchLiveSync()
+            showHud("${getString(R.string.player_autoplay_next)}: ${getString(if (autoPlayNext) R.string.player_on else R.string.player_off)}")
+        }
+
+        // 6. MKV Chapters picker
+        if (config.chapters.isNotEmpty()) {
+            items += "${getString(R.string.player_chapters)} (${config.chapters.size})"
+            actions += { showChaptersPickerDialog() }
+        }
+
+        // 7. Streaming Quality picker (in-place switch)
+        if (config.availableQualities.size > 1) {
+            items += "${getString(R.string.player_quality)}: $selectedQuality"
+            actions += { showQualityPickerDialog() }
+        }
+
+        // 8. Streaming Server picker
+        if (config.availableServers.size > 1) {
+            items += "${getString(R.string.player_server)}: ${config.selectedServer}"
+            actions += { showServerPickerDialog() }
+        }
+
+        // 9. External Player handoff
         items += getString(R.string.player_open_external)
-        actions += { finishWithAction("open_external") }
+        actions += { finishWithAction("open_external", bringMainToFront = true) }
 
         AlertDialog.Builder(this)
             .setTitle(R.string.player_tracks)
             .setItems(items.toTypedArray()) { _, which ->
                 actions.getOrNull(which)?.invoke()
+            }
+            .show()
+    }
+
+    private fun showLocalAudioPickerDialog() {
+        val tracks = config.audioTracks
+        if (tracks.isEmpty()) return
+        val labels = tracks.map { track ->
+            buildString {
+                append(track.label.ifBlank { track.language.uppercase(Locale.US) })
+                if (track.codec.isNotBlank()) {
+                    append(" · ")
+                    append(track.codec.uppercase(Locale.US))
+                    if (track.channels > 0) {
+                        append(if (track.channels == 6) " 5.1" else " ${track.channels}.0")
+                    }
+                }
+            }
+        }.toTypedArray()
+        val checked = tracks.indexOfFirst { it.key == selectedAudioKey || (selectedAudioKey.isBlank() && it.selected) }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_audio_tracks)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                val chosen = tracks.getOrNull(which)
+                if (chosen != null && chosen.src.isNotBlank() && chosen.src != activeMediaUrl) {
+                    val p = player
+                    val pos = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    val wasPlaying = p?.isPlaying == true
+                    selectedAudioKey = chosen.key
+                    activeMediaUrl = chosen.src
+                    savedResumeMs = pos
+                    enforceFreshResumeRules = false
+                    if (p != null) {
+                        applyMediaSource(p, activeMediaUrl, pos, playImmediately = wasPlaying)
+                    }
+                    dispatchLiveSync()
+                    showHud(labels[which])
+                }
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun showQualityPickerDialog() {
+        val entries = config.availableQualities.entries.toList()
+        if (entries.isEmpty()) return
+        val labels = entries.map { it.key }.toTypedArray()
+        val checked = entries.indexOfFirst { it.key == selectedQuality }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_quality)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                val chosen = entries.getOrNull(which)
+                if (chosen != null && chosen.value.isNotBlank()) {
+                    val p = player
+                    val pos = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    val wasPlaying = p?.isPlaying == true
+                    selectedQuality = chosen.key
+                    activeMediaUrl = chosen.value
+                    savedResumeMs = pos
+                    enforceFreshResumeRules = false
+                    if (p != null) {
+                        applyMediaSource(p, activeMediaUrl, pos, playImmediately = wasPlaying)
+                    }
+                    dispatchLiveSync()
+                    showHud("${getString(R.string.player_quality)}: ${chosen.key}")
+                }
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun showServerPickerDialog() {
+        val servers = config.availableServers
+        if (servers.isEmpty()) return
+        val checked = servers.indexOfFirst { it == config.selectedServer }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_server)
+            .setSingleChoiceItems(servers.toTypedArray(), checked) { dialog, which ->
+                val chosen = servers.getOrNull(which)
+                dialog.dismiss()
+                if (!chosen.isNullOrBlank() && chosen != config.selectedServer) {
+                    finishWithAction("change_server", extraServer = chosen, bringMainToFront = true)
+                }
+            }
+            .show()
+    }
+
+    private fun showChaptersPickerDialog() {
+        val chapters = config.chapters
+        if (chapters.isEmpty()) return
+        val pos = player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val labels = chapters.map { ch ->
+            "${formatTimeMs(ch.startMs)} · ${ch.title.ifBlank { ch.kind.ifBlank { "Chapter" } }}"
+        }.toTypedArray()
+        val checked = chapters.indexOfFirst { pos >= it.startMs && pos < it.endMs }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_chapters)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                val ch = chapters.getOrNull(which)
+                if (ch != null) {
+                    player?.seekTo(ch.startMs)
+                    updateTimelineUi()
+                    showHud(ch.title.ifBlank { formatTimeMs(ch.startMs) })
+                }
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun showSkipStepPickerDialog() {
+        val labels = SKIP_INTRO_PRESETS.map { "+${it}s" }.toTypedArray()
+        val checked = SKIP_INTRO_PRESETS.indexOfFirst { it == skipIntroSeconds }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_skip_step)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                skipIntroSeconds = SKIP_INTRO_PRESETS[which]
+                updateSkipButtonUi()
+                dispatchLiveSync()
+                showHud("+${skipIntroSeconds}s")
+                dialog.dismiss()
             }
             .show()
     }
@@ -1057,13 +1601,19 @@ class PlayerActivity : AppCompatActivity() {
             for (i in 0 until group.length) {
                 if (!group.isTrackSupported(i)) continue
                 val fmt = group.getTrackFormat(i)
-                val label = fmt.label?.takeIf { it.isNotBlank() }
+                val base = fmt.label?.takeIf { it.isNotBlank() }
                     ?: fmt.language?.takeIf { it.isNotBlank() }?.uppercase(Locale.US)
                     ?: "#${labels.size + 1}"
+                val meta = if (trackType == C.TRACK_TYPE_AUDIO && fmt.channelCount > 0) {
+                    val ch = if (fmt.channelCount == 6) "5.1" else "${fmt.channelCount}.0"
+                    "$base ($ch)"
+                } else {
+                    base
+                }
                 if (group.isTrackSelected(i)) {
                     checked = labels.size
                 }
-                labels += label
+                labels += meta
                 overrides += (group to i)
             }
         }
@@ -1075,11 +1625,17 @@ class PlayerActivity : AppCompatActivity() {
                 val builder = selector.buildUponParameters()
                 if (choice == null) {
                     builder.setTrackTypeDisabled(trackType, true)
+                    if (trackType == C.TRACK_TYPE_TEXT) selectedSubtitleUrl = null
                 } else {
                     builder.setTrackTypeDisabled(trackType, false)
                     builder.setOverrideForType(TrackSelectionOverride(choice.first.mediaTrackGroup, choice.second))
+                    if (trackType == C.TRACK_TYPE_TEXT) {
+                        val subIdx = (which - (if (allowOff) 1 else 0)).coerceAtLeast(0)
+                        selectedSubtitleUrl = config.subtitles.getOrNull(subIdx)?.url ?: selectedSubtitleUrl
+                    }
                 }
                 selector.setParameters(builder)
+                dispatchLiveSync()
                 dialog.dismiss()
             }
             .show()
@@ -1094,6 +1650,7 @@ class PlayerActivity : AppCompatActivity() {
                 currentPlaybackRate = SPEED_STEPS[which]
                 player?.setPlaybackParameters(PlaybackParameters(currentPlaybackRate))
                 applySpeedUi()
+                dispatchLiveSync()
                 dialog.dismiss()
             }
             .show()
@@ -1108,6 +1665,7 @@ class PlayerActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 subtitleScalePercent = SUBTITLE_SCALE_STEPS[which]
                 applySubtitleAppearance()
+                dispatchLiveSync()
                 showHud("${getString(R.string.player_subtitle_size)}: $subtitleScalePercent%")
                 dialog.dismiss()
             }
@@ -1126,25 +1684,88 @@ class PlayerActivity : AppCompatActivity() {
             .setSingleChoiceItems(labels, checked) { dialog, which ->
                 subtitleFont = SUBTITLE_FONTS[which]
                 applySubtitleAppearance()
+                dispatchLiveSync()
                 showHud(labels[which])
                 dialog.dismiss()
             }
             .show()
     }
 
+    private fun showSubtitleBgPickerDialog() {
+        val labels = SUBTITLE_BG_OPACITIES.map { "${(it * 100f).roundToInt()}%" }.toTypedArray()
+        val checked = SUBTITLE_BG_OPACITIES.indexOfFirst { abs(it - subtitleBgOpacity) < 0.05f }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.player_subtitle_bg)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                subtitleBgOpacity = SUBTITLE_BG_OPACITIES[which]
+                applySubtitleAppearance()
+                dispatchLiveSync()
+                showHud("${getString(R.string.player_subtitle_bg)}: ${labels[which]}")
+                dialog.dismiss()
+            }
+            .show()
+    }
+
+    private fun buildPipActions(): List<RemoteAction> {
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val rewindIntent = PendingIntent.getBroadcast(
+            this,
+            PIP_CMD_REWIND,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_PIP_CMD, PIP_CMD_REWIND),
+            flags,
+        )
+        val toggleIntent = PendingIntent.getBroadcast(
+            this,
+            PIP_CMD_TOGGLE_PLAY,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_PIP_CMD, PIP_CMD_TOGGLE_PLAY),
+            flags,
+        )
+        val forwardIntent = PendingIntent.getBroadcast(
+            this,
+            PIP_CMD_FORWARD,
+            Intent(ACTION_PIP_CONTROL).setPackage(packageName).putExtra(EXTRA_PIP_CMD, PIP_CMD_FORWARD),
+            flags,
+        )
+        val isPlayingNow = player?.isPlaying == true
+        val playPauseIcon = Icon.createWithResource(
+            this,
+            if (isPlayingNow) R.drawable.ic_player_pause else R.drawable.ic_player_play,
+        )
+        val playPauseLabel = getString(if (isPlayingNow) R.string.player_pip_pause else R.string.player_pip_play)
+        return listOf(
+            RemoteAction(
+                Icon.createWithResource(this, R.drawable.ic_player_rewind),
+                getString(R.string.player_pip_rewind),
+                getString(R.string.player_pip_rewind),
+                rewindIntent,
+            ),
+            RemoteAction(playPauseIcon, playPauseLabel, playPauseLabel, toggleIntent),
+            RemoteAction(
+                Icon.createWithResource(this, R.drawable.ic_player_forward),
+                getString(R.string.player_pip_forward),
+                getString(R.string.player_pip_forward),
+                forwardIntent,
+            ),
+        )
+    }
+
     private fun buildPipParams(): PictureInPictureParams {
         val builder = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(16, 9))
+            .setAspectRatio(videoAspectRatio)
+            .setActions(buildPipActions())
+        val rect = Rect()
+        if (::binding.isInitialized && binding.playerView.getGlobalVisibleRect(rect) && !rect.isEmpty) {
+            builder.setSourceRectHint(rect)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setAutoEnterEnabled(player?.isPlaying == true)
+            builder.setSeamlessResizeEnabled(true)
         }
         return builder.build()
     }
 
     private fun updatePipParams() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        ) {
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             try {
                 setPictureInPictureParams(buildPipParams())
             } catch (_: Exception) {
@@ -1154,6 +1775,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun enterPipModeIfPossible() {
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        cancelNextCountdown()
         try {
             enterPictureInPictureMode(buildPipParams())
         } catch (_: Exception) {
@@ -1162,7 +1784,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (player?.isPlaying == true) {
+        if (player?.isPlaying == true && !isFinishing) {
             enterPipModeIfPossible()
         }
     }
@@ -1170,17 +1792,30 @@ class PlayerActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
+            cancelNextCountdown()
             binding.controlsOverlay.visibility = View.GONE
             binding.unlockOverlay.visibility = View.GONE
             binding.hudBadge.visibility = View.GONE
             updateSubtitleBottomPadding()
+            MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson("pip_enter", ended = false))
+        } else if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            // User dismissed the floating PiP window (dragged to X / closed) — clean up task completely.
+            finishWithAction("closed", ended = false, bringMainToFront = false)
         } else {
-            setupSystemBars()
-            setControlsVisible(true)
+            // User expanded PiP back to full screen!
+            restoreFromPipOrBackground()
         }
     }
 
-    private fun buildSyncPayloadJson(action: String, ended: Boolean): String {
+    private fun dispatchLiveSync() {
+        MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson("sync", ended = false))
+    }
+
+    private fun buildSyncPayloadJson(
+        action: String,
+        ended: Boolean,
+        extraServer: String? = null,
+    ): String {
         val posSec = ((player?.currentPosition ?: savedResumeMs).coerceAtLeast(0L)) / 1000.0
         val durSec = ((player?.duration ?: 0L).coerceAtLeast(0L)) / 1000.0
         val watchedNow = markedWatched || ended || (durSec > 0.0 && posSec / durSec >= 0.85)
@@ -1197,6 +1832,17 @@ class PlayerActivity : AppCompatActivity() {
             .put("ended", ended)
             .put("watched", watchedNow)
             .put("playbackRate", currentPlaybackRate.toDouble())
+            .put("quality", selectedQuality)
+            .put("selectedAudio", selectedAudioKey.ifBlank { JSONObject.NULL })
+            .put("selectedSubtitle", selectedSubtitleUrl ?: JSONObject.NULL)
+            .put("skipIntroSeconds", skipIntroSeconds)
+            .put("autoPlayNext", autoPlayNext)
+            .put("subtitleScalePercent", subtitleScalePercent)
+            .put("subtitleFont", subtitleFont)
+            .put("subtitleBgOpacity", subtitleBgOpacity.toDouble())
+            .apply {
+                if (!extraServer.isNullOrBlank()) put("server", extraServer)
+            }
             .toString()
     }
 
@@ -1217,8 +1863,9 @@ class PlayerActivity : AppCompatActivity() {
             .put(
                 "selection",
                 JSONObject()
-                    .put("quality", "HD")
-                    .put("server", "auto"),
+                    .put("quality", selectedQuality.ifBlank { "HD" })
+                    .put("server", config.selectedServer.ifBlank { "auto" })
+                    .put("audio", selectedAudioKey.ifBlank { JSONObject.NULL }),
             )
             .put("final", final)
             .put("ended", ended)
@@ -1245,13 +1892,28 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun finishWithAction(action: String, ended: Boolean = false) {
+    private fun finishWithAction(
+        action: String,
+        ended: Boolean = false,
+        extraServer: String? = null,
+        bringMainToFront: Boolean = false,
+    ) {
+        cancelNextCountdown()
         if (!exitActionDispatched) {
             exitActionDispatched = true
             sendCheckpoint(final = true, ended = ended)
-            MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson(action, ended))
+            MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson(action, ended, extraServer))
         }
-        finish()
+        if (bringMainToFront && MainActivity.hasActiveInstance()) {
+            try {
+                val mainIntent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                startActivity(mainIntent)
+            } catch (_: Exception) {
+            }
+        }
+        finishAndRemoveTask()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1261,13 +1923,21 @@ class PlayerActivity : AppCompatActivity() {
         outState.putBoolean(STATE_LOCKED, isLocked)
         outState.putInt(STATE_RESIZE_MODE, resizeModeIndex)
         outState.putBoolean(STATE_SHOW_REMAINING, showRemainingTime)
+        outState.putInt(STATE_SKIP_INTRO_SEC, skipIntroSeconds)
+        outState.putBoolean(STATE_AUTOPLAY_NEXT, autoPlayNext)
         outState.putInt(STATE_SUBTITLE_SCALE, subtitleScalePercent)
         outState.putString(STATE_SUBTITLE_FONT, subtitleFont)
+        outState.putFloat(STATE_SUBTITLE_BG, subtitleBgOpacity)
+        outState.putString(STATE_ACTIVE_URL, activeMediaUrl)
+        outState.putString(STATE_SELECTED_QUALITY, selectedQuality)
+        outState.putString(STATE_SELECTED_AUDIO, selectedAudioKey)
+        outState.putString(STATE_SELECTED_SUBTITLE, selectedSubtitleUrl)
     }
 
     override fun onPause() {
         super.onPause()
         if (!isInPictureInPictureMode) {
+            wasPlayingBeforeBackground = player?.isPlaying == true
             savedResumeMs = player?.currentPosition?.coerceAtLeast(0L) ?: savedResumeMs
             player?.pause()
             sendCheckpoint(final = false, ended = false)
@@ -1277,22 +1947,23 @@ class PlayerActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations && !exitActionDispatched && isFinishing) {
-            finishWithAction("closed")
+            finishWithAction("closed", bringMainToFront = false)
         }
     }
 
     override fun onDestroy() {
+        if (activeRef?.get() === this) {
+            activeRef = null
+        }
+        unregisterPipReceiver()
+        cancelNextCountdown()
         uiHandler.removeCallbacksAndMessages(null)
         checkpointJob?.cancel()
         if (!isChangingConfigurations && !exitActionDispatched) {
             exitActionDispatched = true
             MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson("closed", ended = false))
         }
-        mediaSession?.release()
-        mediaSession = null
-        binding.playerView.player = null
-        player?.release()
-        player = null
+        releasePlayerOnly()
         super.onDestroy()
     }
 
@@ -1303,6 +1974,11 @@ class PlayerActivity : AppCompatActivity() {
     fun isLockedForTest(): Boolean = isLocked
     fun subtitleBottomPaddingForTest(): Float = subtitleBottomPaddingFraction
     fun subtitleScalePercentForTest(): Int = subtitleScalePercent
+    fun subtitleBgOpacityForTest(): Float = subtitleBgOpacity
+    fun skipIntroSecondsForTest(): Int = skipIntroSeconds
+    fun autoPlayNextForTest(): Boolean = autoPlayNext
+    fun selectedQualityForTest(): String = selectedQuality
+    fun mediaBadgeTextForTest(): String = binding.mediaBadge.text?.toString() ?: ""
 
     private fun parseLaunchConfig(raw: String?): PlayerLaunchConfig? {
         if (raw.isNullOrBlank()) return null
@@ -1319,6 +1995,40 @@ class PlayerActivity : AppCompatActivity() {
                     val value = hdr.optString(key, "").trim()
                     if (key.isNotBlank() && value.isNotBlank()) headersMap[key] = value
                 }
+            }
+
+            val serversList = mutableListOf<String>()
+            val serversArr = json.optJSONArray("availableServers") ?: JSONArray()
+            for (i in 0 until serversArr.length()) {
+                val s = serversArr.optString(i, "").trim()
+                if (s.isNotEmpty() && s !in serversList) serversList += s
+            }
+
+            val qualitiesMap = LinkedHashMap<String, String>()
+            json.optJSONObject("availableQualities")?.let { qObj ->
+                val keys = qObj.keys()
+                while (keys.hasNext()) {
+                    val label = keys.next()
+                    val qUrl = qObj.optString(label, "").trim()
+                    if (label.isNotBlank() && qUrl.isNotBlank()) qualitiesMap[label] = qUrl
+                }
+            }
+
+            val audioList = mutableListOf<AudioTrackSpec>()
+            val audioArr = json.optJSONArray("audioTracks") ?: JSONArray()
+            for (i in 0 until audioArr.length()) {
+                val obj = audioArr.optJSONObject(i) ?: continue
+                val key = obj.optString("key", "").trim()
+                audioList += AudioTrackSpec(
+                    key = key,
+                    label = obj.optString("label", ""),
+                    language = obj.optString("srclang", ""),
+                    src = obj.optString("src", "").trim(),
+                    audioIndex = obj.optInt("audioIndex", -1),
+                    codec = obj.optString("codec", ""),
+                    channels = obj.optInt("channels", 0),
+                    selected = obj.optBoolean("selected", false),
+                )
             }
 
             val subsList = mutableListOf<SubtitleSpec>()
@@ -1340,6 +2050,8 @@ class PlayerActivity : AppCompatActivity() {
                     language = obj.optString("srclang", ""),
                     mimeType = mime,
                     selected = obj.optBoolean("selected", false),
+                    embedded = obj.optBoolean("embedded", false),
+                    codec = obj.optString("codec", ""),
                 )
             }
 
@@ -1363,6 +2075,8 @@ class PlayerActivity : AppCompatActivity() {
                 audioStreamUrl = json.optString("audioStreamUrl", "").trim().takeIf { it.isNotEmpty() },
                 isHls = json.optBoolean("isHls", false),
                 isDownloaded = json.optBoolean("isDownloaded", false),
+                container = json.optString("container", "").trim(),
+                serverType = json.optString("serverType", "").trim(),
                 title = json.optString("title", ""),
                 episodeTitle = json.optString("episodeTitle", ""),
                 episodeNumber = json.optString("episodeNumber", ""),
@@ -1372,6 +2086,8 @@ class PlayerActivity : AppCompatActivity() {
                 taskId = json.optString("taskId", ""),
                 sessionId = json.optString("sessionId", ""),
                 resumeSeconds = json.optDouble("resumeSeconds", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                durationSeconds = json.optDouble("durationSeconds", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                exactResume = json.optBoolean("exactResume", false),
                 skipIntroSeconds = json.optInt("skipIntroSeconds", 85).coerceIn(15, 300),
                 playbackRate = json.optDouble("playbackRate", 1.0).toFloat().takeIf { it.isFinite() } ?: 1.0f,
                 autoPlayNext = json.optBoolean("autoPlayNext", true),
@@ -1383,6 +2099,14 @@ class PlayerActivity : AppCompatActivity() {
                 hasPrev = json.optBoolean("hasPrev", false),
                 hasNext = json.optBoolean("hasNext", false),
                 nextEpisodeTitle = json.optString("nextEpisodeTitle", ""),
+                nextEpisodeNumber = json.optString("nextEpisodeNumber", ""),
+                canLaunchExternal = json.optBoolean("canLaunchExternal", true),
+                selectedServer = json.optString("selectedServer", "auto"),
+                availableServers = serversList,
+                selectedQuality = json.optString("selectedQuality", "HD"),
+                availableQualities = qualitiesMap,
+                selectedAudio = json.optString("selectedAudio", ""),
+                audioTracks = audioList,
                 headers = headersMap,
                 subtitles = subsList,
                 chapters = chaptersList,

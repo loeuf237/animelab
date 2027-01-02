@@ -11,21 +11,38 @@ import { ref, computed } from 'vue'
 import { api } from '@/api/client'
 import { episodeKey } from '@/utils/episodes'
 import {
+  closeDesktopPipWindow,
   hasNativeAndroidPlayer,
   isAndroidEngineBooting,
   openNativeAndroidPlayer,
+  resumeNativeAndroidPlayer,
   waitForAndroidEngine,
 } from '@/utils/platform'
 import {
-  readAndroidPlayerMode,
+  clearDesktopPipHandoff,
+  readDesktopPipHandoff,
+  type DesktopPipSyncDetail,
+} from '@/utils/desktopPip'
+import {
+  computeEffectiveResumeSeconds,
   readPlayerUxPreferences,
+  writePlayerUxPreferences,
   type MediaChapter,
+  type SubtitleFont,
 } from '@/utils/playerPreferences'
 import type { Episode, LocalAudioTrack, SubtitleTrack, SourceChallenge } from '@/types'
 import { useVerificationStore, challengeFromError } from './verification'
 
 export interface NativePlaybackSyncDetail {
-  action?: 'sync' | 'closed' | 'next' | 'prev' | 'fallback_web' | 'open_external'
+  action?:
+    | 'sync'
+    | 'closed'
+    | 'next'
+    | 'prev'
+    | 'open_external'
+    | 'pip_enter'
+    | 'pip_exit'
+    | 'change_server'
   sessionId?: string
   taskId?: string
   source?: string
@@ -37,6 +54,15 @@ export interface NativePlaybackSyncDetail {
   ended?: boolean
   watched?: boolean
   playbackRate?: number
+  server?: string
+  quality?: string
+  selectedSubtitle?: string | null
+  selectedAudio?: string | null
+  skipIntroSeconds?: number
+  autoPlayNext?: boolean
+  subtitleScalePercent?: number
+  subtitleFont?: SubtitleFont
+  subtitleBgOpacity?: number
 }
 
 const LOCAL_RESUME_CACHE_KEY = 'animelab_local_resume_v1'
@@ -195,7 +221,9 @@ export const usePlayerStore = defineStore('player', () => {
   const externalLaunching = ref(false)
   const pendingExternalWatch = ref<ExternalWatchPromptState | null>(null)
   const nativePlayerActive = ref(false)
-  const forceWebPlayer = ref(false)
+  const nativePlayerInPip = ref(false)
+  const desktopPipActive = ref(false)
+  const exactResumeOnRestore = ref(false)
   const canLaunchExternal = computed(() =>
     Boolean(externalPlayer.value?.available && externalPlayer.value?.configured),
   )
@@ -203,11 +231,7 @@ export const usePlayerStore = defineStore('player', () => {
     Boolean(canLaunchExternal.value && externalPlayer.value?.preferExternal),
   )
   const shouldUseNativeAndroidPlayer = computed(
-    () =>
-      !forceWebPlayer.value &&
-      !prefersExternal.value &&
-      hasNativeAndroidPlayer() &&
-      readAndroidPlayerMode() === 'native',
+    () => !prefersExternal.value && hasNativeAndroidPlayer(),
   )
   function clearVerification() {
     challenges.value = []
@@ -312,8 +336,9 @@ export const usePlayerStore = defineStore('player', () => {
     const applyOfflineResumeFallback = () => {
       if (!activeResumeKey) return false
       const cached = readLocalResumeCache()[activeResumeKey]
-      if (cached && !cached.ended && cached.positionSeconds > 0) {
-        resumePosition.value = cached.positionSeconds
+      if (cached && !cached.ended) {
+        const eff = computeEffectiveResumeSeconds(cached.positionSeconds, cached.durationSeconds)
+        resumePosition.value = eff
         return true
       }
       return false
@@ -328,13 +353,12 @@ export const usePlayerStore = defineStore('player', () => {
       const result = await api.openPlaybackSession(body, controller.signal)
       if (request !== requestVersion) return
       playback.value = result
-      const cached = activeResumeKey ? readLocalResumeCache()[activeResumeKey] : undefined
-      resumePosition.value =
-        result.positionSeconds && result.positionSeconds > 0
-          ? result.positionSeconds
-          : cached && !cached.ended && cached.positionSeconds > 0
-            ? cached.positionSeconds
-            : result.positionSeconds
+      // Backend already applies <3min and 15s edge rules; never let stale localStorage override a 0.
+      const effectiveBackendPos = computeEffectiveResumeSeconds(
+        result.positionSeconds,
+        result.durationSeconds,
+      )
+      resumePosition.value = effectiveBackendPos
       selectedQuality.value = result.selection.quality
       selectedServer.value = result.selection.server
       selectedAudio.value = result.selection.audio
@@ -378,11 +402,19 @@ export const usePlayerStore = defineStore('player', () => {
     if (!videoUrl.value || !currentEpisode.value) return false
     const ux = readPlayerUxPreferences()
     const ep = currentEpisode.value
+    const exactResume = exactResumeOnRestore.value
+    const rawResume = resumePosition.value ?? 0
+    const knownDuration = playback.value?.durationSeconds ?? 0
+    const effectiveResume = exactResume
+      ? Math.max(0, rawResume)
+      : computeEffectiveResumeSeconds(rawResume, knownDuration)
     const payload: Record<string, unknown> = {
       url: videoUrl.value,
       audioStreamUrl: audioStreamUrl.value || '',
       isHls: isHls.value,
       isDownloaded: isDownloaded.value,
+      container: container.value || '',
+      serverType: serverType.value || '',
       title: animeTitle.value,
       episodeTitle: ep.title ? `Épisode ${ep.number} - ${ep.title}` : `Épisode ${ep.number}`,
       episodeNumber: String(ep.number ?? ''),
@@ -391,7 +423,9 @@ export const usePlayerStore = defineStore('player', () => {
       animeUrl: animeUrl.value || playback.value?.animeUrl || '',
       taskId: ep.downloadTaskId != null ? String(ep.downloadTaskId) : '',
       sessionId: playback.value?.sessionId || '',
-      resumeSeconds: resumePosition.value ?? 0,
+      resumeSeconds: effectiveResume,
+      durationSeconds: knownDuration,
+      exactResume,
       skipIntroSeconds: ux.skipIntroSeconds,
       playbackRate: playbackRate.value,
       autoPlayNext: ux.autoPlayNext,
@@ -401,10 +435,29 @@ export const usePlayerStore = defineStore('player', () => {
       hasPrev: hasPrev.value,
       hasNext: hasNext.value,
       nextEpisodeTitle: nextEpisode.value?.title || '',
+      nextEpisodeNumber: nextEpisode.value?.number != null ? String(nextEpisode.value.number) : '',
+      canLaunchExternal: canLaunchExternal.value,
+      selectedServer: selectedServer.value,
+      availableServers: availableServers.value,
+      selectedQuality: selectedQuality.value,
+      availableQualities: availableQualities.value,
+      selectedAudio: selectedAudio.value || '',
+      audioTracks: audioTracks.value.map((track) => ({
+        key: playbackTrackKey(track),
+        label: track.label || track.srclang || '',
+        srclang: track.srclang || '',
+        src: track.src || '',
+        audioIndex: track.audioIndex ?? -1,
+        codec: track.codec || '',
+        channels: track.channels ?? 0,
+        selected: selectedAudio.value === playbackTrackKey(track),
+      })),
       subtitles: subtitles.value.map((sub) => ({
         src: sub.src,
         label: sub.label || sub.srclang || '',
         srclang: sub.srclang || '',
+        embedded: Boolean(sub.embedded),
+        codec: sub.codec || '',
         selected: selectedSubtitle.value === sub.src,
       })),
       chapters: chapters.value.map((ch) => ({
@@ -414,12 +467,24 @@ export const usePlayerStore = defineStore('player', () => {
         kind: ch.kind || 'chapter',
       })),
     }
+    exactResumeOnRestore.value = false
     const res = openNativeAndroidPlayer(payload)
     if (res?.launched) {
       nativePlayerActive.value = true
+      nativePlayerInPip.value = false
       return true
     }
     nativePlayerActive.value = false
+    error.value = res?.error || 'Impossible d’ouvrir le lecteur natif Android.'
+    return false
+  }
+
+  function returnToNativeAndroidPlayer(): boolean {
+    if (resumeNativeAndroidPlayer()) {
+      nativePlayerInPip.value = false
+      nativePlayerActive.value = true
+      return true
+    }
     return false
   }
 
@@ -434,34 +499,156 @@ export const usePlayerStore = defineStore('player', () => {
     if (typeof detail.playbackRate === 'number' && Number.isFinite(detail.playbackRate)) {
       setPlaybackRate(detail.playbackRate)
     }
+    if (typeof detail.quality === 'string' && detail.quality.trim()) {
+      selectedQuality.value = detail.quality.trim()
+    }
+    if (detail.selectedSubtitle !== undefined) {
+      selectedSubtitle.value = detail.selectedSubtitle || null
+    }
+    if (detail.selectedAudio !== undefined) {
+      selectedAudio.value = detail.selectedAudio || null
+    }
+    if (
+      detail.skipIntroSeconds != null ||
+      typeof detail.autoPlayNext === 'boolean' ||
+      detail.subtitleScalePercent != null ||
+      detail.subtitleFont != null ||
+      detail.subtitleBgOpacity != null
+    ) {
+      const prev = readPlayerUxPreferences()
+      writePlayerUxPreferences({
+        ...prev,
+        skipIntroSeconds:
+          typeof detail.skipIntroSeconds === 'number' && Number.isFinite(detail.skipIntroSeconds)
+            ? detail.skipIntroSeconds
+            : prev.skipIntroSeconds,
+        autoPlayNext:
+          typeof detail.autoPlayNext === 'boolean' ? detail.autoPlayNext : prev.autoPlayNext,
+        subtitleScalePercent:
+          typeof detail.subtitleScalePercent === 'number' &&
+          Number.isFinite(detail.subtitleScalePercent)
+            ? detail.subtitleScalePercent
+            : prev.subtitleScalePercent,
+        subtitleFont: detail.subtitleFont || prev.subtitleFont,
+        subtitleBgOpacity:
+          typeof detail.subtitleBgOpacity === 'number' && Number.isFinite(detail.subtitleBgOpacity)
+            ? detail.subtitleBgOpacity
+            : prev.subtitleBgOpacity,
+      })
+    }
+
     switch (detail.action) {
+      case 'pip_enter':
+        nativePlayerActive.value = true
+        nativePlayerInPip.value = true
+        break
+      case 'pip_exit':
+        nativePlayerActive.value = true
+        nativePlayerInPip.value = false
+        break
       case 'closed':
         nativePlayerActive.value = false
+        nativePlayerInPip.value = false
         closePlayer()
         break
       case 'next':
         nativePlayerActive.value = false
+        nativePlayerInPip.value = false
         void playNext()
         break
       case 'prev':
         nativePlayerActive.value = false
+        nativePlayerInPip.value = false
         void playPrev()
         break
-      case 'fallback_web':
+      case 'change_server':
         nativePlayerActive.value = false
-        forceWebPlayer.value = true
-        if (Number.isFinite(pos) && pos > 0) {
-          resumePosition.value = pos
+        nativePlayerInPip.value = false
+        if (detail.server && detail.server.trim()) {
+          exactResumeOnRestore.value = true
+          if (Number.isFinite(pos) && pos > 0) resumePosition.value = pos
+          selectedServer.value = detail.server.trim()
+          void resolveStream()
         }
         break
       case 'open_external':
         nativePlayerActive.value = false
-        void launchCurrentInExternalPlayer().catch(() => {
-          forceWebPlayer.value = true
+        nativePlayerInPip.value = false
+        void launchCurrentInExternalPlayer().catch((err) => {
+          error.value =
+            err instanceof Error ? err.message : 'Impossible d’ouvrir le lecteur externe.'
         })
         break
       default:
         break
+    }
+  }
+
+  function detachToDesktopPip() {
+    desktopPipActive.value = true
+    isOpen.value = false
+  }
+
+  function handleDesktopPipSync(detail: DesktopPipSyncDetail | null | undefined) {
+    if (!detail || typeof detail !== 'object') return
+    const pos = Number(detail.positionSeconds)
+    const dur = Number(detail.durationSeconds)
+    if (Number.isFinite(pos) && Number.isFinite(dur) && dur > 0 && pos >= 0) {
+      recordTime(pos, dur)
+    }
+    if (typeof detail.playbackRate === 'number' && Number.isFinite(detail.playbackRate)) {
+      setPlaybackRate(detail.playbackRate)
+    }
+    if (detail.selectedSubtitle !== undefined) {
+      selectedSubtitle.value = detail.selectedSubtitle || null
+    }
+    if (detail.selectedAudio !== undefined) {
+      selectedAudio.value = detail.selectedAudio || null
+    }
+    if (detail.action === 'restore') {
+      const handoff = readDesktopPipHandoff(detail.handoffId) || readDesktopPipHandoff()
+      desktopPipActive.value = false
+      clearDesktopPipHandoff(detail.handoffId)
+      if (handoff) {
+        animeTitle.value = handoff.animeTitle
+        animeUrl.value = handoff.animeUrl
+        source.value = handoff.source
+        serverType.value = handoff.serverType
+        episodes.value = handoff.episodes || []
+        currentEpisode.value = handoff.episode
+        videoUrl.value = handoff.videoUrl
+        audioStreamUrl.value = handoff.audioStreamUrl
+        isHls.value = handoff.isHls
+        isDownloaded.value = handoff.isDownloaded
+        container.value = handoff.container
+        subtitles.value = handoff.subtitles || []
+        selectedSubtitle.value =
+          detail.selectedSubtitle !== undefined ? detail.selectedSubtitle : handoff.selectedSubtitle
+        audioTracks.value = handoff.audioTracks || []
+        selectedAudio.value =
+          detail.selectedAudio !== undefined ? detail.selectedAudio : handoff.selectedAudio
+        availableQualities.value = handoff.availableQualities || {}
+        availableServers.value = handoff.availableServers || []
+        selectedQuality.value = handoff.selectedQuality || 'HD'
+        selectedServer.value = handoff.selectedServer || 'auto'
+        chapters.value = handoff.chapters || []
+      }
+      exactResumeOnRestore.value = true
+      resumePosition.value =
+        Number.isFinite(pos) && pos >= 0 ? pos : (handoff?.positionSeconds ?? 0)
+      ++mediaEpoch.value
+      isLoading.value = false
+      error.value = null
+      isOpen.value = true
+    } else if (detail.action === 'closed') {
+      desktopPipActive.value = false
+      clearDesktopPipHandoff(detail.handoffId)
+      void savePlayback(true, Boolean(detail.ended))
+      if (!isOpen.value) {
+        playback.value = null
+        resumePosition.value = null
+        clock = null
+      }
     }
   }
 
@@ -589,10 +776,15 @@ export const usePlayerStore = defineStore('player', () => {
     allEps: Episode[] = [],
   ) {
     void savePlayback(true)
+    if (desktopPipActive.value) {
+      desktopPipActive.value = false
+      void closeDesktopPipWindow()
+    }
     ++mediaEpoch.value
     clearVerification()
     nativePlayerActive.value = false
-    forceWebPlayer.value = false
+    nativePlayerInPip.value = false
+    exactResumeOnRestore.value = false
     videoUrl.value = null
     audioStreamUrl.value = null
     error.value = null
@@ -641,7 +833,9 @@ export const usePlayerStore = defineStore('player', () => {
     ++requestVersion
     isOpen.value = false
     nativePlayerActive.value = false
-    forceWebPlayer.value = false
+    nativePlayerInPip.value = false
+    desktopPipActive.value = false
+    exactResumeOnRestore.value = false
     videoUrl.value = null
     audioStreamUrl.value = null
     currentEpisode.value = null
@@ -786,6 +980,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function changeServer(srv: string) {
     void savePlayback(true)
+    exactResumeOnRestore.value = true
     resumePosition.value = clock?.positionSeconds ?? null
     selectedServer.value = srv
     await resolveStream()
@@ -793,6 +988,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   async function changeQuality(q: string) {
     void savePlayback(true)
+    exactResumeOnRestore.value = true
     resumePosition.value = clock?.positionSeconds ?? null
     selectedQuality.value = q
     if (availableQualities.value && availableQualities.value[q]) {
@@ -814,6 +1010,7 @@ export const usePlayerStore = defineStore('player', () => {
       const matched = audioTracks.value.find((track) => playbackTrackKey(track) === trackKey)
       if (matched?.src && matched.src !== videoUrl.value) {
         if (clock && Number.isFinite(clock.positionSeconds)) {
+          exactResumeOnRestore.value = true
           resumePosition.value = clock.positionSeconds
         }
         videoUrl.value = matched.src
@@ -837,10 +1034,15 @@ export const usePlayerStore = defineStore('player', () => {
     knownAnimeUrl = '',
   ) {
     void savePlayback(true)
+    if (desktopPipActive.value) {
+      desktopPipActive.value = false
+      void closeDesktopPipWindow()
+    }
     ++mediaEpoch.value
     const request = ++requestVersion
     nativePlayerActive.value = false
-    forceWebPlayer.value = false
+    nativePlayerInPip.value = false
+    exactResumeOnRestore.value = false
     animeTitle.value = title
     animeUrl.value = knownAnimeUrl
     source.value = 'local'
@@ -1074,6 +1276,9 @@ export const usePlayerStore = defineStore('player', () => {
     externalLaunching,
     pendingExternalWatch,
     nativePlayerActive,
+    nativePlayerInPip,
+    desktopPipActive,
+    exactResumeOnRestore,
     shouldUseNativeAndroidPlayer,
     canLaunchExternal,
     prefersExternal,
@@ -1083,6 +1288,9 @@ export const usePlayerStore = defineStore('player', () => {
     openPlayer,
     playLocalFile,
     closePlayer,
+    detachToDesktopPip,
+    handleDesktopPipSync,
+    returnToNativeAndroidPlayer,
     playNext,
     playPrev,
     changeServer,

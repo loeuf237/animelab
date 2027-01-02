@@ -42,6 +42,29 @@ class PlaybackState(BaseModel):
     selection: PlaybackSelection
 
 
+SHORT_VIDEO_NO_RESUME_SECONDS = 180.0
+RESUME_EDGE_RESET_SECONDS = 15.0
+
+
+def effective_resume_position(position_seconds: float, duration_seconds: float) -> float:
+    """Return the effective resume timestamp when reopening a video.
+
+    - Videos shorter than 3 minutes (< 180s) never auto-resume (always restart at 0).
+    - Videos closed within the first 15s (<= 15s) or within 15s of the end restart at 0.
+    """
+    pos = float(position_seconds or 0.0)
+    dur = float(duration_seconds or 0.0)
+    if pos <= 0.0:
+        return 0.0
+    if dur > 0.0 and dur < SHORT_VIDEO_NO_RESUME_SECONDS:
+        return 0.0
+    if pos <= RESUME_EDGE_RESET_SECONDS:
+        return 0.0
+    if dur > 0.0 and (dur - pos) <= RESUME_EDGE_RESET_SECONDS:
+        return 0.0
+    return pos
+
+
 class PlaybackService:
     def open(self, body: PlaybackOpen):
         from sqlalchemy import select
@@ -71,8 +94,7 @@ class PlaybackService:
                 db.add(row)
             row.sessionId=uuid.uuid4().hex;row.lastSequence=0
             db.flush()
-            position=row.positionSeconds
-            if position < 3 or (row.durationSeconds and position >= row.durationSeconds-5): position=0
+            position = effective_resume_position(row.positionSeconds, row.durationSeconds)
             return PlaybackState(sessionId=row.sessionId,source=source,animeUrl=url,episodeNumber=number,version=version,
                 positionSeconds=position,durationSeconds=row.durationSeconds,selection=PlaybackSelection.model_validate_json(row.selectionJson))
 

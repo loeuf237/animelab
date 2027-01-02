@@ -26,6 +26,7 @@ from animelab.services.metadata.episodes import (
     fetch_tvmaze_show_and_episodes,
     fetch_wikipedia_localized_episodes,
     is_generic_episode_title,
+    is_non_narrative_playlist,
     merge_episode_metadata_into_list,
     serialize_episode_maps,
 )
@@ -192,6 +193,12 @@ def hydrate_detail_payload_from_cache(
 
     link = get_series_link(series_url)
     if link and link.get("disabled"):
+        payload["metadataEnrichmentStatus"] = "disabled"
+        return payload
+
+    is_manual_override = bool(link and link.get("manualOverride"))
+    episodes_list = anime_dict.get("episodes") if isinstance(anime_dict.get("episodes"), list) else None
+    if not is_manual_override and is_non_narrative_playlist(anime_dict.get("title"), episodes_list):
         payload["metadataEnrichmentStatus"] = "disabled"
         return payload
 
@@ -610,6 +617,12 @@ async def enrich_series_and_episodes(
         link = get_series_link(series_url)
         if link and link.get("disabled") and not force and not candidate_override:
             return {"status": "disabled", "series": {}, "episodes": {}}
+        if (
+            not candidate_override
+            and not (link and link.get("manualOverride"))
+            and is_non_narrative_playlist(raw_title or (link.get("rawTitle") if link else ""))
+        ):
+            return {"status": "disabled", "locale": locale, "series": {}, "episodes": {}}
 
         canonical_key = link.get("canonicalKey") if link else ""
         season_num = int(link.get("seasonNumber") or 1) if link else 1

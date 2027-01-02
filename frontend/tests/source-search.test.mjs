@@ -70,10 +70,13 @@ const shared = {
   '@/api/client': apiUrl,
   '@/utils/browser': browserUrl,
   '@/utils/platform': inline(
-    'export const platformRuntime = { value: "desktop" }; export const isAndroidEngineBooting = () => false; export const waitForAndroidEngine = async () => ({ ready: true }); export const hasNativeAndroidPlayer = () => false; export const openNativeAndroidPlayer = () => null;',
+    'export const platformRuntime = { value: "desktop" }; export const isAndroidEngineBooting = () => false; export const waitForAndroidEngine = async () => ({ ready: true }); export const hasNativeAndroidPlayer = () => false; export const openNativeAndroidPlayer = () => null; export const resumeNativeAndroidPlayer = () => false; export const closeDesktopPipWindow = async () => false;',
+  ),
+  '@/utils/desktopPip': inline(
+    'export const clearDesktopPipHandoff = () => {}; export const readDesktopPipHandoff = () => null;',
   ),
   '@/utils/playerPreferences': inline(
-    'export const readAndroidPlayerMode = () => "native"; export const writeAndroidPlayerMode = () => {}; export const readPlayerUxPreferences = () => ({ skipIntroSeconds: 85, autoPlayNext: true, subtitleScale: "md", subtitleBgOpacity: 0.75, aspectMode: "contain", showRemainingTime: false });',
+    'export const computeEffectiveResumeSeconds = (p, d) => (!Number.isFinite(p) || p <= 0 || (Number.isFinite(d) && d > 0 && d < 180) || p <= 15 || (Number.isFinite(d) && d > 0 && d - p <= 15)) ? 0 : p; export const readPlayerUxPreferences = () => ({ skipIntroSeconds: 85, autoPlayNext: true, subtitleScalePercent: 100, subtitleFont: "vlc", subtitleBgOpacity: 0, aspectMode: "contain", showRemainingTime: false }); export const writePlayerUxPreferences = () => {};',
   ),
   '@/stores/notifications': notificationsUrl,
   vue: import.meta.resolve('vue'),

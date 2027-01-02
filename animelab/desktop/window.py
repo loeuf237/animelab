@@ -58,12 +58,41 @@ def _initial_theme_dark() -> bool:
         return True
 
 
+class DesktopPipBridge:
+    """JS bridge exposed exclusively inside the detached desktop PiP floating window."""
+
+    def __init__(self, parent: 'DesktopBridge') -> None:
+        self._parent = parent
+        self._window = None
+
+    def platform_info(self):
+        return {
+            'runtime': 'desktop',
+            'os': 'windows' if sys.platform == 'win32' else 'macos' if sys.platform == 'darwin' else 'linux',
+            'pipWindow': True,
+        }
+
+    def set_title(self, title: str):
+        clean = ' '.join(str(title or 'AnimeLab — PiP').split())[:120] or 'AnimeLab — PiP'
+        if self._window is not None and hasattr(self._window, 'set_title'):
+            self._window.set_title(clean)
+        return clean
+
+    def restore_pip(self, payload=None):
+        return self._parent._finish_pip_window(payload or {'action': 'restore'}, restore_main=True)
+
+    def close_pip(self, payload=None):
+        return self._parent._finish_pip_window(payload or {'action': 'closed'}, restore_main=False)
+
+
 class DesktopBridge:
     """Only the trusted local application may invoke native desktop actions."""
 
     def __init__(self, url):
         self._origin = self._get_origin(url)
         self._window = None
+        self._pip_window = None
+        self._pip_synced = False
 
     @staticmethod
     def _get_origin(url):
@@ -79,6 +108,63 @@ class DesktopBridge:
             or self._get_origin(self._window.get_current_url()) != self._origin
         ):
             raise PermissionError('Desktop native actions are available only in the local AnimeLab window')
+
+    def _dispatch_pip_sync(self, payload) -> None:
+        win = self._window
+        if win is None or not hasattr(win, 'evaluate_js'):
+            return
+        try:
+            if isinstance(payload, str) and payload.strip():
+                parsed = json.loads(payload)
+            elif isinstance(payload, dict):
+                parsed = payload
+            else:
+                parsed = {'action': 'closed'}
+        except Exception:
+            parsed = {'action': 'closed'}
+        script = (
+            "window.dispatchEvent(new CustomEvent('animelab:desktop-pip-sync', "
+            f"{{ detail: {json.dumps(parsed)} }}));"
+        )
+        try:
+            win.evaluate_js(script)
+        except Exception:
+            pass
+
+    def _bring_main_to_front(self) -> None:
+        win = self._window
+        if win is None:
+            return
+        try:
+            if hasattr(win, 'restore'):
+                win.restore()
+        except Exception:
+            pass
+        if sys.platform == 'win32':
+            try:
+                native = getattr(win, 'native', None)
+                handle = getattr(native, 'Handle', None)
+                hwnd = int(handle.ToInt64()) if hasattr(handle, 'ToInt64') else int(handle or 0)
+                if hwnd:
+                    ctypes.windll.user32.ShowWindow(hwnd, 9)
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+            except Exception:
+                pass
+
+    def _finish_pip_window(self, payload=None, *, restore_main: bool = False, notify_main: bool = True) -> bool:
+        pip_win = self._pip_window
+        if notify_main and not self._pip_synced and (pip_win is not None or payload is not None):
+            self._pip_synced = True
+            self._dispatch_pip_sync(payload if payload is not None else {'action': 'closed'})
+        if restore_main:
+            self._bring_main_to_front()
+        if pip_win is not None:
+            self._pip_window = None
+            try:
+                pip_win.destroy()
+            except Exception:
+                pass
+        return True
 
     def choose_download_directory(self):
         self._require_local_origin()
@@ -115,56 +201,82 @@ class DesktopBridge:
         _apply_native_window_theme(self._window, dark)
         return True
 
-    def set_pip(self, enabled: bool):
+    def open_pip(self, url: str, title: str = 'AnimeLab — PiP') -> bool:
+        """Open (or update) a dedicated floating always-on-top PiP window without resizing main window."""
         self._require_local_origin()
-        active = bool(enabled)
-        win = self._window
-        if win is None:
-            return False
-        if active:
-            if not getattr(self, '_pip_active', False):
-                self._pip_prev_size = (getattr(win, 'width', 1280) or 1280, getattr(win, 'height', 820) or 820)
-            self._pip_active = True
+        if self._get_origin(url) != self._origin:
+            raise PermissionError('PiP window may only open the local AnimeLab origin')
+        import webview
+
+        clean_title = ' '.join(str(title or 'AnimeLab — PiP').split())[:120] or 'AnimeLab — PiP'
+        existing = self._pip_window
+        if existing is not None:
+            self._pip_synced = False
             try:
-                win.on_top = True
+                if hasattr(existing, 'set_title'):
+                    existing.set_title(clean_title)
+                if hasattr(existing, 'load_url'):
+                    existing.load_url(str(url))
+                return True
             except Exception:
-                pass
-            if hasattr(win, 'resize'):
-                try:
-                    win.resize(480, 270)
-                except Exception:
-                    pass
+                self._finish_pip_window(notify_main=False)
+
+        pip_bridge = DesktopPipBridge(self)
+        pip_win = webview.create_window(
+            clean_title,
+            str(url),
+            width=480,
+            height=270,
+            min_size=(320, 180),
+            on_top=True,
+            background_color='#000000',
+            js_api=pip_bridge,
+        )
+        pip_bridge._window = pip_win
+        self._pip_window = pip_win
+        self._pip_synced = False
+
+        def on_pip_shown():
+            _apply_native_window_theme(pip_win, True)
             if sys.platform == 'win32':
                 try:
-                    native = getattr(win, 'native', None)
+                    native = getattr(pip_win, 'native', None)
                     handle = getattr(native, 'Handle', None)
                     hwnd = int(handle.ToInt64()) if hasattr(handle, 'ToInt64') else int(handle or 0)
                     if hwnd:
                         ctypes.windll.user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0001 | 0x0002)
                 except Exception:
                     pass
-        else:
-            self._pip_active = False
-            try:
-                win.on_top = False
-            except Exception:
-                pass
-            if sys.platform == 'win32':
-                try:
-                    native = getattr(win, 'native', None)
-                    handle = getattr(native, 'Handle', None)
-                    hwnd = int(handle.ToInt64()) if hasattr(handle, 'ToInt64') else int(handle or 0)
-                    if hwnd:
-                        ctypes.windll.user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0001 | 0x0002)
-                except Exception:
-                    pass
-            prev = getattr(self, '_pip_prev_size', None)
-            if prev and hasattr(win, 'resize'):
-                try:
-                    win.resize(int(prev[0]), int(prev[1]))
-                except Exception:
-                    pass
-        return active
+
+        def on_pip_closed():
+            if self._pip_window is pip_win:
+                self._pip_window = None
+            if not self._pip_synced:
+                self._pip_synced = True
+                self._dispatch_pip_sync({'action': 'closed'})
+
+        events = getattr(pip_win, 'events', None)
+        if events is not None:
+            if hasattr(events, 'shown'):
+                events.shown += on_pip_shown
+            if hasattr(events, 'closed'):
+                events.closed += on_pip_closed
+        return True
+
+    def close_pip(self, payload=None) -> bool:
+        self._require_local_origin()
+        return self._finish_pip_window(payload, restore_main=False, notify_main=False)
+
+    def restore_pip(self, payload=None) -> bool:
+        self._require_local_origin()
+        return self._finish_pip_window(payload or {'action': 'restore'}, restore_main=True, notify_main=True)
+
+    def set_pip(self, enabled: bool):
+        self._require_local_origin()
+        # Never shrink the main application window; PiP is handled by open_pip()/close_pip().
+        if not bool(enabled):
+            self._finish_pip_window(notify_main=False)
+        return False
 
 
 DirectoryPicker = DesktopBridge
@@ -599,6 +711,7 @@ def _open_pywebview_window(url=None, control_url=None, workdir=None, probe=False
     )
     if bridge:
         bridge._window = window
+        window.events.closed += lambda: bridge._finish_pip_window(notify_main=False)
 
     def shown():
         marker.set()

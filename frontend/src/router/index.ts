@@ -72,6 +72,12 @@ const routes = [
     meta: { titleKey: 'Paramètres', rootTab: 'more', isSubPage: true },
   },
   {
+    path: '/pip-player',
+    name: 'pip-player',
+    component: () => import('@/views/DesktopPipPlayerView.vue'),
+    meta: { titleKey: 'Image dans l’image', isStandalonePip: true },
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/library',
   },

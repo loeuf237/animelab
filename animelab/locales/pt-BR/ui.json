@@ -1138,11 +1138,7 @@
   "player_subtitle_style": "Aparência das legendas",
   "player_subtitle_bg": "Fundo",
   "player_speed_boost": "Velocidade 2×",
-  "android_integrated_player": "Player integrado do Android",
   "android_integrated_player_desc": "O player nativo Media3 usa decodificação por hardware, gestos de 120 Hz (brilho, volume, busca) e Picture-in-Picture do Android.",
-  "android_player_native_media3": "Player nativo (Media3 · 120 Hz, recomendado)",
-  "android_player_web_builtin": "Player Web (WebView)",
-  "android_player_mode_saved": "Preferência do player Android salva.",
   "player_skip_outro": "Pular encerramento",
   "player_skip_recap": "Pular resumo",
   "player_exit_pip": "Sair do Picture-in-Picture",
@@ -1188,5 +1184,6 @@
   "metadata_settings_saved": "Configurações de metadados salvas.",
   "metadata_settings_save_error": "Não foi possível salvar as configurações de metadados.",
   "metadata_identify_universal_title": "Identificar série e metadados",
-  "metadata_disable_for_series": "Desativar enriquecimento"
+  "metadata_disable_for_series": "Desativar enriquecimento",
+  "player_return_to_video": "Voltar ao vídeo"
 }

@@ -1,77 +1,84 @@
 <template>
-  <StartupFlow />
-  <div
-    v-if="startup.screen === 'app'"
-    class="app-shell"
-    :class="{ 'android-no-topbar': hideTopbarOnAndroid }"
-  >
-    <!-- Left Navigation Sidebar -->
-    <a class="skip-link" href="#main-content">{{ $t('ui.skip_to_content') }}</a>
-    <AppSidebar :inert="isPaletteOpen" />
+  <router-view v-if="isStandalonePipRoute" />
+  <template v-else>
+    <StartupFlow />
+    <div
+      v-if="startup.screen === 'app'"
+      class="app-shell"
+      :class="{ 'android-no-topbar': hideTopbarOnAndroid }"
+    >
+      <!-- Left Navigation Sidebar -->
+      <a class="skip-link" href="#main-content">{{ $t('ui.skip_to_content') }}</a>
+      <AppSidebar :inert="isPaletteOpen" />
 
-    <!-- Top Action Bar (hidden on Android top-level views; search lives in Sources) -->
-    <AppTopbar v-if="!hideTopbarOnAndroid" :inert="isPaletteOpen" @open-palette="openPalette" />
+      <!-- Top Action Bar (hidden on Android top-level views; search lives in Sources) -->
+      <AppTopbar v-if="!hideTopbarOnAndroid" :inert="isPaletteOpen" @open-palette="openPalette" />
 
-    <!-- Main Content Area -->
-    <main :inert="isPaletteOpen" id="main-content" class="main-content" tabindex="-1">
-      <div
-        v-if="startup.engineStarting"
-        class="engine-boot-banner"
-        role="status"
-        data-testid="engine-boot-banner"
-      >
-        <span class="engine-boot-dot" aria-hidden="true"></span>
-        <div class="engine-boot-copy">
-          <strong>{{ $t('ui.starting_the_engine') }}</strong>
-          <span>{{ $t('ui.the_local_engine_is_starting_in_the_background') }}</span>
+      <!-- Main Content Area -->
+      <main :inert="isPaletteOpen" id="main-content" class="main-content" tabindex="-1">
+        <div
+          v-if="startup.engineStarting"
+          class="engine-boot-banner"
+          role="status"
+          data-testid="engine-boot-banner"
+        >
+          <span class="engine-boot-dot" aria-hidden="true"></span>
+          <div class="engine-boot-copy">
+            <strong>{{ $t('ui.starting_the_engine') }}</strong>
+            <span>{{ $t('ui.the_local_engine_is_starting_in_the_background') }}</span>
+          </div>
         </div>
-      </div>
-      <div
-        v-else-if="startup.error && !startup.snapshot"
-        class="engine-boot-banner engine-boot-error"
-        role="alert"
-        data-testid="engine-boot-error"
-      >
-        <div class="engine-boot-copy">
-          <strong>{{ startup.error }}</strong>
+        <div
+          v-else-if="startup.error && !startup.snapshot"
+          class="engine-boot-banner engine-boot-error"
+          role="alert"
+          data-testid="engine-boot-error"
+        >
+          <div class="engine-boot-copy">
+            <strong>{{ startup.error }}</strong>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" @click="startup.initialize()">
+            {{ $t('ui.retry') }}
+          </button>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" @click="startup.initialize()">
-          {{ $t('ui.retry') }}
-        </button>
-      </div>
-      <router-view v-slot="{ Component }">
-        <transition name="fade" mode="out-in">
-          <KeepAlive include="HomeView,SourcesView,LibraryView,DownloadsView" :max="4">
-            <component :is="Component" @open-palette="openPalette" />
-          </KeepAlive>
-        </transition>
-      </router-view>
-    </main>
+        <router-view v-slot="{ Component }">
+          <transition name="fade" mode="out-in">
+            <KeepAlive include="HomeView,SourcesView,LibraryView,DownloadsView" :max="4">
+              <component :is="Component" @open-palette="openPalette" />
+            </KeepAlive>
+          </transition>
+        </router-view>
+      </main>
 
-    <!-- Mobile Bottom Navigation -->
-    <AppBottomNav :inert="isPaletteOpen" />
+      <!-- Mobile Bottom Navigation -->
+      <AppBottomNav :inert="isPaletteOpen" />
 
-    <!-- Universal Command Palette Modal (Ctrl + K) -->
-    <CommandPaletteModal
-      v-if="hasOpenedPalette"
-      :is-open="isPaletteOpen"
-      :initial-query="paletteQuery"
-      :initial-source="paletteSource"
-      @close="isPaletteOpen = false"
-    />
+      <!-- Universal Command Palette Modal (Ctrl + K) -->
+      <CommandPaletteModal
+        v-if="hasOpenedPalette"
+        :is-open="isPaletteOpen"
+        :initial-query="paletteQuery"
+        :initial-source="paletteSource"
+        @close="isPaletteOpen = false"
+      />
 
-    <!-- Global Video Streaming Modal -->
-    <PullToRefreshHost />
-    <LongPressRemoveDialog v-if="longPressStore.pendingRemove" />
-    <VideoPlayerModal v-if="playerStore.isOpen && !playerStore.nativePlayerActive" />
-    <ExternalWatchPrompt v-if="playerStore.pendingExternalWatch && !playerStore.isOpen" />
-    <AppNotifications />
-  </div>
+      <!-- Global Video Streaming Modal (Desktop & Web only; Android uses native Media3 PlayerActivity exclusively) -->
+      <PullToRefreshHost />
+      <LongPressRemoveDialog v-if="longPressStore.pendingRemove" />
+      <VideoPlayerModal v-if="playerStore.isOpen && !isAndroidNativeApp" />
+      <AndroidPlayerOverlay
+        v-if="isAndroidNativeApp && (playerStore.isOpen || playerStore.nativePlayerInPip)"
+      />
+      <ExternalWatchPrompt v-if="playerStore.pendingExternalWatch && !playerStore.isOpen" />
+      <AppNotifications />
+    </div>
+  </template>
 </template>
 
 <script setup lang="ts">
 import { tx } from '@/utils/locale'
-import { syncNativeTitle, platformRuntime } from '@/utils/platform'
+import { hasNativeAndroidPlayer, syncNativeTitle, platformRuntime } from '@/utils/platform'
+import { DESKTOP_PIP_CHANNEL_NAME, type DesktopPipSyncDetail } from '@/utils/desktopPip'
 import { computed, defineAsyncComponent, ref, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useSearchContext } from '@/stores/searchContext'
 import AppNotifications from '@/components/AppNotifications.vue'
@@ -98,6 +105,9 @@ const LongPressRemoveDialog = defineAsyncComponent(
   () => import('@/components/LongPressRemoveDialog.vue'),
 )
 const VideoPlayerModal = defineAsyncComponent(() => import('@/components/VideoPlayerModal.vue'))
+const AndroidPlayerOverlay = defineAsyncComponent(
+  () => import('@/components/AndroidPlayerOverlay.vue'),
+)
 const ExternalWatchPrompt = defineAsyncComponent(
   () => import('@/components/ExternalWatchPrompt.vue'),
 )
@@ -111,6 +121,9 @@ const route = useRoute()
 const router = useRouter()
 const playerStore = usePlayerStore()
 const libraryStore = useLibraryStore()
+
+const isStandalonePipRoute = computed(() => Boolean(route.meta?.isStandalonePip))
+const isAndroidNativeApp = computed(() => hasNativeAndroidPlayer())
 
 function onNativePlaybackSync(event: Event) {
   const detail = (event as CustomEvent<NativePlaybackSyncDetail>)?.detail
@@ -126,6 +139,26 @@ function onNativePlaybackSync(event: Event) {
   }
   playerStore.handleNativePlaybackSync(detail)
 }
+
+function applyDesktopPipSync(detail: DesktopPipSyncDetail | null | undefined) {
+  if (!detail || typeof detail !== 'object') return
+  if (detail.watched && detail.animeUrl && detail.episodeNumber != null) {
+    void libraryStore.markWatched(
+      detail.animeUrl,
+      detail.episodeNumber,
+      true,
+      detail.version || '',
+      detail.animeTitle || playerStore.animeTitle || '',
+    )
+  }
+  playerStore.handleDesktopPipSync(detail)
+}
+
+function onDesktopPipSyncEvent(event: Event) {
+  applyDesktopPipSync((event as CustomEvent<DesktopPipSyncDetail>)?.detail)
+}
+
+let desktopPipChannel: BroadcastChannel | null = null
 const hideTopbarOnAndroid = computed(
   () =>
     platformRuntime.value === 'android' &&
@@ -219,6 +252,7 @@ function openPalette(query?: string, source?: string) {
 watch(
   [() => route.fullPath, () => i18nStore.currentLang],
   () => {
+    if (isStandalonePipRoute.value) return
     const key = typeof route.meta?.titleKey === 'string' ? route.meta.titleKey : ''
     const title = key ? `AnimeLab — ${tx(key)}` : 'AnimeLab'
     syncNativeTitle(title)
@@ -294,15 +328,31 @@ onMounted(() => {
   // Initialize i18n
   i18nStore.init()
 
-  // Listen for desktop keyboard shortcuts & Android back gesture / native player bridge
+  // Listen for desktop keyboard shortcuts & Android/Desktop PiP bridges
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('animelab:native-playback-sync', onNativePlaybackSync)
+  window.addEventListener('animelab:desktop-pip-sync', onDesktopPipSyncEvent)
+  if (!isStandalonePipRoute.value && typeof BroadcastChannel === 'function') {
+    try {
+      desktopPipChannel = new BroadcastChannel(DESKTOP_PIP_CHANNEL_NAME)
+      desktopPipChannel.onmessage = (ev: MessageEvent<DesktopPipSyncDetail>) => {
+        applyDesktopPipSync(ev.data)
+      }
+    } catch {
+      desktopPipChannel = null
+    }
+  }
   ;(window as BackWindow).__animelabHandleBack = handleBackAction
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('animelab:native-playback-sync', onNativePlaybackSync)
+  window.removeEventListener('animelab:desktop-pip-sync', onDesktopPipSyncEvent)
+  if (desktopPipChannel) {
+    desktopPipChannel.close()
+    desktopPipChannel = null
+  }
   delete (window as BackWindow).__animelabHandleBack
   clearScheduledStartupWork()
   downloadStore.stopSSE()
