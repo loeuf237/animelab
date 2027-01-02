@@ -88,6 +88,9 @@ def build_bridge_script(expected_origin: str) -> str:
       platform_info: function () {{ return invoke('platform_info'); }},
       set_title: function (title) {{ return invoke('set_title', title); }},
       set_theme: function (theme) {{ return invoke('set_theme', theme); }},
+      open_pip: function (url, title) {{ return invoke('open_pip', url, title || 'AnimeLab — PiP'); }},
+      close_pip: function (payload) {{ return invoke('close_pip', payload || null); }},
+      restore_pip: function (payload) {{ return invoke('restore_pip', payload || null); }},
       set_pip: function (enabled) {{ return invoke('set_pip', Boolean(enabled)); }},
       choose_download_directory: function () {{ return invoke('choose_download_directory'); }},
       choose_local_folder: function () {{ return invoke('choose_local_folder'); }},
@@ -212,65 +215,221 @@ def run_window(config: dict) -> None:
         menubar.append(root_item)
         vbox.pack_start(menubar, False, False, 0)
 
-    pip_state: dict[str, object] = {'active': False}
+    pip_state: dict[str, object] = {'window': None, 'webview': None, 'closing': False, 'synced': False}
 
-    def set_pip_mode(enabled: bool) -> bool:
-        target = bool(enabled)
-        if target == bool(pip_state.get('active')):
-            return target
-        if target:
-            pip_state['size'] = win.get_size()
-            pip_state['pos'] = win.get_position()
-            pip_state['maximized'] = bool(win.is_maximized())
-            pip_state['active'] = True
-            if menubar is not None:
-                menubar.hide()
-            if pip_state['maximized']:
-                win.unmaximize()
-            pip_geom = Gdk.Geometry()
-            pip_geom.min_width = 320
-            pip_geom.min_height = 180
-            win.set_geometry_hints(None, pip_geom, Gdk.WindowHints.MIN_SIZE)
-            win.set_keep_above(True)
-            pip_w, pip_h = 480, 270
-            win.resize(pip_w, pip_h)
+    def _dispatch_pip_sync_to_main(payload_obj: object) -> None:
+        if probe:
+            return
+        try:
+            if isinstance(payload_obj, str) and payload_obj.strip():
+                parsed = json.loads(payload_obj)
+            elif isinstance(payload_obj, dict):
+                parsed = payload_obj
+            else:
+                parsed = {'action': 'closed'}
+        except Exception:
+            parsed = {'action': 'closed'}
+        script = (
+            "window.dispatchEvent(new CustomEvent('animelab:desktop-pip-sync', "
+            f"{{ detail: {json.dumps(parsed)} }}));"
+        )
+        try:
+            _eval_js(wv, script)
+        except Exception:
+            pass
+
+    def close_pip_window(payload_obj: object = None, *, restore_main: bool = False, notify_main: bool = True) -> bool:
+        pip_win = pip_state.get('window')
+        was_open = pip_win is not None
+        if notify_main and not pip_state.get('synced') and (was_open or payload_obj is not None):
+            pip_state['synced'] = True
+            _dispatch_pip_sync_to_main(payload_obj if payload_obj is not None else {'action': 'closed'})
+        if restore_main:
             try:
-                display = Gdk.Display.get_default()
-                gdk_win = win.get_window()
-                monitor = (
-                    display.get_monitor_at_window(gdk_win)
-                    if display is not None and gdk_win is not None
-                    else (display.get_primary_monitor() if display is not None else None)
-                )
-                if monitor is not None:
-                    area = monitor.get_workarea()
-                    win.move(
-                        max(area.x, area.x + area.width - pip_w - 24),
-                        max(area.y, area.y + area.height - pip_h - 24),
-                    )
+                win.present()
             except Exception:
                 pass
-        else:
-            pip_state['active'] = False
-            win.set_keep_above(False)
-            restore_geom = Gdk.Geometry()
-            restore_geom.min_width = min_width
-            restore_geom.min_height = min_height
-            win.set_geometry_hints(None, restore_geom, Gdk.WindowHints.MIN_SIZE)
-            if menubar is not None:
-                menubar.show()
-            prev_size = pip_state.get('size')
-            if isinstance(prev_size, tuple) and len(prev_size) == 2:
-                win.resize(int(prev_size[0]), int(prev_size[1]))
-            prev_pos = pip_state.get('pos')
-            if isinstance(prev_pos, tuple) and len(prev_pos) == 2:
+        if pip_win is not None and not pip_state.get('closing'):
+            pip_state['closing'] = True
+            pip_state['window'] = None
+            pip_state['webview'] = None
+            try:
+                pip_win.destroy()
+            except Exception:
+                pass
+            pip_state['closing'] = False
+        return False
+
+    def open_pip_window(target_url: str, title: str = 'AnimeLab — PiP') -> bool:
+        if expected_origin is None or expected_origin_str is None:
+            return False
+        if get_local_origin(target_url) != expected_origin:
+            raise PermissionError('PiP window may only open the local AnimeLab origin')
+        clean_title = sanitize_title(title or 'AnimeLab — PiP')
+        existing_win = pip_state.get('window')
+        existing_wv = pip_state.get('webview')
+        if existing_win is not None and existing_wv is not None:
+            pip_state['synced'] = False
+            try:
+                existing_win.set_title(clean_title)
+                existing_wv.load_uri(str(target_url))
+                existing_win.present()
+                return True
+            except Exception:
+                close_pip_window(notify_main=False)
+
+        pip_win = Gtk.Window(title=clean_title)
+        pip_w, pip_h = 480, 270
+        pip_win.set_default_size(pip_w, pip_h)
+        pip_geom = Gdk.Geometry()
+        pip_geom.min_width = 320
+        pip_geom.min_height = 180
+        pip_win.set_geometry_hints(None, pip_geom, Gdk.WindowHints.MIN_SIZE)
+        pip_win.set_keep_above(True)
+        if icon_path and Path(icon_path).is_file():
+            try:
+                pip_win.set_icon_from_file(str(icon_path))
+            except Exception:
+                pass
+
+        pip_ucm = WebKit2.UserContentManager()
+        pip_ucm.register_script_message_handler('animelabBridge')
+        pip_ucm.add_script(
+            WebKit2.UserScript(
+                build_bridge_script(expected_origin_str),
+                WebKit2.UserContentInjectedFrames.TOP_FRAME,
+                WebKit2.UserScriptInjectionTime.START,
+                None,
+                None,
+            )
+        )
+        try:
+            pip_wv = WebKit2.WebView(web_context=wv.get_context(), user_content_manager=pip_ucm)
+        except Exception:
+            pip_wv = WebKit2.WebView.new_with_user_content_manager(pip_ucm)
+
+        pip_settings = pip_wv.get_settings()
+        for prop, value in (
+            ('enable_javascript', True),
+            ('enable_mediasource', True),
+            ('enable_media_stream', True),
+            ('enable_webgl', True),
+            ('enable_developer_extras', False),
+        ):
+            setter = f'set_{prop}'
+            if hasattr(pip_settings, setter):
                 try:
-                    win.move(int(prev_pos[0]), int(prev_pos[1]))
+                    getattr(pip_settings, setter)(value)
                 except Exception:
                     pass
-            if pip_state.get('maximized'):
-                win.maximize()
-        return target
+
+        black_rgba = Gdk.RGBA()
+        if black_rgba.parse('#000000'):
+            try:
+                pip_wv.set_background_color(black_rgba)
+            except Exception:
+                pass
+
+        def resolve_pip_call(req_id: int, ok: bool, value: object) -> None:
+            script = (
+                'window.__animelabBridgeResolve && '
+                f'window.__animelabBridgeResolve({json.dumps(req_id)}, {json.dumps(ok)}, {json.dumps(value)});'
+            )
+            _eval_js(pip_wv, script)
+
+        def on_pip_bridge_message(_manager, message) -> None:
+            raw = _extract_js_message(message)
+            try:
+                payload = json.loads(raw)
+            except Exception:
+                return
+            if not isinstance(payload, dict) or 'id' not in payload:
+                return
+            req_id = payload['id']
+            if get_local_origin(pip_wv.get_uri()) != expected_origin:
+                resolve_pip_call(req_id, False, 'Origin mismatch')
+                return
+            method = payload.get('method')
+            args = payload.get('args') if isinstance(payload.get('args'), list) else []
+            try:
+                if method == 'platform_info':
+                    resolve_pip_call(req_id, True, {'runtime': 'desktop', 'os': 'linux', 'pipWindow': True})
+                elif method == 'set_title':
+                    clean = sanitize_title(args[0] if args else 'AnimeLab — PiP')
+                    pip_win.set_title(clean)
+                    resolve_pip_call(req_id, True, clean)
+                elif method == 'restore_pip':
+                    resolve_pip_call(req_id, True, True)
+                    GLib.idle_add(lambda: (close_pip_window(args[0] if args else {'action': 'restore'}, restore_main=True), False)[1])
+                elif method == 'close_pip':
+                    resolve_pip_call(req_id, True, True)
+                    GLib.idle_add(lambda: (close_pip_window(args[0] if args else {'action': 'closed'}, restore_main=False), False)[1])
+                else:
+                    resolve_pip_call(req_id, False, f'Unsupported PiP action: {method}')
+            except Exception as exc:
+                resolve_pip_call(req_id, False, str(exc))
+
+        pip_ucm.connect('script-message-received::animelabBridge', on_pip_bridge_message)
+
+        def on_pip_decide_policy(_webview, decision, decision_type):
+            if decision_type != WebKit2.PolicyDecisionType.NAVIGATION_ACTION:
+                return False
+            nav_action = decision.get_navigation_action() if hasattr(decision, 'get_navigation_action') else None
+            req = nav_action.get_request() if nav_action is not None and hasattr(nav_action, 'get_request') else None
+            uri = str(req.get_uri() or '') if req is not None else ''
+            if uri.startswith(('http://', 'https://')) and get_local_origin(uri) != expected_origin:
+                decision.ignore()
+                return True
+            return False
+
+        pip_wv.connect('decide-policy', on_pip_decide_policy)
+
+        def on_pip_load_changed(webview, event) -> None:
+            if event == WebKit2.LoadEvent.FINISHED and get_local_origin(webview.get_uri()) == expected_origin:
+                _eval_js(webview, "window.dispatchEvent(new Event('pywebviewready'))")
+
+        pip_wv.connect('load-changed', on_pip_load_changed)
+
+        def on_pip_destroy(*_args) -> None:
+            if pip_state.get('window') is pip_win:
+                pip_state['window'] = None
+                pip_state['webview'] = None
+            if not pip_state.get('synced') and not pip_state.get('closing'):
+                pip_state['synced'] = True
+                _dispatch_pip_sync_to_main({'action': 'closed'})
+
+        pip_win.connect('destroy', on_pip_destroy)
+        pip_win.add(pip_wv)
+
+        try:
+            display = Gdk.Display.get_default()
+            gdk_win = win.get_window()
+            monitor = (
+                display.get_monitor_at_window(gdk_win)
+                if display is not None and gdk_win is not None
+                else (display.get_primary_monitor() if display is not None else None)
+            )
+            if monitor is not None:
+                area = monitor.get_workarea()
+                pip_win.move(
+                    max(area.x, area.x + area.width - pip_w - 24),
+                    max(area.y, area.y + area.height - pip_h - 24),
+                )
+        except Exception:
+            pass
+
+        pip_state['window'] = pip_win
+        pip_state['webview'] = pip_wv
+        pip_state['synced'] = False
+        pip_wv.load_uri(str(target_url))
+        pip_win.show_all()
+        return True
+
+    def set_pip_mode(enabled: bool) -> bool:
+        # Never shrink the main application window; PiP uses a dedicated floating window.
+        if not bool(enabled):
+            close_pip_window(notify_main=False)
+        return False
 
     ucm = WebKit2.UserContentManager()
     wv = WebKit2.WebView.new_with_user_content_manager(ucm)
@@ -424,6 +583,17 @@ def run_window(config: dict) -> None:
                     dark = str(args[0] if args else 'dark').strip().lower() != 'light'
                     apply_theme(dark)
                     resolve_bridge_call(req_id, True, True)
+                elif method == 'open_pip':
+                    target_url = str(args[0]) if args else ''
+                    title = str(args[1]) if len(args) > 1 else 'AnimeLab — PiP'
+                    opened = open_pip_window(target_url, title)
+                    resolve_bridge_call(req_id, True, opened)
+                elif method == 'close_pip':
+                    close_pip_window(args[0] if args else None, notify_main=False)
+                    resolve_bridge_call(req_id, True, True)
+                elif method == 'restore_pip':
+                    close_pip_window(args[0] if args else {'action': 'restore'}, restore_main=True)
+                    resolve_bridge_call(req_id, True, True)
                 elif method == 'set_pip':
                     active = set_pip_mode(bool(args[0]) if args else False)
                     resolve_bridge_call(req_id, True, active)
@@ -480,6 +650,7 @@ def run_window(config: dict) -> None:
             (workdir / 'shown').touch()
 
     def quit_gtk() -> None:
+        close_pip_window(notify_main=False)
         if Gtk.main_level() > 0:
             Gtk.main_quit()
 

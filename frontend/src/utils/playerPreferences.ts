@@ -1,7 +1,27 @@
 export type SubtitleScale = 'sm' | 'md' | 'lg' | 'xl'
 export type SubtitleFont = 'vlc' | 'clean' | 'serif'
 export type AspectMode = 'contain' | 'cover'
-export type AndroidPlayerMode = 'native' | 'web'
+
+export const SHORT_VIDEO_NO_RESUME_SECONDS = 180
+export const RESUME_EDGE_RESET_SECONDS = 15
+
+/**
+ * Compute effective resume timestamp when reopening a closed video:
+ * - Videos shorter than 3 minutes (< 180s) never auto-resume (restart from 0).
+ * - Videos closed within the first 15s (<= 15s) or within 15s of the end restart from 0.
+ */
+export function computeEffectiveResumeSeconds(
+  positionSeconds: number | null | undefined,
+  durationSeconds?: number | null,
+): number {
+  const pos = Number(positionSeconds)
+  const dur = Number(durationSeconds)
+  if (!Number.isFinite(pos) || pos <= 0) return 0
+  if (Number.isFinite(dur) && dur > 0 && dur < SHORT_VIDEO_NO_RESUME_SECONDS) return 0
+  if (pos <= RESUME_EDGE_RESET_SECONDS) return 0
+  if (Number.isFinite(dur) && dur > 0 && dur - pos <= RESUME_EDGE_RESET_SECONDS) return 0
+  return pos
+}
 
 export interface PlayerUxPreferences {
   skipIntroSeconds: number
@@ -33,24 +53,6 @@ export interface ResponsiveSubtitleMetrics {
 }
 
 const PLAYER_UX_PREFS_KEY = 'animelab_player_ux_v1'
-const ANDROID_PLAYER_MODE_KEY = 'animelab_android_player_mode_v1'
-
-export function readAndroidPlayerMode(): AndroidPlayerMode {
-  try {
-    const raw = globalThis.localStorage?.getItem(ANDROID_PLAYER_MODE_KEY)
-    return raw === 'web' ? 'web' : 'native'
-  } catch {
-    return 'native'
-  }
-}
-
-export function writeAndroidPlayerMode(mode: AndroidPlayerMode): void {
-  try {
-    globalThis.localStorage?.setItem(ANDROID_PLAYER_MODE_KEY, mode === 'web' ? 'web' : 'native')
-  } catch {
-    /* ignore storage quota errors */
-  }
-}
 
 export const SKIP_INTRO_PRESETS = [60, 85, 90, 120] as const
 export const SUBTITLE_SCALES: SubtitleScale[] = ['sm', 'md', 'lg', 'xl']

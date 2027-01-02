@@ -1138,11 +1138,7 @@
   "player_subtitle_style": "字幕样式",
   "player_subtitle_bg": "背景",
   "player_speed_boost": "2倍速",
-  "android_integrated_player": "Android 内置播放器",
   "android_integrated_player_desc": "原生 Media3 播放器支持硬件解码、120 Hz 手势（亮度、音量、进度拖动）及 Android 画中画。",
-  "android_player_native_media3": "原生播放器（Media3 · 120 Hz，推荐）",
-  "android_player_web_builtin": "网页播放器（WebView）",
-  "android_player_mode_saved": "已保存 Android 播放器偏好设置。",
   "player_skip_outro": "跳过片尾",
   "player_skip_recap": "跳过前情回顾",
   "player_exit_pip": "退出画中画",
@@ -1188,5 +1184,6 @@
   "metadata_settings_saved": "元数据设置已保存。",
   "metadata_settings_save_error": "无法保存元数据设置。",
   "metadata_identify_universal_title": "识别剧集与元数据",
-  "metadata_disable_for_series": "停用自动补全"
+  "metadata_disable_for_series": "停用自动补全",
+  "player_return_to_video": "返回视频"
 }

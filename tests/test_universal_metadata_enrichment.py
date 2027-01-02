@@ -284,3 +284,54 @@ def test_universal_enrichment_free_mode_tmdb_override_and_cross_source_cache(tmp
         requested_lang="fr",
     )
     assert hydrated_disabled["metadataEnrichmentStatus"] == "disabled"
+
+
+def test_openings_and_music_compilations_skip_tv_episode_enrichment(tmp_path, monkeypatch):
+    _setup_isolated_store(tmp_path, monkeypatch)
+    from animelab.services.metadata import episodes as ep_mod
+    from animelab.services.metadata import service
+
+    assert ep_mod.is_non_narrative_playlist("My Hero Academia All Openings") is True
+    assert ep_mod.is_non_narrative_playlist("Naruto Endings Collection") is True
+    assert ep_mod.is_non_narrative_playlist(
+        "My Hero Academia",
+        [
+            {"number": 4, "title": "My Hero Academia Opening 4 | ODD FUTURE by UVERworld"},
+            {"number": 5, "title": "My Hero Academia Opening 5 | Make My Story"},
+        ],
+    ) is True
+    # Regular series (including folder names with stray Op/Eng tag) remain eligible
+    assert ep_mod.is_non_narrative_playlist(
+        "Apothecary Diaries Op/Eng",
+        [{"number": 1, "title": "Episode 1"}, {"number": 2, "title": "Episode 2"}],
+    ) is False
+
+    raw_payload = {
+        "anime": {
+            "title": "My Hero Academia All Openings",
+            "url": "https://demo.example/playlist/mha-openings",
+            "episodes": [
+                {"number": 3, "title": "My Hero Academia Opening 3 | Sora ni Utaeba"},
+                {"number": 4, "title": "My Hero Academia Opening 4 | ODD FUTURE by UVERworld"},
+            ],
+        }
+    }
+    hydrated = service.hydrate_detail_payload_from_cache(
+        raw_payload,
+        series_url="https://demo.example/playlist/mha-openings",
+        source="demo",
+        requested_lang="fr",
+    )
+    assert hydrated["metadataEnrichmentStatus"] == "disabled"
+    assert not hydrated["anime"]["episodes"][0].get("synopsis")
+    assert not hydrated["anime"]["episodes"][0].get("duration")
+
+    enriched = asyncio.run(
+        service.enrich_series_and_episodes(
+            "https://demo.example/playlist/mha-openings",
+            source="demo",
+            raw_title="My Hero Academia All Openings",
+            requested_lang="fr",
+        )
+    )
+    assert enriched["status"] == "disabled"

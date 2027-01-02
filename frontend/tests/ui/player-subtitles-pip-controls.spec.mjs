@@ -161,16 +161,22 @@ async function maybeShot(page, name) {
   await page.screenshot({ path: join(dir, name), fullPage: false })
 }
 
-test('desktop player lifts subtitles above progress bar, isolates controls clicks, scales VLC subtitles, and toggles desktop PiP', async ({
+test('desktop player lifts subtitles above progress bar, isolates controls clicks, scales VLC subtitles, and opens a detached PiP window without shrinking the main app', async ({
   page,
+  context,
 }) => {
   await page.setViewportSize({ width: 1280, height: 820 })
   await page.addInitScript(() => {
-    window.__pipCalls = []
+    window.__pipOpened = []
+    window.__pipClosed = 0
     window.pywebview = {
       api: {
-        set_pip: async (enabled) => {
-          window.__pipCalls.push(Boolean(enabled))
+        open_pip: async (url, title) => {
+          window.__pipOpened.push({ url, title })
+          return true
+        },
+        close_pip: async () => {
+          window.__pipClosed += 1
           return true
         },
       },
@@ -215,7 +221,6 @@ test('desktop player lifts subtitles above progress bar, isolates controls click
   await expect(controlsBar).toBeVisible()
   const barBox = await controlsBar.boundingBox()
   expect(barBox).not.toBeNull()
-  // Click empty dead-space in the middle of the controls row
   await page.mouse.click(barBox.x + barBox.width * 0.52, barBox.y + barBox.height - 20)
   await modal.getByTestId('player-time-readout').click()
   const stillPlayingAfterControls = await page.evaluate(() => {
@@ -255,7 +260,7 @@ test('desktop player lifts subtitles above progress bar, isolates controls click
 
   await maybeShot(page, 'desktop_paused_subtitles.png')
 
-  // Bug #3 + container badge fix: Tracks sheet shows MP4 • MOV_TEXT, VLC active, and - / 100% / + stepper
+  // Tracks sheet shows MP4 • MOV_TEXT, VLC active, and - / 100% / + stepper
   await modal.getByTestId('player-tracks-btn').click()
   const sheet = modal.getByTestId('player-tracks-sheet')
   await expect(sheet).toBeVisible()
@@ -263,8 +268,6 @@ test('desktop player lifts subtitles above progress bar, isolates controls click
   await expect(sheet.getByTestId('player-sub-font-vlc')).toHaveClass(/active/)
   await expect(sheet.getByTestId('player-sub-size-val')).toHaveText('100%')
   await sheet.getByTestId('player-sub-font-vlc').scrollIntoViewIfNeeded()
-
-  await maybeShot(page, 'desktop_tracks_vlc_stepper.png')
 
   // Increase size via + button -> computed font size grows proportionally
   await sheet.getByTestId('player-sub-size-inc').click()
@@ -278,37 +281,136 @@ test('desktop player lifts subtitles above progress bar, isolates controls click
   await expect(sheet.getByTestId('player-sub-size-val')).toHaveText('100%')
   await modal.locator('.tracks-sheet-close').click()
 
-  // Bug #5: Desktop native PiP toggles compact always-on-top mini-window mode
+  // Detached Desktop PiP: opens separate floating PiP window, closes modal, leaves main app full-size & interactive!
   const pipBtn = modal.getByTestId('player-pip-btn')
   await expect(pipBtn).toBeVisible()
   await pipBtn.click()
-  await expect(modal).toHaveClass(/is-desktop-pip/)
-  expect(await page.evaluate(() => window.__pipCalls)).toEqual([true])
+  await expect(modal).toBeHidden()
+  await expect(page.locator('.anikku-ep-item').first()).toBeVisible()
+  const openedList = await page.evaluate(() => window.__pipOpened)
+  expect(openedList).toHaveLength(1)
+  expect(openedList[0].url).toContain('/pip-player?handoff=')
 
-  // Simulate desktop window shrinking to 480x270 PiP mini-window -> subtitles auto-scale down cleanly
-  await page.setViewportSize({ width: 480, height: 270 })
-  await page.waitForTimeout(300)
-  const pipFontPx = await subOverlay.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  await maybeShot(page, 'desktop_main_unshrunk_during_pip.png')
+
+  // Open the real detached floating PiP window route at 480x270 in a second page
+  const pipPage = await context.newPage()
+  await pipPage.setViewportSize({ width: 480, height: 270 })
+  await pipPage.addInitScript(() => {
+    window.__pipRestoredPayload = null
+    window.pywebview = {
+      api: {
+        restore_pip: async (payload) => {
+          window.__pipRestoredPayload = payload
+          return true
+        },
+        close_pip: async () => true,
+      },
+    }
+  })
+  await setupPlayerFixtures(pipPage, { isDesktop: true })
+  await pipPage.goto(openedList[0].url)
+
+  const pipShell = pipPage.getByTestId('desktop-pip-player')
+  await expect(pipShell).toBeVisible()
+  // No app sidebar or topbar inside the floating PiP window!
+  await expect(pipPage.locator('.app-shell')).toHaveCount(0)
+
+  await expect
+    .poll(() =>
+      pipPage.evaluate(() => {
+        const v = document.querySelector('video.pip-video')
+        return v ? v.readyState : 0
+      }),
+    )
+    .toBeGreaterThanOrEqual(2)
+  await pipPage.evaluate(() => {
+    const v = document.querySelector('video.pip-video')
+    if (v) {
+      v.muted = true
+      v.currentTime = 3.2
+      v.pause()
+    }
+  })
+  await pipPage.waitForTimeout(260)
+
+  const pipSubOverlay = pipShell.getByTestId('player-subtitles-overlay')
+  await expect(pipSubOverlay).toBeVisible()
+  const pipFontPx = await pipSubOverlay.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
   expect(pipFontPx).toBeLessThanOrEqual(17)
   expect(pipFontPx).toBeGreaterThanOrEqual(13)
-  const pipSubBox = await subOverlay.boundingBox()
-  const pipTimelineBox = await modal.getByTestId('player-timeline').boundingBox()
+  const pipSubBox = await pipSubOverlay.boundingBox()
+  const pipTimelineBox = await pipShell.getByTestId('player-timeline').boundingBox()
   expect(pipSubBox.y + pipSubBox.height).toBeLessThanOrEqual(pipTimelineBox.y + 1)
-  // Wait for transient HUD toast to avoid overlapping center video or assert zero collision
-  const hud = modal.getByTestId('player-hud')
-  if (await hud.isVisible()) {
-    const hudBox = await hud.boundingBox()
-    if (hudBox) {
-      expect(hudBox.y + hudBox.height).toBeLessThanOrEqual(pipSubBox.y + 2)
+
+  await maybeShot(pipPage, 'desktop_detached_pip_window.png')
+
+  // Clicking Restore in the floating PiP window sends restore sync via BroadcastChannel & reopens modal in main app!
+  await pipShell.getByTestId('desktop-pip-restore-btn').click()
+  const restoredPayload = await pipPage.evaluate(() => window.__pipRestoredPayload)
+  expect(restoredPayload?.action).toBe('restore')
+  await expect(modal).toBeVisible()
+  await pipPage.close()
+})
+
+test('android native mode hides legacy player completely and displays non-blocking PiP return pill', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    window.__nativeLaunches = []
+    window.__nativeResumes = 0
+    window.AnimeLabAndroid = {
+      hasNativePlayer: () => true,
+      openNativePlayer: (raw) => {
+        window.__nativeLaunches.push(JSON.parse(raw))
+        return JSON.stringify({ launched: true })
+      },
+      resumeNativePlayer: () => {
+        window.__nativeResumes += 1
+        return JSON.stringify({ resumed: true })
+      },
+      isNativePlayerActive: () => true,
+      getPlatformInfo: () => JSON.stringify({ os: 'android', runtime: 'android', sdk: 34 }),
+      getEngineState: () => JSON.stringify({ ready: true, fullyReady: true, error: null }),
     }
-  }
+  })
+  await setupPlayerFixtures(page, { isDesktop: false })
 
-  await maybeShot(page, 'desktop_pip_mode.png')
+  // 1. Settings must NOT expose any legacy WebView player selector
+  await page.goto('/app/settings?tab=player')
+  await expect(page.getByTestId('android-player-mode-select')).toHaveCount(0)
 
-  // Exit PiP via topbar restore button
-  await modal.getByTestId('player-pip-restore-btn').click()
-  await expect(modal).not.toHaveClass(/is-desktop-pip/)
-  expect(await page.evaluate(() => window.__pipCalls)).toEqual([true, false])
+  // 2. Playing an episode launches native Media3 directly (NEVER mounts legacy VideoPlayerModal!)
+  await page.goto(
+    '/app/anime?url=' + encodeURIComponent('https://demo.example/anime/sintel/') + '&source=local',
+  )
+  await page.locator('.anikku-ep-item').first().click()
+  await expect.poll(() => page.evaluate(() => window.__nativeLaunches.length)).toBe(1)
+  await expect(page.locator('.player-modal')).toHaveCount(0)
+
+  const launchPayload = await page.evaluate(() => window.__nativeLaunches[0])
+  expect(launchPayload.container).toBe('mp4')
+  expect(launchPayload.audioTracks).toHaveLength(1)
+  expect(launchPayload.subtitles).toHaveLength(2)
+  // < 3 min video (10s) must launch with resumeSeconds === 0
+  expect(launchPayload.resumeSeconds).toBe(0)
+
+  // 3. Entering PiP reveals the non-blocking Return-to-video pill while the Anime page remains interactive!
+  await page.evaluate(() => {
+    window.dispatchEvent(
+      new CustomEvent('animelab:native-playback-sync', {
+        detail: { action: 'pip_enter', positionSeconds: 4, durationSeconds: 10 },
+      }),
+    )
+  })
+  const returnPill = page.getByTestId('android-pip-return-pill')
+  await expect(returnPill).toBeVisible()
+  await maybeShot(page, 'android_pip_return_pill.png')
+
+  await returnPill.click()
+  expect(await page.evaluate(() => window.__nativeResumes)).toBe(1)
+  await expect(returnPill).toBeHidden()
 })
 
 test('mobile portrait player auto-scales subtitles, lifts them above controls, and avoids controls bar overflow', async ({

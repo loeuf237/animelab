@@ -421,35 +421,97 @@ def test_desktop_replace_instance_stops_running_supervisor_and_starts_new_instan
 
 
 def test_desktop_pip_bridge_linux_script_and_pywebview_api(monkeypatch):
+    import sys
+    import types
+    import pytest
     from animelab.desktop import linux_gtk_window
 
     script = linux_gtk_window.build_bridge_script('http://127.0.0.1:8080')
-    assert 'set_pip' in script
+    assert 'open_pip' in script
+    assert 'close_pip' in script
+    assert 'restore_pip' in script
+
+    class _FakeEvents:
+        def __init__(self):
+            self.shown = _EventHook()
+            self.closed = _EventHook()
+
+    class _EventHook:
+        def __init__(self):
+            self.callbacks = []
+
+        def __iadd__(self, cb):
+            self.callbacks.append(cb)
+            return self
 
     class _FakeWin:
-        def __init__(self):
+        def __init__(self, url='http://127.0.0.1:8080/spa/'):
+            self.url = url
             self.width = 1280
             self.height = 820
             self.on_top = False
             self.resizes = []
+            self.evaluated = []
+            self.restored = False
+            self.destroyed = False
+            self.events = _FakeEvents()
 
         def get_current_url(self):
-            return 'http://127.0.0.1:8080/spa/'
+            return self.url
 
         def resize(self, w, h):
             self.width = w
             self.height = h
             self.resizes.append((w, h))
 
+        def evaluate_js(self, code):
+            self.evaluated.append(code)
+
+        def restore(self):
+            self.restored = True
+
+        def destroy(self):
+            self.destroyed = True
+
+    created_pip_windows = []
+
+    def fake_create_window(title, url, **kwargs):
+        pw = _FakeWin(url=url)
+        pw.title = title
+        pw.kwargs = kwargs
+        created_pip_windows.append(pw)
+        return pw
+
+    fake_webview_mod = types.SimpleNamespace(create_window=fake_create_window)
+    monkeypatch.setitem(sys.modules, 'webview', fake_webview_mod)
+
     fake_win = _FakeWin()
     bridge = window.DesktopBridge('http://127.0.0.1:8080/spa/')
     bridge._window = fake_win
 
-    assert bridge.set_pip(True) is True
-    assert fake_win.on_top is True
-    assert fake_win.resizes[-1] == (480, 270)
-
-    assert bridge.set_pip(False) is False
+    # Opening PiP spawns a dedicated floating window and NEVER shrinks the main app window!
+    assert bridge.open_pip('http://127.0.0.1:8080/spa/pip-player?handoff=abc', 'Demo — PiP') is True
+    assert fake_win.resizes == []
     assert fake_win.on_top is False
-    assert fake_win.resizes[-1] == (1280, 820)
+    assert len(created_pip_windows) == 1
+    pip_win = created_pip_windows[0]
+    assert pip_win.kwargs['on_top'] is True
+    assert pip_win.kwargs['width'] == 480
+    assert pip_win.kwargs['height'] == 270
+
+    # External origin rejected
+    with pytest.raises(PermissionError):
+        bridge.open_pip('https://evil.example/pip', 'Evil')
+
+    # Restoring from PiP notifies main window, focuses it, and closes the floating window
+    pip_bridge = pip_win.kwargs['js_api']
+    assert pip_bridge.restore_pip({'action': 'restore', 'positionSeconds': 42}) is True
+    assert fake_win.restored is True
+    assert pip_win.destroyed is True
+    assert any('animelab:desktop-pip-sync' in js and '"restore"' in js for js in fake_win.evaluated)
+    assert fake_win.resizes == []
+
+    # Legacy set_pip(True) must never resize the main window either
+    assert bridge.set_pip(True) is False
+    assert fake_win.resizes == []
 

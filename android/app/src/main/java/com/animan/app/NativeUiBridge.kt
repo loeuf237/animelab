@@ -222,8 +222,37 @@ class NativeUiBridge(
     fun hasNativePlayer(): Boolean = true
 
     @JavascriptInterface
+    fun isNativePlayerActive(): Boolean = com.animan.app.player.PlayerActivity.isActive()
+
+    @JavascriptInterface
+    fun resumeNativePlayer(): String {
+        if (!checkLocalOriginSync()) {
+            return JSONObject().put("resumed", false).toString()
+        }
+        var resumed = false
+        val latch = CountDownLatch(1)
+        activity.runOnUiThread {
+            try {
+                if (!activity.isDestroyed && !activity.isFinishing) {
+                    resumed = com.animan.app.player.PlayerActivity.resumeIfActive(activity)
+                }
+            } catch (_: Exception) {
+                resumed = false
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(2, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            resumed = false
+        }
+        return JSONObject().put("resumed", resumed).toString()
+    }
+
+    @JavascriptInterface
     fun openNativePlayer(payloadJson: String?): String {
-        if (payloadJson.isNullOrBlank() || payloadJson.length > 65536) {
+        if (payloadJson.isNullOrBlank() || payloadJson.length > 262144) {
             return JSONObject().put("launched", false).put("error", "Charge utile lecteur invalide.").toString()
         }
         if (!checkLocalOriginSync()) {

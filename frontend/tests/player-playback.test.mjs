@@ -25,6 +25,14 @@ const playerPrefsUrl = moduleUrl(
   await readFile(new URL('../src/utils/playerPreferences.ts', import.meta.url), 'utf8'),
   {},
 )
+const desktopPipUrl = moduleUrl(
+  await readFile(new URL('../src/utils/desktopPip.ts', import.meta.url), 'utf8'),
+  {},
+)
+const routerBaseUrl = moduleUrl(
+  await readFile(new URL('../src/router/base.ts', import.meta.url), 'utf8'),
+  {},
+)
 const storeUrl = moduleUrl(
   await readFile(new URL('../src/stores/player.ts', import.meta.url), 'utf8'),
   {
@@ -38,8 +46,9 @@ const storeUrl = moduleUrl(
       'export const episodeKey=e=>JSON.stringify([e.number,e.version,e.playerUrl]);',
     ),
     '@/utils/playerPreferences': playerPrefsUrl,
+    '@/utils/desktopPip': desktopPipUrl,
     '@/utils/platform': inline(
-      'export const platformRuntime={value:"desktop"}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null;',
+      'export const platformRuntime={value:"desktop"}; export const isAndroidEngineBooting=()=>false; export const waitForAndroidEngine=async()=>({ready:true}); export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasNativeAndroidPlayer=()=>false; export const openNativeAndroidPlayer=()=>null; export const resumeNativeAndroidPlayer=()=>false; export const closeDesktopPipWindow=async()=>false;',
     ),
   },
 )
@@ -87,8 +96,10 @@ const component = (
           'export default {name:"PlayerSubtitlesOverlay",render(){return null}};',
         ),
         '@/utils/playerPreferences': playerPrefsUrl,
+        '@/utils/desktopPip': desktopPipUrl,
+        '@/router/base': routerBaseUrl,
         '@/utils/platform': inline(
-          'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasDesktopNativePip=()=>false; export const setDesktopNativePip=async()=>false;',
+          'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasDesktopPipWindow=()=>false; export const openDesktopPipWindow=async()=>false; export const closeDesktopPipWindow=async()=>false;',
         ),
         '@/utils/locale': inline('export const tx=v=>String(v??"");'),
         '@/stores/library': inline('export const useLibraryStore=()=>({markWatched(){}});'),

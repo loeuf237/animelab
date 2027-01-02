@@ -43,6 +43,33 @@ _WIKI_REF_RE = re.compile(r"<ref[^>]*>.*?</ref>|<ref[^/>]*/?>", re.IGNORECASE | 
 _WIKI_TEMPLATE_DATE_RE = re.compile(r"\{\{\s*date\s*\|([^|}]+)(?:\|[^}]*)?\}\}", re.IGNORECASE)
 _WIKI_LINK_RE = re.compile(r"\[\[(?:[^|\]]+\|)?([^\]]+)\]\]")
 _WIKI_TEMPLATE_RE = re.compile(r"\{\{[^{}]*\}\}")
+_NON_NARRATIVE_SERIES_RE = re.compile(
+    r"(?i)\b(?:all\s+)?(?:openings|endings|op\s*[/&+]\s*ed|ops?\s*[/&+]\s*eds?|"
+    r"ost|original\s+soundtracks?|soundtracks?|amvs?|music\s+videos?|theme\s+songs?|"
+    r"trailers|teasers|promos)\b"
+)
+_NON_NARRATIVE_ITEM_RE = re.compile(
+    r"(?i)\b(?:opening(?:\s*#?\d+)?|ending(?:\s*#?\d+)?|op\s*#?\d+|ed\s*#?\d+|"
+    r"ost|soundtrack|amv|music\s+video|theme\s+song|trailer|teaser|pv\s*\d+)\b"
+)
+
+
+def is_non_narrative_playlist(
+    series_title: str | None,
+    episodes: list[dict[str, Any]] | None = None,
+) -> bool:
+    """Return True for opening/ending/OST/AMV/trailer compilations that must not receive TV episode synopses."""
+    title = (series_title or "").strip()
+    if title and _NON_NARRATIVE_SERIES_RE.search(title):
+        return True
+    if not isinstance(episodes, list) or len(episodes) < 2:
+        return False
+    titled = [str(ep.get("title") or "").strip() for ep in episodes[:24] if isinstance(ep, dict)]
+    non_empty = [t for t in titled if t]
+    if len(non_empty) < 2:
+        return False
+    hits = sum(1 for t in non_empty if _NON_NARRATIVE_ITEM_RE.search(t))
+    return (hits / len(non_empty)) >= 0.5
 
 
 def is_generic_episode_title(title: str | None) -> bool:

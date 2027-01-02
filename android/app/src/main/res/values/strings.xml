@@ -42,6 +42,7 @@
     <string name="player_skip_intro">Skip +%1$ds</string>
     <string name="player_skip_chapter_intro">Skip intro</string>
     <string name="player_skip_chapter_outro">Skip outro</string>
+    <string name="player_skip_chapter_recap">Skip recap</string>
     <string name="player_speed_boost">2× speed</string>
     <string name="player_brightness">Brightness %1$d%%</string>
     <string name="player_volume">Volume %1$d%%</string>
@@ -54,11 +55,27 @@
     <string name="player_subtitles_off">Off</string>
     <string name="player_subtitle_size">Subtitle size</string>
     <string name="player_subtitle_style">Subtitle font</string>
+    <string name="player_subtitle_bg">Subtitle background</string>
     <string name="player_subtitle_font_vlc">VLC Bold</string>
     <string name="player_subtitle_font_clean">Clean Sans</string>
     <string name="player_subtitle_font_serif">Serif</string>
     <string name="player_playback_speed">Speed</string>
-    <string name="player_open_web_fallback">Switch to Web player</string>
+    <string name="player_server">Server</string>
+    <string name="player_quality">Quality</string>
+    <string name="player_skip_step">Skip step</string>
+    <string name="player_autoplay_next">Auto-play next</string>
+    <string name="player_chapters">Chapters</string>
+    <string name="player_on">On</string>
+    <string name="player_off">Off</string>
+    <string name="player_up_next">Up next in %1$ds</string>
+    <string name="player_play_now">Play now</string>
+    <string name="player_cancel">Cancel</string>
+    <string name="player_switch_server">Switch server</string>
     <string name="player_open_external">Open in external player</string>
     <string name="player_error_title">Playback failed</string>
+    <string name="player_local_badge">Local</string>
+    <string name="player_pip_rewind">Rewind 10s</string>
+    <string name="player_pip_play">Play</string>
+    <string name="player_pip_pause">Pause</string>
+    <string name="player_pip_forward">Forward 10s</string>
 </resources>
