@@ -7,9 +7,11 @@
     @pointerup="cancelHold"
     @pointercancel="cancelHold"
     @pointerleave="cancelHold"
+    @click.capture="onLinkClick"
     @contextmenu="onContextMenu"
+    @dragstart.prevent
   >
-    <router-link :to="to" class="card-link" @click="onLinkClick">
+    <router-link :to="to" class="card-link">
       <div ref="mediaEl" class="poster-card-media">
         <div
           v-if="displayImageUrl && !imageBroken && !imageLoaded"
@@ -79,6 +81,7 @@ import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
 import { tx } from '@/utils/locale'
 import { acquireImageSlot } from '@/utils/imageQueue'
 import { canFallbackToImageProxy, proxyImageUrl, resolveImageUrl } from '@/utils/media'
+import { isAndroidEngineBooting, waitForAndroidEngine } from '@/utils/platform'
 import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 
 const props = defineProps<{
@@ -192,20 +195,30 @@ function scheduleImageLoad() {
   if (!inViewport.value) {
     return
   }
-  void acquireImageSlot().then((release) => {
-    if (
-      ticket !== loadTicket ||
-      !inViewport.value ||
-      imageBroken.value ||
-      displayImageUrl.value !== target
-    ) {
-      release()
-      return
-    }
-    releaseSlot = release
-    queuedSrc.value = target
-    void nextTick(syncCompleteState)
-  })
+  const startFetch = () => {
+    void acquireImageSlot().then((release) => {
+      if (
+        ticket !== loadTicket ||
+        !inViewport.value ||
+        imageBroken.value ||
+        displayImageUrl.value !== target
+      ) {
+        release()
+        return
+      }
+      releaseSlot = release
+      queuedSrc.value = target
+      void nextTick(syncCompleteState)
+    })
+  }
+  if (target.startsWith('/api/') && isAndroidEngineBooting()) {
+    void waitForAndroidEngine().then((state) => {
+      if (ticket !== loadTicket || !state.ready) return
+      startFetch()
+    })
+    return
+  }
+  startFetch()
 }
 
 function onImageLoad() {

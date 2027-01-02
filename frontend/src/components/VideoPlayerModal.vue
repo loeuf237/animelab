@@ -73,10 +73,23 @@
             </span>
           </div>
           <span class="episode-title">
-            {{ $t('ui.episode') }} {{ tx(playerStore.currentEpisode?.number) }} -
-            {{
-              playerStore.currentEpisode?.title ? tx(playerStore.currentEpisode.title) : 'Streaming'
-            }}
+            <template
+              v-if="
+                (playerStore.currentEpisode?.isStandalone ||
+                  playerStore.currentEpisode?.preserveTitle) &&
+                playerStore.currentEpisode?.title
+              "
+            >
+              {{ tx(playerStore.currentEpisode.title) }}
+            </template>
+            <template v-else>
+              {{ $t('ui.episode') }} {{ tx(playerStore.currentEpisode?.number) }} -
+              {{
+                playerStore.currentEpisode?.title
+                  ? tx(playerStore.currentEpisode.title)
+                  : 'Streaming'
+              }}
+            </template>
           </span>
         </div>
 
@@ -1176,7 +1189,11 @@ async function togglePictureInPicture() {
       `${base}pip-player?handoff=${encodeURIComponent(handoffId)}`,
       window.location.origin,
     ).toString()
-    const pipTitle = `${playerStore.animeTitle} — Ép. ${playerStore.currentEpisode.number}`
+    const pipTitle =
+      (playerStore.currentEpisode.isStandalone || playerStore.currentEpisode.preserveTitle) &&
+      playerStore.currentEpisode.title
+        ? `${playerStore.animeTitle} — ${playerStore.currentEpisode.title}`
+        : `${playerStore.animeTitle} — Ép. ${playerStore.currentEpisode.number}`
     const opened = await openDesktopPipWindow(pipUrl, pipTitle)
     if (opened) {
       if (v && !v.paused) v.pause()

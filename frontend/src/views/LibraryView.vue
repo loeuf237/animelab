@@ -1,7 +1,52 @@
 <template>
-  <div class="library-container">
+  <div class="library-container" :class="{ 'is-selecting': isSelectionMode }">
+    <!-- Anikku Contextual Multi-Select Topbar -->
+    <header
+      v-if="isSelectionMode"
+      class="anikku-lib-header anikku-select-header"
+      data-testid="library-selection-header"
+    >
+      <div class="anikku-select-left">
+        <button
+          type="button"
+          class="anikku-lib-icon-btn"
+          :title="$t('ui.library_selection_exit')"
+          :aria-label="$t('ui.library_selection_exit')"
+          data-testid="library-selection-close"
+          @click="exitSelectionMode"
+        >
+          <X :size="20" aria-hidden="true" />
+        </button>
+        <span class="anikku-select-count" data-testid="library-selection-count">
+          {{ tx(selectedCount) }}
+        </span>
+      </div>
+      <div class="anikku-lib-actions">
+        <button
+          type="button"
+          class="anikku-lib-icon-btn"
+          :title="$t('ui.library_select_all')"
+          :aria-label="$t('ui.library_select_all')"
+          data-testid="library-select-all-btn"
+          @click="selectAllVisible"
+        >
+          <SquareCheckBig :size="20" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="anikku-lib-icon-btn"
+          :title="$t('ui.library_invert_selection')"
+          :aria-label="$t('ui.library_invert_selection')"
+          data-testid="library-invert-selection-btn"
+          @click="invertVisibleSelection"
+        >
+          <FlipHorizontal2 :size="20" aria-hidden="true" />
+        </button>
+      </div>
+    </header>
+
     <!-- Anikku Clean Topbar -->
-    <header class="anikku-lib-header">
+    <header v-else class="anikku-lib-header">
       <div v-if="!searchOpen" class="anikku-lib-title-wrap">
         <h1 class="anikku-lib-title">{{ $t('ui.library_title') }}</h1>
         <span v-if="favorites.length" class="anikku-lib-count">{{ tx(favorites.length) }}</span>
@@ -77,11 +122,23 @@
             data-testid="library-overflow-menu"
           >
             <button
+              v-if="visibleFavorites.length"
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              data-testid="library-enter-select-btn"
+              @click="startSelectionModeFromMenu"
+            >
+              <ListChecks :size="16" aria-hidden="true" />
+              <span>{{ $t('ui.library_select_items') }}</span>
+            </button>
+            <button
               type="button"
               class="anikku-lib-menu-item"
               role="menuitem"
               @click="onRefreshLibrary"
             >
+              <RefreshCw :size="16" aria-hidden="true" />
               <span>{{ $t('ui.refresh') }}</span>
             </button>
             <button
@@ -97,12 +154,25 @@
               <span>{{ $t('ui.library_import_local_folder') }}</span>
             </button>
             <button
+              v-if="hasWatchFolders"
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              data-testid="library-scan-folders-btn"
+              :disabled="scanningFolders"
+              @click="onScanLocalFoldersNow"
+            >
+              <FolderSync :size="16" aria-hidden="true" />
+              <span>{{ $t('ui.library_scan_local_folders') }}</span>
+            </button>
+            <button
               v-if="favorites.length"
               type="button"
               class="anikku-lib-menu-item danger"
               role="menuitem"
               @click="openClearLibraryDialog"
             >
+              <Trash2 :size="16" aria-hidden="true" />
               <span>{{ $t('ui.clear_library') }}</span>
             </button>
           </div>
@@ -168,12 +238,17 @@
             v-for="fav in group.items"
             :key="fav.url"
             class="anime-card lib-list-row"
+            :class="{ 'is-selected': selectedUrls.has(fav.url) }"
+            :data-selected="selectedUrls.has(fav.url) ? 'true' : 'false'"
+            data-testid="library-card"
             @pointerdown="onCardPointerDown($event, fav)"
             @pointermove="onCardPointerMove"
             @pointerup="cancelCardHold"
             @pointercancel="cancelCardHold"
             @pointerleave="cancelCardHold"
+            @click.capture="onCardCaptureClick($event, fav)"
             @contextmenu="onCardContextMenu"
+            @dragstart.prevent
           >
             <router-link
               :to="{
@@ -181,17 +256,23 @@
                 query: { url: fav.url, source: fav.source || '' },
               }"
               class="lib-list-link"
-              @click="onCardLinkClick"
             >
               <div class="lib-list-cover">
                 <img
-                  v-if="fav.imageUrl && !brokenCovers.has(fav.url)"
-                  :src="proxyImageUrl(fav.imageUrl)"
+                  v-if="coverSrcFor(fav)"
+                  :src="coverSrcFor(fav)"
                   :alt="tx(fav.title)"
                   loading="lazy"
-                  @error="brokenCovers.add(fav.url)"
+                  @error="onCoverError(fav)"
                 />
                 <GenericCoverArtwork v-else :title="fav.title" compact />
+                <span
+                  v-if="selectedUrls.has(fav.url)"
+                  class="lib-selected-check"
+                  aria-hidden="true"
+                >
+                  <Check :size="13" />
+                </span>
               </div>
               <div class="lib-list-info">
                 <h3 class="lib-list-title">{{ tx(fav.title) }}</h3>
@@ -214,7 +295,7 @@
               </div>
             </router-link>
 
-            <div class="lib-list-controls" @click.stop>
+            <div v-if="!isSelectionMode" class="lib-list-controls" @click.stop>
               <label
                 v-if="fav.source !== 'local'"
                 class="native-switch lib-mini-switch"
@@ -247,13 +328,17 @@
             v-for="fav in group.items"
             :key="fav.url"
             class="anime-card lib-card"
-            :class="`lib-card-${displayMode}`"
+            :class="[`lib-card-${displayMode}`, { 'is-selected': selectedUrls.has(fav.url) }]"
+            :data-selected="selectedUrls.has(fav.url) ? 'true' : 'false'"
+            data-testid="library-card"
             @pointerdown="onCardPointerDown($event, fav)"
             @pointermove="onCardPointerMove"
             @pointerup="cancelCardHold"
             @pointercancel="cancelCardHold"
             @pointerleave="cancelCardHold"
+            @click.capture="onCardCaptureClick($event, fav)"
             @contextmenu="onCardContextMenu"
+            @dragstart.prevent
           >
             <router-link
               :to="{
@@ -261,18 +346,26 @@
                 query: { url: fav.url, source: fav.source || '' },
               }"
               class="lib-card-link"
-              @click="onCardLinkClick"
             >
               <div class="lib-card-media">
                 <img
-                  v-if="fav.imageUrl && !brokenCovers.has(fav.url)"
-                  :src="proxyImageUrl(fav.imageUrl)"
+                  v-if="coverSrcFor(fav)"
+                  :src="coverSrcFor(fav)"
                   :alt="tx(fav.title)"
                   loading="lazy"
                   decoding="async"
-                  @error="brokenCovers.add(fav.url)"
+                  @error="onCoverError(fav)"
                 />
                 <GenericCoverArtwork v-else :title="fav.title" />
+
+                <!-- Selected Check Indicator (Anikku Multi-Select) -->
+                <span
+                  v-if="selectedUrls.has(fav.url)"
+                  class="lib-selected-check"
+                  aria-hidden="true"
+                >
+                  <Check :size="14" />
+                </span>
 
                 <!-- Top-left numeric badges (Downloaded / Unwatched) -->
                 <div
@@ -329,7 +422,11 @@
             </router-link>
 
             <!-- Comfortable Grid Compact Controls -->
-            <div v-if="displayMode === 'comfortable'" class="lib-comfortable-footer" @click.stop>
+            <div
+              v-if="displayMode === 'comfortable' && !isSelectionMode"
+              class="lib-comfortable-footer"
+              @click.stop
+            >
               <label v-if="fav.source !== 'local'" class="native-switch lib-mini-switch">
                 <input type="checkbox" :checked="fav.autoDownload" @change="toggleAuto(fav)" />
                 <span class="native-switch-track" aria-hidden="true"></span>
@@ -573,6 +670,145 @@
       </div>
     </Teleport>
 
+    <!-- Anikku Contextual Bottom Multi-Select Action Bar -->
+    <Teleport to="body">
+      <div
+        v-if="isSelectionMode"
+        class="anikku-select-bottom-bar"
+        role="toolbar"
+        :aria-label="$t('ui.library_selection_actions')"
+        data-testid="library-selection-bar"
+      >
+        <button
+          type="button"
+          class="anikku-select-bar-btn"
+          :disabled="bulkBusy || selectedCount === 0"
+          :title="$t('ui.library_mark_watched')"
+          :aria-label="$t('ui.library_mark_watched')"
+          data-testid="library-bulk-watched-btn"
+          @click="onBulkMarkWatched(true)"
+        >
+          <CheckCheck :size="20" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          class="anikku-select-bar-btn"
+          :disabled="bulkBusy || selectedCount === 0"
+          :title="$t('ui.library_mark_unwatched')"
+          :aria-label="$t('ui.library_mark_unwatched')"
+          data-testid="library-bulk-unwatched-btn"
+          @click="onBulkMarkWatched(false)"
+        >
+          <EyeOff :size="20" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          class="anikku-select-bar-btn"
+          :disabled="bulkBusy || selectedCount === 0"
+          :title="$t('ui.library_bulk_update')"
+          :aria-label="$t('ui.library_bulk_update')"
+          data-testid="library-bulk-update-btn"
+          @click="onBulkUpdateMetadata"
+        >
+          <RefreshCw :size="20" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          class="anikku-select-bar-btn is-danger"
+          :disabled="bulkBusy || selectedCount === 0"
+          :title="$t('ui.library_bulk_delete')"
+          :aria-label="$t('ui.library_bulk_delete')"
+          data-testid="library-bulk-delete-btn"
+          @click="openBulkDeleteDialog"
+        >
+          <Trash2 :size="20" aria-hidden="true" />
+        </button>
+
+        <div ref="bulkMenuWrapRef" class="anikku-select-more-wrap">
+          <button
+            type="button"
+            class="anikku-select-bar-btn"
+            :disabled="bulkBusy || selectedCount === 0"
+            :title="$t('ui.more_options')"
+            :aria-label="$t('ui.more_options')"
+            :aria-expanded="bulkMenuOpen"
+            aria-haspopup="menu"
+            data-testid="library-bulk-more-btn"
+            @click="bulkMenuOpen = !bulkMenuOpen"
+          >
+            <MoreVertical :size="20" aria-hidden="true" />
+          </button>
+          <div
+            v-if="bulkMenuOpen"
+            class="anikku-select-popover"
+            role="menu"
+            data-testid="library-bulk-more-menu"
+          >
+            <button
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              @click="onBulkUpdateMetadata"
+            >
+              <RefreshCw :size="15" aria-hidden="true" />
+              <span>{{ $t('ui.library_bulk_update') }}</span>
+            </button>
+            <button
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              @click="onBulkMarkWatched(true)"
+            >
+              <CheckCheck :size="15" aria-hidden="true" />
+              <span>{{ $t('ui.library_mark_watched') }}</span>
+            </button>
+            <button
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              @click="onBulkMarkWatched(false)"
+            >
+              <EyeOff :size="15" aria-hidden="true" />
+              <span>{{ $t('ui.library_mark_unwatched') }}</span>
+            </button>
+            <button
+              type="button"
+              class="anikku-lib-menu-item danger"
+              role="menuitem"
+              data-testid="library-bulk-menu-delete-btn"
+              @click="openBulkDeleteDialog"
+            >
+              <Trash2 :size="15" aria-hidden="true" />
+              <span>{{ $t('ui.library_bulk_delete') }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <ConfirmDialog
+      :open="bulkDeleteDialogOpen"
+      :title="$t('ui.library_bulk_delete_title', { count: selectedCount })"
+      :confirm-label="$t('ui.library_bulk_delete')"
+      :busy="bulkBusy"
+      danger
+      @cancel="bulkDeleteDialogOpen = false"
+      @confirm="confirmBulkDelete"
+    >
+      <p>{{ $t('ui.library_bulk_delete_desc') }}</p>
+      <label
+        v-if="selectedHasRemoteSeries"
+        class="lib-bulk-disk-opt"
+        data-testid="library-bulk-delete-disk-opt"
+      >
+        <input v-model="bulkDeleteDiskFiles" type="checkbox" />
+        <span>{{ $t('ui.library_bulk_delete_disk_option') }}</span>
+      </label>
+    </ConfirmDialog>
+
     <ConfirmDialog
       :open="clearDialogOpen"
       :title="$t('ui.clear_the_library')"
@@ -597,13 +833,22 @@
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  CheckCheck,
   Clock,
   Compass,
+  EyeOff,
+  FlipHorizontal2,
   FolderPlus,
+  FolderSync,
   LayoutGrid,
+  ListChecks,
   ListFilter,
   MoreVertical,
+  RefreshCw,
   Search,
+  SquareCheckBig,
+  Trash2,
   X,
 } from 'lucide-vue-next'
 import { computed, nextTick, onActivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -613,7 +858,13 @@ import { api } from '@/api/client'
 import { tx } from '@/utils/locale'
 import { proxyImageUrl } from '@/utils/media'
 import { getLanguageInfo } from '@/utils/languages'
-import { hasNativeLocalFolderPicker, pickNativeLocalFolder } from '@/utils/platform'
+import {
+  hasNativeLocalFolderPicker,
+  isAndroidEngineBooting,
+  pickNativeLocalFolderSelection,
+  triggerHaptic,
+  waitForAndroidEngine,
+} from '@/utils/platform'
 import { useStartupStore } from '@/stores/startup'
 import { useLibraryStore } from '@/stores/library'
 import { useDownloadStore } from '@/stores/downloads'
@@ -644,26 +895,68 @@ const overflowOpen = ref(false)
 const overflowWrapRef = ref<HTMLElement | null>(null)
 const importModalOpen = ref(false)
 const importingFolder = ref(false)
+const scanningFolders = ref(false)
 const localFoldersEditable = ref(false)
+const hasWatchFolders = ref(false)
 const nativePickerAvailable = ref(hasNativeLocalFolderPicker())
 const canImportLocalFolder = computed(
   () => nativePickerAvailable.value || localFoldersEditable.value,
 )
+const engineBooting = ref(isAndroidEngineBooting())
 let enrichPollTimer: ReturnType<typeof setInterval> | null = null
 let enrichAutoTriggered = false
 let lastEnrichProcessed = 0
+let lastAutoRefreshAt = 0
 const searchOpen = ref(false)
 const searchInputEl = ref<HTMLInputElement | null>(null)
 const isFilterSheetOpen = ref(false)
 const sheetTab = ref<'filter' | 'sort' | 'display' | 'group'>('filter')
+const isSelectionMode = ref(false)
+const selectedUrls = reactive(new Set<string>())
+const bulkMenuOpen = ref(false)
+const bulkMenuWrapRef = ref<HTMLElement | null>(null)
+const bulkDeleteDialogOpen = ref(false)
+const bulkDeleteDiskFiles = ref(false)
+const bulkBusy = ref(false)
 useClickOutside(overflowWrapRef, overflowOpen, () => {
   overflowOpen.value = false
+})
+useClickOutside(bulkMenuWrapRef, bulkMenuOpen, () => {
+  bulkMenuOpen.value = false
 })
 useEscapeKey(isFilterSheetOpen, () => {
   isFilterSheetOpen.value = false
 })
+useEscapeKey(isSelectionMode, () => {
+  if (!bulkDeleteDialogOpen.value) exitSelectionMode()
+})
 const brokenCovers = reactive(new Set<string>())
+const directCoverFallback = reactive(new Set<string>())
 const query = ref('')
+
+function coverSrcFor(fav: FavoriteItem): string {
+  const raw = (fav.imageUrl || '').trim()
+  if (!raw || brokenCovers.has(fav.url)) return ''
+  if (directCoverFallback.has(fav.url)) return raw
+  const proxied = proxyImageUrl(raw)
+  if (!proxied) return ''
+  // Avoid firing /api/media/* requests while Android's embedded HTTP server is still booting (503)
+  if (engineBooting.value && proxied.startsWith('/api/')) {
+    return ''
+  }
+  return proxied
+}
+
+function onCoverError(fav: FavoriteItem) {
+  if (engineBooting.value || isAndroidEngineBooting()) return
+  const raw = (fav.imageUrl || '').trim()
+  const proxied = proxyImageUrl(raw)
+  if (raw && raw.startsWith('http') && proxied !== raw && !directCoverFallback.has(fav.url)) {
+    directCoverFallback.add(fav.url)
+    return
+  }
+  brokenCovers.add(fav.url)
+}
 
 function readPref(key: string, fallback: string): string {
   try {
@@ -832,11 +1125,54 @@ async function maybeTriggerLocalMetadataEnrichment(force = false) {
   }
 }
 
+async function refreshWatchFoldersInfo() {
+  try {
+    const res = await api.getLocalWatchFolders()
+    localFoldersEditable.value = Boolean(res.editable)
+    hasWatchFolders.value = Array.isArray(res.folders) && res.folders.length > 0
+  } catch {
+    /* ignore */
+  }
+}
+
 async function onRefreshLibrary() {
   overflowOpen.value = false
   brokenCovers.clear()
+  directCoverFallback.clear()
+  if (hasWatchFolders.value) {
+    try {
+      await api.scanLocalWatchFolders()
+    } catch {
+      /* continue with favorites refresh */
+    }
+  }
   await libraryStore.fetchFavorites()
   void maybeTriggerLocalMetadataEnrichment(false)
+}
+
+async function onScanLocalFoldersNow() {
+  overflowOpen.value = false
+  if (scanningFolders.value) return
+  scanningFolders.value = true
+  try {
+    const res = await api.scanLocalWatchFolders()
+    brokenCovers.clear()
+    directCoverFallback.clear()
+    await refreshWatchFoldersInfo()
+    await libraryStore.fetchFavorites()
+    notifications.notify(
+      tUi('ui.local_folders_scan_done', {
+        series: res.seriesCount,
+        episodes: res.episodeCount,
+      }),
+      'success',
+    )
+    startEnrichPolling()
+  } catch (err) {
+    notifications.notify(err instanceof Error ? err.message : tUi('ui.local_folders_scan'), 'error')
+  } finally {
+    scanningFolders.value = false
+  }
 }
 
 async function onImportLocalFolder() {
@@ -846,10 +1182,12 @@ async function onImportLocalFolder() {
   if (nativePickerAvailable.value) {
     importingFolder.value = true
     try {
-      const selectedPath = await pickNativeLocalFolder()
-      if (!selectedPath) return
-      const res = await api.addLocalWatchFolder(selectedPath)
+      const picked = await pickNativeLocalFolderSelection()
+      if (!picked?.path) return
+      const res = await api.addLocalWatchFolder(picked.path, picked.label || '')
       brokenCovers.clear()
+      directCoverFallback.clear()
+      await refreshWatchFoldersInfo()
       await libraryStore.fetchFavorites().catch(() => {})
       notifications.notify(
         tUi('ui.local_folders_scan_done', {
@@ -883,6 +1221,8 @@ async function onFolderImportedFromModal(result: {
   path: string
 }) {
   brokenCovers.clear()
+  directCoverFallback.clear()
+  await refreshWatchFoldersInfo()
   await libraryStore.fetchFavorites().catch(() => {})
   notifications.notify(
     tUi('ui.local_folders_scan_done', {
@@ -903,22 +1243,67 @@ function onPyWebViewReady() {
   nativePickerAvailable.value = hasNativeLocalFolderPicker()
 }
 
+function onEngineReady() {
+  engineBooting.value = false
+  nativePickerAvailable.value = hasNativeLocalFolderPicker()
+  brokenCovers.clear()
+  directCoverFallback.clear()
+  void refreshWatchFoldersInfo()
+  void libraryStore.fetchFavorites()
+}
+
+function onWindowOnline() {
+  brokenCovers.clear()
+  directCoverFallback.clear()
+  void libraryStore.fetchFavorites()
+}
+
+function maybeAutoRefreshLibrary() {
+  if (engineBooting.value || isAndroidEngineBooting()) return
+  const now = Date.now()
+  if (now - lastAutoRefreshAt < 4000) return
+  lastAutoRefreshAt = now
+  void libraryStore.fetchFavorites()
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') {
+    maybeAutoRefreshLibrary()
+  }
+}
+
 let firstActivation = true
 onActivated(() => {
   if (firstActivation) firstActivation = false
-  else void libraryStore.fetchFavorites()
+  else {
+    brokenCovers.clear()
+    directCoverFallback.clear()
+    void refreshWatchFoldersInfo()
+    void libraryStore.fetchFavorites()
+  }
 })
 
 onMounted(() => {
   nativePickerAvailable.value = hasNativeLocalFolderPicker()
+  engineBooting.value = isAndroidEngineBooting()
   window.addEventListener('pywebviewready', onPyWebViewReady)
-  void api
-    .getLocalWatchFolders()
-    .then((res) => {
-      localFoldersEditable.value = Boolean(res.editable)
+  window.addEventListener('animelab:engine-ready', onEngineReady)
+  window.addEventListener('online', onWindowOnline)
+  window.addEventListener('focus', maybeAutoRefreshLibrary)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+
+  if (engineBooting.value) {
+    void waitForAndroidEngine().then((res) => {
+      if (res.ready) {
+        onEngineReady()
+      }
     })
-    .catch(() => {})
+  } else {
+    void refreshWatchFoldersInfo()
+  }
+
   void libraryStore.fetchFavorites().then(() => {
+    lastAutoRefreshAt = Date.now()
     if (!enrichAutoTriggered) {
       enrichAutoTriggered = true
       void maybeTriggerLocalMetadataEnrichment(false)
@@ -928,11 +1313,39 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('pywebviewready', onPyWebViewReady)
+  window.removeEventListener('animelab:engine-ready', onEngineReady)
+  window.removeEventListener('online', onWindowOnline)
+  window.removeEventListener('focus', maybeAutoRefreshLibrary)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   stopEnrichPolling()
 })
-usePullToRefresh(() => libraryStore.fetchFavorites())
+usePullToRefresh(() => {
+  brokenCovers.clear()
+  directCoverFallback.clear()
+  return libraryStore.fetchFavorites()
+})
 
 const favorites = computed<FavoriteItem[]>(() => libraryStore.favorites)
+
+// Reset cover error caches whenever a favorite receives a fresh cover URL & prune removed selected URLs
+watch(
+  () => favorites.value.map((f) => `${f.url}|${f.imageUrl || ''}`).join('\n'),
+  () => {
+    const validUrls = new Set(favorites.value.map((f) => f.url))
+    for (const url of Array.from(selectedUrls)) {
+      if (!validUrls.has(url)) selectedUrls.delete(url)
+    }
+    if (isSelectionMode.value && selectedUrls.size === 0 && favorites.value.length === 0) {
+      isSelectionMode.value = false
+    }
+    for (const fav of favorites.value) {
+      if (fav.imageUrl && brokenCovers.has(fav.url)) {
+        brokenCovers.delete(fav.url)
+        directCoverFallback.delete(fav.url)
+      }
+    }
+  },
+)
 
 // Completed downloads per anime URL/title (zero extra API calls)
 const downloadedCountMap = computed(() => {
@@ -1092,7 +1505,147 @@ const sheetSwipe = useSwipeDismiss(() => {
   isFilterSheetOpen.value = false
 })
 
-// 0.5s Android Long-press to remove from library
+// Multi-select state & 0.5s long-press (PC + Android, Anikku-style)
+const selectedCount = computed(() => selectedUrls.size)
+const selectedFavorites = computed(() => favorites.value.filter((f) => selectedUrls.has(f.url)))
+const selectedHasRemoteSeries = computed(() =>
+  selectedFavorites.value.some((f) => f.source !== 'local' && !f.url.startsWith('local://')),
+)
+
+function enterSelectionWith(url: string) {
+  isSelectionMode.value = true
+  overflowOpen.value = false
+  searchOpen.value = false
+  selectedUrls.add(url)
+}
+
+function startSelectionModeFromMenu() {
+  overflowOpen.value = false
+  isSelectionMode.value = true
+  selectedUrls.clear()
+}
+
+function toggleSelectUrl(url: string) {
+  if (selectedUrls.has(url)) {
+    selectedUrls.delete(url)
+    if (selectedUrls.size === 0) {
+      exitSelectionMode()
+    }
+  } else {
+    selectedUrls.add(url)
+  }
+}
+
+function selectAllVisible() {
+  for (const fav of visibleFavorites.value) {
+    selectedUrls.add(fav.url)
+  }
+}
+
+function invertVisibleSelection() {
+  for (const fav of visibleFavorites.value) {
+    if (selectedUrls.has(fav.url)) {
+      selectedUrls.delete(fav.url)
+    } else {
+      selectedUrls.add(fav.url)
+    }
+  }
+}
+
+function exitSelectionMode() {
+  isSelectionMode.value = false
+  bulkMenuOpen.value = false
+  bulkDeleteDialogOpen.value = false
+  bulkDeleteDiskFiles.value = false
+  selectedUrls.clear()
+}
+
+function openBulkDeleteDialog() {
+  bulkMenuOpen.value = false
+  if (selectedUrls.size === 0) return
+  bulkDeleteDiskFiles.value = false
+  bulkDeleteDialogOpen.value = true
+}
+
+async function confirmBulkDelete() {
+  if (bulkBusy.value || selectedUrls.size === 0) return
+  bulkBusy.value = true
+  try {
+    const urls = Array.from(selectedUrls)
+    const deleteDisk = selectedHasRemoteSeries.value ? bulkDeleteDiskFiles.value : false
+    await libraryStore.bulkRemoveFavorites(urls, deleteDisk)
+    exitSelectionMode()
+  } catch (err) {
+    notifications.notify(
+      err instanceof Error ? err.message : tUi('ui.library_bulk_delete'),
+      'error',
+    )
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function onBulkMarkWatched(watched: boolean) {
+  bulkMenuOpen.value = false
+  if (bulkBusy.value || selectedUrls.size === 0) return
+  bulkBusy.value = true
+  try {
+    const urls = Array.from(selectedUrls)
+    const res = await libraryStore.bulkMarkFavoritesWatched(urls, watched)
+    notifications.notify(
+      watched
+        ? tUi('ui.library_bulk_marked_watched', { count: res.updatedSeries || urls.length })
+        : tUi('ui.library_bulk_marked_unwatched', { count: res.updatedSeries || urls.length }),
+      'success',
+    )
+    exitSelectionMode()
+  } catch (err) {
+    notifications.notify(
+      err instanceof Error ? err.message : tUi('ui.library_mark_watched'),
+      'error',
+    )
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+async function onBulkUpdateMetadata() {
+  bulkMenuOpen.value = false
+  if (bulkBusy.value || selectedUrls.size === 0) return
+  bulkBusy.value = true
+  try {
+    const selected = selectedFavorites.value
+    const localTargets = selected.filter(
+      (f) => f.source === 'local' || f.url.startsWith('local://'),
+    )
+    const remoteTargets = selected.filter(
+      (f) => f.source !== 'local' && !f.url.startsWith('local://'),
+    )
+    if (localTargets.length > 0) {
+      if (hasWatchFolders.value) {
+        await api.scanLocalWatchFolders().catch(() => {})
+      }
+      for (const item of localTargets) {
+        await api
+          .triggerLocalMetadataEnrichment({ seriesUrl: item.url, force: true })
+          .catch(() => {})
+      }
+      startEnrichPolling()
+    }
+    for (const item of remoteTargets) {
+      await api.getAnimeDetail(item.url, item.source, { refresh: true }).catch(() => {})
+    }
+    brokenCovers.clear()
+    directCoverFallback.clear()
+    await libraryStore.fetchFavorites()
+    notifications.notify(tUi('ui.library_bulk_updated', { count: selected.length }), 'success')
+    exitSelectionMode()
+  } finally {
+    bulkBusy.value = false
+  }
+}
+
+// 0.5s Long-press (PC mouse + Android touch) to enter multi-select mode
 const LONG_PRESS_MS = 500
 let holdTimeout: ReturnType<typeof setTimeout> | null = null
 let holdStartX = 0
@@ -1102,18 +1655,15 @@ let suppressNextClick = false
 function onCardPointerDown(e: PointerEvent, fav: FavoriteItem) {
   if (!longPressStore.isActiveOnDevice) return
   if (e.button !== 0 && e.pointerType === 'mouse') return
+  if (isSelectionMode.value) return
   cancelCardHold()
   holdStartX = e.clientX
   holdStartY = e.clientY
   holdTimeout = setTimeout(() => {
     holdTimeout = null
     suppressNextClick = true
-    void longPressStore.handleLongPress({
-      url: fav.url,
-      title: fav.title,
-      imageUrl: fav.imageUrl || '',
-      source: fav.source || '',
-    })
+    triggerHaptic('impact')
+    enterSelectionWith(fav.url)
   }, LONG_PRESS_MS)
 }
 
@@ -1132,14 +1682,20 @@ function cancelCardHold() {
 }
 
 function onCardContextMenu(e: Event) {
-  if (longPressStore.isActiveOnDevice) e.preventDefault()
+  if (longPressStore.isActiveOnDevice || isSelectionMode.value) e.preventDefault()
 }
 
-function onCardLinkClick(e: MouseEvent) {
+function onCardCaptureClick(e: MouseEvent, fav: FavoriteItem) {
   if (suppressNextClick) {
     suppressNextClick = false
     e.preventDefault()
     e.stopPropagation()
+    return
+  }
+  if (isSelectionMode.value) {
+    e.preventDefault()
+    e.stopPropagation()
+    toggleSelectUrl(fav.url)
   }
 }
 
@@ -1187,6 +1743,32 @@ async function clearAll() {
   flex-direction: column;
   width: 100%;
   min-width: 0;
+}
+
+.library-container.is-selecting {
+  padding-bottom: 84px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.anikku-select-header {
+  padding: 2px 4px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+}
+
+.anikku-select-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.anikku-select-count {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
 }
 
 .anikku-lib-header {
@@ -1377,10 +1959,157 @@ async function clearAll() {
   flex-direction: column;
   min-width: 0;
   border-radius: 10px;
-  overflow: hidden;
+  overflow: visible;
   background: transparent;
   border: none;
   box-shadow: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.14s ease;
+}
+
+.lib-card.is-selected .lib-card-media {
+  box-shadow: 0 0 0 3px var(--accent);
+}
+
+.lib-card.is-selected .lib-card-media::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.lib-list-row.is-selected {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+}
+
+.lib-selected-check {
+  position: absolute;
+  bottom: 7px;
+  right: 7px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink, #0b1020);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.lib-list-cover {
+  position: relative;
+}
+
+.lib-list-cover .lib-selected-check {
+  width: 20px;
+  height: 20px;
+  bottom: 4px;
+  right: 4px;
+}
+
+/* Anikku Contextual Bottom Multi-Select Action Bar */
+.anikku-select-bottom-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  width: min(460px, calc(100vw - 24px));
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: var(--panel-strong, var(--panel));
+  border: 1px solid var(--line-strong, var(--line));
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42);
+}
+
+@media (max-width: 768px) {
+  .anikku-select-bottom-bar {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    border-radius: 16px 16px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.anikku-select-bar-btn {
+  flex: 1 1 0;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.anikku-select-bar-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.anikku-select-bar-btn.is-danger {
+  color: var(--danger, #f87171);
+}
+
+.anikku-select-bar-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.anikku-select-more-wrap {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+}
+
+.anikku-select-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  min-width: 210px;
+  background: var(--panel-strong, var(--panel));
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  padding: 6px;
+  z-index: 1210;
+}
+
+.lib-bulk-disk-opt {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lib-bulk-disk-opt input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--danger, #ef4444);
+  flex-shrink: 0;
 }
 
 .lib-card-link {

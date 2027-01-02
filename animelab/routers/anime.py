@@ -196,6 +196,9 @@ def _build_enriched_detail_payload(
         ep_dict["downloadTaskId"] = task_id
         episodes_data.append(ep_dict)
 
+    from animelab.services.metadata.episodes import classify_remote_episodes
+
+    classify_remote_episodes(detail.title, episodes_data)
     anime_dump = detail.model_dump()
     anime_dump["episodes"] = episodes_data
 
@@ -351,8 +354,15 @@ async def api_anime_detail(
             enrich_single_local_series,
             schedule_local_enrichment,
         )
-        from animelab.services.library.local_scanner import get_local_series_detail
+        from animelab.services.library.local_scanner import (
+            ensure_watch_folders_fresh,
+            get_local_series_detail,
+        )
 
+        try:
+            await asyncio.to_thread(ensure_watch_folders_fresh, force=refresh)
+        except Exception as exc:
+            logger.debug("Auto local watch refresh on detail skipped: %s", exc)
         if refresh:
             await enrich_single_local_series(url, force=True)
         local_detail = await asyncio.to_thread(get_local_series_detail, url)
@@ -369,6 +379,9 @@ async def api_anime_detail(
             source="local",
             requested_lang=lang,
         )
+        resolved_cover = str((hydrated.get("anime") or {}).get("imageUrl") or "").strip()
+        if resolved_cover and hydrated.get("isFavorite"):
+            library_service.update_favorite_image(url, resolved_cover, overwrite=True)
         return {"success": True, **hydrated}
 
     is_seanime, fetch_url, _, fav, snapshot = _resolve_detail_context(url, source)
@@ -397,6 +410,9 @@ async def api_anime_detail(
         source=str(output.get("source") or source),
         requested_lang=lang,
     )
+    resolved_cover = str((hydrated.get("anime") or {}).get("imageUrl") or "").strip()
+    if resolved_cover and hydrated.get("isFavorite"):
+        library_service.update_favorite_image(fetch_url, resolved_cover, overwrite=False)
     return {"success": True, **hydrated}
 
 
@@ -504,6 +520,12 @@ async def api_override_universal_metadata(body: UniversalMetadataOverrideRequest
 
 def _build_home_local_snapshot() -> Dict[str, Any]:
     """Assemble local SQLite & in-memory home state without any remote network I/O."""
+    try:
+        from animelab.services.library.local_scanner import ensure_watch_folders_fresh
+
+        ensure_watch_folders_fresh(min_interval_sec=5.0)
+    except Exception:
+        pass
     registered = source_registry.all()
     favorites = [f.to_dict() for f in library_service.get_all_favorites()]
     history_items = library_service.get_enriched_history(limit=15)

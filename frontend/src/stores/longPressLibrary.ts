@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { readPreference, writePreference } from '@/utils/locale'
-import { platformRuntime, triggerHaptic } from '@/utils/platform'
+import { triggerHaptic } from '@/utils/platform'
 import { useLibraryStore } from '@/stores/library'
 import { useStartupStore } from '@/stores/startup'
 
@@ -37,7 +37,7 @@ export const useLongPressLibraryStore = defineStore('long-press-library', () => 
     return localEnabled.value
   })
 
-  const isActiveOnDevice = computed(() => platformRuntime.value === 'android' && enabled.value)
+  const isActiveOnDevice = computed(() => enabled.value)
 
   async function setEnabled(value: boolean) {
     localEnabled.value = value

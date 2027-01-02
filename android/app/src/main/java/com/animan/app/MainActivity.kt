@@ -150,6 +150,43 @@ class MainActivity : AppCompatActivity() {
             } finally { StorageAccess.selectionPending = false }
         }
     }
+    private val localWatchFolderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        lifecycleScope.launch {
+            val detail = JSONObject()
+            try {
+                if (result.resultCode == RESULT_OK && result.data?.data != null) {
+                    val data = requireNotNull(result.data)
+                    val uri = requireNotNull(data.data)
+                    val label = withContext(Dispatchers.IO) {
+                        StorageAccess.takeReadOnlyTreePermission(uri, data.flags)
+                    }
+                    detail.put("uri", uri.toString()).put("label", label).put("cancelled", false)
+                } else {
+                    detail.put("cancelled", true)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                detail.put("cancelled", true).put("error", failure.message ?: getString(R.string.storage_permission_error))
+            }
+            if (!isDestroyed && !isFinishing && shellLoaded) {
+                binding.webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('animelab:android-local-folder-picked', { detail: $detail }))",
+                    null,
+                )
+            }
+        }
+    }
+
+    internal fun openLocalFolderPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+        }
+        localWatchFolderPicker.launch(intent)
+    }
     private val permissionAction: (String) -> Unit = { action ->
         try {
             when (action) {

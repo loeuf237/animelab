@@ -257,6 +257,8 @@ export const useDownloadStore = defineStore('downloads', () => {
       animeUrl?: string
       url: string
       title?: string
+      isStandalone?: boolean
+      preserveTitle?: boolean
       fileName?: string
       subtitleUrl?: string
       downloadSubtitles?: boolean

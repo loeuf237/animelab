@@ -700,8 +700,8 @@ def discover_local_poster(video_path: Path, allowed_root: Path) -> Path | None:
     return None
 
 
-def resolve_local_cover_file(cover_hash: str) -> Path | None:
-    """Resolve a ``/api/media/local-cover/{hash}`` target safely to an image on disk."""
+def resolve_local_cover_file(cover_hash: str) -> Path | str | None:
+    """Resolve a ``/api/media/local-cover/{hash}`` target safely to a disk image or SAF content:// URI."""
     if not cover_hash or not _VALID_HASH_RE.match(cover_hash):
         return None
 
@@ -713,6 +713,8 @@ def resolve_local_cover_file(cover_hash: str) -> Path | None:
         if series_cover_hash(s_url) != cover_hash:
             continue
         local_file = str(meta.get("localPosterPath") or "").strip()
+        if local_file.startswith("content://"):
+            return local_file
         if local_file and roots:
             candidate = Path(local_file)
             if is_safe_path(candidate, roots):

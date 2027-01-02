@@ -183,12 +183,27 @@ def _get_media_async_client(timeout: float = 10.0) -> httpx.AsyncClient:
 
 @router.get("/api/media/local-cover/{cover_hash}")
 async def get_local_cover(cover_hash: str):
-    """Serve a local series poster (folder poster.* or FFmpeg unmatched fallback thumbnail)."""
+    """Serve a local series poster (folder poster.*, Android SAF poster URI, or FFmpeg fallback thumbnail)."""
     from animelab.services.library.local_metadata import resolve_local_cover_file
 
     target = await asyncio.to_thread(resolve_local_cover_file, cover_hash)
     if target is None:
         raise HTTPException(status_code=404, detail="Couverture locale introuvable")
+    if isinstance(target, str) and target.startswith("content://"):
+        if platform_events.read_exported_copy_handler is None:
+            raise HTTPException(status_code=404, detail="Couverture locale indisponible")
+        size = platform_events.exported_copy_size(target)
+        if not size or size <= 0 or size > MAX_IMAGE_SIZE:
+            raise HTTPException(status_code=404, detail="Couverture locale introuvable")
+        raw = b"".join(_read_exported_bytes(target, 0, size))
+        if not raw:
+            raise HTTPException(status_code=404, detail="Couverture locale introuvable")
+        ctype = mimetypes.guess_type(urllib.parse.unquote(target))[0] or "image/jpeg"
+        return Response(
+            content=raw,
+            media_type=ctype,
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
     ctype = mimetypes.guess_type(str(target))[0] or "image/jpeg"
     return FileResponse(
         path=str(target),
@@ -1609,9 +1624,11 @@ async def get_subtitles_list(task_id: str):
                 continue
 
             lbl = sf.name.replace(video_stem, "").strip(".") if sf is not None else ""
-            if not lbl:
-                lbl = f"Sous-titres {idx + 1}"
             track = metadata.get(str(sf), {}) if sf is not None else {}
+            if not track and idx < len(sidecar_exports):
+                track = metadata.get(sidecar_exports[idx], {})
+            if not lbl:
+                lbl = track.get("label") or f"Sous-titres {idx + 1}"
             lbl = track.get("label") or lbl
             lang = track.get("lang") or ("fr" if "fr" in lbl.lower() else "und")
             result.append({
@@ -2503,7 +2520,7 @@ async def delete_downloaded_episode(body: DeleteDownloadedEpisodeBody):
             stale_ids = [
                 eid
                 for eid, entry in local_media._entries.items()
-                if Path(entry.savePath).resolve() in candidate_files
+                if entry.savePath and Path(entry.savePath).resolve() in candidate_files
             ]
             for eid in stale_ids:
                 local_media._entries.pop(eid, None)

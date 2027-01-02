@@ -41,12 +41,30 @@ class FavoriteRequest(AutoDownloadRequest):
     source: str = ""
 
 
+class BulkRemoveFavoritesRequest(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=500)
+    deleteDiskFiles: bool = False
+
+
+class BulkWatchedFavoritesRequest(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=500)
+    watched: bool = True
+
+
+class RestoreHiddenLocalRequest(BaseModel):
+    urls: Optional[list[str]] = Field(default=None, max_length=500)
+
+
 # -------------------------------------------------------------------------
 # Favoris API
 # -------------------------------------------------------------------------
 
 @router.post("/api/favorites")
 async def add_favorite(body: FavoriteRequest):
+    if body.url.startswith("local://"):
+        from animelab.services.library.local_scanner import unhide_local_series
+
+        await asyncio.to_thread(unhide_local_series, [body.url])
     fav = library_service.add_favorite(body.url, body.title, body.imageUrl, body.source, body.autoDownloadVersion)
     options = body.model_dump(exclude_unset=True, include={"autoDownloadVersion", "autoDownloadSubtitles",
                                                          "autoDownloadServer", "autoDownloadQuality"})
@@ -61,7 +79,96 @@ async def remove_favorite(request: Request):
     url = body.get("url")
     if url:
         library_service.remove_favorite(url)
+        if isinstance(url, str) and url.startswith("local://"):
+            from animelab.services.library.local_scanner import hide_local_series
+
+            await asyncio.to_thread(hide_local_series, [url])
     return {"success": True}
+
+@router.post("/api/favorites/bulk-remove")
+async def bulk_remove_favorites(body: BulkRemoveFavoritesRequest):
+    """Remove selected library entries. Never deletes disk files by default."""
+    from animelab.security.policy import is_safe_path
+    from animelab.services.library.local_scanner import hide_local_series
+    from animelab.services.media.local import discover_sidecar_subtitles, local_media
+
+    urls = list(dict.fromkeys(str(u).strip() for u in body.urls if isinstance(u, str) and str(u).strip()))
+    if not urls:
+        return {"success": True, "removedCount": 0, "deletedFilesCount": 0, "hiddenLocalUrls": []}
+
+    removed_urls = await asyncio.to_thread(library_service.remove_favorites_bulk, urls)
+    local_urls = [u for u in urls if u.startswith("local://")]
+    if local_urls:
+        await asyncio.to_thread(hide_local_series, local_urls)
+
+    deleted_files_count = 0
+    if body.deleteDiskFiles:
+        # Strictly delete ONLY AnimeLab-downloaded files for non-local remote series; NEVER touch local watch folders
+        dm = _get_download_manager()
+        download_root = Path(settings.DOWNLOAD_DIR).resolve()
+        for remote_url in [u for u in urls if not u.startswith("local://")]:
+            tasks = await asyncio.to_thread(library_service.find_downloaded_tasks_for_anime, remote_url)
+            for rec in tasks:
+                if rec.savePath:
+                    vp = Path(rec.savePath)
+                    if is_safe_path(vp, [download_root]) and vp.is_file():
+                        for sc in discover_sidecar_subtitles(vp, download_root):
+                            scp = Path(sc)
+                            if is_safe_path(scp, [download_root]) and scp.is_file():
+                                try:
+                                    scp.unlink()
+                                    deleted_files_count += 1
+                                except OSError:
+                                    pass
+                        try:
+                            vp.unlink()
+                            deleted_files_count += 1
+                        except OSError:
+                            pass
+                try:
+                    import json as _json
+
+                    export_uris = _json.loads(getattr(rec, "exportUrisJson", "[]") or "[]")
+                    if isinstance(export_uris, list):
+                        for uri in export_uris:
+                            if isinstance(uri, str) and uri.startswith("content://"):
+                                if await asyncio.to_thread(platform_events.delete_exported_copy, uri):
+                                    deleted_files_count += 1
+                except Exception:
+                    pass
+                try:
+                    await asyncio.to_thread(dm.remove_task, rec.id)
+                except Exception:
+                    pass
+                library_service.clear_downloaded(
+                    remote_url,
+                    int(rec.episodeNumber or 0),
+                    version=str(rec.version or ""),
+                    anime_name=str(rec.animeName or ""),
+                )
+        with local_media._lock:
+            stale = [
+                eid
+                for eid, entry in local_media._entries.items()
+                if entry.animeUrl in urls and not entry.animeUrl.startswith("local://")
+            ]
+            for eid in stale:
+                local_media._entries.pop(eid, None)
+
+    return {
+        "success": True,
+        "removedCount": len(removed_urls),
+        "deletedFilesCount": deleted_files_count,
+        "hiddenLocalUrls": local_urls,
+    }
+
+
+@router.post("/api/favorites/bulk-watched")
+async def bulk_mark_favorites_watched(body: BulkWatchedFavoritesRequest):
+    """Mark all known episodes of the selected series as watched or unwatched."""
+    res = await asyncio.to_thread(library_service.mark_series_watched_bulk, body.urls, body.watched)
+    return {"success": True, **res}
+
 
 @router.get("/api/favorites/check")
 async def check_favorite(url: str = Query(...)):
@@ -69,6 +176,12 @@ async def check_favorite(url: str = Query(...)):
 
 @router.get("/api/favorites")
 async def get_favorites():
+    from animelab.services.library.local_scanner import ensure_watch_folders_fresh
+
+    try:
+        await asyncio.to_thread(ensure_watch_folders_fresh)
+    except Exception as exc:
+        logger.debug("Auto local watch refresh skipped: %s", exc)
     return [f.to_dict() for f in library_service.get_all_favorites()]
 
 @router.patch("/api/favorites/auto-download")
@@ -83,7 +196,14 @@ async def toggle_auto_download(body: AutoDownloadRequest):
 
 @router.delete("/api/favorites/all")
 async def clear_all_favorites():
+    from animelab.services.library.local_scanner import hide_local_series
+
+    existing_local_urls = [
+        f.url for f in library_service.get_all_favorites() if isinstance(f.url, str) and f.url.startswith("local://")
+    ]
     library_service.remove_all_favorites()
+    if existing_local_urls:
+        await asyncio.to_thread(hide_local_series, existing_local_urls)
     return {"success": True, "message": "Bibliothèque vidée"}
 
 # -------------------------------------------------------------------------
@@ -331,15 +451,33 @@ class LocalWatchFolderRequest(BaseModel):
 @router.get("/api/system/local-folders")
 async def list_local_watch_folders(request: Request) -> dict[str, Any]:
     from animelab.security.request_origin import is_local
-    from animelab.services.library.local_scanner import list_watch_folders
+    from animelab.services.library.local_scanner import list_hidden_local_series, list_watch_folders
 
     local_client = is_local(request)
     folders = await asyncio.to_thread(list_watch_folders, include_raw_paths=local_client)
+    hidden = await asyncio.to_thread(list_hidden_local_series)
     return {
         "success": True,
         "editable": local_client,
         "folders": folders,
+        "hiddenCount": len(hidden),
     }
+
+
+@router.post("/api/system/local-folders/restore-hidden")
+async def restore_hidden_local_watch_series(
+    request: Request,
+    body: Optional[RestoreHiddenLocalRequest] = None,
+) -> dict[str, Any]:
+    from animelab.security.request_origin import is_local
+    from animelab.services.library.local_scanner import scan_watch_folders, unhide_local_series
+
+    if not is_local(request):
+        raise HTTPException(403, "Local watch folders can only be configured from the host machine.")
+    urls = body.urls if body and body.urls else None
+    remaining = await asyncio.to_thread(unhide_local_series, urls)
+    scan_res = await asyncio.to_thread(scan_watch_folders)
+    return {"success": True, "remainingHiddenCount": len(remaining), "scan": scan_res}
 
 
 @router.post("/api/system/local-folders")

@@ -297,6 +297,58 @@ export const useLibraryStore = defineStore('library', () => {
     return res
   }
 
+  async function bulkRemoveFavorites(urls: string[], deleteDiskFiles = false) {
+    const cleanUrls = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean)))
+    if (cleanUrls.length === 0) {
+      return { success: true, removedCount: 0, deletedFilesCount: 0, hiddenLocalUrls: [] }
+    }
+    const previous = favorites.value
+      .filter((item) => cleanUrls.includes(item.url))
+      .map((item) => ({ ...item }))
+    const res = await api.bulkRemoveFavorites(cleanUrls, deleteDiskFiles)
+    await fetchFavorites()
+    const count = res.removedCount || previous.length
+    const msg =
+      deleteDiskFiles && res.deletedFilesCount > 0
+        ? `${count} série(s) retirée(s) (${res.deletedFilesCount} fichier(s) supprimé(s)).`
+        : `${count} série(s) retirée(s) de la bibliothèque.`
+    if (!deleteDiskFiles && previous.length > 0) {
+      notifications.notify(msg, 'info', {
+        label: 'Annuler',
+        async run() {
+          for (const item of previous) {
+            if (!favorites.value.some((f) => f.url === item.url)) {
+              await api.addFavorite(item)
+            }
+          }
+          await fetchFavorites()
+        },
+      })
+    } else {
+      notifications.notify(msg, 'info')
+    }
+    return res
+  }
+
+  async function bulkMarkFavoritesWatched(urls: string[], watched: boolean) {
+    const cleanUrls = Array.from(new Set(urls.map((u) => u.trim()).filter(Boolean)))
+    if (cleanUrls.length === 0) {
+      return { success: true, updatedSeries: 0, updatedEpisodes: 0 }
+    }
+    const res = await api.bulkMarkFavoritesWatched(cleanUrls, watched)
+    // Refresh cached watchedMap for touched series
+    for (const url of cleanUrls) {
+      if (watchedMap.value[url]) {
+        for (const key of Object.keys(watchedMap.value[url])) {
+          watchedMap.value[url][key] = watched
+        }
+      }
+    }
+    writeCachedWatchedMap(watchedMap.value)
+    await fetchFavorites()
+    return res
+  }
+
   async function clearAllFavorites() {
     const previous = favorites.value.map((item) => ({ ...item }))
     const res = await api.clearAllFavorites()
@@ -395,6 +447,8 @@ export const useLibraryStore = defineStore('library', () => {
     toggleFavorite,
     toggleAutoDownload,
     saveAutoDownload,
+    bulkRemoveFavorites,
+    bulkMarkFavoritesWatched,
     clearAllFavorites,
     markWatched,
     isWatched,
