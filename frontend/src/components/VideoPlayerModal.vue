@@ -93,8 +93,21 @@
           </span>
         </div>
 
-        <!-- Controls: Tracks/Settings Popover, System/External Player & Close -->
+        <!-- Controls: Discreet Info, Tracks/Settings Popover, System/External Player & Close -->
         <div class="header-actions">
+          <button
+            type="button"
+            class="btn-icon player-info-btn"
+            :class="{ active: isInfoPanelOpen }"
+            data-testid="player-info-btn"
+            :aria-expanded="isInfoPanelOpen"
+            :title="$t('ui.player_media_info')"
+            :aria-label="$t('ui.player_media_info')"
+            @click.stop="toggleMediaInfoPanel"
+          >
+            <Info :size="16" aria-hidden="true" />
+          </button>
+
           <div class="tracks-trigger-wrap" @click.stop>
             <button
               type="button"
@@ -136,6 +149,84 @@
             <X :size="18" aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      <!-- Discreet File & Media Info Popover -->
+      <div
+        v-if="isInfoPanelOpen"
+        class="media-info-backdrop"
+        data-testid="player-info-backdrop"
+        @click.self="isInfoPanelOpen = false"
+      >
+        <aside
+          class="media-info-panel"
+          role="dialog"
+          aria-modal="false"
+          :aria-label="$t('ui.player_media_info')"
+          data-testid="player-info-panel"
+          @click.stop
+        >
+          <header class="media-info-head">
+            <div class="media-info-title">
+              <Info :size="14" aria-hidden="true" />
+              <h3>{{ $t('ui.player_media_info') }}</h3>
+            </div>
+            <button
+              type="button"
+              class="media-info-close"
+              :aria-label="$t('ui.close')"
+              @click="isInfoPanelOpen = false"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </header>
+
+          <div v-if="mediaInfoLoading" class="media-info-loading">
+            {{ $t('ui.loading') }}
+          </div>
+          <dl v-else class="media-info-grid">
+            <div v-if="displayInfoName" class="media-info-row">
+              <dt>{{ $t('ui.player_info_name') }}</dt>
+              <dd data-testid="player-info-name">{{ displayInfoName }}</dd>
+            </div>
+            <div v-if="displayInfoLocation" class="media-info-row">
+              <dt>{{ $t('ui.player_info_location') }}</dt>
+              <dd class="media-info-path-cell">
+                <code data-testid="player-info-location">{{ displayInfoLocation }}</code>
+                <button
+                  type="button"
+                  class="media-info-copy-btn"
+                  :title="locationCopied ? $t('ui.player_info_copied') : $t('ui.copy')"
+                  :aria-label="locationCopied ? $t('ui.player_info_copied') : $t('ui.copy')"
+                  @click="copyMediaLocation"
+                >
+                  <Check v-if="locationCopied" :size="12" aria-hidden="true" />
+                  <Copy v-else :size="12" aria-hidden="true" />
+                </button>
+              </dd>
+            </div>
+            <div v-if="displayInfoCreated" class="media-info-row">
+              <dt>{{ $t('ui.player_info_created') }}</dt>
+              <dd data-testid="player-info-created">{{ displayInfoCreated }}</dd>
+            </div>
+            <div v-if="displayInfoSize" class="media-info-row">
+              <dt>{{ $t('ui.player_info_size') }}</dt>
+              <dd data-testid="player-info-size">{{ displayInfoSize }}</dd>
+            </div>
+            <div v-if="displayInfoResolution" class="media-info-row">
+              <dt>{{ $t('ui.player_info_resolution') }}</dt>
+              <dd data-testid="player-info-resolution">{{ displayInfoResolution }}</dd>
+            </div>
+            <div v-if="displayInfoDuration" class="media-info-row">
+              <dt>{{ $t('ui.player_info_duration') }}</dt>
+              <dd data-testid="player-info-duration">{{ displayInfoDuration }}</dd>
+            </div>
+            <div v-if="displayInfoCodecs" class="media-info-row">
+              <dt>{{ $t('ui.player_info_codecs') }}</dt>
+              <dd data-testid="player-info-codecs">{{ displayInfoCodecs }}</dd>
+            </div>
+          </dl>
+        </aside>
       </div>
 
       <!-- Tracks, Subtitles, Speed & Quality Panel (Desktop Popover / Mobile Material 3 Bottom Sheet) -->
@@ -689,7 +780,7 @@
 </template>
 
 <script setup lang="ts">
-import { tx } from '@/utils/locale'
+import { language, tx } from '@/utils/locale'
 import { hasDesktopPipWindow, openDesktopPipWindow, triggerHaptic } from '@/utils/platform'
 import { createDesktopPipHandoffId, saveDesktopPipHandoff } from '@/utils/desktopPip'
 import { getRouterBase } from '@/router/base'
@@ -698,10 +789,12 @@ import { useI18n } from 'vue-i18n'
 import {
   Check,
   ChevronDown,
+  Copy,
   ExternalLink,
   FastForward,
   Gauge,
   HardDrive,
+  Info,
   Maximize,
   SkipBack,
   SkipForward,
@@ -711,6 +804,8 @@ import {
   X,
 } from 'lucide-vue-next'
 import type Hls from 'hls.js'
+import { api } from '@/api/client'
+import type { MediaFileInfo } from '@/types'
 import type { PlaybackTrack } from '@/types/api'
 import { usePlayerStore, playbackTrackKey } from '@/stores/player'
 import { useLibraryStore } from '@/stores/library'
@@ -753,6 +848,13 @@ const controlsBarRef = ref<{
 } | null>(null)
 const isTracksSheetOpen = ref(false)
 const isShortcutsOpen = ref(false)
+const isInfoPanelOpen = ref(false)
+const mediaInfoLoading = ref(false)
+const mediaFileInfo = ref<MediaFileInfo | null>(null)
+const mediaInfoTaskId = ref('')
+const locationCopied = ref(false)
+const liveVideoWidth = ref(0)
+const liveVideoHeight = ref(0)
 const uxPrefs = reactive(readPlayerUxPreferences())
 const controlsVisible = ref(true)
 const isPlaying = ref(false)
@@ -906,12 +1008,147 @@ function showHud(text: string) {
 function bumpControlsVisibility() {
   controlsVisible.value = true
   if (controlsHideTimer) clearTimeout(controlsHideTimer)
-  if (isPlaying.value && !isScrubbing.value && !isTracksSheetOpen.value && !isShortcutsOpen.value) {
+  if (
+    isPlaying.value &&
+    !isScrubbing.value &&
+    !isTracksSheetOpen.value &&
+    !isShortcutsOpen.value &&
+    !isInfoPanelOpen.value
+  ) {
     controlsHideTimer = setTimeout(() => {
-      if (isPlaying.value && !isScrubbing.value && !isTracksSheetOpen.value) {
+      if (
+        isPlaying.value &&
+        !isScrubbing.value &&
+        !isTracksSheetOpen.value &&
+        !isInfoPanelOpen.value
+      ) {
         controlsVisible.value = false
       }
     }, 2600)
+  }
+}
+
+function formatBytesHuman(bytes?: number | null): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes <= 0) return ''
+  const kb = 1024
+  const mb = kb * 1024
+  const gb = mb * 1024
+  if (bytes >= gb) return `${(bytes / gb).toFixed(2)} Go`
+  if (bytes >= mb) return `${(bytes / mb).toFixed(1)} Mo`
+  if (bytes >= kb) return `${(bytes / kb).toFixed(1)} Ko`
+  return `${bytes} o`
+}
+
+const displayInfoName = computed(() => {
+  if (mediaFileInfo.value?.fileName) return mediaFileInfo.value.fileName
+  const ep = playerStore.currentEpisode
+  if (ep?.title) return ep.title
+  return playerStore.animeTitle || ''
+})
+
+const displayInfoLocation = computed(() => {
+  if (mediaFileInfo.value?.location) return mediaFileInfo.value.location
+  if (!playerStore.isDownloaded && playerStore.videoUrl) {
+    try {
+      const parsed = new URL(playerStore.videoUrl, window.location.origin)
+      return parsed.host !== window.location.host ? parsed.host : playerStore.serverType || ''
+    } catch {
+      return playerStore.serverType || ''
+    }
+  }
+  return ''
+})
+
+const displayInfoCreated = computed(() => {
+  const raw = mediaFileInfo.value?.createdAt
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return raw
+  try {
+    return new Intl.DateTimeFormat(language.value || undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(d)
+  } catch {
+    return d.toLocaleString(language.value || undefined)
+  }
+})
+
+const displayInfoSize = computed(() => formatBytesHuman(mediaFileInfo.value?.sizeBytes))
+
+const displayInfoResolution = computed(() => {
+  const w = mediaFileInfo.value?.width || liveVideoWidth.value || videoRef.value?.videoWidth || 0
+  const h = mediaFileInfo.value?.height || liveVideoHeight.value || videoRef.value?.videoHeight || 0
+  const fps = mediaFileInfo.value?.fps
+  if (w > 0 && h > 0) {
+    return fps ? `${w}×${h} · ${fps} fps` : `${w}×${h}`
+  }
+  return mediaFileInfo.value?.resolution || ''
+})
+
+const displayInfoDuration = computed(() => {
+  const sec = mediaFileInfo.value?.durationSeconds || duration.value || 0
+  return sec > 0 ? formatPlayerTime(sec) : ''
+})
+
+const displayInfoCodecs = computed(() => {
+  const parts: string[] = []
+  if (mediaFileInfo.value?.videoCodec) parts.push(mediaFileInfo.value.videoCodec)
+  if (mediaFileInfo.value?.audioCodec) {
+    const ch = mediaFileInfo.value.audioChannels
+    parts.push(ch ? `${mediaFileInfo.value.audioCodec} (${ch}ch)` : mediaFileInfo.value.audioCodec)
+  }
+  const cont = (mediaFileInfo.value?.container || playerStore.container || '').toUpperCase()
+  if (cont) parts.push(cont)
+  else if (!parts.length && playerStore.isHls) parts.push('HLS')
+  return parts.join(' · ')
+})
+
+async function toggleMediaInfoPanel() {
+  if (isInfoPanelOpen.value) {
+    isInfoPanelOpen.value = false
+    bumpControlsVisibility()
+    return
+  }
+  isTracksSheetOpen.value = false
+  isShortcutsOpen.value = false
+  isInfoPanelOpen.value = true
+  locationCopied.value = false
+  if (videoRef.value) {
+    liveVideoWidth.value = videoRef.value.videoWidth || 0
+    liveVideoHeight.value = videoRef.value.videoHeight || 0
+  }
+  const tid = playerStore.currentEpisode?.downloadTaskId
+  const tidStr = tid != null ? String(tid).trim() : ''
+  if (!tidStr) {
+    mediaFileInfo.value = null
+    mediaInfoTaskId.value = ''
+    return
+  }
+  if (mediaInfoTaskId.value === tidStr && mediaFileInfo.value) return
+  mediaInfoLoading.value = true
+  try {
+    const info = await api.getLocalMediaInfo(tidStr)
+    mediaFileInfo.value = info
+    mediaInfoTaskId.value = tidStr
+  } catch {
+    mediaFileInfo.value = null
+  } finally {
+    mediaInfoLoading.value = false
+  }
+}
+
+async function copyMediaLocation() {
+  const text = displayInfoLocation.value
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    locationCopied.value = true
+    setTimeout(() => {
+      locationCopied.value = false
+    }, 1800)
+  } catch {
+    /* clipboard optional */
   }
 }
 
@@ -2012,6 +2249,10 @@ function onTimeUpdate() {
 function onKeyDown(e: KeyboardEvent) {
   if (!playerStore.isOpen) return
   if (e.key === 'Escape') {
+    if (isInfoPanelOpen.value) {
+      isInfoPanelOpen.value = false
+      return
+    }
     if (isShortcutsOpen.value) {
       isShortcutsOpen.value = false
       return
@@ -2110,6 +2351,15 @@ function onPyWebViewReady() {
 }
 
 watch(
+  () => playerStore.currentEpisode?.downloadTaskId,
+  () => {
+    mediaFileInfo.value = null
+    mediaInfoTaskId.value = ''
+    isInfoPanelOpen.value = false
+  },
+)
+
+watch(
   [stageRef, () => controlsBarRef.value?.barRef, () => controlsBarRef.value?.trackRef],
   () => {
     if (playerStore.isOpen) attachStageObserver()
@@ -2123,6 +2373,9 @@ watch(
     if (!open) {
       isTracksSheetOpen.value = false
       isShortcutsOpen.value = false
+      isInfoPanelOpen.value = false
+      mediaFileInfo.value = null
+      mediaInfoTaskId.value = ''
       cancelNextCountdown()
       isDesktopPip.value = false
       isPip.value = false
@@ -2234,7 +2487,7 @@ onUnmounted(() => {
   height: 100dvh;
   background: rgba(0, 0, 0, 0.88);
   backdrop-filter: blur(10px);
-  z-index: 300;
+  z-index: 1450;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3122,5 +3375,158 @@ onUnmounted(() => {
   background: rgba(18, 44, 52, 0.96);
   border-color: var(--accent, #80d3dc);
   transform: translateY(-1px);
+}
+.player-info-btn {
+  opacity: 0.72;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.player-info-btn:hover,
+.player-info-btn.active {
+  opacity: 1;
+  color: var(--accent, #38bdf8);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.media-info-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding: 62px 18px 18px;
+}
+
+@media (max-width: 768px) {
+  .media-info-backdrop {
+    justify-content: center;
+    padding: 54px 12px 12px;
+  }
+}
+
+.media-info-panel {
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(11, 15, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+  color: #e2e8f0;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+  font-size: 12px;
+}
+
+.media-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.media-info-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #cbd5e1;
+}
+
+.media-info-title h3 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.media-info-close {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.media-info-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.media-info-loading {
+  padding: 10px 0;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.media-info-grid {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.media-info-row {
+  display: grid;
+  grid-template-columns: 102px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.media-info-row dt {
+  color: #94a3b8;
+  font-weight: 500;
+  font-size: 11.5px;
+}
+
+.media-info-row dd {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.media-info-path-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.media-info-path-cell code {
+  flex: 1 1 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+}
+
+.media-info-copy-btn {
+  flex-shrink: 0;
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.media-info-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 </style>

@@ -1202,5 +1202,20 @@
   "library_bulk_marked_watched": "{count} serie(s) marcada(s) como vista(s).",
   "library_bulk_marked_unwatched": "{count} serie(s) marcada(s) como no vista(s).",
   "library_bulk_updated": "{count} serie(s) actualizada(s).",
-  "local_folders_restore_hidden": "Restaurar {count} serie(s) oculta(s)"
+  "local_folders_restore_hidden": "Restaurar {count} serie(s) oculta(s)",
+  "custom_cover_title": "Personalizar portada",
+  "custom_cover_action": "Cambiar portada",
+  "custom_cover_choose": "Elegir una imagen",
+  "custom_cover_hint": "JPG, PNG, WebP, GIF o AVIF (máx. 10 MB)",
+  "custom_cover_reset": "Restablecer portada",
+  "custom_cover_saved": "Portada actualizada.",
+  "player_media_info": "Info del archivo",
+  "player_info_name": "Nombre",
+  "player_info_location": "Ubicación",
+  "player_info_created": "Creación",
+  "player_info_size": "Tamaño",
+  "player_info_resolution": "Resolución",
+  "player_info_duration": "Duración",
+  "player_info_codecs": "Códecs",
+  "player_info_copied": "Ruta copiada"
 }

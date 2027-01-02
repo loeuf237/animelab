@@ -748,6 +748,17 @@
             data-testid="library-bulk-more-menu"
           >
             <button
+              v-if="selectedCount === 1"
+              type="button"
+              class="anikku-lib-menu-item"
+              role="menuitem"
+              data-testid="library-bulk-edit-cover-btn"
+              @click="openCustomCoverForSelected"
+            >
+              <ImagePlus :size="15" aria-hidden="true" />
+              <span>{{ $t('ui.custom_cover_action') }}</span>
+            </button>
+            <button
               type="button"
               class="anikku-lib-menu-item"
               role="menuitem"
@@ -826,6 +837,17 @@
       @close="importModalOpen = false"
       @imported="onFolderImportedFromModal"
     />
+
+    <CustomCoverModal
+      v-if="coverTargetFavorite"
+      :open="Boolean(coverTargetFavorite)"
+      :series-url="coverTargetFavorite.url"
+      :series-title="coverTargetFavorite.title"
+      :current-image-url="coverTargetFavorite.imageUrl"
+      :has-custom-cover="Boolean(coverTargetFavorite.hasCustomCover)"
+      @close="coverTargetFavorite = null"
+      @updated="onLibraryCustomCoverUpdated"
+    />
   </div>
 </template>
 
@@ -841,6 +863,7 @@ import {
   FlipHorizontal2,
   FolderPlus,
   FolderSync,
+  ImagePlus,
   LayoutGrid,
   ListChecks,
   ListFilter,
@@ -871,6 +894,7 @@ import { useDownloadStore } from '@/stores/downloads'
 import { useNotifications } from '@/stores/notifications'
 import { useLongPressLibraryStore } from '@/stores/longPressLibrary'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import CustomCoverModal from '@/components/CustomCoverModal.vue'
 import AutoDownloadPreferences from '@/components/AutoDownloadPreferences.vue'
 import GenericCoverArtwork from '@/components/GenericCoverArtwork.vue'
 import LocalFolderImportModal from '@/components/LocalFolderImportModal.vue'
@@ -918,6 +942,7 @@ const bulkMenuWrapRef = ref<HTMLElement | null>(null)
 const bulkDeleteDialogOpen = ref(false)
 const bulkDeleteDiskFiles = ref(false)
 const bulkBusy = ref(false)
+const coverTargetFavorite = ref<FavoriteItem | null>(null)
 useClickOutside(overflowWrapRef, overflowOpen, () => {
   overflowOpen.value = false
 })
@@ -1081,10 +1106,11 @@ function stopEnrichPolling() {
 
 function startEnrichPolling() {
   stopEnrichPolling()
+  lastEnrichProcessed = -1
   let ticks = 0
   enrichPollTimer = setInterval(() => {
     ticks += 1
-    if (ticks > 36) {
+    if (ticks > 48) {
       stopEnrichPolling()
       return
     }
@@ -1092,33 +1118,39 @@ function startEnrichPolling() {
       .getLocalMetadataEnrichmentStatus()
       .then((st) => {
         const processed = Number(st.processed || 0)
-        if (
-          processed > lastEnrichProcessed &&
-          (processed - lastEnrichProcessed >= 3 || !st.running)
-        ) {
+        if (processed > lastEnrichProcessed) {
           lastEnrichProcessed = processed
           brokenCovers.clear()
+          directCoverFallback.clear()
           void libraryStore.fetchFavorites()
         }
         if (!st.running) {
           stopEnrichPolling()
+          brokenCovers.clear()
+          directCoverFallback.clear()
+          void libraryStore.fetchFavorites()
         }
       })
       .catch(() => {
         stopEnrichPolling()
       })
-  }, 2500)
+  }, 1800)
 }
 
 async function maybeTriggerLocalMetadataEnrichment(force = false) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+  if (engineBooting.value || isAndroidEngineBooting()) return
   const hasLocalSeries = libraryStore.favorites.some((f) => f.source === 'local')
   if (!force && !hasLocalSeries) return
   try {
     const res = await api.triggerLocalMetadataEnrichment({ force })
     if (res.started || res.status?.running) {
-      lastEnrichProcessed = Number(res.status?.processed || 0)
       startEnrichPolling()
+    } else if (libraryStore.favorites.some((f) => f.source === 'local' && !f.imageUrl)) {
+      // Enrichment may have already completed on the server before this check; pull fresh covers once
+      brokenCovers.clear()
+      directCoverFallback.clear()
+      void libraryStore.fetchFavorites()
     }
   } catch {
     /* ignore optional background enrichment error */
@@ -1249,7 +1281,9 @@ function onEngineReady() {
   brokenCovers.clear()
   directCoverFallback.clear()
   void refreshWatchFoldersInfo()
-  void libraryStore.fetchFavorites()
+  void libraryStore.fetchFavorites().then(() => {
+    void maybeTriggerLocalMetadataEnrichment(false)
+  })
 }
 
 function onWindowOnline() {
@@ -1558,6 +1592,31 @@ function exitSelectionMode() {
   bulkDeleteDialogOpen.value = false
   bulkDeleteDiskFiles.value = false
   selectedUrls.clear()
+}
+
+watch(
+  () => favorites.value.filter((f) => f.source === 'local' && !f.imageUrl).length,
+  (missingCount, prevCount) => {
+    if (missingCount > 0 && missingCount !== prevCount && !enrichPollTimer) {
+      void maybeTriggerLocalMetadataEnrichment(false)
+    }
+  },
+)
+
+function openCustomCoverForSelected() {
+  bulkMenuOpen.value = false
+  const target = selectedFavorites.value[0]
+  if (!target) return
+  coverTargetFavorite.value = { ...target }
+}
+
+function onLibraryCustomCoverUpdated() {
+  brokenCovers.clear()
+  directCoverFallback.clear()
+  coverTargetFavorite.value = null
+  exitSelectionMode()
+  void libraryStore.fetchFavorites()
+  notifications.notify(tUi('ui.custom_cover_saved'), 'success')
 }
 
 function openBulkDeleteDialog() {

@@ -164,6 +164,7 @@ export interface AnimeDetail {
   originalTitle?: string | null
   url: string
   imageUrl: string
+  hasCustomCover?: boolean
   bannerUrl?: string | null
   source: string
   synopsis?: string | null
@@ -317,6 +318,7 @@ export interface FavoriteItem extends AutoDownloadOptions {
   url: string
   title: string
   imageUrl: string
+  hasCustomCover?: boolean
   source: string
   autoDownload: boolean
   autoDownloadError?: string | null
@@ -436,6 +438,29 @@ export interface VideoStreamInfo {
   error?: string
   referer?: string
   headers?: Record<string, string>
+}
+
+export interface MediaFileInfo {
+  success?: boolean
+  taskId?: string
+  fileName: string
+  location?: string
+  sizeBytes?: number | null
+  createdAt?: string | null
+  modifiedAt?: string | null
+  container?: string
+  durationSeconds?: number | null
+  width?: number | null
+  height?: number | null
+  resolution?: string
+  fps?: number | null
+  videoCodec?: string
+  pixelFormat?: string
+  audioCodec?: string
+  audioChannels?: number | null
+  audioTracksCount?: number
+  subtitleTracksCount?: number
+  overallBitrate?: number | null
 }
 
 export * from './extensions'

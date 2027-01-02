@@ -1,7 +1,10 @@
 package com.animan.app
 
+import android.content.ContentResolver
 import android.content.ContentValues
+import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
@@ -9,6 +12,7 @@ import android.webkit.MimeTypeMap
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 
@@ -201,6 +205,183 @@ object NativeHooks {
         ""
     }
 
+    @JvmStatic fun exportedCopyMetadata(uriString: String): String = try {
+        if (uriString.isBlank()) {
+            "{}"
+        } else {
+            val uri = Uri.parse(uriString)
+            if (uri.scheme != "content") {
+                "{}"
+            } else {
+                val context = EngineHost.context
+                val resolver = context.contentResolver
+                var displayName = ""
+                var sizeBytes = -1L
+                var lastModifiedMs = -1L
+                var relativePath = ""
+
+                val cols = arrayOf(
+                    OpenableColumns.DISPLAY_NAME,
+                    OpenableColumns.SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    MediaStore.MediaColumns.DATE_ADDED,
+                    MediaStore.MediaColumns.DATE_MODIFIED,
+                )
+                try {
+                    resolver.query(uri, cols, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx >= 0 && !c.isNull(nameIdx)) displayName = c.getString(nameIdx).orEmpty()
+                            val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                            if (sizeIdx >= 0 && !c.isNull(sizeIdx)) sizeBytes = c.getLong(sizeIdx)
+                            val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                            if (modIdx >= 0 && !c.isNull(modIdx)) lastModifiedMs = c.getLong(modIdx)
+                            val relIdx = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+                            if (relIdx >= 0 && !c.isNull(relIdx)) relativePath = c.getString(relIdx).orEmpty()
+                            if (lastModifiedMs <= 0L) {
+                                val addedIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_ADDED)
+                                val dmIdx = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                                val secs = when {
+                                    addedIdx >= 0 && !c.isNull(addedIdx) -> c.getLong(addedIdx)
+                                    dmIdx >= 0 && !c.isNull(dmIdx) -> c.getLong(dmIdx)
+                                    else -> -1L
+                                }
+                                if (secs > 0L) lastModifiedMs = secs * 1000L
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Fallback projection if provider rejects MediaStore columns on SAF document URIs
+                    try {
+                        resolver.query(
+                            uri,
+                            arrayOf(
+                                OpenableColumns.DISPLAY_NAME,
+                                OpenableColumns.SIZE,
+                                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                            ),
+                            null,
+                            null,
+                            null,
+                        )?.use { c ->
+                            if (c.moveToFirst()) {
+                                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (nameIdx >= 0 && !c.isNull(nameIdx)) displayName = c.getString(nameIdx).orEmpty()
+                                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                                if (sizeIdx >= 0 && !c.isNull(sizeIdx)) sizeBytes = c.getLong(sizeIdx)
+                                val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                                if (modIdx >= 0 && !c.isNull(modIdx)) lastModifiedMs = c.getLong(modIdx)
+                            }
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+
+                if (sizeBytes < 0L) sizeBytes = exportedCopySize(uriString)
+
+                val location = when {
+                    relativePath.isNotBlank() && displayName.isNotBlank() ->
+                        "${relativePath.trimEnd('/')}/$displayName"
+                    relativePath.isNotBlank() -> relativePath.trimEnd('/')
+                    else -> {
+                        val decodedDocId = try {
+                            if (DocumentsContract.isDocumentUri(context, uri)) {
+                                DocumentsContract.getDocumentId(uri)
+                            } else {
+                                URLDecoder.decode(uri.lastPathSegment.orEmpty(), "UTF-8")
+                            }
+                        } catch (_: Exception) {
+                            uri.lastPathSegment.orEmpty()
+                        }
+                        when {
+                            decodedDocId.startsWith("primary:") ->
+                                "Stockage interne/${decodedDocId.removePrefix("primary:").trimStart('/')}"
+                            decodedDocId.contains(":") ->
+                                decodedDocId.replaceFirst(":", "/")
+                            displayName.isNotBlank() -> displayName
+                            else -> uriString
+                        }
+                    }
+                }
+
+                JSONObject()
+                    .put("fileName", displayName)
+                    .put("sizeBytes", sizeBytes)
+                    .put("lastModifiedMs", lastModifiedMs)
+                    .put("location", location)
+                    .put("uri", uriString)
+                    .toString()
+            }
+        }
+    } catch (_: Exception) {
+        "{}"
+    }
+
+    private fun extractRelativeSubdirs(source: File, root: File): List<String> {
+        val parent = source.parentFile ?: return emptyList()
+        val relPath = try {
+            parent.relativeTo(root).path
+        } catch (_: IllegalArgumentException) {
+            return emptyList()
+        }
+        if (relPath.isBlank() || relPath == ".") return emptyList()
+        return relPath
+            .replace('\\', '/')
+            .split('/')
+            .map { it.trim() }
+            .filter { seg ->
+                seg.isNotEmpty() &&
+                    seg != "." &&
+                    seg != ".." &&
+                    !seg.startsWith(".")
+            }
+            .take(4)
+    }
+
+    private fun findOrCreateSafSubdir(resolver: ContentResolver, treeUri: Uri, segments: List<String>): Uri {
+        var currentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        if (segments.isEmpty()) {
+            return DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
+        }
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+        )
+        for (segment in segments) {
+            var matchedDocId: String? = null
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentDocId)
+            resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+                val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (c.moveToNext()) {
+                    val mime = if (mimeIdx >= 0) c.getString(mimeIdx).orEmpty() else ""
+                    if (mime != DocumentsContract.Document.MIME_TYPE_DIR) continue
+                    val name = if (nameIdx >= 0) c.getString(nameIdx).orEmpty() else ""
+                    if (name.equals(segment, ignoreCase = true)) {
+                        matchedDocId = if (idIdx >= 0) c.getString(idIdx) else null
+                        break
+                    }
+                }
+            }
+            if (matchedDocId != null) {
+                currentDocId = matchedDocId!!
+            } else {
+                val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
+                val created = DocumentsContract.createDocument(
+                    resolver,
+                    parentUri,
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                    segment,
+                ) ?: throw IllegalStateException("Unable to create folder '$segment' in chosen storage")
+                currentDocId = DocumentsContract.getDocumentId(created)
+            }
+        }
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDocId)
+    }
+
     private fun exportCompletedFile(path: String, root: File, taskId: String?, mimeOverride: String?): String {
         val context = EngineHost.context
         val source = File(path).canonicalFile
@@ -209,8 +390,10 @@ object NativeHooks {
         check(if (tree == null) Environment.getExternalStorageState() == Environment.MEDIA_MOUNTED else StorageAccess.authorized(tree)) {
             "Storage access unavailable; authorize a folder in Settings > Storage"
         }
+        val relSegments = extractRelativeSubdirs(source, root)
+        val relSuffix = if (relSegments.isEmpty()) "" else "/" + relSegments.joinToString("/")
         val preferences = context.getSharedPreferences("animan_exports", ContextMode)
-        val sourceKey = source.path + ":" + source.length() + ":" + source.lastModified()
+        val sourceKey = source.path + ":" + source.length() + ":" + source.lastModified() + ":" + relSuffix
         // Retain the existing Downloads registry across app updates. Only a
         // user-selected directory needs a separate destination identity.
         val key = if (tree == null) sourceKey else tree.toString() + ":" + sourceKey
@@ -249,10 +432,12 @@ object NativeHooks {
             check(preferences.edit().remove(pendingKey).commit())
         }
         val mime = mimeOverride ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase()) ?: "application/octet-stream"
+        val downloadsRelPath = Environment.DIRECTORY_DOWNLOADS + "/" + StorageAccess.MEDIA_DIRECTORY + relSuffix
+        val moviesRelPath = Environment.DIRECTORY_MOVIES + "/" + StorageAccess.MEDIA_DIRECTORY + relSuffix
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, source.name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + StorageAccess.MEDIA_DIRECTORY)
+            put(MediaStore.Downloads.RELATIVE_PATH, downloadsRelPath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
@@ -263,12 +448,15 @@ object NativeHooks {
                 // Android 11's original MediaProvider forces subtitle MIME
                 // types into Movies/Music, even through the Downloads table.
                 // Keep their real extension and use its supported collection.
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/" + StorageAccess.MEDIA_DIRECTORY)
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, moviesRelPath)
                 resolver.insert(MediaStore.Files.getContentUri("external"), values).also {
-                    if (it != null) StorageAccess.subtitleDestination(Environment.DIRECTORY_MOVIES + "/" + StorageAccess.MEDIA_DIRECTORY)
+                    if (it != null) StorageAccess.subtitleDestination(moviesRelPath)
                 }
             }
-        } else DocumentsContract.createDocument(resolver, StorageAccess.directory(tree), mime, source.name)) { "The storage provider refused to create the file" }
+        } else {
+            val targetDirUri = findOrCreateSafSubdir(resolver, tree, relSegments)
+            DocumentsContract.createDocument(resolver, targetDirUri, mime, source.name)
+        }) { "The storage provider refused to create the file" }
         try {
             check(preferences.edit().putString(pendingKey, uri.toString()).commit())
             requireNotNull(resolver.openOutputStream(uri)).use { output -> source.inputStream().use { input ->

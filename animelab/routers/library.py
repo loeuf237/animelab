@@ -170,19 +170,79 @@ async def bulk_mark_favorites_watched(body: BulkWatchedFavoritesRequest):
     return {"success": True, **res}
 
 
+@router.post("/api/favorites/cover")
+async def upload_favorite_custom_cover(
+    request: Request,
+    url: str = Query(..., min_length=1, max_length=4096),
+):
+    """Upload a user-selected custom cover image for any library series (local or remote)."""
+    from animelab.services.library.custom_covers import (
+        MAX_CUSTOM_COVER_BYTES,
+        save_custom_cover,
+    )
+
+    clean_url = (url or "").strip()
+    if not clean_url:
+        raise HTTPException(400, "Missing series URL.")
+    chunks = bytearray()
+    async for chunk in request.stream():
+        chunks.extend(chunk)
+        if len(chunks) > MAX_CUSTOM_COVER_BYTES:
+            raise HTTPException(413, "Cover image exceeds the 10 MB limit.")
+    raw = bytes(chunks)
+    if not raw:
+        raise HTTPException(400, "Missing cover image file.")
+    try:
+        result = await asyncio.to_thread(save_custom_cover, clean_url, raw)
+        return {"success": True, **result}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.delete("/api/favorites/cover")
+async def reset_favorite_custom_cover(url: str = Query(..., min_length=1, max_length=4096)):
+    """Remove a user's custom cover image and restore the default cover."""
+    from animelab.services.library.custom_covers import delete_custom_cover
+
+    try:
+        result = await asyncio.to_thread(delete_custom_cover, url)
+        return {"success": True, **result}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @router.get("/api/favorites/check")
 async def check_favorite(url: str = Query(...)):
     return {"isFavorite": library_service.is_favorite(url)}
 
 @router.get("/api/favorites")
 async def get_favorites():
+    from animelab.services.library.custom_covers import get_custom_cover_url
+    from animelab.services.library.local_metadata import (
+        has_pending_local_enrichment,
+        register_enrichment_loop,
+        schedule_local_enrichment,
+    )
     from animelab.services.library.local_scanner import ensure_watch_folders_fresh
 
+    register_enrichment_loop(asyncio.get_running_loop())
+    rescanned = False
     try:
-        await asyncio.to_thread(ensure_watch_folders_fresh)
+        fresh_res = await asyncio.to_thread(ensure_watch_folders_fresh)
+        rescanned = bool(isinstance(fresh_res, dict) and fresh_res.get("rescanned"))
     except Exception as exc:
         logger.debug("Auto local watch refresh skipped: %s", exc)
-    return [f.to_dict() for f in library_service.get_all_favorites()]
+
+    if rescanned or await asyncio.to_thread(has_pending_local_enrichment):
+        schedule_local_enrichment()
+
+    items = [f.to_dict() for f in library_service.get_all_favorites()]
+    for item in items:
+        custom_url = get_custom_cover_url(str(item.get("url") or ""))
+        if custom_url:
+            item["imageUrl"] = custom_url
+            item["hasCustomCover"] = True
+    return items
 
 @router.patch("/api/favorites/auto-download")
 async def toggle_auto_download(body: AutoDownloadRequest):

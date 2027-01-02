@@ -282,10 +282,136 @@ def release_private_paths(manager, raw_paths) -> tuple[int, int]:
     return (removed, freed)
 
 
+def anime_subtitles_dir(video_path: Path) -> Path:
+    """Return `<anime_dir>/subtitles` for a video file (handles optional `Season XX` subfolder)."""
+    parent = video_path.parent
+    if re.match(r"(?i)^(?:season|saison)\s*0*\d{1,2}$", parent.name):
+        anime_dir = parent.parent
+    else:
+        anime_dir = parent
+    return anime_dir / "subtitles"
+
+
+def numbered_subtitle_filename(
+    task: DownloadTask,
+    lang: str,
+    ext: str,
+    *,
+    video_path: Optional[Path] = None,
+    track_index: int = 0,
+    total_same_lang: int = 1,
+) -> str:
+    """Build a deterministic episode-numbered subtitle filename for `<anime_dir>/subtitles/`."""
+    from animelab.services.subtitles.service import subtitle_language
+
+    clean_ext = ext if ext.startswith(".") else f".{ext}"
+    if clean_ext.lower() not in {".srt", ".vtt", ".ass", ".ssa", ".ttml"}:
+        clean_ext = ".srt"
+    clean_anime = sanitize_file_name(task.animeName or "")
+    if not clean_anime and video_path is not None:
+        clean_anime = sanitize_file_name(video_path.stem)
+    ep_num = int(getattr(task, "episodeNumber", 0) or 0)
+    season = extract_season_number(
+        f"{task.fileName or ''} {video_path.parent.name if video_path is not None else ''}",
+        task.animeUrl or "",
+    )
+    if season is not None and ep_num > 0:
+        ep_tag = f"S{season:02d}E{ep_num:02d}"
+    elif ep_num > 0:
+        ep_tag = f"Episode {ep_num:02d}"
+    else:
+        ep_tag = sanitize_file_name(video_path.stem) if video_path is not None else "Episode 01"
+    ver_tag = version_suffix(getattr(task, "version", "") or "")
+    lang_code = subtitle_language(lang or "und")
+    dup_tag = f".{track_index + 1}" if total_same_lang > 1 else ""
+    prefix = f"{clean_anime} - {ep_tag}" if clean_anime and clean_anime != ep_tag else ep_tag
+    return sanitize_file_name(f"{prefix}{ver_tag}.{lang_code}{dup_tag}") + clean_ext
+
+
+def publish_task_subtitles_folder(
+    task: DownloadTask,
+    tracks_with_paths: List[Tuple[Path, str]],
+    download_dir: str,
+    *,
+    video_path: Optional[Path] = None,
+) -> List[Path]:
+    """Copy available episode subtitles into `<anime_dir>/subtitles/` numbered by episode.
+
+    Creates the `subtitles/` directory ONLY when at least one valid non-empty
+    subtitle file is available. Never creates empty folders.
+    """
+    valid_items: List[Tuple[Path, str]] = []
+    for raw_path, lang in tracks_with_paths:
+        p = Path(raw_path)
+        try:
+            if p.is_file() and p.stat().st_size > 0:
+                valid_items.append((p, lang or "und"))
+        except OSError:
+            continue
+    if not valid_items:
+        return []
+
+    vpath = video_path or (Path(task.savePath) if task.savePath else None)
+    if vpath is None:
+        return []
+    sub_dir = anime_subtitles_dir(vpath)
+    if not is_safe_path(sub_dir, [download_dir]):
+        return []
+    sub_dir.mkdir(parents=True, exist_ok=True)
+
+    from animelab.services.subtitles.service import subtitle_language
+
+    lang_counts: Dict[str, int] = {}
+    for _, lang in valid_items:
+        code = subtitle_language(lang)
+        lang_counts[code] = lang_counts.get(code, 0) + 1
+
+    lang_seen: Dict[str, int] = {}
+    published: List[Path] = []
+    for src_path, lang in valid_items:
+        code = subtitle_language(lang)
+        idx = lang_seen.get(code, 0)
+        lang_seen[code] = idx + 1
+        out_name = numbered_subtitle_filename(
+            task,
+            code,
+            src_path.suffix or ".srt",
+            video_path=vpath,
+            track_index=idx,
+            total_same_lang=lang_counts[code],
+        )
+        dest = sub_dir / out_name
+        if not is_safe_path(dest, [sub_dir]):
+            continue
+        if src_path.resolve() == dest.resolve():
+            published.append(dest)
+            continue
+        tmp = dest.with_name(f".{dest.name}.tmp")
+        try:
+            tmp.write_bytes(src_path.read_bytes())
+            tmp.replace(dest)
+            published.append(dest)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    if published:
+        try:
+            info = json.loads(task.mediaJson or "{}")
+            if not isinstance(info, dict):
+                info = {}
+        except (TypeError, ValueError):
+            info = {}
+        existing_list = [str(x) for x in (info.get("subtitleFolderFiles") or []) if isinstance(x, str)]
+        merged = list(dict.fromkeys([*existing_list, *(str(p) for p in published)]))
+        info["subtitleFolderFiles"] = merged
+        task.mediaJson = json.dumps(info)
+    return published
+
+
 def task_private_media_paths(download_dir: str, task: DownloadTask) -> List[Path]:
     candidates: List[str] = []
     try:
-        candidates.extend(platform_events.completed_paths(task))
+        candidates.extend(platform_events.export_paths(task))
     except Exception:
         pass
     if task.savePath:

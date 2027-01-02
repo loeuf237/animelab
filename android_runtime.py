@@ -222,7 +222,7 @@ def _ensure_download_hooks_configured():
     def export_completed(task):
         if not task.savePath or not Path(task.savePath).is_file():
             raise FileNotFoundError("The private download is missing")
-        paths = [path for path in dict.fromkeys(platform_events.completed_paths(task)) if path and Path(path).is_file()]
+        paths = [path for path in dict.fromkeys(platform_events.export_paths(task)) if path and Path(path).is_file()]
         if not paths:
             raise FileNotFoundError("The private download is missing")
         uris = [str(hooks.exportFile(path, task.id)) for path in paths]
@@ -471,6 +471,9 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
         str(hooks.readExportedCopyBase64(uri, int(offset), int(length)))
     )
     platform_events.delete_exported_copy_handler = lambda uri: bool(hooks.deleteExportedCopy(uri))
+    platform_events.exported_copy_metadata_handler = lambda uri: json.loads(
+        str(hooks.exportedCopyMetadata(str(uri)))
+    )
     platform_events.export_update_apk_handler = lambda path: str(hooks.exportUpdateApk(path))
     platform_events.delete_update_apk_handler = lambda uri: bool(hooks.deleteUpdateApk(uri))
     platform_events.scan_saf_folder_handler = lambda uri, max_depth=4, max_files=10000: json.loads(

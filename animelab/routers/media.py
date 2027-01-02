@@ -181,6 +181,22 @@ def _get_media_async_client(timeout: float = 10.0) -> httpx.AsyncClient:
                                     event_hooks={"request": [_validate_media_request]})
 
 
+@router.get("/api/media/custom-cover/{cover_hash}")
+async def get_custom_cover(cover_hash: str):
+    """Serve a user-uploaded custom cover image stored in DATA_DIR/custom_covers."""
+    from animelab.services.library.custom_covers import resolve_custom_cover_file
+
+    resolved = await asyncio.to_thread(resolve_custom_cover_file, cover_hash)
+    if resolved is None:
+        raise HTTPException(status_code=404, detail="Couverture personnalisée introuvable")
+    target, mime = resolved
+    return FileResponse(
+        path=str(target),
+        media_type=mime,
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @router.get("/api/media/local-cover/{cover_hash}")
 async def get_local_cover(cover_hash: str):
     """Serve a local series poster (folder poster.*, Android SAF poster URI, or FFmpeg fallback thumbnail)."""
@@ -755,6 +771,8 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
             container = "webm"
 
     streams = payload.get("streams") or []
+    fmt_obj = payload.get("format") if isinstance(payload.get("format"), dict) else {}
+    video_info: dict[str, Any] = {}
     audio_tracks: list[dict[str, Any]] = []
     embedded_subs: list[dict[str, Any]] = []
     audio_idx = 0
@@ -775,7 +793,37 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
         is_default = bool(disp.get("default"))
         is_forced = bool(disp.get("forced"))
 
-        if codec_type == "audio":
+        if codec_type == "video" and not disp.get("attached_pic") and not video_info:
+            fps_val: Optional[float] = None
+            raw_fps = str(stream.get("avg_frame_rate") or stream.get("r_frame_rate") or "").strip()
+            if "/" in raw_fps:
+                try:
+                    num_s, den_s = raw_fps.split("/", 1)
+                    num_f, den_f = float(num_s), float(den_s)
+                    if den_f > 0 and num_f > 0:
+                        fps_val = round(num_f / den_f, 2)
+                except ValueError:
+                    fps_val = None
+            elif raw_fps:
+                try:
+                    v = float(raw_fps)
+                    if v > 0:
+                        fps_val = round(v, 2)
+                except ValueError:
+                    fps_val = None
+            try:
+                v_bitrate = int(stream.get("bit_rate") or 0) or None
+            except (TypeError, ValueError):
+                v_bitrate = None
+            video_info = {
+                "codec": codec_name,
+                "width": int(stream.get("width") or 0),
+                "height": int(stream.get("height") or 0),
+                "fps": fps_val,
+                "pixelFormat": str(stream.get("pix_fmt") or ""),
+                "bitrate": v_bitrate,
+            }
+        elif codec_type == "audio":
             audio_tracks.append({
                 "index": audio_idx,
                 "streamIndex": stream_index,
@@ -832,8 +880,20 @@ def _probe_local_media_tracks(file_or_target: Path | dict[str, Any]) -> dict[str
             "kind": _classify_media_chapter(c_title),
         })
 
+    try:
+        fmt_duration = float(fmt_obj.get("duration") or 0) or None
+    except (TypeError, ValueError):
+        fmt_duration = None
+    try:
+        fmt_bitrate = int(fmt_obj.get("bit_rate") or 0) or None
+    except (TypeError, ValueError):
+        fmt_bitrate = None
+
     result = {
         "container": container,
+        "durationSeconds": fmt_duration,
+        "overallBitrate": fmt_bitrate,
+        "video": video_info,
         "audioTracks": audio_tracks,
         "embeddedSubtitles": embedded_subs,
         "chapters": chapters,
@@ -1582,6 +1642,142 @@ async def get_local_media_tracks(task_id: str):
         "audioTracks": audio_tracks,
         "subtitles": subtitles,
         "chapters": _annotate_media_chapters(probed.get("chapters")),
+    }
+
+
+def _pretty_codec_name(raw: str) -> str:
+    code = (raw or "").strip().lower()
+    mapping = {
+        "h264": "H.264 (AVC)",
+        "avc1": "H.264 (AVC)",
+        "hevc": "HEVC (H.265)",
+        "h265": "HEVC (H.265)",
+        "av1": "AV1",
+        "vp9": "VP9",
+        "vp8": "VP8",
+        "mpeg4": "MPEG-4",
+        "aac": "AAC",
+        "opus": "Opus",
+        "flac": "FLAC",
+        "ac3": "AC-3",
+        "eac3": "E-AC-3",
+        "dts": "DTS",
+        "mp3": "MP3",
+        "vorbis": "Vorbis",
+    }
+    return mapping.get(code, code.upper() if code else "")
+
+
+@router.get("/api/media/info/{task_id}")
+async def get_local_media_info(task_id: str, request: Request):
+    """Return technical & storage details for a local/downloaded video (name, path, date, size, codecs, resolution)."""
+    from datetime import datetime, timezone
+    from animelab.security.policy import anonymize_path
+
+    task = await asyncio.to_thread(_resolve_local_media_record, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Média local introuvable")
+
+    local_client = is_local(request)
+    disk_path = _local_task_file_path(task)
+    export_uris = _exported_android_uris(task)
+
+    file_name = str(getattr(task, "fileName", "") or "")
+    location = ""
+    size_bytes: Optional[int] = None
+    created_at: Optional[str] = None
+    modified_at: Optional[str] = None
+
+    if disk_path is not None:
+        try:
+            resolved = disk_path.resolve()
+            st = resolved.stat()
+            file_name = file_name or resolved.name
+            if local_client:
+                location = str(resolved)
+            else:
+                try:
+                    location = str(resolved.relative_to(Path(settings.DOWNLOAD_DIR).resolve()))
+                except ValueError:
+                    location = anonymize_path(str(resolved))
+                    if location == str(resolved):
+                        location = f"{resolved.parent.name}/{resolved.name}" if resolved.parent.name else resolved.name
+            size_bytes = int(st.st_size)
+            birth = getattr(st, "st_birthtime", None)
+            created_ts = float(birth) if isinstance(birth, (int, float)) and birth > 0 else float(min(st.st_ctime, st.st_mtime))
+            created_at = datetime.fromtimestamp(created_ts, tz=timezone.utc).isoformat()
+            modified_at = datetime.fromtimestamp(float(st.st_mtime), tz=timezone.utc).isoformat()
+        except OSError:
+            pass
+    elif export_uris:
+        uri = export_uris[0]
+        meta = await asyncio.to_thread(platform_events.exported_copy_metadata, uri)
+        if isinstance(meta, dict) and meta:
+            if meta.get("fileName"):
+                file_name = str(meta["fileName"])
+            if meta.get("location"):
+                loc_str = str(meta["location"])
+                location = loc_str if local_client else anonymize_path(loc_str)
+            raw_size = meta.get("sizeBytes")
+            if isinstance(raw_size, (int, float)) and raw_size >= 0:
+                size_bytes = int(raw_size)
+            raw_mod_ms = meta.get("lastModifiedMs")
+            if isinstance(raw_mod_ms, (int, float)) and raw_mod_ms > 0:
+                iso = datetime.fromtimestamp(float(raw_mod_ms) / 1000.0, tz=timezone.utc).isoformat()
+                created_at = iso
+                modified_at = iso
+        if size_bytes is None:
+            fallback_size = await asyncio.to_thread(platform_events.exported_copy_size, uri)
+            if fallback_size is not None and fallback_size >= 0:
+                size_bytes = int(fallback_size)
+        if not location:
+            dest = str(getattr(task, "exportDestination", "") or "").strip()
+            location = f"{dest}/{file_name}" if dest and file_name else (dest or uri)
+
+    if not created_at:
+        task_created = getattr(task, "completedAt", None) or getattr(task, "createdAt", None)
+        if task_created is not None:
+            created_at = task_created.isoformat() if hasattr(task_created, "isoformat") else str(task_created)
+
+    media_target = _local_task_media_target(task)
+    probed = (
+        await asyncio.to_thread(_probe_local_media_tracks, media_target)
+        if media_target is not None
+        else {}
+    )
+    subtitles = await get_subtitles_list(task_id)
+
+    video_meta = probed.get("video") if isinstance(probed.get("video"), dict) else {}
+    audio_tracks = probed.get("audioTracks") if isinstance(probed.get("audioTracks"), list) else []
+    primary_audio = next((a for a in audio_tracks if a.get("default")), audio_tracks[0] if audio_tracks else {})
+
+    width = int(video_meta.get("width") or 0) or None
+    height = int(video_meta.get("height") or 0) or None
+    resolution = f"{width}×{height}" if width and height else ""
+    duration_sec = probed.get("durationSeconds") or getattr(task, "videoDuration", None)
+    container = str(probed.get("container") or (Path(file_name).suffix.lstrip(".") if file_name else "")).upper()
+
+    return {
+        "success": True,
+        "taskId": str(task_id),
+        "fileName": file_name or Path(location).name or str(task_id),
+        "location": location,
+        "sizeBytes": size_bytes,
+        "createdAt": created_at,
+        "modifiedAt": modified_at,
+        "container": container,
+        "durationSeconds": float(duration_sec) if isinstance(duration_sec, (int, float)) and duration_sec > 0 else None,
+        "width": width,
+        "height": height,
+        "resolution": resolution,
+        "fps": video_meta.get("fps"),
+        "videoCodec": _pretty_codec_name(str(video_meta.get("codec") or "")),
+        "pixelFormat": str(video_meta.get("pixelFormat") or ""),
+        "audioCodec": _pretty_codec_name(str(primary_audio.get("codec") or "")),
+        "audioChannels": int(primary_audio.get("channels") or 0) or None,
+        "audioTracksCount": len(audio_tracks),
+        "subtitleTracksCount": len(subtitles),
+        "overallBitrate": probed.get("overallBitrate"),
     }
 
 

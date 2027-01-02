@@ -1202,5 +1202,20 @@
   "library_bulk_marked_watched": "تم تحديد {count} سلسلة كمشاهَدة.",
   "library_bulk_marked_unwatched": "تم تحديد {count} سلسلة كغير مشاهَدة.",
   "library_bulk_updated": "تم تحديث {count} سلسلة.",
-  "local_folders_restore_hidden": "استعادة {count} سلسلة مخفية"
+  "local_folders_restore_hidden": "استعادة {count} سلسلة مخفية",
+  "custom_cover_title": "تخصيص الغلاف",
+  "custom_cover_action": "تغيير الغلاف",
+  "custom_cover_choose": "اختيار صورة",
+  "custom_cover_hint": "JPG أو PNG أو WebP أو GIF أو AVIF (الحد الأقصى 10 ميغابايت)",
+  "custom_cover_reset": "إعادة تعيين الغلاف",
+  "custom_cover_saved": "تم تحديث الغلاف.",
+  "player_media_info": "معلومات الملف",
+  "player_info_name": "الاسم",
+  "player_info_location": "الموقع",
+  "player_info_created": "تاريخ الإنشاء",
+  "player_info_size": "الحجم",
+  "player_info_resolution": "الدقة",
+  "player_info_duration": "المدة",
+  "player_info_codecs": "برامج الترميز",
+  "player_info_copied": "تم نسخ المسار"
 }

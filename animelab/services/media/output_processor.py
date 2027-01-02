@@ -638,13 +638,35 @@ class OutputProcessor:
             if profile.mode == 'SIDECAR':
                 if not subs:
                     raise OutputError('Aucun sous-titre sélectionné pour la sortie séparée')
+                from animelab.services.downloads.storage import (
+                    anime_subtitles_dir,
+                    numbered_subtitle_filename,
+                )
+
                 staging = work / ('video' + master.suffix)
                 copy_file(task, master, staging)
                 outputs = [(staging, source.with_name(source.stem + '.sidecar' + master.suffix))]
+                sub_dir = anime_subtitles_dir(source)
+                sub_dir.mkdir(parents=True, exist_ok=True)
+                lang_counts: dict[str, int] = {}
+                for track, _ in subs:
+                    code = subtitle_language(track.lang)
+                    lang_counts[code] = lang_counts.get(code, 0) + 1
+                lang_seen: dict[str, int] = {}
                 for track, path in subs:
                     subtitle_extension(path.read_bytes())
-                    name = f'{source.stem}.{subtitle_language(track.lang)}.{hashlib.sha256(track.id.encode()).hexdigest()[:8]}'
-                    outputs.append((path, source.with_name(name + path.suffix)))
+                    code = subtitle_language(track.lang)
+                    idx = lang_seen.get(code, 0)
+                    lang_seen[code] = idx + 1
+                    sub_filename = numbered_subtitle_filename(
+                        task,
+                        code,
+                        path.suffix or '.srt',
+                        video_path=source,
+                        track_index=idx,
+                        total_same_lang=lang_counts[code],
+                    )
+                    outputs.append((path, sub_dir / sub_filename))
                 outputs += [(font, source.with_name(source.stem + '.' + font.name)) for font in font_paths]
                 provenance = work / 'subtitles.json'
                 provenance.write_text(json.dumps({'version': 1, 'tracks': [dict(id=track.id, label=track.label,
@@ -824,9 +846,26 @@ class OutputProcessor:
                 sidecar_tracks = [dict(id=track.id, path=published[index + 1]['path'], lang=track.lang,
                     label=track.label, default=track.default, forced=track.forced)
                     for index, (track, path) in enumerate(subs)] if profile.mode == 'SIDECAR' else []
+                subtitle_folder_files: list[str] = []
+                if profile.mode != 'SIDECAR' and subs:
+                    from animelab.services.downloads.storage import publish_task_subtitles_folder
+
+                    sub_pairs = [(p, track.lang) for track, p in subs if p is not None and p.is_file()]
+                    if sub_pairs:
+                        published_subs = publish_task_subtitles_folder(
+                            task,
+                            sub_pairs,
+                            self.manager.download_dir,
+                            video_path=Path(published[0]['path']),
+                        )
+                        subtitle_folder_files = [str(p) for p in published_subs]
                 state.update(taskId=task.id, profileHash=profile_hash(task), artifact=published[0]['path'],
                     sidecars=[item['path'] for item in published[1:]], published=published,
                     sidecarTracks=sidecar_tracks, warnings=warnings, completed=True)
+                if subtitle_folder_files:
+                    info = json.loads(task.mediaJson or '{}')
+                    info['subtitleFolderFiles'] = subtitle_folder_files
+                    task.mediaJson = json.dumps(info)
                 self.write_receipt(task, state)
                 self.adopt(task, state)
             except BaseException:

@@ -1202,5 +1202,20 @@
   "library_bulk_marked_watched": "已将 {count} 部作品标记为已看。",
   "library_bulk_marked_unwatched": "已将 {count} 部作品标记为未看。",
   "library_bulk_updated": "已更新 {count} 部作品。",
-  "local_folders_restore_hidden": "恢复 {count} 部已隐藏作品"
+  "local_folders_restore_hidden": "恢复 {count} 部已隐藏作品",
+  "custom_cover_title": "自定义封面",
+  "custom_cover_action": "更改封面",
+  "custom_cover_choose": "选择图片",
+  "custom_cover_hint": "支持 JPG、PNG、WebP、GIF 或 AVIF（最大 10 MB）",
+  "custom_cover_reset": "重置封面",
+  "custom_cover_saved": "封面已更新。",
+  "player_media_info": "文件信息",
+  "player_info_name": "名称",
+  "player_info_location": "存储位置",
+  "player_info_created": "创建时间",
+  "player_info_size": "大小",
+  "player_info_resolution": "分辨率",
+  "player_info_duration": "时长",
+  "player_info_codecs": "编解码器",
+  "player_info_copied": "已复制路径"
 }

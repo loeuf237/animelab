@@ -79,6 +79,7 @@ const component = (
       {
         vue,
         'vue-i18n': inline('export const useI18n=()=>({t:globalThis.__playbackT});'),
+        '@/api/client': apiUrl,
         '@/stores/player': storeUrl,
         '@/components/VerificationPrompt.vue': inline(
           'export default {props:["challenges"],render(){return null}};',
@@ -101,10 +102,12 @@ const component = (
         '@/utils/platform': inline(
           'export const triggerHaptic=()=>{}; export const setNativeKeepScreenOn=()=>{}; export const hasDesktopPipWindow=()=>false; export const openDesktopPipWindow=async()=>false; export const closeDesktopPipWindow=async()=>false;',
         ),
-        '@/utils/locale': inline('export const tx=v=>String(v??"");'),
+        '@/utils/locale': inline(
+          'export const language={value:"fr"}; export const tx=v=>String(v??"");',
+        ),
         '@/stores/library': inline('export const useLibraryStore=()=>({markWatched(){}});'),
         'lucide-vue-next': inline(
-          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, ExternalLink=Icon, FastForward=Icon, Gauge=Icon, HardDrive=Icon, Maximize=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
+          'const Icon=()=>null; export const Check=Icon, ChevronDown=Icon, Copy=Icon, ExternalLink=Icon, FastForward=Icon, Gauge=Icon, HardDrive=Icon, Info=Icon, Maximize=Icon, SkipBack=Icon, SkipForward=Icon, SlidersHorizontal=Icon, Subtitles=Icon, Volume2=Icon, X=Icon;',
         ),
         'hls.js': inline(`export default class Hls {
  static Events={MANIFEST_PARSED:'manifest',ERROR:'error'};

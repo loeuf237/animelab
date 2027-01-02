@@ -694,6 +694,36 @@ export const api = {
     })
   },
 
+  async uploadFavoriteCover(
+    url: string,
+    file: File,
+  ): Promise<{
+    success: boolean
+    coverUrl: string
+    hasCustomCover: boolean
+    sizeBytes?: number
+  }> {
+    return request(`/api/favorites/cover?url=${encodeURIComponent(url)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    })
+  },
+
+  async resetFavoriteCover(url: string): Promise<{
+    success: boolean
+    coverUrl: string
+    hasCustomCover: boolean
+  }> {
+    return request(`/api/favorites/cover?url=${encodeURIComponent(url)}`, {
+      method: 'DELETE',
+    })
+  },
+
+  async getLocalMediaInfo(taskId: string | number): Promise<import('@/types').MediaFileInfo> {
+    return request(`/api/media/info/${encodeURIComponent(String(taskId))}`)
+  },
+
   async toggleAutoDownload(
     url: string,
     autoDownload: boolean,
