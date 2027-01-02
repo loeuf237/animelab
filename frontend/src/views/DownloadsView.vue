@@ -2107,6 +2107,17 @@ function resolveTaskAnimeUrl(task: DownloadTask): string {
   return match?.url || ''
 }
 
+function resolveTaskCoverUrl(task: DownloadTask): string {
+  const targetUrl = (task.animeUrl || '').trim()
+  const targetName = normalizeAnimeKey(task.animeName)
+  const match = libraryStore.favorites.find(
+    (fav) =>
+      (targetUrl && fav.url === targetUrl) ||
+      (targetName && normalizeAnimeKey(fav.title) === targetName),
+  )
+  return match?.imageUrl || ''
+}
+
 async function launchTaskExternal(task: DownloadTask): Promise<boolean> {
   try {
     const res = await playerStore.launchEpisodeExternal({
@@ -2150,6 +2161,7 @@ async function playTask(task: DownloadTask) {
     task.fileName,
     playlist,
     resolveTaskAnimeUrl(task),
+    resolveTaskCoverUrl(task),
   )
 }
 

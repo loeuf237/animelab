@@ -1,18 +1,25 @@
 package com.animan.app.player
 
+import android.app.Dialog
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.net.Uri
@@ -21,13 +28,22 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.format.DateFormat as AndroidDateFormat
+import android.util.LruCache
 import android.util.Rational
 import android.view.HapticFeedbackConstants
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
@@ -39,6 +55,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -75,12 +93,14 @@ import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
 import java.net.URLEncoder
-import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
@@ -114,6 +134,22 @@ class PlayerActivity : AppCompatActivity() {
         val kind: String,
     )
 
+    data class PlaylistItemSpec(
+        val index: Int,
+        val number: String,
+        val title: String,
+        val rawTitle: String,
+        val version: String,
+        val isStandalone: Boolean,
+        val isDownloaded: Boolean,
+        val isWatched: Boolean,
+        val downloadTaskId: String,
+        val thumbnailUrl: String,
+        val durationSeconds: Int,
+        val durationMinutes: Int,
+        val playerUrl: String,
+    )
+
     data class PlayerLaunchConfig(
         val url: String,
         val audioStreamUrl: String?,
@@ -122,8 +158,11 @@ class PlayerActivity : AppCompatActivity() {
         val container: String,
         val serverType: String,
         val title: String,
+        val seriesCoverUrl: String,
         val episodeTitle: String,
         val episodeNumber: String,
+        val currentEpisodeIndex: Int,
+        val episodes: List<PlaylistItemSpec>,
         val version: String,
         val source: String,
         val animeUrl: String,
@@ -156,7 +195,11 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_PAYLOAD_JSON = "animelab_player_payload_json"
+        const val EXTRA_PAYLOAD_TOKEN = "animelab_player_payload_token"
         const val EXTRA_RESUME_ONLY = "animelab_player_resume_only"
+
+        private const val INLINE_INTENT_PAYLOAD_LIMIT = 64_000
+        private val largePayloadStore = ConcurrentHashMap<String, String>()
 
         const val SHORT_VIDEO_NO_RESUME_MS = 180_000L
         const val RESUME_EDGE_RESET_MS = 15_000L
@@ -182,6 +225,9 @@ class PlayerActivity : AppCompatActivity() {
         private const val STATE_SELECTED_QUALITY = "state_selected_quality"
         private const val STATE_SELECTED_AUDIO = "state_selected_audio"
         private const val STATE_SELECTED_SUBTITLE = "state_selected_subtitle"
+        private const val STATE_FULLSCREEN_MODE = "state_fullscreen_mode"
+        private const val STATE_PLAYLIST_REVERSED = "state_playlist_reversed"
+        private const val STATE_ACTIVE_EPISODE_INDEX = "state_active_episode_index"
 
         private val SPEED_STEPS = floatArrayOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
         private val SKIP_INTRO_PRESETS = intArrayOf(60, 85, 90, 120)
@@ -217,7 +263,18 @@ class PlayerActivity : AppCompatActivity() {
 
         fun createIntent(context: Context, payloadJson: String): Intent =
             Intent(context, PlayerActivity::class.java).apply {
-                putExtra(EXTRA_PAYLOAD_JSON, payloadJson)
+                if (payloadJson.length <= INLINE_INTENT_PAYLOAD_LIMIT) {
+                    putExtra(EXTRA_PAYLOAD_JSON, payloadJson)
+                } else {
+                    if (largePayloadStore.size > 4) largePayloadStore.clear()
+                    val token = UUID.randomUUID().toString()
+                    largePayloadStore[token] = payloadJson
+                    try {
+                        File(context.cacheDir, "player_payload_cache.json").writeText(payloadJson)
+                    } catch (_: Exception) {
+                    }
+                    putExtra(EXTRA_PAYLOAD_TOKEN, token)
+                }
             }
 
         /**
@@ -258,6 +315,28 @@ class PlayerActivity : AppCompatActivity() {
     private var isScrubbing = false
     private var controlsVisible = true
     private var isLocked = false
+    private var isFullscreenMode = false
+    private var lastKnownOrientation = Configuration.ORIENTATION_UNDEFINED
+    private var playlistReversed = false
+    private var activeEpisodeIndex = 0
+    private var playlistAdapter: PlaylistAdapter? = null
+    private var switchEpisodeJob: Job? = null
+    private val thumbCache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+    private val watchedIndices = mutableSetOf<Int>()
+    private var baseTopPadTop = 0
+    private var baseTopPadStart = 0
+    private var baseTopPadEnd = 0
+    private var baseBotPadBottom = 0
+    private var baseBotPadStart = 0
+    private var baseBotPadEnd = 0
+    private var baseRecyclerPadBottom = 0
+    private val unlockOrientationRunnable = Runnable {
+        if (!isFullscreenMode && !isInPictureInPictureMode && !isFinishing && !isDestroyed) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER
+        }
+    }
     private var showRemainingTime = false
     private var resizeModeIndex = 0
     private var currentPlaybackRate = 1.0f
@@ -339,7 +418,7 @@ class PlayerActivity : AppCompatActivity() {
         override fun run() {
             if (nextCountdownRemaining <= 1) {
                 cancelNextCountdown()
-                finishWithAction("next", ended = true)
+                triggerAdjacentEpisode(delta = 1, ended = true)
                 return
             }
             nextCountdownRemaining -= 1
@@ -362,23 +441,40 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun readRawPayload(sourceIntent: Intent?): String? {
+        if (sourceIntent == null) return null
+        val inline = sourceIntent.getStringExtra(EXTRA_PAYLOAD_JSON)
+        if (!inline.isNullOrBlank()) return inline
+        val token = sourceIntent.getStringExtra(EXTRA_PAYLOAD_TOKEN)
+        if (!token.isNullOrBlank()) {
+            largePayloadStore[token]?.let { return it }
+        }
+        return try {
+            val cacheFile = File(cacheDir, "player_payload_cache.json")
+            if (cacheFile.isFile) cacheFile.readText() else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeRef = WeakReference(this)
-        WindowCompat.setDecorFitsSystemWindows(window, isInMultiWindowMode)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val rawPayload = intent.getStringExtra(EXTRA_PAYLOAD_JSON)
+        val rawPayload = readRawPayload(intent)
         val parsed = parseLaunchConfig(rawPayload)
         if (parsed == null) {
             finishAndRemoveTask()
             return
         }
         config = parsed
+        activeEpisodeIndex = parsed.currentEpisodeIndex.coerceIn(0, (parsed.episodes.size - 1).coerceAtLeast(0))
+        parsed.episodes.forEach { if (it.isWatched) watchedIndices += it.index }
 
         val isRecreated = savedInstanceState != null
         enforceFreshResumeRules = !isRecreated && !config.exactResume
@@ -387,6 +483,13 @@ class PlayerActivity : AppCompatActivity() {
             savedResumeMs = savedInstanceState.getLong(STATE_POSITION_MS, (config.resumeSeconds * 1000.0).toLong())
             currentPlaybackRate = savedInstanceState.getFloat(STATE_PLAYBACK_RATE, config.playbackRate)
             isLocked = savedInstanceState.getBoolean(STATE_LOCKED, false)
+            isFullscreenMode = savedInstanceState.getBoolean(
+                STATE_FULLSCREEN_MODE,
+                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            )
+            playlistReversed = savedInstanceState.getBoolean(STATE_PLAYLIST_REVERSED, false)
+            activeEpisodeIndex = savedInstanceState.getInt(STATE_ACTIVE_EPISODE_INDEX, activeEpisodeIndex)
+                .coerceIn(0, (config.episodes.size - 1).coerceAtLeast(0))
             resizeModeIndex = savedInstanceState.getInt(STATE_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
             showRemainingTime = savedInstanceState.getBoolean(STATE_SHOW_REMAINING, false)
             skipIntroSeconds = savedInstanceState.getInt(STATE_SKIP_INTRO_SEC, config.skipIntroSeconds).coerceIn(15, 300)
@@ -399,14 +502,17 @@ class PlayerActivity : AppCompatActivity() {
             selectedAudioKey = savedInstanceState.getString(STATE_SELECTED_AUDIO, config.selectedAudio) ?: config.selectedAudio
             selectedSubtitleUrl = savedInstanceState.getString(STATE_SELECTED_SUBTITLE, initialSelectedSubtitleUrl(config))
         } else {
+            isFullscreenMode = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             applyConfigFields(config)
         }
+        lastKnownOrientation = resources.configuration.orientation
 
         registerPipReceiver()
-        setupSystemBars()
         setupInsets()
         setupControls()
+        setupPortraitPlaylist()
         setupGestures()
+        applyLayoutMode()
         initPlayer()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -417,6 +523,10 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 if (binding.nextEpisodeOverlay.visibility == View.VISIBLE) {
                     cancelNextCountdown()
+                    return
+                }
+                if (isFullscreenMode && !isInPictureInPictureMode) {
+                    exitFullscreenToPortrait()
                     return
                 }
                 finishWithAction("closed", bringMainToFront = true)
@@ -434,31 +544,37 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
 
-        val rawPayload = intent.getStringExtra(EXTRA_PAYLOAD_JSON)
+        val rawPayload = readRawPayload(intent)
         val incoming = parseLaunchConfig(rawPayload) ?: run {
             restoreFromPipOrBackground()
             return
         }
 
         // If user tapped the exact same episode already loaded (e.g. while floating in PiP),
-        // bring the player cleanly back to fullscreen without dropping playback position.
+        // bring the player cleanly back without dropping playback position.
         if (sameMediaIdentity(config, incoming) && !incoming.exactResume) {
             restoreFromPipOrBackground()
             return
         }
 
         // Switching to a different episode or server/stream cleanly inside the existing PlayerActivity
+        switchEpisodeJob?.cancel()
         cancelNextCountdown()
         sendCheckpoint(final = true, ended = false)
         releasePlayerOnly()
 
         config = incoming
+        activeEpisodeIndex = incoming.currentEpisodeIndex.coerceIn(0, (incoming.episodes.size - 1).coerceAtLeast(0))
+        watchedIndices.clear()
+        incoming.episodes.forEach { if (it.isWatched) watchedIndices += it.index }
         enforceFreshResumeRules = !incoming.exactResume
         initialDurationChecked = false
         exitActionDispatched = false
         markedWatched = false
         applyConfigFields(incoming)
         bindConfigChrome()
+        refreshPortraitPlaylist(scrollToActive = true)
+        applyLayoutMode()
         initPlayer()
         restoreFromPipOrBackground()
     }
@@ -496,12 +612,104 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun restoreFromPipOrBackground() {
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        setupSystemBars()
+        applyLayoutMode()
         binding.playerView.onResume()
         setControlsVisible(true)
         updatePipParams()
         MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson("pip_exit", ended = false))
+    }
+
+    private fun toggleFullscreen() {
+        if (isFullscreenMode) {
+            exitFullscreenToPortrait()
+        } else {
+            enterFullscreenMode()
+        }
+    }
+
+    fun enterFullscreenMode() {
+        uiHandler.removeCallbacks(unlockOrientationRunnable)
+        isFullscreenMode = true
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        applyLayoutMode()
+    }
+
+    fun exitFullscreenToPortrait() {
+        isFullscreenMode = false
+        if (isLocked) {
+            isLocked = false
+            binding.unlockOverlay.visibility = View.GONE
+            uiHandler.removeCallbacks(hideUnlockRunnable)
+        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+        uiHandler.removeCallbacks(unlockOrientationRunnable)
+        uiHandler.postDelayed(unlockOrientationRunnable, 1_200L)
+        applyLayoutMode()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!isInPictureInPictureMode) {
+            if (newConfig.orientation != lastKnownOrientation) {
+                lastKnownOrientation = newConfig.orientation
+                val nowLandscape = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+                if (nowLandscape != isFullscreenMode) {
+                    isFullscreenMode = nowLandscape
+                    if (!isFullscreenMode && isLocked) {
+                        isLocked = false
+                        binding.unlockOverlay.visibility = View.GONE
+                    }
+                }
+            }
+            applyLayoutMode()
+            mediaInfoDialog?.takeIf { it.isShowing }?.let { calibrateMediaInfoDialogWindow(it) }
+        }
+    }
+
+    private fun applyLayoutMode() {
+        val inPip = isInPictureInPictureMode
+        val showPortrait = !isFullscreenMode && !inPip
+        setupSystemBars()
+
+        val stageParams = binding.videoStage.layoutParams as LinearLayout.LayoutParams
+        if (showPortrait) {
+            val metrics = resources.displayMetrics
+            val screenW = metrics.widthPixels.coerceAtLeast(320)
+            val minStageH = (180 * metrics.density).roundToInt()
+            val maxStageH = (metrics.heightPixels * 0.44f).roundToInt().coerceAtLeast(minStageH)
+            stageParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+            stageParams.height = ((screenW * 9) / 16).coerceIn(minStageH, maxStageH)
+            stageParams.weight = 0f
+            binding.videoStage.layoutParams = stageParams
+            binding.portraitPanel.visibility = View.VISIBLE
+
+            // Clean compact video overlay in Portrait 16:9 viewport
+            binding.topSubtitleRow.visibility = View.GONE
+            binding.btnLock.visibility = View.GONE
+            binding.btnRewind.visibility = View.GONE
+            binding.btnForward.visibility = View.GONE
+            binding.bottomPillsRow.visibility = View.GONE
+            binding.btnFullscreen.setImageResource(R.drawable.ic_player_fullscreen)
+            binding.btnFullscreen.contentDescription = getString(R.string.player_fullscreen)
+        } else {
+            stageParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+            stageParams.height = ViewGroup.LayoutParams.MATCH_PARENT
+            stageParams.weight = 0f
+            binding.videoStage.layoutParams = stageParams
+            binding.portraitPanel.visibility = View.GONE
+
+            // Full Cinema controls in Landscape Fullscreen
+            binding.topSubtitleRow.visibility = View.VISIBLE
+            binding.btnLock.visibility = View.VISIBLE
+            binding.btnRewind.visibility = View.VISIBLE
+            binding.btnForward.visibility = View.VISIBLE
+            binding.bottomPillsRow.visibility = View.VISIBLE
+            binding.btnFullscreen.setImageResource(R.drawable.ic_player_fullscreen_exit)
+            binding.btnFullscreen.contentDescription = getString(R.string.player_exit_fullscreen)
+        }
+
+        ViewCompat.requestApplyInsets(binding.playerRoot)
+        binding.playerView.post { updateSubtitleBottomPadding() }
     }
 
     private fun registerPipReceiver() {
@@ -528,21 +736,31 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setupSystemBars() {
-        WindowCompat.setDecorFitsSystemWindows(window, isInMultiWindowMode)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isInMultiWindowMode) {
-                show(WindowInsetsCompat.Type.systemBars())
-            } else {
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.isAppearanceLightStatusBars = false
+        controller.isAppearanceLightNavigationBars = false
+
+        val showBars = !isFullscreenMode || isInMultiWindowMode
+        if (showBars && !isInPictureInPictureMode) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.BLACK
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.parseColor("#0D1117")
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = Color.TRANSPARENT
+            controller.hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
-        setupSystemBars()
-        ViewCompat.requestApplyInsets(binding.playerRoot)
+        applyLayoutMode()
     }
 
     override fun onStart() {
@@ -572,12 +790,13 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun setupInsets() {
-        val baseTopPadTop = binding.topBar.paddingTop
-        val baseTopPadStart = binding.topBar.paddingStart
-        val baseTopPadEnd = binding.topBar.paddingEnd
-        val baseBotPadBottom = binding.bottomBar.paddingBottom
-        val baseBotPadStart = binding.bottomBar.paddingStart
-        val baseBotPadEnd = binding.bottomBar.paddingEnd
+        baseTopPadTop = binding.topBar.paddingTop
+        baseTopPadStart = binding.topBar.paddingStart
+        baseTopPadEnd = binding.topBar.paddingEnd
+        baseBotPadBottom = binding.bottomBar.paddingBottom
+        baseBotPadStart = binding.bottomBar.paddingStart
+        baseBotPadEnd = binding.bottomBar.paddingEnd
+        baseRecyclerPadBottom = binding.playlistRecycler.paddingBottom
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.playerRoot) { _, insets ->
             val safe = insets.getInsets(
@@ -585,28 +804,51 @@ class PlayerActivity : AppCompatActivity() {
                     WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.captionBar(),
             )
-            binding.topBar.setPaddingRelative(
-                baseTopPadStart + safe.left,
-                baseTopPadTop + safe.top,
-                baseTopPadEnd + safe.right,
-                binding.topBar.paddingBottom,
-            )
-            binding.bottomBar.setPaddingRelative(
-                baseBotPadStart + safe.left,
-                binding.bottomBar.paddingTop,
-                baseBotPadEnd + safe.right,
-                baseBotPadBottom + safe.bottom,
-            )
+            if (isInPictureInPictureMode) {
+                binding.playerRoot.setPadding(0, 0, 0, 0)
+                binding.topBar.setPaddingRelative(baseTopPadStart, baseTopPadTop, baseTopPadEnd, binding.topBar.paddingBottom)
+                binding.bottomBar.setPaddingRelative(baseBotPadStart, binding.bottomBar.paddingTop, baseBotPadEnd, baseBotPadBottom)
+            } else if (!isFullscreenMode) {
+                // Portrait mode: black status bar above 16:9 video stage; nav bar inset inside scrollable list
+                binding.playerRoot.setBackgroundColor(Color.BLACK)
+                binding.playerRoot.setPadding(safe.left, safe.top, safe.right, 0)
+                binding.playlistRecycler.setPadding(
+                    binding.playlistRecycler.paddingLeft,
+                    binding.playlistRecycler.paddingTop,
+                    binding.playlistRecycler.paddingRight,
+                    baseRecyclerPadBottom + safe.bottom,
+                )
+                binding.topBar.setPaddingRelative(baseTopPadStart, baseTopPadTop, baseTopPadEnd, binding.topBar.paddingBottom)
+                binding.bottomBar.setPaddingRelative(baseBotPadStart, binding.bottomBar.paddingTop, baseBotPadEnd, baseBotPadBottom)
+            } else {
+                // Fullscreen Landscape: edge-to-edge video; safe-area cutout padding inside overlay bars
+                binding.playerRoot.setBackgroundColor(Color.BLACK)
+                binding.playerRoot.setPadding(0, 0, 0, 0)
+                binding.topBar.setPaddingRelative(
+                    baseTopPadStart + safe.left,
+                    baseTopPadTop + safe.top,
+                    baseTopPadEnd + safe.right,
+                    binding.topBar.paddingBottom,
+                )
+                binding.bottomBar.setPaddingRelative(
+                    baseBotPadStart + safe.left,
+                    binding.bottomBar.paddingTop,
+                    baseBotPadEnd + safe.right,
+                    baseBotPadBottom + safe.bottom,
+                )
+            }
             insets
         }
         ViewCompat.requestApplyInsets(binding.playerRoot)
     }
 
     private fun bindConfigChrome() {
-        binding.titleText.text = config.title.ifBlank { getString(R.string.app_name) }
-        binding.subtitleText.text = config.episodeTitle.ifBlank {
-            if (config.episodeNumber.isNotBlank()) "Épisode ${config.episodeNumber}" else ""
+        val seriesTitle = config.title.ifBlank { getString(R.string.app_name) }
+        val epTitle = config.episodeTitle.ifBlank {
+            if (config.episodeNumber.isNotBlank()) "Épisode ${config.episodeNumber}" else seriesTitle
         }
+        binding.titleText.text = seriesTitle
+        binding.subtitleText.text = epTitle
         binding.subtitleText.visibility = if (binding.subtitleText.text.isNullOrBlank()) View.GONE else View.VISIBLE
 
         val badgeParts = mutableListOf<String>()
@@ -617,12 +859,31 @@ class PlayerActivity : AppCompatActivity() {
             if (config.source.isNotBlank()) badgeParts += config.source
             if (config.serverType.isNotBlank()) badgeParts += config.serverType
         }
-        if (badgeParts.isNotEmpty()) {
-            binding.mediaBadge.text = badgeParts.joinToString(" · ")
+        val badgeText = badgeParts.joinToString(" · ")
+        if (badgeText.isNotEmpty()) {
+            binding.mediaBadge.text = badgeText
             binding.mediaBadge.visibility = View.VISIBLE
+            binding.portraitMetaBadge.text = badgeText
+            binding.portraitMetaBadge.visibility = View.VISIBLE
         } else {
             binding.mediaBadge.visibility = View.GONE
+            binding.portraitMetaBadge.visibility = View.GONE
         }
+
+        // Portrait series header
+        binding.portraitEpisodeTitle.text = epTitle
+        binding.portraitSeriesTitle.text = seriesTitle
+        val totalCount = config.episodes.size
+        if (totalCount > 0) {
+            binding.portraitCounter.text = "${(activeEpisodeIndex + 1).coerceAtMost(totalCount)}/$totalCount"
+            binding.portraitCounter.visibility = View.VISIBLE
+        } else {
+            binding.portraitCounter.visibility = View.GONE
+        }
+        binding.btnPortraitReverse.visibility = if (totalCount > 1) View.VISIBLE else View.GONE
+        binding.btnPortraitReverse.imageTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(this, if (playlistReversed) R.color.accent_teal else R.color.text_white),
+        )
 
         binding.btnPrev.visibility = if (config.hasPrev) View.VISIBLE else View.GONE
         binding.btnNext.visibility = if (config.hasNext) View.VISIBLE else View.GONE
@@ -644,6 +905,14 @@ class PlayerActivity : AppCompatActivity() {
 
         binding.btnBack.setOnClickListener { finishWithAction("closed", bringMainToFront = true) }
         binding.btnMediaInfo.setOnClickListener { showMediaInfoDialog() }
+        binding.btnPortraitInfo.setOnClickListener { showMediaInfoDialog() }
+        binding.btnFullscreen.setOnClickListener { toggleFullscreen() }
+        binding.btnPortraitFullscreen.setOnClickListener { enterFullscreenMode() }
+        binding.btnPortraitReverse.setOnClickListener {
+            playlistReversed = !playlistReversed
+            bindConfigChrome()
+            refreshPortraitPlaylist(scrollToActive = true)
+        }
         binding.btnLock.setOnClickListener { toggleLock() }
         binding.unlockOverlay.setOnClickListener { toggleLock() }
         binding.btnPip.setOnClickListener { enterPipModeIfPossible() }
@@ -661,8 +930,8 @@ class PlayerActivity : AppCompatActivity() {
             seekBySeconds(10, showRipple = true)
             bumpControlsTimeout()
         }
-        binding.btnPrev.setOnClickListener { finishWithAction("prev", bringMainToFront = true) }
-        binding.btnNext.setOnClickListener { finishWithAction("next", bringMainToFront = true) }
+        binding.btnPrev.setOnClickListener { triggerAdjacentEpisode(delta = -1, ended = false) }
+        binding.btnNext.setOnClickListener { triggerAdjacentEpisode(delta = 1, ended = false) }
 
         binding.btnSkipIntro.setOnClickListener {
             performSkipIntro()
@@ -684,7 +953,7 @@ class PlayerActivity : AppCompatActivity() {
 
         binding.btnNextPlayNow.setOnClickListener {
             cancelNextCountdown()
-            finishWithAction("next", ended = true, bringMainToFront = true)
+            triggerAdjacentEpisode(delta = 1, ended = true)
         }
         binding.btnNextCancel.setOnClickListener {
             cancelNextCountdown()
@@ -789,6 +1058,8 @@ class PlayerActivity : AppCompatActivity() {
 
                         gestureMode = if (abs(dx) > abs(dy) * 1.2f) {
                             GestureMode.SCRUB
+                        } else if (!isFullscreenMode) {
+                            GestureMode.NONE
                         } else if (downX < width * 0.5f) {
                             GestureMode.BRIGHTNESS
                         } else {
@@ -1032,11 +1303,13 @@ class PlayerActivity : AppCompatActivity() {
                     updatePipParams()
                 } else if (playbackState == Player.STATE_ENDED) {
                     markedWatched = true
+                    watchedIndices += activeEpisodeIndex
+                    playlistAdapter?.notifyDataSetChanged()
                     sendCheckpoint(final = true, ended = true)
                     if (autoPlayNext && config.hasNext && !isInPictureInPictureMode) {
                         startNextCountdown()
                     } else if (autoPlayNext && config.hasNext && isInPictureInPictureMode) {
-                        finishWithAction("next", ended = true, bringMainToFront = false)
+                        triggerAdjacentEpisode(delta = 1, ended = true)
                     } else {
                         setControlsVisible(true)
                     }
@@ -1384,6 +1657,627 @@ class PlayerActivity : AppCompatActivity() {
         updateSkipButtonUi()
     }
 
+    private fun setupPortraitPlaylist() {
+        val adapter = PlaylistAdapter { item ->
+            switchToPlaylistIndex(item.index)
+        }
+        playlistAdapter = adapter
+        binding.playlistRecycler.layoutManager = LinearLayoutManager(this)
+        binding.playlistRecycler.adapter = adapter
+        refreshPortraitPlaylist(scrollToActive = true)
+    }
+
+    private fun refreshPortraitPlaylist(scrollToActive: Boolean) {
+        val adapter = playlistAdapter ?: return
+        val ordered = if (playlistReversed) config.episodes.asReversed() else config.episodes
+        adapter.submit(ordered, activeEpisodeIndex)
+        if (scrollToActive && ordered.isNotEmpty()) {
+            val posInList = ordered.indexOfFirst { it.index == activeEpisodeIndex }.coerceAtLeast(0)
+            binding.playlistRecycler.post {
+                val lm = binding.playlistRecycler.layoutManager as? LinearLayoutManager
+                lm?.scrollToPositionWithOffset(posInList, (18 * resources.displayMetrics.density).roundToInt())
+            }
+        }
+    }
+
+    private fun triggerAdjacentEpisode(delta: Int, ended: Boolean) {
+        if (config.episodes.size > 1) {
+            val targetIdx = activeEpisodeIndex + delta
+            if (targetIdx in config.episodes.indices) {
+                switchToPlaylistIndex(targetIdx)
+                return
+            }
+        }
+        finishWithAction(
+            action = if (delta > 0) "next" else "prev",
+            ended = ended,
+            bringMainToFront = !isInPictureInPictureMode,
+        )
+    }
+
+    fun switchToPlaylistIndex(targetIndex: Int) {
+        val target = config.episodes.getOrNull(targetIndex) ?: return
+        if (targetIndex == activeEpisodeIndex && player?.playbackState != Player.STATE_ENDED) {
+            player?.play()
+            return
+        }
+
+        switchEpisodeJob?.cancel()
+        cancelNextCountdown()
+        sendCheckpoint(final = true, ended = false)
+
+        activeEpisodeIndex = targetIndex
+        val nextItem = config.episodes.getOrNull(targetIndex + 1)
+        val hasPrevNow = targetIndex > 0
+        val hasNextNow = targetIndex < config.episodes.lastIndex
+        config = config.copy(
+            episodeTitle = target.title.ifBlank {
+                if (target.number.isNotBlank()) "Épisode ${target.number}" else config.title
+            },
+            episodeNumber = target.number,
+            version = target.version.ifBlank { config.version },
+            taskId = target.downloadTaskId,
+            isDownloaded = target.isDownloaded,
+            currentEpisodeIndex = targetIndex,
+            hasPrev = hasPrevNow,
+            hasNext = hasNextNow,
+            nextEpisodeTitle = nextItem?.rawTitle?.ifBlank { nextItem.title }.orEmpty(),
+            nextEpisodeNumber = nextItem?.number.orEmpty(),
+            chapters = emptyList(),
+            subtitles = emptyList(),
+            audioTracks = emptyList(),
+            availableQualities = LinkedHashMap(),
+        )
+        markedWatched = false
+        initialDurationChecked = false
+        enforceFreshResumeRules = true
+        savedResumeMs = 0L
+        selectedAudioKey = ""
+        selectedSubtitleUrl = null
+        binding.errorOverlay.visibility = View.GONE
+        binding.loadingSpinner.visibility = View.VISIBLE
+        bindConfigChrome()
+        refreshPortraitPlaylist(scrollToActive = false)
+
+        // Direct playable file:// or http:// URL when running standalone (e.g. instrumentation tests)
+        if (!EngineHost.httpReady || EngineHost.port <= 0) {
+            val directUrl = target.playerUrl.trim()
+            if (directUrl.isNotEmpty() && resolvePlayableUri(directUrl) != null) {
+                activeMediaUrl = directUrl
+                config = config.copy(url = directUrl)
+                player?.let { applyMediaSource(it, directUrl, 0L, playImmediately = true) }
+                binding.loadingSpinner.visibility = View.GONE
+                MainActivity.dispatchNativePlaybackSync(
+                    buildSyncPayloadJson("episode_changed", ended = false, targetEpisodeIndex = targetIndex),
+                )
+            } else {
+                finishWithAction(
+                    action = "select_episode",
+                    targetEpisodeIndex = targetIndex,
+                    bringMainToFront = true,
+                )
+            }
+            return
+        }
+
+        switchEpisodeJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val base = EngineHost.baseUrl
+                val token = EngineHost.token
+                val localOnly = target.downloadTaskId.isNotBlank() && target.playerUrl.isBlank()
+
+                // 1. Open playback session for resume position + saved track selection
+                val sessionBody = JSONObject().apply {
+                    if (localOnly || (target.downloadTaskId.isNotBlank() && target.isDownloaded)) {
+                        put("taskId", target.downloadTaskId)
+                    } else {
+                        put("source", config.source)
+                        put("animeUrl", config.animeUrl)
+                        put("animeName", config.title)
+                        val epNumInt = target.number.toDoubleOrNull()
+                        put("episodeNumber", epNumInt ?: target.number)
+                        put("version", target.version.ifBlank { config.version })
+                    }
+                }
+                val sessionRes = httpJsonRequest("POST", "$base/api/playback/session", token, sessionBody.toString())
+                val sessionJson = if (sessionRes.first == 200) sessionRes.second else null
+                val newSessionId = sessionJson?.optString("sessionId", "").orEmpty()
+                val rawResumeSec = sessionJson?.optDouble("positionSeconds", 0.0)?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                val rawDurSec = sessionJson?.optDouble("durationSeconds", 0.0)?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                val savedSelection = sessionJson?.optJSONObject("selection")
+                val savedAudio = savedSelection?.optString("audio", "").orEmpty()
+                val savedSub = savedSelection?.optString("subtitle", "").orEmpty()
+
+                if (localOnly) {
+                    val taskId = target.downloadTaskId
+                    val tracksRes = httpJsonRequest("GET", "$base/api/media/tracks/${URLEncoder.encode(taskId, "UTF-8")}", token)
+                    val tracksJson = if (tracksRes.first == 200) tracksRes.second else null
+                    val parsedSubs = parseSubtitlesJsonArray(tracksJson?.optJSONArray("subtitles"), savedSub)
+                    val parsedAudio = parseAudioTracksJsonArray(tracksJson?.optJSONArray("audioTracks"), savedAudio)
+                    val parsedChapters = parseChaptersJsonArray(tracksJson?.optJSONArray("chapters"))
+                    val chosenAudio = parsedAudio.firstOrNull { it.selected } ?: parsedAudio.firstOrNull()
+                    val resolvedUrl = if (chosenAudio != null && chosenAudio.src.isNotBlank() && chosenAudio.audioIndex > 0) {
+                        chosenAudio.src
+                    } else {
+                        "/api/media/stream/${URLEncoder.encode(taskId, "UTF-8")}"
+                    }
+                    val newContainer = tracksJson?.optString("container", "").orEmpty()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || activeEpisodeIndex != targetIndex) return@runOnUiThread
+                        applyResolvedEpisodeOnMainThread(
+                            targetIndex = targetIndex,
+                            streamUrl = resolvedUrl,
+                            audioStreamUrl = null,
+                            isHls = false,
+                            isDownloaded = true,
+                            container = newContainer,
+                            serverType = "Local (Disque)",
+                            taskId = taskId,
+                            sessionId = newSessionId,
+                            resumeSeconds = rawResumeSec,
+                            durationSeconds = rawDurSec,
+                            subtitles = parsedSubs,
+                            audioTracks = parsedAudio,
+                            chapters = parsedChapters,
+                            availableServers = emptyList(),
+                            availableQualities = LinkedHashMap(),
+                            selectedQualityVal = "HD",
+                        )
+                    }
+                } else {
+                    val qs = buildString {
+                        append("animeName=").append(URLEncoder.encode(config.title, "UTF-8"))
+                        append("&episodeNumber=").append(URLEncoder.encode(target.number, "UTF-8"))
+                        append("&episodeUrl=").append(URLEncoder.encode(target.playerUrl, "UTF-8"))
+                        if (config.animeUrl.isNotBlank()) append("&animeUrl=").append(URLEncoder.encode(config.animeUrl, "UTF-8"))
+                        val ver = target.version.ifBlank { config.version }
+                        if (ver.isNotBlank()) append("&version=").append(URLEncoder.encode(ver, "UTF-8"))
+                        if (config.source.isNotBlank()) append("&source=").append(URLEncoder.encode(config.source, "UTF-8"))
+                        if (target.downloadTaskId.isNotBlank()) append("&taskId=").append(URLEncoder.encode(target.downloadTaskId, "UTF-8"))
+                    }
+                    val resolveRes = httpJsonRequest("GET", "$base/api/media/stream/resolve?$qs", token)
+                    if (resolveRes.first == 409) {
+                        // Verification challenge required — hand back to WebView seamlessly
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && activeEpisodeIndex == targetIndex) {
+                                finishWithAction(
+                                    action = "select_episode",
+                                    targetEpisodeIndex = targetIndex,
+                                    bringMainToFront = true,
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+                    val resJson = resolveRes.second
+                    val rawStream = resJson?.optString("streamUrl", "").orEmpty()
+                        .ifBlank { resJson?.optString("videoUrl", "").orEmpty() }
+                    if (resolveRes.first != 200 || rawStream.isBlank()) {
+                        val errMsg = resJson?.optString("error", "").orEmpty()
+                            .ifBlank { resJson?.optString("detail", "").orEmpty() }
+                            .ifBlank { getString(R.string.player_error_title) }
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && activeEpisodeIndex == targetIndex) {
+                                showPlaybackError(errMsg)
+                            }
+                        }
+                        return@launch
+                    }
+                    val downloaded = resJson?.optBoolean("isDownloaded", false) == true
+                    val hls = !downloaded && (resJson?.optBoolean("isHls", false) == true || rawStream.contains(".m3u8", ignoreCase = true))
+                    val parsedSubs = parseSubtitlesJsonArray(resJson?.optJSONArray("subtitles"), savedSub)
+                    val parsedAudio = if (downloaded) parseAudioTracksJsonArray(resJson?.optJSONArray("audioTracks"), savedAudio) else emptyList()
+                    val parsedChapters = parseChaptersJsonArray(resJson?.optJSONArray("chapters"))
+                    val chosenAudio = parsedAudio.firstOrNull { it.selected } ?: parsedAudio.firstOrNull()
+                    val finalStreamUrl = if (chosenAudio != null && chosenAudio.src.isNotBlank() && chosenAudio.audioIndex > 0) {
+                        chosenAudio.src
+                    } else {
+                        rawStream
+                    }
+                    val servers = mutableListOf<String>()
+                    resJson?.optJSONArray("availableServers")?.let { arr ->
+                        for (i in 0 until arr.length()) {
+                            val s = arr.optString(i, "").trim()
+                            if (s.isNotEmpty() && s !in servers) servers += s
+                        }
+                    }
+                    val quals = LinkedHashMap<String, String>()
+                    (resJson?.optJSONObject("qualities") ?: resJson?.optJSONObject("videoQualities"))?.let { qObj ->
+                        val keys = qObj.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val v = qObj.optString(k, "").trim()
+                            if (k.isNotBlank() && v.isNotBlank()) quals[k] = v
+                        }
+                    }
+                    val resolvedTaskId = resJson?.optString("taskId", "").orEmpty().ifBlank { target.downloadTaskId }
+                    val compAudio = resJson?.optString("audioStreamUrl", "").orEmpty().takeIf { it.isNotBlank() }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed || activeEpisodeIndex != targetIndex) return@runOnUiThread
+                        applyResolvedEpisodeOnMainThread(
+                            targetIndex = targetIndex,
+                            streamUrl = finalStreamUrl,
+                            audioStreamUrl = compAudio,
+                            isHls = hls,
+                            isDownloaded = downloaded,
+                            container = resJson?.optString("container", "").orEmpty(),
+                            serverType = resJson?.optString("serverType", "").orEmpty(),
+                            taskId = resolvedTaskId,
+                            sessionId = newSessionId,
+                            resumeSeconds = rawResumeSec,
+                            durationSeconds = rawDurSec,
+                            subtitles = parsedSubs,
+                            audioTracks = parsedAudio,
+                            chapters = parsedChapters,
+                            availableServers = servers,
+                            availableQualities = quals,
+                            selectedQualityVal = resJson?.optString("selectedQuality", "HD").orEmpty().ifBlank { "HD" },
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && activeEpisodeIndex == targetIndex) {
+                        showPlaybackError(e.localizedMessage ?: getString(R.string.player_error_title))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyResolvedEpisodeOnMainThread(
+        targetIndex: Int,
+        streamUrl: String,
+        audioStreamUrl: String?,
+        isHls: Boolean,
+        isDownloaded: Boolean,
+        container: String,
+        serverType: String,
+        taskId: String,
+        sessionId: String,
+        resumeSeconds: Double,
+        durationSeconds: Double,
+        subtitles: List<SubtitleSpec>,
+        audioTracks: List<AudioTrackSpec>,
+        chapters: List<ChapterSpec>,
+        availableServers: List<String>,
+        availableQualities: LinkedHashMap<String, String>,
+        selectedQualityVal: String,
+    ) {
+        config = config.copy(
+            url = streamUrl,
+            audioStreamUrl = audioStreamUrl,
+            isHls = isHls,
+            isDownloaded = isDownloaded,
+            container = container,
+            serverType = serverType,
+            taskId = taskId,
+            sessionId = sessionId,
+            resumeSeconds = resumeSeconds,
+            durationSeconds = durationSeconds,
+            subtitles = subtitles,
+            audioTracks = audioTracks,
+            chapters = chapters,
+            availableServers = availableServers,
+            availableQualities = availableQualities,
+            selectedQuality = selectedQualityVal,
+            selectedAudio = audioTracks.firstOrNull { it.selected }?.key.orEmpty(),
+        )
+        activeMediaUrl = streamUrl
+        selectedQuality = selectedQualityVal
+        selectedAudioKey = config.selectedAudio
+        selectedSubtitleUrl = initialSelectedSubtitleUrl(config)
+        savedResumeMs = computeEffectiveResumeMs(
+            (resumeSeconds * 1000.0).toLong().coerceAtLeast(0L),
+            (durationSeconds * 1000.0).toLong().coerceAtLeast(0L),
+        )
+        checkpointSequence = 0
+        lastCheckpointMs = SystemClock.elapsedRealtime()
+        trackSelector?.let { sel ->
+            val pb = sel.buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, selectedSubtitleUrl == null && subtitles.isNotEmpty())
+            sel.setParameters(pb)
+        }
+        bindConfigChrome()
+        val exo = player
+        if (exo != null) {
+            if (!applyMediaSource(exo, activeMediaUrl, savedResumeMs, playImmediately = true)) {
+                showPlaybackError(getString(R.string.player_error_title))
+                return
+            }
+        } else {
+            initPlayer()
+        }
+        MainActivity.dispatchNativePlaybackSync(
+            buildSyncPayloadJson("episode_changed", ended = false, targetEpisodeIndex = targetIndex),
+        )
+    }
+
+    private fun httpJsonRequest(
+        method: String,
+        urlString: String,
+        token: String,
+        body: String? = null,
+    ): Pair<Int, JSONObject?> {
+        val conn = (URL(urlString).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 8_000
+            readTimeout = 20_000
+            setRequestProperty("Accept", "application/json")
+            if (token.isNotBlank()) {
+                setRequestProperty("X-Animan-Session", token)
+                setRequestProperty("Cookie", "animan_android_session=$token")
+            }
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+            }
+        }
+        return try {
+            if (body != null) {
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = if (text.isNotBlank()) {
+                try {
+                    JSONObject(text)
+                } catch (_: Exception) {
+                    null
+                }
+            } else {
+                null
+            }
+            code to json
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseSubtitlesJsonArray(arr: JSONArray?, savedChoice: String): List<SubtitleSpec> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<SubtitleSpec>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val src = obj.optString("src", "").trim()
+            if (src.isEmpty()) continue
+            val mime = obj.optString("mimeType", "").trim().ifEmpty {
+                when {
+                    src.endsWith(".srt", ignoreCase = true) -> MimeTypes.APPLICATION_SUBRIP
+                    src.endsWith(".ass", ignoreCase = true) || src.endsWith(".ssa", ignoreCase = true) -> MimeTypes.TEXT_SSA
+                    else -> MimeTypes.TEXT_VTT
+                }
+            }
+            val label = obj.optString("label", "")
+            val lang = obj.optString("srclang", "")
+            val key = JSONArray().put("subtitles").put(lang).put(label).toString()
+            val sel = when {
+                savedChoice == "null" -> false
+                savedChoice.isNotBlank() && savedChoice != "auto" -> savedChoice == key
+                else -> i == 0
+            }
+            list += SubtitleSpec(
+                url = src,
+                label = label,
+                language = lang,
+                mimeType = mime,
+                selected = sel,
+                embedded = obj.optBoolean("embedded", false),
+                codec = obj.optString("codec", ""),
+            )
+        }
+        return list
+    }
+
+    private fun parseAudioTracksJsonArray(arr: JSONArray?, savedAudioKey: String): List<AudioTrackSpec> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<AudioTrackSpec>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val lang = obj.optString("srclang", "").ifBlank { obj.optString("lang", "") }
+            val audioIdx = obj.optInt("index", obj.optInt("audioIndex", i))
+            val label = obj.optString("label", "").ifBlank { lang.ifBlank { "Audio #${audioIdx + 1}" } }
+            val key = obj.optString("key", "").ifBlank {
+                JSONArray().put("audio").put(lang).put(label).toString()
+            }
+            list += AudioTrackSpec(
+                key = key,
+                label = label,
+                language = lang,
+                src = obj.optString("src", "").trim(),
+                audioIndex = audioIdx,
+                codec = obj.optString("codec", ""),
+                channels = obj.optInt("channels", 0),
+                selected = if (savedAudioKey.isNotBlank()) key == savedAudioKey else obj.optBoolean("default", i == 0),
+            )
+        }
+        return list
+    }
+
+    private fun parseChaptersJsonArray(arr: JSONArray?): List<ChapterSpec> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<ChapterSpec>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val startSec = obj.optDouble("startSeconds", Double.NaN)
+            val endSec = obj.optDouble("endSeconds", Double.NaN)
+            if (!startSec.isFinite() || !endSec.isFinite() || endSec <= startSec) continue
+            list += ChapterSpec(
+                startMs = (startSec * 1000.0).toLong().coerceAtLeast(0L),
+                endMs = (endSec * 1000.0).toLong(),
+                title = obj.optString("title", ""),
+                kind = obj.optString("kind", ""),
+            )
+        }
+        return list
+    }
+
+    private fun resolveThumbnailFetchUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.startsWith("/")) {
+            return if (EngineHost.port > 0) EngineHost.baseUrl + trimmed else null
+        }
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            return if (EngineHost.port > 0) {
+                "${EngineHost.baseUrl}/api/media/image-proxy?url=${URLEncoder.encode(trimmed, "UTF-8")}"
+            } else {
+                trimmed
+            }
+        }
+        return null
+    }
+
+    private fun loadThumbnailInto(imageView: ImageView, fallbackView: TextView, rawUrl: String) {
+        val fetchUrl = resolveThumbnailFetchUrl(rawUrl)
+        imageView.tag = fetchUrl
+        if (fetchUrl == null) {
+            imageView.setImageDrawable(null)
+            fallbackView.visibility = View.VISIBLE
+            return
+        }
+        thumbCache.get(fetchUrl)?.let { cached ->
+            imageView.setImageBitmap(cached)
+            fallbackView.visibility = View.GONE
+            return
+        }
+        imageView.setImageDrawable(null)
+        fallbackView.visibility = View.VISIBLE
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            val bmp = try {
+                val conn = (URL(fetchUrl).openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 4_000
+                    readTimeout = 6_000
+                    if (fetchUrl.startsWith(EngineHost.baseUrl) && EngineHost.token.isNotBlank()) {
+                        setRequestProperty("X-Animan-Session", EngineHost.token)
+                        setRequestProperty("Cookie", "animan_android_session=${EngineHost.token}")
+                    }
+                }
+                try {
+                    if (conn.responseCode == 200) {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        while (bounds.outWidth / (sample * 2) >= 248 && bounds.outHeight / (sample * 2) >= 140) {
+                            sample *= 2
+                        }
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    } else {
+                        null
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (bmp != null) {
+                thumbCache.put(fetchUrl, bmp)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && imageView.tag == fetchUrl) {
+                        imageView.setImageBitmap(bmp)
+                        fallbackView.visibility = View.GONE
+                    }
+                }
+            }
+        }
+    }
+
+    private inner class PlaylistAdapter(
+        private val onItemClick: (PlaylistItemSpec) -> Unit,
+    ) : RecyclerView.Adapter<PlaylistAdapter.EpViewHolder>() {
+
+        private var items: List<PlaylistItemSpec> = emptyList()
+        private var currentActiveIdx: Int = 0
+
+        fun submit(newItems: List<PlaylistItemSpec>, activeIdx: Int) {
+            items = newItems
+            currentActiveIdx = activeIdx
+            notifyDataSetChanged()
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): EpViewHolder {
+            val view = LayoutInflater.from(parent.context)
+                .inflate(R.layout.item_portrait_episode, parent, false)
+            return EpViewHolder(view)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: EpViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+
+        inner class EpViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+            private val rowRoot: View = itemView.findViewById(R.id.epRowRoot)
+            private val thumbImage: ImageView = itemView.findViewById(R.id.epThumbImage)
+            private val thumbFallback: TextView = itemView.findViewById(R.id.epThumbFallback)
+            private val playingBadge: TextView = itemView.findViewById(R.id.epPlayingBadge)
+            private val durationBadge: TextView = itemView.findViewById(R.id.epDurationBadge)
+            private val titleText: TextView = itemView.findViewById(R.id.epTitleText)
+            private val metaText: TextView = itemView.findViewById(R.id.epMetaText)
+
+            fun bind(item: PlaylistItemSpec) {
+                val isActive = item.index == currentActiveIdx
+                val isWatched = item.isWatched || watchedIndices.contains(item.index)
+
+                rowRoot.setBackgroundResource(
+                    if (isActive) R.drawable.portrait_playlist_item_active_bg else 0,
+                )
+                playingBadge.visibility = if (isActive) View.VISIBLE else View.GONE
+
+                titleText.text = item.title.ifBlank {
+                    if (item.number.isNotBlank()) "Épisode ${item.number}" else "#${item.index + 1}"
+                }
+                titleText.setTextColor(
+                    when {
+                        isActive -> ContextCompat.getColor(this@PlayerActivity, R.color.accent_teal)
+                        isWatched -> Color.parseColor("#B8CBD4")
+                        else -> ContextCompat.getColor(this@PlayerActivity, R.color.text_white)
+                    },
+                )
+
+                val metaParts = mutableListOf<String>()
+                if (isActive) metaParts += getString(R.string.player_playlist_playing)
+                if (item.isDownloaded) metaParts += getString(R.string.player_playlist_downloaded)
+                if (isWatched && !isActive) metaParts += getString(R.string.player_playlist_watched)
+                if (item.version.isNotBlank()) metaParts += item.version.uppercase(Locale.US)
+                if (metaParts.isEmpty() && config.title.isNotBlank()) metaParts += config.title
+                metaText.text = metaParts.joinToString(" · ")
+                metaText.visibility = if (metaText.text.isNullOrBlank()) View.GONE else View.VISIBLE
+
+                thumbFallback.text = if (!item.isStandalone && item.number.isNotBlank()) {
+                    "EP ${item.number}"
+                } else {
+                    "#${item.index + 1}"
+                }
+
+                val durationLabel = when {
+                    item.durationSeconds > 0 -> formatTimeMs(item.durationSeconds * 1000L)
+                    item.durationMinutes > 0 -> "${item.durationMinutes} min"
+                    !item.isStandalone && item.number.isNotBlank() -> "EP ${item.number}"
+                    else -> ""
+                }
+                if (durationLabel.isNotBlank()) {
+                    durationBadge.text = durationLabel
+                    durationBadge.visibility = View.VISIBLE
+                } else {
+                    durationBadge.visibility = View.GONE
+                }
+
+                val imgUrl = item.thumbnailUrl.ifBlank { config.seriesCoverUrl }
+                loadThumbnailInto(thumbImage, thumbFallback, imgUrl)
+
+                rowRoot.setOnClickListener { onItemClick(item) }
+            }
+        }
+    }
+
     private fun formatByteSize(bytes: Long): String {
         if (bytes < 0L) return ""
         val kb = 1024.0
@@ -1411,7 +2305,9 @@ class PlayerActivity : AppCompatActivity() {
                 val parser = SimpleDateFormat(pattern, Locale.US)
                 parser.timeZone = TimeZone.getTimeZone("UTC")
                 val parsed: Date = parser.parse(clean) ?: continue
-                return DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(parsed)
+                val datePart = AndroidDateFormat.getMediumDateFormat(this).format(parsed)
+                val timePart = AndroidDateFormat.getTimeFormat(this).format(parsed)
+                return "$datePart $timePart"
             } catch (_: Exception) {
             }
         }
@@ -1434,43 +2330,51 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildMediaInfoText(remote: JSONObject?): String {
+    private var mediaInfoDialog: Dialog? = null
+
+    private fun calibrateMediaInfoDialogWindow(dialog: Dialog) {
+        val win = dialog.window ?: return
+        val metrics = resources.displayMetrics
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || isFullscreenMode
+        val maxDp = if (isLandscape) 520f else 356f
+        val widthRatio = if (isLandscape) 0.88f else 0.92f
+        val targetWidth = min(
+            (maxDp * metrics.density).roundToInt(),
+            (metrics.widthPixels * widthRatio).roundToInt(),
+        ).coerceAtLeast((260 * metrics.density).roundToInt())
+        win.setLayout(targetWidth, WindowManager.LayoutParams.WRAP_CONTENT)
+        win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        win.setDimAmount(0.55f)
+    }
+
+    private fun bindMediaInfoDialogViews(root: View, remote: JSONObject?) {
         val p = player
         val vFmt = p?.videoFormat
         val aFmt = p?.audioFormat
-        val lines = mutableListOf<String>()
 
         val name = remote?.optString("fileName", "").orEmpty().ifBlank {
             config.episodeTitle.ifBlank { config.title }
         }
-        if (name.isNotBlank()) lines += "${getString(R.string.player_info_name)} : $name"
-
         val location = remote?.optString("location", "").orEmpty().ifBlank {
             if (!config.isDownloaded) config.serverType.ifBlank { config.source } else ""
         }
-        if (location.isNotBlank()) lines += "${getString(R.string.player_info_location)} : $location"
-
-        val createdRaw = remote?.optString("createdAt", "").orEmpty()
-        val created = formatIsoDateTime(createdRaw)
-        if (created.isNotBlank()) lines += "${getString(R.string.player_info_created)} : $created"
-
+        val created = formatIsoDateTime(remote?.optString("createdAt", "").orEmpty())
         val sizeBytes = remote?.optLong("sizeBytes", -1L) ?: -1L
-        if (sizeBytes > 0L) lines += "${getString(R.string.player_info_size)} : ${formatByteSize(sizeBytes)}"
+        val sizeStr = if (sizeBytes > 0L) formatByteSize(sizeBytes) else ""
 
         val w = remote?.optInt("width", 0)?.takeIf { it > 0 } ?: (vFmt?.width?.takeIf { it > 0 } ?: 0)
         val h = remote?.optInt("height", 0)?.takeIf { it > 0 } ?: (vFmt?.height?.takeIf { it > 0 } ?: 0)
         val fps = remote?.optDouble("fps", 0.0)?.takeIf { it > 0.0 }
             ?: (vFmt?.frameRate?.toDouble()?.takeIf { it > 0.0 } ?: 0.0)
-        if (w > 0 && h > 0) {
-            val resStr = if (fps > 0.0) "${w}×${h} · ${String.format(Locale.US, "%.2f", fps)} fps" else "${w}×${h}"
-            lines += "${getString(R.string.player_info_resolution)} : $resStr"
+        val resStr = if (w > 0 && h > 0) {
+            if (fps > 0.0) "${w}×${h} · ${String.format(Locale.US, "%.2f", fps)} fps" else "${w}×${h}"
+        } else {
+            ""
         }
 
         val durSec = remote?.optDouble("durationSeconds", 0.0)?.takeIf { it > 0.0 }
             ?: ((p?.duration?.takeIf { it > 0L }?.toDouble() ?: 0.0) / 1000.0)
-        if (durSec > 0.0) {
-            lines += "${getString(R.string.player_info_duration)} : ${formatTimeMs((durSec * 1000.0).toLong())}"
-        }
+        val durStr = if (durSec > 0.0) formatTimeMs((durSec * 1000.0).toLong()) else ""
 
         val vCodec = remote?.optString("videoCodec", "").orEmpty().ifBlank {
             prettyMediaMime(vFmt?.sampleMimeType, vFmt?.codecs)
@@ -1481,30 +2385,101 @@ class PlayerActivity : AppCompatActivity() {
         val channels = remote?.optInt("audioChannels", 0)?.takeIf { it > 0 }
             ?: (aFmt?.channelCount?.takeIf { it > 0 } ?: 0)
         val aCodec = if (aCodecBase.isNotBlank() && channels > 0) "$aCodecBase (${channels}ch)" else aCodecBase
-        val container = remote?.optString("container", "").orEmpty().ifBlank { config.container.uppercase(Locale.US) }
-        val codecsSummary = listOf(vCodec, aCodec, container).filter { it.isNotBlank() }.joinToString(" · ")
-        if (codecsSummary.isNotBlank()) {
-            lines += "${getString(R.string.player_info_codecs)} : $codecsSummary"
+        val containerStr = remote?.optString("container", "").orEmpty().ifBlank { config.container.uppercase(Locale.US) }
+        val codecsStr = listOf(vCodec, aCodec, containerStr).filter { it.isNotBlank() }.joinToString(" · ")
+
+        val rowName = root.findViewById<View>(R.id.infoRowName)
+        val valName = root.findViewById<TextView>(R.id.infoValName)
+        val isCompactLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE || isFullscreenMode
+        valName.maxLines = if (isCompactLandscape) 2 else 3
+        if (name.isNotBlank()) {
+            valName.text = name
+            rowName.visibility = View.VISIBLE
+        } else {
+            rowName.visibility = View.GONE
         }
 
-        return lines.joinToString("\n\n")
-    }
+        val rowLoc = root.findViewById<View>(R.id.infoRowLocation)
+        val valLoc = root.findViewById<TextView>(R.id.infoValLocation)
+        valLoc.maxLines = if (isCompactLandscape) 3 else 4
+        if (location.isNotBlank()) {
+            valLoc.text = location
+            rowLoc.visibility = View.VISIBLE
+            rowLoc.setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("path", location))
+                showHud(getString(R.string.player_info_copied))
+            }
+        } else {
+            rowLoc.visibility = View.GONE
+        }
 
-    private var mediaInfoDialog: AlertDialog? = null
+        val rowCreatedSize = root.findViewById<View>(R.id.infoRowCreatedSize)
+        val cellCreated = root.findViewById<View>(R.id.infoCellCreated)
+        val valCreated = root.findViewById<TextView>(R.id.infoValCreated)
+        val cellSize = root.findViewById<View>(R.id.infoCellSize)
+        val valSize = root.findViewById<TextView>(R.id.infoValSize)
+        cellCreated.visibility = if (created.isNotBlank()) {
+            valCreated.text = created
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        cellSize.visibility = if (sizeStr.isNotBlank()) {
+            valSize.text = sizeStr
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        rowCreatedSize.visibility = if (created.isNotBlank() || sizeStr.isNotBlank()) View.VISIBLE else View.GONE
+
+        val rowResDur = root.findViewById<View>(R.id.infoRowResDur)
+        val cellRes = root.findViewById<View>(R.id.infoCellResolution)
+        val valRes = root.findViewById<TextView>(R.id.infoValResolution)
+        val cellDur = root.findViewById<View>(R.id.infoCellDuration)
+        val valDur = root.findViewById<TextView>(R.id.infoValDuration)
+        cellRes.visibility = if (resStr.isNotBlank()) {
+            valRes.text = resStr
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        cellDur.visibility = if (durStr.isNotBlank()) {
+            valDur.text = durStr
+            View.VISIBLE
+        } else {
+            View.GONE
+        }
+        rowResDur.visibility = if (resStr.isNotBlank() || durStr.isNotBlank()) View.VISIBLE else View.GONE
+
+        val rowCodecs = root.findViewById<View>(R.id.infoRowCodecs)
+        val valCodecs = root.findViewById<TextView>(R.id.infoValCodecs)
+        if (codecsStr.isNotBlank()) {
+            valCodecs.text = codecsStr
+            rowCodecs.visibility = View.VISIBLE
+        } else {
+            rowCodecs.visibility = View.GONE
+        }
+    }
 
     private fun showMediaInfoDialog() {
         uiHandler.removeCallbacks(hideControlsRunnable)
         mediaInfoDialog?.dismiss()
-        val initialMessage = buildMediaInfoText(null)
-        val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(getString(R.string.player_media_info))
-            .setMessage(if (initialMessage.isNotBlank()) initialMessage else getString(R.string.player_info_loading))
-            .setPositiveButton(android.R.string.ok, null)
-            .setOnDismissListener {
-                mediaInfoDialog = null
+
+        val cardView = LayoutInflater.from(this).inflate(R.layout.dialog_media_info, null, false)
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setContentView(cardView)
+            setCanceledOnTouchOutside(true)
+            setOnDismissListener {
+                if (mediaInfoDialog === this) mediaInfoDialog = null
                 bumpControlsTimeout()
             }
-            .show()
+        }
+        cardView.findViewById<ImageButton>(R.id.btnInfoClose).setOnClickListener { dialog.dismiss() }
+        bindMediaInfoDialogViews(cardView, null)
+        dialog.show()
+        calibrateMediaInfoDialogWindow(dialog)
         mediaInfoDialog = dialog
 
         val taskId = config.taskId.trim()
@@ -1534,10 +2509,8 @@ class PlayerActivity : AppCompatActivity() {
                 if (infoJson != null && !isFinishing && !isDestroyed) {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed && dialog.isShowing) {
-                            val updated = buildMediaInfoText(infoJson)
-                            if (updated.isNotBlank()) {
-                                dialog.setMessage(updated)
-                            }
+                            bindMediaInfoDialogViews(cardView, infoJson)
+                            calibrateMediaInfoDialogWindow(dialog)
                         }
                     }
                 }
@@ -1959,7 +2932,9 @@ class PlayerActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         if (isInPictureInPictureMode) {
+            mediaInfoDialog?.dismiss()
             cancelNextCountdown()
+            applyLayoutMode()
             binding.controlsOverlay.visibility = View.GONE
             binding.unlockOverlay.visibility = View.GONE
             binding.hudBadge.visibility = View.GONE
@@ -1969,7 +2944,7 @@ class PlayerActivity : AppCompatActivity() {
             // User dismissed the floating PiP window (dragged to X / closed) — clean up task completely.
             finishWithAction("closed", ended = false, bringMainToFront = false)
         } else {
-            // User expanded PiP back to full screen!
+            // User expanded PiP back into the player!
             restoreFromPipOrBackground()
         }
     }
@@ -1982,6 +2957,7 @@ class PlayerActivity : AppCompatActivity() {
         action: String,
         ended: Boolean,
         extraServer: String? = null,
+        targetEpisodeIndex: Int? = null,
     ): String {
         val posSec = ((player?.currentPosition ?: savedResumeMs).coerceAtLeast(0L)) / 1000.0
         val durSec = ((player?.duration ?: 0L).coerceAtLeast(0L)) / 1000.0
@@ -1993,6 +2969,7 @@ class PlayerActivity : AppCompatActivity() {
             .put("source", config.source)
             .put("animeUrl", config.animeUrl)
             .put("episodeNumber", config.episodeNumber)
+            .put("episodeIndex", targetEpisodeIndex ?: activeEpisodeIndex)
             .put("version", config.version)
             .put("positionSeconds", posSec)
             .put("durationSeconds", durSec)
@@ -2063,13 +3040,16 @@ class PlayerActivity : AppCompatActivity() {
         action: String,
         ended: Boolean = false,
         extraServer: String? = null,
+        targetEpisodeIndex: Int? = null,
         bringMainToFront: Boolean = false,
     ) {
         cancelNextCountdown()
         if (!exitActionDispatched) {
             exitActionDispatched = true
             sendCheckpoint(final = true, ended = ended)
-            MainActivity.dispatchNativePlaybackSync(buildSyncPayloadJson(action, ended, extraServer))
+            MainActivity.dispatchNativePlaybackSync(
+                buildSyncPayloadJson(action, ended, extraServer, targetEpisodeIndex),
+            )
         }
         if (bringMainToFront && MainActivity.hasActiveInstance()) {
             try {
@@ -2088,6 +3068,9 @@ class PlayerActivity : AppCompatActivity() {
         outState.putLong(STATE_POSITION_MS, player?.currentPosition?.coerceAtLeast(0L) ?: savedResumeMs)
         outState.putFloat(STATE_PLAYBACK_RATE, currentPlaybackRate)
         outState.putBoolean(STATE_LOCKED, isLocked)
+        outState.putBoolean(STATE_FULLSCREEN_MODE, isFullscreenMode)
+        outState.putBoolean(STATE_PLAYLIST_REVERSED, playlistReversed)
+        outState.putInt(STATE_ACTIVE_EPISODE_INDEX, activeEpisodeIndex)
         outState.putInt(STATE_RESIZE_MODE, resizeModeIndex)
         outState.putBoolean(STATE_SHOW_REMAINING, showRemainingTime)
         outState.putInt(STATE_SKIP_INTRO_SEC, skipIntroSeconds)
@@ -2119,8 +3102,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        switchEpisodeJob?.cancel()
         mediaInfoDialog?.dismiss()
         mediaInfoDialog = null
+        thumbCache.evictAll()
         if (activeRef?.get() === this) {
             activeRef = null
         }
@@ -2141,6 +3126,22 @@ class PlayerActivity : AppCompatActivity() {
     fun durationMsForTest(): Long = player?.duration?.coerceAtLeast(0L) ?: 0L
     fun isPlayingForTest(): Boolean = player?.isPlaying == true
     fun isLockedForTest(): Boolean = isLocked
+    fun isFullscreenForTest(): Boolean = isFullscreenMode
+    fun activeEpisodeIndexForTest(): Int = activeEpisodeIndex
+    fun playlistCountForTest(): Int = playlistAdapter?.itemCount ?: 0
+    fun mediaInfoDialogForTest(): Dialog? = mediaInfoDialog
+    fun openMediaInfoDialogWithMockForTest(mockJson: JSONObject? = null): Dialog? {
+        showMediaInfoDialog()
+        if (mockJson != null) {
+            val dlg = mediaInfoDialog
+            val card = dlg?.findViewById<View>(R.id.mediaInfoCard)
+            if (dlg != null && card != null) {
+                bindMediaInfoDialogViews(card, mockJson)
+                calibrateMediaInfoDialogWindow(dlg)
+            }
+        }
+        return mediaInfoDialog
+    }
     fun subtitleBottomPaddingForTest(): Float = subtitleBottomPaddingFraction
     fun subtitleScalePercentForTest(): Int = subtitleScalePercent
     fun subtitleBgOpacityForTest(): Float = subtitleBgOpacity
@@ -2239,23 +3240,73 @@ class PlayerActivity : AppCompatActivity() {
                 )
             }
 
+            val episodesList = mutableListOf<PlaylistItemSpec>()
+            val epsArr = json.optJSONArray("episodes") ?: JSONArray()
+            for (i in 0 until epsArr.length()) {
+                val obj = epsArr.optJSONObject(i) ?: continue
+                episodesList += PlaylistItemSpec(
+                    index = obj.optInt("index", i),
+                    number = obj.optString("number", ""),
+                    title = obj.optString("title", ""),
+                    rawTitle = obj.optString("rawTitle", ""),
+                    version = obj.optString("version", ""),
+                    isStandalone = obj.optBoolean("isStandalone", false),
+                    isDownloaded = obj.optBoolean("isDownloaded", false),
+                    isWatched = obj.optBoolean("isWatched", false),
+                    downloadTaskId = obj.optString("downloadTaskId", "").trim(),
+                    thumbnailUrl = obj.optString("thumbnailUrl", "").trim(),
+                    durationSeconds = obj.optInt("durationSeconds", 0).coerceAtLeast(0),
+                    durationMinutes = obj.optInt("durationMinutes", 0).coerceAtLeast(0),
+                    playerUrl = obj.optString("playerUrl", "").trim(),
+                )
+            }
+
+            val parsedTitle = json.optString("title", "")
+            val parsedEpTitle = json.optString("episodeTitle", "")
+            val parsedEpNum = json.optString("episodeNumber", "")
+            val parsedDownloaded = json.optBoolean("isDownloaded", false)
+            val parsedTaskId = json.optString("taskId", "")
+            val parsedDurSec = json.optDouble("durationSeconds", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+            if (episodesList.isEmpty()) {
+                episodesList += PlaylistItemSpec(
+                    index = 0,
+                    number = parsedEpNum,
+                    title = parsedEpTitle.ifBlank { parsedTitle },
+                    rawTitle = parsedEpTitle,
+                    version = json.optString("version", ""),
+                    isStandalone = parsedEpNum.isBlank(),
+                    isDownloaded = parsedDownloaded,
+                    isWatched = false,
+                    downloadTaskId = parsedTaskId,
+                    thumbnailUrl = "",
+                    durationSeconds = parsedDurSec.roundToInt(),
+                    durationMinutes = 0,
+                    playerUrl = url,
+                )
+            }
+            val parsedCurrentIdx = json.optInt("currentEpisodeIndex", 0)
+                .coerceIn(0, (episodesList.size - 1).coerceAtLeast(0))
+
             PlayerLaunchConfig(
                 url = url,
                 audioStreamUrl = json.optString("audioStreamUrl", "").trim().takeIf { it.isNotEmpty() },
                 isHls = json.optBoolean("isHls", false),
-                isDownloaded = json.optBoolean("isDownloaded", false),
+                isDownloaded = parsedDownloaded,
                 container = json.optString("container", "").trim(),
                 serverType = json.optString("serverType", "").trim(),
-                title = json.optString("title", ""),
-                episodeTitle = json.optString("episodeTitle", ""),
-                episodeNumber = json.optString("episodeNumber", ""),
+                title = parsedTitle,
+                seriesCoverUrl = json.optString("seriesCoverUrl", "").trim(),
+                episodeTitle = parsedEpTitle,
+                episodeNumber = parsedEpNum,
+                currentEpisodeIndex = parsedCurrentIdx,
+                episodes = episodesList,
                 version = json.optString("version", ""),
                 source = json.optString("source", ""),
                 animeUrl = json.optString("animeUrl", ""),
-                taskId = json.optString("taskId", ""),
+                taskId = parsedTaskId,
                 sessionId = json.optString("sessionId", ""),
                 resumeSeconds = json.optDouble("resumeSeconds", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
-                durationSeconds = json.optDouble("durationSeconds", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                durationSeconds = parsedDurSec,
                 exactResume = json.optBoolean("exactResume", false),
                 skipIntroSeconds = json.optInt("skipIntroSeconds", 85).coerceIn(15, 300),
                 playbackRate = json.optDouble("playbackRate", 1.0).toFloat().takeIf { it.isFinite() } ?: 1.0f,

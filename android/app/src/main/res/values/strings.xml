@@ -87,4 +87,14 @@
     <string name="player_info_duration">Duration</string>
     <string name="player_info_codecs">Codecs</string>
     <string name="player_info_loading">Loading…</string>
+    <string name="player_info_copy">Copy path</string>
+    <string name="player_info_copied">Path copied</string>
+    <string name="player_close">Close</string>
+    <string name="player_fullscreen">Fullscreen</string>
+    <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="player_series_playlist">Episodes</string>
+    <string name="player_reverse_order">Reverse order</string>
+    <string name="player_playlist_playing">Now playing</string>
+    <string name="player_playlist_downloaded">Downloaded</string>
+    <string name="player_playlist_watched">Watched</string>
 </resources>

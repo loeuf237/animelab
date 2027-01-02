@@ -727,3 +727,69 @@ test('openPlayer forwards downloadTaskId to resolveVideoStream and plays locally
   player.closePlayer()
   await nextTick()
 })
+
+test('handleNativePlaybackSync handles in-place episode_changed and select_episode for portrait playlist switching', async (t) => {
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  setActivePinia(createPinia())
+  api.openPlaybackSession = async (body) => ({
+    sessionId: 'd'.repeat(32),
+    source: 'local',
+    animeUrl: 'local://series-1',
+    episodeNumber: body.taskId === 'task-2' ? 2 : 1,
+    version: '',
+    positionSeconds: 0,
+    durationSeconds: 1200,
+    selection: { quality: 'HD', server: 'auto', subtitle: null, audio: null },
+  })
+  api.getLocalSubtitles = async () => []
+  const player = usePlayerStore()
+  const { app } = mountPlayer()
+  t.after(() => {
+    app.unmount()
+    delete api.openPlaybackSession
+    delete api.getLocalSubtitles
+    delete globalThis.window
+  })
+
+  const playlist = [
+    { number: 1, title: 'Track 1.mp4', version: '', isDownloaded: true, downloadTaskId: 'task-1' },
+    { number: 2, title: 'Track 2.mp4', version: '', isDownloaded: true, downloadTaskId: 'task-2' },
+    { number: 3, title: 'Track 3.mp4', version: '', isDownloaded: true, downloadTaskId: 'task-3' },
+  ]
+  await player.playLocalFile(
+    'task-1',
+    'Local Series',
+    1,
+    'Track 1.mp4',
+    playlist,
+    'local://series-1',
+    '/api/media/local-cover/abc',
+  )
+  assert.equal(player.seriesCoverUrl, '/api/media/local-cover/abc')
+  assert.equal(player.currentEpisode.number, 1)
+
+  // Native in-activity switcher syncs episode_changed silently
+  player.handleNativePlaybackSync({
+    action: 'episode_changed',
+    episodeIndex: 1,
+    episodeNumber: '2',
+    taskId: 'task-2',
+    sessionId: 'e'.repeat(32),
+    positionSeconds: 12,
+    durationSeconds: 1200,
+  })
+  assert.equal(player.currentEpisode.number, 2)
+  assert.equal(player.playback.sessionId, 'e'.repeat(32))
+  assert.equal(player.nativePlayerActive, true)
+
+  // Fallback select_episode loads target episode in store
+  player.handleNativePlaybackSync({
+    action: 'select_episode',
+    episodeIndex: 2,
+  })
+  await new Promise((resolve) => setTimeout(resolve, 25))
+  assert.equal(player.currentEpisode.number, 3)
+  assert.equal(player.videoUrl, '/api/media/stream/task-3')
+  player.closePlayer()
+  await nextTick()
+})

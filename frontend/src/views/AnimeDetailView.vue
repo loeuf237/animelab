@@ -2274,6 +2274,7 @@ async function playEpisode(ep: Episode) {
     detail.value.source,
     playbackEp,
     detail.value.anime.episodes.map(enrichEpisodeForPlayback),
+    detail.value.anime.imageUrl || detail.value.anime.backdropUrl || '',
   )
 }
 
