@@ -18,6 +18,8 @@ interface AndroidUiBridge {
   openNativePlayer?: (payloadJson: string) => string
   resumeNativePlayer?: () => string
   isNativePlayerActive?: () => boolean
+  hasLocalFolderPicker?: () => boolean
+  pickLocalFolder?: () => boolean
 }
 
 export interface AndroidEngineState {
@@ -410,24 +412,66 @@ export function writeAndroidStartupPref(key: string, value: string): void {
 
 export function hasNativeLocalFolderPicker(): boolean {
   if (typeof window === 'undefined') return false
-  const api = (window as NativeWindow).pywebview?.api
+  const win = window as NativeWindow
+  const api = win.pywebview?.api
+  const androidBridge = win.AnimeLabAndroid
   return Boolean(
     typeof api?.choose_local_folder === 'function' ||
-    typeof api?.choose_download_directory === 'function',
+    typeof api?.choose_download_directory === 'function' ||
+    typeof androidBridge?.pickLocalFolder === 'function',
   )
 }
 
-export async function pickNativeLocalFolder(): Promise<string | null> {
+export async function pickNativeLocalFolderSelection(): Promise<{
+  path: string
+  label?: string
+} | null> {
   if (typeof window === 'undefined') return null
-  const api = (window as NativeWindow).pywebview?.api
+  const win = window as NativeWindow
+  const androidBridge = win.AnimeLabAndroid
+  if (typeof androidBridge?.pickLocalFolder === 'function') {
+    return new Promise((resolve) => {
+      let settled = false
+      const finish = (val: { path: string; label?: string } | null) => {
+        if (settled) return
+        settled = true
+        window.removeEventListener('animelab:android-local-folder-picked', onPicked)
+        clearTimeout(timer)
+        resolve(val)
+      }
+      const onPicked = (event: Event) => {
+        const detail = (event as CustomEvent<{ uri?: string; label?: string; cancelled?: boolean }>)
+          ?.detail
+        if (!detail || detail.cancelled || !detail.uri) {
+          finish(null)
+          return
+        }
+        finish({ path: detail.uri.trim(), label: (detail.label || '').trim() || undefined })
+      }
+      const timer = setTimeout(() => finish(null), 120_000)
+      window.addEventListener('animelab:android-local-folder-picked', onPicked)
+      try {
+        const launched = androidBridge.pickLocalFolder?.()
+        if (!launched) finish(null)
+      } catch {
+        finish(null)
+      }
+    })
+  }
+  const api = win.pywebview?.api
   const picker = api?.choose_local_folder ?? api?.choose_download_directory
   if (typeof picker !== 'function') return null
   try {
     const selected = await picker()
-    return typeof selected === 'string' && selected.trim() ? selected.trim() : null
+    return typeof selected === 'string' && selected.trim() ? { path: selected.trim() } : null
   } catch {
     return null
   }
+}
+
+export async function pickNativeLocalFolder(): Promise<string | null> {
+  const picked = await pickNativeLocalFolderSelection()
+  return picked?.path ?? null
 }
 
 export function waitForAndroidEngine(

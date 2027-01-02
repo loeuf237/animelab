@@ -122,6 +122,8 @@ export interface LocalAudioTrack {
 export interface Episode {
   number: string | number
   title: string
+  isStandalone?: boolean
+  preserveTitle?: boolean
   downloadPageUrl?: string | null
   playerUrl?: string | null
   directDownloadUrl?: string | null

@@ -665,6 +665,35 @@ export const api = {
     })
   },
 
+  async bulkRemoveFavorites(
+    urls: string[],
+    deleteDiskFiles = false,
+  ): Promise<{
+    success: boolean
+    removedCount: number
+    deletedFilesCount: number
+    hiddenLocalUrls: string[]
+  }> {
+    return request('/api/favorites/bulk-remove', {
+      method: 'POST',
+      body: JSON.stringify({ urls, deleteDiskFiles }),
+    })
+  },
+
+  async bulkMarkFavoritesWatched(
+    urls: string[],
+    watched: boolean,
+  ): Promise<{
+    success: boolean
+    updatedSeries: number
+    updatedEpisodes: number
+  }> {
+    return request('/api/favorites/bulk-watched', {
+      method: 'POST',
+      body: JSON.stringify({ urls, watched }),
+    })
+  },
+
   async toggleAutoDownload(
     url: string,
     autoDownload: boolean,
@@ -1743,9 +1772,11 @@ export const api = {
   async getLocalWatchFolders(): Promise<{
     success: boolean
     editable: boolean
+    hiddenCount?: number
     folders: {
       id: string
       path: string
+      kind?: 'path' | 'saf'
       label: string
       addedAt?: string
       lastScannedAt?: string | null
@@ -1755,6 +1786,17 @@ export const api = {
     }[]
   }> {
     return request('/api/system/local-folders')
+  },
+
+  async restoreHiddenLocalSeries(urls?: string[]): Promise<{
+    success: boolean
+    remainingHiddenCount: number
+    scan: { seriesCount: number; episodeCount: number }
+  }> {
+    return request('/api/system/local-folders/restore-hidden', {
+      method: 'POST',
+      body: JSON.stringify(urls && urls.length ? { urls } : {}),
+    })
   },
 
   async addLocalWatchFolder(

@@ -473,6 +473,11 @@ def start(data_dir, cache_dir, port, token, test_mode=False):
     platform_events.delete_exported_copy_handler = lambda uri: bool(hooks.deleteExportedCopy(uri))
     platform_events.export_update_apk_handler = lambda path: str(hooks.exportUpdateApk(path))
     platform_events.delete_update_apk_handler = lambda uri: bool(hooks.deleteUpdateApk(uri))
+    platform_events.scan_saf_folder_handler = lambda uri, max_depth=4, max_files=10000: json.loads(
+        str(storage.scanSafTree(str(uri), int(max_depth), int(max_files)))
+    )
+    platform_events.saf_folder_fingerprint_handler = lambda uri: str(storage.safTreeFingerprint(str(uri)))
+    platform_events.release_saf_folder_handler = lambda uri: storage.releaseSafWatchFolder(str(uri))
     if bool(build_config.EXTENSION_RUNTIME_ENABLED):
         extension_bridge = jclass("com.animan.app.ExtensionBridge")
         platform_events.app_update_install_handler = lambda path: json.loads(str(extension_bridge.installAppUpdate(path)))

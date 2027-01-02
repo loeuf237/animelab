@@ -11,12 +11,22 @@ import android.os.PowerManager
 import android.provider.DocumentsContract
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
+import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.Locale
 
 /** Storage grants belong to the document provider, not to filesystem paths. */
 object StorageAccess {
     const val MEDIA_DIRECTORY = "AnimeLab"
     const val DEFAULT_DESTINATION = "Downloads/AnimeLab"
+    private val VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v")
+    private val SUBTITLE_EXTENSIONS = setOf("vtt", "srt", "ass", "ssa")
+    private val POSTER_NAMES = setOf(
+        "poster.jpg", "poster.jpeg", "poster.png", "poster.webp",
+        "cover.jpg", "cover.jpeg", "cover.png", "cover.webp",
+        "folder.jpg", "folder.jpeg", "folder.png", "folder.webp",
+    )
     private val preferences get() = EngineHost.context.getSharedPreferences("animan_storage", Context.MODE_PRIVATE)
     @Volatile var selectionPending = false
     @Volatile var actionHandler: ((String) -> Unit)? = null
@@ -106,5 +116,229 @@ object StorageAccess {
             EngineHost.main.post { handler(action) }
         }
         return status()
+    }
+
+    fun resolveTreeLabel(uri: Uri): String {
+        val resolver = EngineHost.context.contentResolver
+        val fromQuery = try {
+            resolver.query(
+                directory(uri),
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0)?.trim() else null
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (!fromQuery.isNullOrBlank()) return fromQuery
+        val docId = try {
+            DocumentsContract.getTreeDocumentId(uri)
+        } catch (_: Exception) {
+            uri.lastPathSegment.orEmpty()
+        }
+        val cleaned = docId.substringAfter(':', docId).trim('/')
+        return cleaned.substringAfterLast('/').ifBlank { cleaned.ifBlank { "Local" } }
+    }
+
+    fun takeReadOnlyTreePermission(uri: Uri, flags: Int): String {
+        val resolver = EngineHost.context.contentResolver
+        val readFlag = flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val effectiveFlag = if (readFlag != 0) readFlag else Intent.FLAG_GRANT_READ_URI_PERMISSION
+        try {
+            resolver.takePersistableUriPermission(uri, effectiveFlag)
+        } catch (_: SecurityException) {
+            // Some document providers grant read without explicit persistable flag; continue if queryable.
+        }
+        return resolveTreeLabel(uri)
+    }
+
+    @JvmStatic fun releaseSafWatchFolder(treeUriStr: String) {
+        if (treeUriStr.isBlank()) return
+        try {
+            val uri = Uri.parse(treeUriStr)
+            if (uri == treeUri()) return
+            EngineHost.context.contentResolver.releasePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    @JvmStatic fun safTreeFingerprint(treeUriStr: String): String {
+        if (treeUriStr.isBlank()) return ""
+        return try {
+            val uri = Uri.parse(treeUriStr)
+            if (uri.scheme != "content") return ""
+            val resolver = EngineHost.context.contentResolver
+            val rootDocId = DocumentsContract.getTreeDocumentId(uri)
+            val digest = MessageDigest.getInstance("SHA-256")
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE,
+            )
+
+            fun walkFinger(parentDocId: String, depth: Int) {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parentDocId)
+                val childDirs = mutableListOf<String>()
+                val lines = mutableListOf<String>()
+                resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+                    val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    while (c.moveToNext()) {
+                        val docId = if (idIdx >= 0) c.getString(idIdx).orEmpty() else continue
+                        val name = if (nameIdx >= 0) c.getString(nameIdx).orEmpty() else ""
+                        if (name.startsWith(".")) continue
+                        val mime = if (mimeIdx >= 0) c.getString(mimeIdx).orEmpty() else ""
+                        val mod = if (modIdx >= 0) c.getLong(modIdx) else 0L
+                        val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                        lines += "$depth|$name|$mime|$mod|$size"
+                        if (mime == DocumentsContract.Document.MIME_TYPE_DIR && depth < 2) {
+                            childDirs += docId
+                        }
+                    }
+                }
+                lines.sort()
+                for (line in lines) {
+                    digest.update(line.toByteArray(Charsets.UTF_8))
+                    digest.update('\n'.code.toByte())
+                }
+                childDirs.sort()
+                for (subId in childDirs) {
+                    walkFinger(subId, depth + 1)
+                }
+            }
+
+            walkFinger(rootDocId, 0)
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            "unavailable"
+        }
+    }
+
+    @JvmStatic fun scanSafTree(treeUriStr: String, maxDepth: Int = 4, maxFiles: Int = 10000): String {
+        if (treeUriStr.isBlank()) {
+            return JSONObject().put("ok", false).put("error", "Empty SAF URI").toString()
+        }
+        return try {
+            val treeUri = Uri.parse(treeUriStr)
+            if (treeUri.scheme != "content") {
+                return JSONObject().put("ok", false).put("error", "Invalid SAF URI").toString()
+            }
+            val resolver = EngineHost.context.contentResolver
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val rootLabel = resolveTreeLabel(treeUri)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+            val filesArray = JSONArray()
+            var fileCount = 0
+
+            data class DirChild(
+                val docId: String,
+                val name: String,
+                val mime: String,
+                val size: Long,
+                val lastModified: Long,
+            )
+
+            fun walk(parentDocId: String, relSegments: List<String>, depth: Int) {
+                if (fileCount >= maxFiles) return
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                val entries = mutableListOf<DirChild>()
+                resolver.query(childrenUri, projection, null, null, null)?.use { c ->
+                    val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val modIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    while (c.moveToNext()) {
+                        val docId = if (idIdx >= 0) c.getString(idIdx).orEmpty() else continue
+                        val name = if (nameIdx >= 0) c.getString(nameIdx).orEmpty() else ""
+                        if (name.isBlank() || name.startsWith(".")) continue
+                        val mime = if (mimeIdx >= 0) c.getString(mimeIdx).orEmpty() else ""
+                        val size = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L
+                        val mod = if (modIdx >= 0) c.getLong(modIdx) else 0L
+                        entries += DirChild(docId, name, mime, size, mod)
+                    }
+                }
+                entries.sortBy { it.name.lowercase(Locale.US) }
+
+                val subFiles = entries.filter { it.mime != DocumentsContract.Document.MIME_TYPE_DIR }
+                val posterEntry = subFiles.firstOrNull { it.name.lowercase(Locale.US) in POSTER_NAMES && it.size > 0L }
+                val posterUriStr = posterEntry?.let {
+                    DocumentsContract.buildDocumentUriUsingTree(treeUri, it.docId).toString()
+                }.orEmpty()
+                val subtitleEntries = subFiles.filter { entry ->
+                    val ext = entry.name.substringAfterLast('.', "").lowercase(Locale.US)
+                    ext in SUBTITLE_EXTENSIONS && entry.size > 0L
+                }
+
+                for (entry in subFiles) {
+                    if (fileCount >= maxFiles) break
+                    val ext = entry.name.substringAfterLast('.', "").lowercase(Locale.US)
+                    if (ext !in VIDEO_EXTENSIONS) continue
+                    if (entry.size <= 0L) continue
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, entry.docId).toString()
+                    val stem = entry.name.substringBeforeLast('.')
+                    val matchedSubs = JSONArray()
+                    for (sub in subtitleEntries) {
+                        if (sub.name.startsWith("$stem.", ignoreCase = true)) {
+                            matchedSubs.put(
+                                JSONObject()
+                                    .put("uri", DocumentsContract.buildDocumentUriUsingTree(treeUri, sub.docId).toString())
+                                    .put("name", sub.name),
+                            )
+                        }
+                    }
+                    val relPath = (relSegments + entry.name).joinToString("/")
+                    filesArray.put(
+                        JSONObject()
+                            .put("uri", docUri)
+                            .put("name", entry.name)
+                            .put("relativePath", relPath)
+                            .put("size", entry.size)
+                            .put("lastModified", entry.lastModified)
+                            .put("sidecars", matchedSubs)
+                            .put("posterUri", posterUriStr),
+                    )
+                    fileCount += 1
+                }
+
+                if (depth < maxDepth) {
+                    for (entry in entries) {
+                        if (fileCount >= maxFiles) break
+                        if (entry.mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            walk(entry.docId, relSegments + entry.name, depth + 1)
+                        }
+                    }
+                }
+            }
+
+            walk(rootDocId, emptyList(), 0)
+            JSONObject()
+                .put("ok", true)
+                .put("label", rootLabel)
+                .put("files", filesArray)
+                .toString()
+        } catch (exc: Exception) {
+            JSONObject()
+                .put("ok", false)
+                .put("error", exc.message ?: "Unable to read SAF folder")
+                .toString()
+        }
     }
 }

@@ -219,6 +219,24 @@ class NativeUiBridge(
     }
 
     @JavascriptInterface
+    fun hasLocalFolderPicker(): Boolean = activity is MainActivity
+
+    @JavascriptInterface
+    fun pickLocalFolder(): Boolean {
+        if (!checkLocalOriginSync()) return false
+        val mainAct = activity as? MainActivity ?: return false
+        activity.runOnUiThread {
+            try {
+                if (!mainAct.isDestroyed && !mainAct.isFinishing) {
+                    mainAct.openLocalFolderPicker()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return true
+    }
+
+    @JavascriptInterface
     fun hasNativePlayer(): Boolean = true
 
     @JavascriptInterface

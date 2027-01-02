@@ -251,11 +251,7 @@
             </div>
 
             <!-- Appui long 0,5 s sur les cartes d'animé (Android uniquement) -->
-            <div
-              v-if="isAndroidRuntime"
-              class="setting-row-pro"
-              data-testid="setting-long-press-library"
-            >
+            <div class="setting-row-pro" data-testid="setting-long-press-library">
               <div class="setting-meta-pro">
                 <label class="setting-title-pro" style="display: block; cursor: pointer">{{
                   $t('ui.long_press_library_title')

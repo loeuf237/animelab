@@ -12,6 +12,9 @@ read_exported_copy_handler = None
 delete_exported_copy_handler = None
 export_update_apk_handler = None
 delete_update_apk_handler = None
+scan_saf_folder_handler = None
+saf_folder_fingerprint_handler = None
+release_saf_folder_handler = None
 
 
 def progress(task):
@@ -78,6 +81,24 @@ def delete_update_apk(uri: str) -> bool:
     if not delete_update_apk_handler or not uri:
         return False
     return bool(delete_update_apk_handler(uri))
+
+
+def scan_saf_folder(uri: str, max_depth: int = 4, max_files: int = 10000) -> dict | None:
+    if not scan_saf_folder_handler or not uri:
+        return None
+    return scan_saf_folder_handler(uri, int(max_depth), int(max_files))
+
+
+def saf_folder_fingerprint(uri: str) -> str | None:
+    if not saf_folder_fingerprint_handler or not uri:
+        return None
+    val = saf_folder_fingerprint_handler(uri)
+    return str(val) if val is not None else None
+
+
+def release_saf_folder(uri: str) -> None:
+    if release_saf_folder_handler and uri:
+        release_saf_folder_handler(uri)
 
 
 def completed_paths(task):

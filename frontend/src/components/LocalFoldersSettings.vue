@@ -51,6 +51,17 @@
         <RefreshCw :size="15" aria-hidden="true" />
         <span>{{ busy ? $t('ui.local_folders_scanning') : $t('ui.local_folders_scan') }}</span>
       </button>
+      <button
+        v-if="hiddenCount > 0"
+        type="button"
+        class="btn btn-secondary"
+        :disabled="busy"
+        data-testid="local-folder-restore-hidden-btn"
+        @click="restoreHidden"
+      >
+        <RotateCcw :size="15" aria-hidden="true" />
+        <span>{{ $t('ui.local_folders_restore_hidden', { count: hiddenCount }) }}</span>
+      </button>
     </div>
 
     <p v-else class="local-folder-readonly">{{ $t('ui.local_folders_host_only') }}</p>
@@ -105,11 +116,11 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { FolderOpen, FolderPlus, FolderSearch, RefreshCw, Trash2 } from 'lucide-vue-next'
+import { FolderOpen, FolderPlus, FolderSearch, RefreshCw, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import { useLibraryStore } from '@/stores/library'
-import { hasNativeLocalFolderPicker, pickNativeLocalFolder } from '@/utils/platform'
+import { hasNativeLocalFolderPicker, pickNativeLocalFolderSelection } from '@/utils/platform'
 import LocalFolderImportModal from '@/components/LocalFolderImportModal.vue'
 
 const { t } = useI18n()
@@ -125,6 +136,7 @@ interface WatchFolder {
 
 const folders = ref<WatchFolder[]>([])
 const editable = ref(false)
+const hiddenCount = ref(0)
 const newPath = ref('')
 const busy = ref(false)
 const browseModalOpen = ref(false)
@@ -134,10 +146,9 @@ const isError = ref(false)
 async function browseAndPickFolder() {
   if (busy.value) return
   if (hasNativeLocalFolderPicker()) {
-    const picked = await pickNativeLocalFolder()
-    if (picked) {
-      newPath.value = picked
-      await addFolder()
+    const picked = await pickNativeLocalFolderSelection()
+    if (picked?.path) {
+      await addFolderPath(picked.path, picked.label || '')
     }
     return
   }
@@ -161,20 +172,21 @@ async function loadFolders() {
   try {
     const res = await api.getLocalWatchFolders()
     editable.value = Boolean(res.editable)
+    hiddenCount.value = Number(res.hiddenCount || 0)
     folders.value = Array.isArray(res.folders) ? res.folders : []
   } catch {
     editable.value = false
   }
 }
 
-async function addFolder() {
-  const path = newPath.value.trim()
-  if (!path || busy.value) return
+async function addFolderPath(path: string, label = '') {
+  const clean = path.trim()
+  if (!clean || busy.value) return
   busy.value = true
   statusMessage.value = ''
   isError.value = false
   try {
-    const res = await api.addLocalWatchFolder(path)
+    const res = await api.addLocalWatchFolder(clean, label)
     newPath.value = ''
     await loadFolders()
     await libraryStore.fetchFavorites().catch(() => {})
@@ -185,6 +197,31 @@ async function addFolder() {
   } catch (err) {
     isError.value = true
     statusMessage.value = err instanceof Error ? err.message : t('ui.local_folders_add')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function addFolder() {
+  await addFolderPath(newPath.value)
+}
+
+async function restoreHidden() {
+  if (busy.value) return
+  busy.value = true
+  statusMessage.value = ''
+  isError.value = false
+  try {
+    const res = await api.restoreHiddenLocalSeries()
+    await loadFolders()
+    await libraryStore.fetchFavorites().catch(() => {})
+    statusMessage.value = t('ui.local_folders_scan_done', {
+      series: res.scan.seriesCount,
+      episodes: res.scan.episodeCount,
+    })
+  } catch (err) {
+    isError.value = true
+    statusMessage.value = err instanceof Error ? err.message : t('ui.local_folders_scan')
   } finally {
     busy.value = false
   }

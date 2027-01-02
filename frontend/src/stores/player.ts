@@ -416,7 +416,12 @@ export const usePlayerStore = defineStore('player', () => {
       container: container.value || '',
       serverType: serverType.value || '',
       title: animeTitle.value,
-      episodeTitle: ep.title ? `Épisode ${ep.number} - ${ep.title}` : `Épisode ${ep.number}`,
+      episodeTitle:
+        (ep.isStandalone || ep.preserveTitle) && ep.title
+          ? ep.title
+          : ep.title
+            ? `Épisode ${ep.number} - ${ep.title}`
+            : `Épisode ${ep.number}`,
       episodeNumber: String(ep.number ?? ''),
       version: ep.version || playback.value?.version || '',
       source: source.value,
@@ -1109,7 +1114,11 @@ export const usePlayerStore = defineStore('player', () => {
     if (!currentEpisode.value || !api.launchExternalPlayer) {
       throw new Error('Aucun épisode prêt pour le lecteur externe.')
     }
-    const title = `${animeTitle.value} - Épisode ${currentEpisode.value.number}`
+    const title =
+      (currentEpisode.value.isStandalone || currentEpisode.value.preserveTitle) &&
+      currentEpisode.value.title
+        ? `${animeTitle.value} - ${currentEpisode.value.title}`
+        : `${animeTitle.value} - Épisode ${currentEpisode.value.number}`
     const taskId =
       isDownloaded.value && currentEpisode.value.downloadTaskId != null
         ? String(currentEpisode.value.downloadTaskId)
@@ -1157,7 +1166,10 @@ export const usePlayerStore = defineStore('player', () => {
     if (!api.launchExternalPlayer) {
       throw new Error('Lecteur externe indisponible.')
     }
-    const displayTitle = `${params.title} - Épisode ${params.episode.number}`
+    const displayTitle =
+      (params.episode.isStandalone || params.episode.preserveTitle) && params.episode.title
+        ? `${params.title} - ${params.episode.title}`
+        : `${params.title} - Épisode ${params.episode.number}`
     externalLaunching.value = true
     try {
       let launchPayload: {

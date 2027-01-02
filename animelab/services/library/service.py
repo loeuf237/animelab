@@ -151,6 +151,151 @@ class LibraryService:
             self._prune_unpinned_snapshots(db)
             db.flush()
 
+    def remove_favorites_bulk(self, urls: list[str]) -> list[str]:
+        """Remove multiple favorites safely from library tables only (never touches disk files)."""
+        cleaned = list(dict.fromkeys(str(u).strip() for u in (urls or []) if isinstance(u, str) and str(u).strip()))
+        if not cleaned:
+            return []
+        removed: list[str] = []
+        with transaction(SessionLocal) as db:
+            rows = db.query(FavoriteAnime).filter(FavoriteAnime.url.in_(cleaned)).all()
+            for fav in rows:
+                removed.append(fav.url)
+                db.query(AutoDownloadEpisode).filter_by(animeUrl=fav.url, source=fav.source).delete()
+                db.delete(fav)
+            for u in cleaned:
+                self._pin_snapshots_in_tx(db, u, False)
+            self._prune_unpinned_snapshots(db)
+            db.flush()
+        return removed
+
+    def update_favorite_image(self, url: str, image_url: str, *, overwrite: bool = False) -> bool:
+        """Keep favorites.imageUrl synchronized with freshly resolved detail covers."""
+        clean_img = (image_url or "").strip()
+        if not url or not clean_img:
+            return False
+        variants = equivalent_url_variants(url) or [url]
+        with transaction(SessionLocal) as db:
+            favs = db.query(FavoriteAnime).filter(FavoriteAnime.url.in_(variants)).all()
+            changed = False
+            for fav in favs:
+                current = (fav.imageUrl or "").strip()
+                if not current or (overwrite and current != clean_img):
+                    fav.imageUrl = clean_img
+                    changed = True
+            if changed:
+                db.flush()
+            return changed
+
+    def mark_series_watched_bulk(self, urls: list[str], watched: bool = True) -> dict[str, int]:
+        """Mark all known episodes across selected library series as watched or unwatched."""
+        cleaned = list(dict.fromkeys(str(u).strip() for u in (urls or []) if isinstance(u, str) and str(u).strip()))
+        if not cleaned:
+            return {"updatedSeries": 0, "updatedEpisodes": 0}
+        now = datetime.now(timezone.utc)
+        updated_series = 0
+        updated_episodes = 0
+
+        local_series_map: dict[str, Any] = {}
+        if any(u.startswith("local://") for u in cleaned):
+            try:
+                from animelab.services.library.local_scanner import SCAN_INDEX_PREF_KEY, _read_pref_json
+
+                scan_idx = _read_pref_json(SCAN_INDEX_PREF_KEY, {})
+                if isinstance(scan_idx, dict) and isinstance(scan_idx.get("series"), dict):
+                    local_series_map = scan_idx["series"]
+            except Exception:
+                local_series_map = {}
+
+        with transaction(SessionLocal) as db:
+            for url in cleaned:
+                fav = db.query(FavoriteAnime).filter(FavoriteAnime.url == url).first()
+                anime_name = (fav.title if fav else "") or url
+                ep_keys: set[tuple[int, str]] = set()
+
+                if url.startswith("local://"):
+                    series = local_series_map.get(url)
+                    if isinstance(series, dict):
+                        for ep in series.get("episodes") or []:
+                            if isinstance(ep, dict):
+                                num = int(ep.get("number") or 0)
+                                if num > 0:
+                                    ep_keys.add((num, str(ep.get("version") or "")))
+                else:
+                    variants = equivalent_url_variants(url) or [url]
+                    snap = (
+                        db.query(AnimeDetailSnapshot)
+                        .filter(AnimeDetailSnapshot.animeUrl.in_(variants))
+                        .order_by(AnimeDetailSnapshot.updatedAt.desc(), AnimeDetailSnapshot.id.desc())
+                        .first()
+                    )
+                    if snap and snap.detailJson:
+                        try:
+                            payload = json.loads(snap.detailJson)
+                            for ep in (payload.get("episodes") or []):
+                                if isinstance(ep, dict):
+                                    num = int(ep.get("number") or 0)
+                                    if num > 0:
+                                        ep_keys.add((num, str(ep.get("version") or payload.get("version") or "")))
+                        except (TypeError, ValueError):
+                            pass
+                    for task_row in (
+                        db.query(DownloadTaskEntity)
+                        .filter(DownloadTaskEntity.animeUrl.in_(variants))
+                        .all()
+                    ):
+                        if task_row.episodeNumber and task_row.episodeNumber > 0:
+                            ep_keys.add((int(task_row.episodeNumber), str(task_row.version or "")))
+
+                # Always include existing WatchProgress entries for this anime
+                existing_rows = db.query(WatchProgress).filter(WatchProgress.animeUrl == url).all()
+                by_key = {(int(r.episodeNumber), str(r.version or "")): r for r in existing_rows}
+                for key in by_key:
+                    ep_keys.add(key)
+
+                # Fallback when a remote favorite has no cached snapshot yet: use lastKnownEpisode range
+                if not ep_keys and fav and (fav.lastKnownEpisode or 0) > 0:
+                    for n in range(1, min(int(fav.lastKnownEpisode), 500) + 1):
+                        ep_keys.add((n, ""))
+
+                if not ep_keys:
+                    continue
+
+                series_changed = False
+                for ep_num, ver in sorted(ep_keys):
+                    prog = by_key.get((ep_num, ver))
+                    if prog is None:
+                        prog = WatchProgress(
+                            animeUrl=url,
+                            animeName=anime_name,
+                            episodeNumber=ep_num,
+                            version=ver,
+                        )
+                        db.add(prog)
+                    prog.watched = bool(watched)
+                    prog.watchedAt = now if watched else None
+                    updated_episodes += 1
+                    series_changed = True
+                if series_changed:
+                    updated_series += 1
+            db.flush()
+        return {"updatedSeries": updated_series, "updatedEpisodes": updated_episodes}
+
+    def find_downloaded_tasks_for_anime(self, anime_url: str) -> list[DownloadTaskEntity]:
+        """Return completed download tasks associated with a remote anime URL."""
+        if not anime_url or anime_url.startswith("local://"):
+            return []
+        variants = equivalent_url_variants(anime_url) or [anime_url]
+        with transaction(SessionLocal) as db:
+            return (
+                db.query(DownloadTaskEntity)
+                .filter(
+                    DownloadTaskEntity.animeUrl.in_(variants),
+                    DownloadTaskEntity.status == DownloadStatus.COMPLETED.value,
+                )
+                .all()
+            )
+
     def remove_all_favorites(self):
         with transaction(SessionLocal) as db:
             db.query(AutoDownloadEpisode).delete()

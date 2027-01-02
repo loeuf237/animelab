@@ -10,6 +10,7 @@ import re
 import threading
 from typing import Optional, Union
 
+from animelab.core import platform_events
 from animelab.core.config import settings
 from animelab.models.auto_download import episode_version
 from animelab.security.policy import is_safe_path
@@ -241,6 +242,7 @@ class LocalMediaEntry:
     exportUrisJson: str = "[]"
     mediaJson: str = "{}"
     _allowed_root: Optional[Path] = field(default=None, repr=False, compare=False)
+    _saf_tree_uri: str = field(default="", repr=False, compare=False)
 
 
 class LocalMediaRegistry:
@@ -254,6 +256,63 @@ class LocalMediaRegistry:
     def _entry_id(resolved_path: Path) -> str:
         digest = hashlib.sha256(str(resolved_path).encode("utf-8")).hexdigest()[:16]
         return f"local-{digest}"
+
+    @staticmethod
+    def _saf_entry_id(content_uri: str) -> str:
+        digest = hashlib.sha256(f"saf:{content_uri}".encode("utf-8")).hexdigest()[:16]
+        return f"local-{digest}"
+
+    def register_saf_entry(
+        self,
+        content_uri: str,
+        *,
+        file_name: str,
+        anime_name: str,
+        episode_number: int,
+        version: str = "",
+        anime_url: str = "",
+        source: str = "local",
+        subtitle_uris: Optional[list[str]] = None,
+        subtitle_names: Optional[list[str]] = None,
+        saf_tree_uri: str = "",
+    ) -> LocalMediaEntry:
+        """Register an Android SAF content:// video URI without copying the file."""
+        clean_uri = str(content_uri or "").strip()
+        clean_subs = [str(u).strip() for u in (subtitle_uris or []) if str(u).strip().startswith("content://")]
+        clean_sub_names = [str(n).strip() for n in (subtitle_names or [])]
+        sidecar_tracks = []
+        for idx, sub_uri in enumerate(clean_subs):
+            sname = clean_sub_names[idx] if idx < len(clean_sub_names) and clean_sub_names[idx] else f"Subtitle {idx + 1}"
+            stem_base = Path(file_name).stem if file_name else ""
+            label = sname.replace(stem_base, "").strip(".") if stem_base and sname.startswith(stem_base) else sname
+            sidecar_tracks.append({
+                "path": sub_uri,
+                "label": label or f"Subtitle {idx + 1}",
+                "lang": "fr" if "fr" in sname.lower() else "und",
+                "default": idx == 0,
+            })
+        media_payload = {"outputState": {"sidecarTracks": sidecar_tracks}} if sidecar_tracks else {}
+        entry = LocalMediaEntry(
+            id=self._saf_entry_id(clean_uri),
+            savePath="",
+            fileName=file_name or Path(clean_uri).name or "video.mp4",
+            animeName=anime_name,
+            episodeNumber=episode_number,
+            version=version,
+            animeUrl=anime_url,
+            source=source,
+            savePathSubtitle=None,
+            exportUrisJson=json.dumps([clean_uri, *clean_subs]),
+            mediaJson=json.dumps(media_payload),
+            _allowed_root=None,
+            _saf_tree_uri=str(saf_tree_uri or "").strip(),
+        )
+        with self._lock:
+            self._entries[entry.id] = entry
+            self._entries.move_to_end(entry.id)
+            while len(self._entries) > _MAX_REGISTRY_ENTRIES:
+                self._entries.popitem(last=False)
+        return entry
 
     def register(
         self,
@@ -328,17 +387,26 @@ class LocalMediaRegistry:
         )
 
     def get(self, entry_id: str) -> Optional[LocalMediaEntry]:
-        """Return a registered disk entry if the underlying file still exists safely."""
+        """Return a registered disk or SAF entry if the underlying media still exists safely."""
         with self._lock:
             entry = self._entries.get(entry_id)
         if entry is None:
             return None
-        path = Path(entry.savePath)
-        allowed = [entry._allowed_root] if entry._allowed_root is not None else None
-        try:
-            valid = is_safe_path(path, allowed) and path.is_file() and path.stat().st_size > 0
-        except OSError:
+        if entry.savePath:
+            path = Path(entry.savePath)
+            allowed = [entry._allowed_root] if entry._allowed_root is not None else None
+            try:
+                valid = is_safe_path(path, allowed) and path.is_file() and path.stat().st_size > 0
+            except OSError:
+                valid = False
+        else:
             valid = False
+            try:
+                uris = json.loads(entry.exportUrisJson or "[]")
+                if isinstance(uris, list) and uris and isinstance(uris[0], str) and uris[0].startswith("content://"):
+                    valid = platform_events.exported_copy_exists(uris[0]) is True
+            except (TypeError, ValueError):
+                valid = False
         if not valid:
             with self._lock:
                 self._entries.pop(entry_id, None)

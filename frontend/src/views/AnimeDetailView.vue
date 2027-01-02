@@ -1183,8 +1183,14 @@
         </p>
         <ul class="batch-preview-list">
           <li v-for="(ep, index) in pendingBatch.episodes" :key="index">
-            {{ $t('ui.episode') }} {{ tx(ep.number) }}
-            <span v-if="ep.title">· {{ tx(ep.title) }}</span> ·
+            <template v-if="(ep.isStandalone || ep.preserveTitle) && ep.title">
+              {{ tx(ep.title) }}
+            </template>
+            <template v-else>
+              {{ $t('ui.episode') }} {{ tx(ep.number) }}
+              <span v-if="ep.title">· {{ tx(ep.title) }}</span>
+            </template>
+            ·
             {{ ep.version ? tx(ep.version) : $t('ui.unspecified_version') }}
             <span v-if="ep.downloadSubtitles">{{ $t('ui.subtitles_requested') }}</span>
           </li>
@@ -1442,6 +1448,7 @@ function applyMetadataPatch(
   let relHits = 0
   let absHits = 0
   for (const ep of episodes) {
+    if (ep.isStandalone || ep.preserveTitle) continue
     const k = String(Number(ep.number))
     if (relMap[k]) relHits++
     if (absMap[k]) absHits++
@@ -1450,6 +1457,7 @@ function applyMetadataPatch(
   const seriesCover = (anime.imageUrl || '').trim()
 
   for (const ep of episodes) {
+    if (ep.isStandalone || ep.preserveTitle) continue
     const k = String(Number(ep.number))
     const meta = preferAbs ? absMap[k] || relMap[k] : relMap[k] || absMap[k]
     if (!meta) continue
@@ -1557,9 +1565,12 @@ function resetEpisodeFilters() {
 }
 
 function formatEpisodeTitle(ep: Episode): string {
+  const rawTitle = (ep.title || '').trim()
+  if ((ep.isStandalone || ep.preserveTitle) && rawTitle) {
+    return tx(rawTitle)
+  }
   const numLabel = `${tUi('ui.episode')} ${ep.number}`
   if (displayTitleMode.value === 'number') return numLabel
-  const rawTitle = (ep.title || '').trim()
   if (!rawTitle || rawTitle.toLowerCase() === numLabel.toLowerCase()) return numLabel
   if (
     rawTitle.toLowerCase().startsWith(`episode ${ep.number}`) ||
@@ -2283,6 +2294,8 @@ function previewBatch(targetEps: Episode[]) {
       animeUrl: detail.value!.anime.url,
       url: ep.downloadPageUrl || ep.playerUrl || detail.value!.anime.url,
       title: ep.title,
+      isStandalone: ep.isStandalone,
+      preserveTitle: ep.preserveTitle,
       fileName: episodeFileName(detail.value!.anime.title, ep),
       subtitleUrl: ep.subtitleUrl || undefined,
       downloadSubtitles: outputProfile.value

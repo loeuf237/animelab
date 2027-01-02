@@ -72,6 +72,55 @@ def is_non_narrative_playlist(
     return (hits / len(non_empty)) >= 0.5
 
 
+def classify_remote_episodes(
+    series_title: str | None,
+    episodes: list[dict[str, Any]] | None,
+) -> None:
+    """Mark non-narrative clips or poorly numbered remote entries so their source titles are preserved."""
+    if not isinstance(episodes, list) or not episodes:
+        return
+    if is_non_narrative_playlist(series_title, episodes):
+        for ep in episodes:
+            if isinstance(ep, dict):
+                title = str(ep.get("title") or "").strip()
+                if title and not is_generic_episode_title(title):
+                    ep["isStandalone"] = True
+                    ep["preserveTitle"] = True
+        return
+
+    # Check mediocre/duplicate numbering on multi-item remote lists with real distinct source titles
+    if len(episodes) >= 2:
+        keys = [
+            (int(ep.get("number") or 0), str(ep.get("version") or "").strip().upper())
+            for ep in episodes
+            if isinstance(ep, dict)
+        ]
+        bad_nums = sum(1 for num, _ in keys if num <= 0)
+        dup_ratio = 1.0 - (len(set(keys)) / max(1, len(keys)))
+        non_generic_titles = sum(
+            1
+            for ep in episodes
+            if isinstance(ep, dict) and not is_generic_episode_title(str(ep.get("title") or ""))
+        )
+        if (dup_ratio >= 0.40 or (bad_nums / max(1, len(keys))) >= 0.40) and (
+            non_generic_titles / max(1, len(episodes))
+        ) >= 0.50:
+            for ep in episodes:
+                if isinstance(ep, dict) and not is_generic_episode_title(str(ep.get("title") or "")):
+                    ep["isStandalone"] = True
+                    ep["preserveTitle"] = True
+            return
+
+    # Individual standalone clips (openings/endings/OST/AMV/trailers/PVs) inside any remote list
+    for ep in episodes:
+        if not isinstance(ep, dict):
+            continue
+        title = str(ep.get("title") or "").strip()
+        if title and _NON_NARRATIVE_ITEM_RE.search(title):
+            ep["isStandalone"] = True
+            ep["preserveTitle"] = True
+
+
 def is_generic_episode_title(title: str | None) -> bool:
     clean = (title or "").strip()
     if not clean:
@@ -757,6 +806,8 @@ def merge_episode_metadata_into_list(
 
     for ep in episodes:
         if not isinstance(ep, dict):
+            continue
+        if ep.get("isStandalone") or ep.get("preserveTitle"):
             continue
         num = ep.get("number")
         if not isinstance(num, int) or num <= 0:
