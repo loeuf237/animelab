@@ -8,6 +8,8 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.animan.app.player.PlayerActivity
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,18 +64,52 @@ class NativePlayerActivityTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val mediaFile = ensureTestMp4(context)
         try {
+            val mediaUriStr = Uri.fromFile(mediaFile).toString()
             val qualities = JSONObject()
-                .put("1080p", Uri.fromFile(mediaFile).toString())
-                .put("720p", Uri.fromFile(mediaFile).toString())
+                .put("1080p", mediaUriStr)
+                .put("720p", mediaUriStr)
             val servers = JSONArray().put("Server A").put("Server B")
+            val episodes = JSONArray()
+                .put(
+                    JSONObject()
+                        .put("index", 0)
+                        .put("number", "1")
+                        .put("title", "Épisode 1 - Démo 120 Hz")
+                        .put("rawTitle", "Démo 120 Hz")
+                        .put("isDownloaded", true)
+                        .put("durationSeconds", 100)
+                        .put("playerUrl", mediaUriStr),
+                )
+                .put(
+                    JSONObject()
+                        .put("index", 1)
+                        .put("number", "2")
+                        .put("title", "Épisode 2 - Chapitre suivant")
+                        .put("rawTitle", "Chapitre suivant")
+                        .put("isDownloaded", true)
+                        .put("durationSeconds", 100)
+                        .put("playerUrl", mediaUriStr),
+                )
+                .put(
+                    JSONObject()
+                        .put("index", 2)
+                        .put("number", "3")
+                        .put("title", "Épisode 3 - Final")
+                        .put("rawTitle", "Final")
+                        .put("isDownloaded", true)
+                        .put("durationSeconds", 100)
+                        .put("playerUrl", mediaUriStr),
+                )
             val payload = JSONObject()
-                .put("url", Uri.fromFile(mediaFile).toString())
+                .put("url", mediaUriStr)
                 .put("isHls", false)
                 .put("isDownloaded", true)
                 .put("container", "mp4")
                 .put("title", "Sintel Open Animation")
                 .put("episodeTitle", "Épisode 1 - Démo 120 Hz")
                 .put("episodeNumber", "1")
+                .put("currentEpisodeIndex", 0)
+                .put("episodes", episodes)
                 // Even if a stale resumeSeconds (45s) is passed for a 100s (< 3 min) clip,
                 // fresh open MUST restart at 0s and auto-play!
                 .put("resumeSeconds", 45.0)
@@ -184,6 +220,137 @@ class NativePlayerActivityTest {
                     SystemClock.sleep(150)
                 }
                 assertTrue("Expected recreated PlayerActivity to preserve position >= 70s, got ${restoredPosMs}ms", restoredPosMs >= 70_000L)
+
+                // 6. Verify Portrait playlist panel, Fullscreen toggle, in-activity episode switcher,
+                //    and compact zero-scroll Media Info dialog
+                val captureShots = InstrumentationRegistry.getArguments()
+                    .getString("capture_screenshots", "false")
+                    .equals("true", ignoreCase = true)
+                val uiDevice = if (captureShots) {
+                    UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                } else {
+                    null
+                }
+                val shotDir = if (captureShots) {
+                    File(context.externalCacheDir ?: context.cacheDir, "player_ui_shots").apply { mkdirs() }
+                } else {
+                    null
+                }
+                fun snap(name: String) {
+                    if (uiDevice != null && shotDir != null) {
+                        SystemClock.sleep(700)
+                        uiDevice.takeScreenshot(File(shotDir, name))
+                    }
+                }
+
+                val mockInfo = JSONObject()
+                    .put("fileName", "[@demo_source 1080p] Sintel Open Animation Episode 02.mp4")
+                    .put("location", "Stockage interne/Movies/Sintel Open Animation/[@demo_source 1080p] Sintel Open Animation Episode 02.mp4")
+                    .put("createdAt", "2026-10-14T14:29:00Z")
+                    .put("sizeBytes", 240_543_210L)
+                    .put("width", 1920)
+                    .put("height", 1080)
+                    .put("fps", 23.98)
+                    .put("durationSeconds", 1186.0)
+                    .put("videoCodec", "H.264 (AVC)")
+                    .put("audioCodec", "AAC")
+                    .put("audioChannels", 2)
+                    .put("container", "MP4")
+
+                scenario.onActivity { activity ->
+                    assertEquals(3, activity.playlistCountForTest())
+                    assertEquals(0, activity.activeEpisodeIndexForTest())
+                    assertEquals("1/3", activity.findViewById<TextView>(R.id.portraitCounter).text.toString())
+
+                    // Ensure portrait mode is active first and verify playlist visibility
+                    activity.exitFullscreenToPortrait()
+                    assertFalse("Expected portrait mode active", activity.isFullscreenForTest())
+                    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.portraitPanel).visibility)
+                }
+                snap("01_portrait_playlist.png")
+
+                // Switch seamlessly to episode 2 inside the same PlayerActivity & capture portrait info dialog
+                scenario.onActivity { activity ->
+                    activity.switchToPlaylistIndex(1)
+                    assertEquals(1, activity.activeEpisodeIndexForTest())
+                    assertEquals("2/3", activity.findViewById<TextView>(R.id.portraitCounter).text.toString())
+                    assertEquals(
+                        "Épisode 2 - Chapitre suivant",
+                        activity.findViewById<TextView>(R.id.portraitEpisodeTitle).text.toString(),
+                    )
+                }
+                snap("02_portrait_episode2_active.png")
+
+                scenario.onActivity { activity ->
+                    val infoDialog = activity.openMediaInfoDialogWithMockForTest(mockInfo)
+                    assertNotNull("Expected compact Media Info dialog to open", infoDialog)
+                    assertTrue("Expected compact Media Info dialog showing", infoDialog!!.isShowing)
+                    val card = infoDialog.findViewById<View>(R.id.mediaInfoCard)
+                    assertNotNull("Expected mediaInfoCard view inside dialog", card)
+                    assertEquals(
+                        "H.264 (AVC) · AAC (2ch) · MP4",
+                        infoDialog.findViewById<TextView>(R.id.infoValCodecs).text.toString(),
+                    )
+                    val screenH = activity.resources.displayMetrics.heightPixels
+                    val maxWidth = (activity.resources.displayMetrics.widthPixels * 0.90f).toInt()
+                    card.measure(
+                        View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    )
+                    assertTrue(
+                        "Compact Media Info card (${card.measuredHeight}px) must fit within screen height (${screenH}px) without scrolling",
+                        card.measuredHeight in 1 until screenH,
+                    )
+                }
+                snap("03_portrait_media_info.png")
+
+                // Dismiss portrait dialog, enter fullscreen landscape -> portrait playlist hides
+                scenario.onActivity { activity ->
+                    activity.mediaInfoDialogForTest()?.dismiss()
+                    activity.enterFullscreenMode()
+                    assertTrue("Expected fullscreen mode enabled", activity.isFullscreenForTest())
+                    assertEquals(View.GONE, activity.findViewById<View>(R.id.portraitPanel).visibility)
+                }
+                if (captureShots) {
+                    // Wait for OS orientation transition animation to complete before capturing landscape frame
+                    val orientDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4)
+                    var inLandscape = false
+                    while (System.nanoTime() < orientDeadline && !inLandscape) {
+                        scenario.onActivity { activity ->
+                            inLandscape = activity.resources.configuration.orientation ==
+                                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        }
+                        if (!inLandscape) SystemClock.sleep(150)
+                    }
+                    SystemClock.sleep(1200)
+                }
+                snap("04_landscape_fullscreen.png")
+
+                // Open compact Media Info dialog in Landscape and verify zero-scroll height
+                scenario.onActivity { activity ->
+                    val infoDialog = activity.openMediaInfoDialogWithMockForTest(mockInfo)
+                    assertNotNull("Expected compact Media Info dialog in landscape", infoDialog)
+                    assertTrue("Expected compact Media Info dialog showing in landscape", infoDialog!!.isShowing)
+                    val card = infoDialog.findViewById<View>(R.id.mediaInfoCard)
+                    val screenH = activity.resources.displayMetrics.heightPixels
+                    val maxWidth = (activity.resources.displayMetrics.widthPixels * 0.88f).toInt()
+                    card.measure(
+                        View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    )
+                    assertTrue(
+                        "Landscape Media Info card (${card.measuredHeight}px) must fit within screen height (${screenH}px) without scrolling",
+                        card.measuredHeight in 1 until screenH,
+                    )
+                }
+                snap("05_landscape_media_info.png")
+
+                scenario.onActivity { activity ->
+                    activity.mediaInfoDialogForTest()?.dismiss()
+                    activity.exitFullscreenToPortrait()
+                    assertFalse("Expected portrait mode restored", activity.isFullscreenForTest())
+                    assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.portraitPanel).visibility)
+                }
             }
         } finally {
             mediaFile.delete()

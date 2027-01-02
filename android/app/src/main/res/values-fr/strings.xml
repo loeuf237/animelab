@@ -62,4 +62,14 @@
     <string name="player_info_duration">Durée</string>
     <string name="player_info_codecs">Codecs</string>
     <string name="player_info_loading">Chargement…</string>
+    <string name="player_info_copy">Copier le chemin</string>
+    <string name="player_info_copied">Chemin copié</string>
+    <string name="player_close">Fermer</string>
+    <string name="player_fullscreen">Plein écran</string>
+    <string name="player_exit_fullscreen">Quitter le plein écran</string>
+    <string name="player_series_playlist">Vidéos de la série</string>
+    <string name="player_reverse_order">Inverser l’ordre</string>
+    <string name="player_playlist_playing">En cours de lecture</string>
+    <string name="player_playlist_downloaded">Téléchargé</string>
+    <string name="player_playlist_watched">Vu</string>
 </resources>

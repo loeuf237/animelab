@@ -66,6 +66,18 @@
     public static int btnSkipIntro;
     public static int btnLock;
     public static int btnMediaInfo;
+    public static int btnFullscreen;
+    public static int videoStage;
+    public static int portraitPanel;
+    public static int playlistRecycler;
+    public static int portraitEpisodeTitle;
+    public static int portraitSeriesTitle;
+    public static int portraitCounter;
+    public static int btnPortraitInfo;
+    public static int btnPortraitFullscreen;
+    public static int btnPortraitReverse;
+    public static int mediaInfoCard;
+    public static int infoValCodecs;
     public static int btnBack;
     public static int titleText;
     public static int mediaBadge;

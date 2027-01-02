@@ -39,6 +39,8 @@ export interface NativePlaybackSyncDetail {
     | 'closed'
     | 'next'
     | 'prev'
+    | 'select_episode'
+    | 'episode_changed'
     | 'open_external'
     | 'pip_enter'
     | 'pip_exit'
@@ -48,6 +50,7 @@ export interface NativePlaybackSyncDetail {
   source?: string
   animeUrl?: string
   episodeNumber?: string | number
+  episodeIndex?: number
   version?: string
   positionSeconds?: number
   durationSeconds?: number
@@ -199,6 +202,7 @@ export const usePlayerStore = defineStore('player', () => {
   const isOpen = ref(false)
   const animeTitle = ref('')
   const animeUrl = ref('')
+  const seriesCoverUrl = ref('')
   const source = ref('')
   const currentEpisode = ref<Episode | null>(null)
   const episodes = ref<Episode[]>([])
@@ -408,6 +412,30 @@ export const usePlayerStore = defineStore('player', () => {
     const effectiveResume = exactResume
       ? Math.max(0, rawResume)
       : computeEffectiveResumeSeconds(rawResume, knownDuration)
+    const currentIdx = Math.max(0, findEpisodeIndex(episodes.value, ep))
+    const formatEpisodeDisplayTitle = (item: Episode): string =>
+      (item.isStandalone || item.preserveTitle) && item.title
+        ? item.title
+        : item.title
+          ? `Épisode ${item.number} - ${item.title}`
+          : `Épisode ${item.number}`
+    const playlistItems = (episodes.value.length > 0 ? episodes.value : [ep]).map((item, idx) => ({
+      index: idx,
+      number: String(item.number ?? ''),
+      title: formatEpisodeDisplayTitle(item),
+      rawTitle: item.title || '',
+      version: item.version || '',
+      isStandalone: Boolean(item.isStandalone || item.preserveTitle),
+      isDownloaded: Boolean(item.isDownloaded || item.downloadTaskId != null),
+      isWatched: Boolean(item.isWatched),
+      downloadTaskId: item.downloadTaskId != null ? String(item.downloadTaskId) : '',
+      thumbnailUrl: item.thumbnailUrl || '',
+      durationMinutes:
+        typeof item.duration === 'number' && Number.isFinite(item.duration) && item.duration > 0
+          ? item.duration
+          : 0,
+      playerUrl: item.playerUrl || item.downloadPageUrl || '',
+    }))
     const payload: Record<string, unknown> = {
       url: videoUrl.value,
       audioStreamUrl: audioStreamUrl.value || '',
@@ -416,13 +444,11 @@ export const usePlayerStore = defineStore('player', () => {
       container: container.value || '',
       serverType: serverType.value || '',
       title: animeTitle.value,
-      episodeTitle:
-        (ep.isStandalone || ep.preserveTitle) && ep.title
-          ? ep.title
-          : ep.title
-            ? `Épisode ${ep.number} - ${ep.title}`
-            : `Épisode ${ep.number}`,
+      seriesCoverUrl: seriesCoverUrl.value || '',
+      episodeTitle: formatEpisodeDisplayTitle(ep),
       episodeNumber: String(ep.number ?? ''),
+      currentEpisodeIndex: currentIdx,
+      episodes: playlistItems,
       version: ep.version || playback.value?.version || '',
       source: source.value,
       animeUrl: animeUrl.value || playback.value?.animeUrl || '',
@@ -566,6 +592,46 @@ export const usePlayerStore = defineStore('player', () => {
         nativePlayerInPip.value = false
         void playPrev()
         break
+      case 'select_episode':
+        nativePlayerActive.value = false
+        nativePlayerInPip.value = false
+        if (typeof detail.episodeIndex === 'number' && Number.isInteger(detail.episodeIndex)) {
+          void selectEpisode(detail.episodeIndex)
+        }
+        break
+      case 'episode_changed': {
+        nativePlayerActive.value = true
+        const nextIdx =
+          typeof detail.episodeIndex === 'number' && Number.isInteger(detail.episodeIndex)
+            ? detail.episodeIndex
+            : -1
+        const nextEp =
+          nextIdx >= 0 && nextIdx < episodes.value.length ? episodes.value[nextIdx] : null
+        if (nextEp) {
+          currentEpisode.value = nextEp
+          isDownloaded.value = Boolean(nextEp.isDownloaded || nextEp.downloadTaskId != null)
+          if (detail.taskId) {
+            nextEp.downloadTaskId = detail.taskId
+            nextEp.isDownloaded = true
+          }
+          if (detail.watched) {
+            nextEp.isWatched = true
+          }
+        }
+        if (detail.sessionId && playback.value) {
+          playback.value = {
+            ...playback.value,
+            sessionId: detail.sessionId,
+            episodeNumber:
+              detail.episodeNumber != null
+                ? Number(detail.episodeNumber)
+                : playback.value.episodeNumber,
+            positionSeconds: Number.isFinite(pos) && pos >= 0 ? pos : 0,
+            durationSeconds: Number.isFinite(dur) && dur > 0 ? dur : playback.value.durationSeconds,
+          }
+        }
+        break
+      }
       case 'change_server':
         nativePlayerActive.value = false
         nativePlayerInPip.value = false
@@ -779,6 +845,7 @@ export const usePlayerStore = defineStore('player', () => {
     src: string,
     episode: Episode,
     allEps: Episode[] = [],
+    coverUrl = '',
   ) {
     void savePlayback(true)
     if (desktopPipActive.value) {
@@ -801,6 +868,7 @@ export const usePlayerStore = defineStore('player', () => {
     const openRequest = ++requestVersion
     animeTitle.value = title
     animeUrl.value = url
+    seriesCoverUrl.value = coverUrl || ''
     source.value = src
     const targetVer = normalizeEpisodeVersion(episode.version)
     const matching = allEps.filter((e) => normalizeEpisodeVersion(e.version) === targetVer)
@@ -841,6 +909,7 @@ export const usePlayerStore = defineStore('player', () => {
     nativePlayerInPip.value = false
     desktopPipActive.value = false
     exactResumeOnRestore.value = false
+    seriesCoverUrl.value = ''
     videoUrl.value = null
     audioStreamUrl.value = null
     currentEpisode.value = null
@@ -932,11 +1001,9 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
-  async function stepEpisode(delta: 1 | -1) {
-    const idx = findEpisodeIndex(episodes.value, currentEpisode.value)
-    const nextIdx = idx + delta
-    if (idx < 0 || nextIdx < 0 || nextIdx >= episodes.value.length) return
-    const target = episodes.value[nextIdx]
+  async function selectEpisode(targetIdx: number) {
+    if (targetIdx < 0 || targetIdx >= episodes.value.length) return
+    const target = episodes.value[targetIdx]
     void savePlayback(true)
     ++mediaEpoch.value
     const request = ++requestVersion
@@ -973,6 +1040,13 @@ export const usePlayerStore = defineStore('player', () => {
     selectedQuality.value = sanitizeRemotePref(selectedQuality.value, 'HD')
     if (request !== requestVersion) return
     await resolveStream()
+  }
+
+  async function stepEpisode(delta: 1 | -1) {
+    const idx = findEpisodeIndex(episodes.value, currentEpisode.value)
+    const nextIdx = idx + delta
+    if (idx < 0 || nextIdx < 0 || nextIdx >= episodes.value.length) return
+    await selectEpisode(nextIdx)
   }
 
   async function playNext() {
@@ -1037,6 +1111,7 @@ export const usePlayerStore = defineStore('player', () => {
     fileName?: string,
     playlist: Episode[] = [],
     knownAnimeUrl = '',
+    coverUrl = '',
   ) {
     void savePlayback(true)
     if (desktopPipActive.value) {
@@ -1050,6 +1125,7 @@ export const usePlayerStore = defineStore('player', () => {
     exactResumeOnRestore.value = false
     animeTitle.value = title
     animeUrl.value = knownAnimeUrl
+    seriesCoverUrl.value = coverUrl || ''
     source.value = 'local'
     const epObj: Episode = {
       number: epNum,
@@ -1267,6 +1343,7 @@ export const usePlayerStore = defineStore('player', () => {
     isOpen,
     animeTitle,
     animeUrl,
+    seriesCoverUrl,
     source,
     currentEpisode,
     episodes,
@@ -1305,6 +1382,7 @@ export const usePlayerStore = defineStore('player', () => {
     returnToNativeAndroidPlayer,
     playNext,
     playPrev,
+    selectEpisode,
     changeServer,
     changeQuality,
     changeSubtitle,
