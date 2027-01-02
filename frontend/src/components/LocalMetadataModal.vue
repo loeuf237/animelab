@@ -254,7 +254,9 @@ async function applyCandidate(cand: LocalMetadataCandidate, idx = -1) {
           lang: language.value,
         })
         .then((enriched) => {
-          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+          if (enriched && (enriched.detail || enriched.status === 'ready')) {
+            emit('updated', enriched.detail ?? null, enriched)
+          }
         })
         .catch(() => {})
     } else {
@@ -271,7 +273,9 @@ async function applyCandidate(cand: LocalMetadataCandidate, idx = -1) {
           lang: language.value,
         })
         .then((enriched) => {
-          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+          if (enriched && (enriched.detail || enriched.status === 'ready')) {
+            emit('updated', enriched.detail ?? null, enriched)
+          }
         })
         .catch(() => {})
     }
@@ -304,7 +308,9 @@ async function applyAction(action: 'reset' | 'auto') {
           lang: language.value,
         })
         .then((enriched) => {
-          if (enriched) emit('updated', enriched.detail ?? null, enriched)
+          if (enriched && (enriched.detail || enriched.status === 'ready')) {
+            emit('updated', enriched.detail ?? null, enriched)
+          }
         })
         .catch(() => {})
     } else {

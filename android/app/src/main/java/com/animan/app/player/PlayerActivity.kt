@@ -1490,15 +1490,22 @@ class PlayerActivity : AppCompatActivity() {
         return lines.joinToString("\n\n")
     }
 
+    private var mediaInfoDialog: AlertDialog? = null
+
     private fun showMediaInfoDialog() {
         uiHandler.removeCallbacks(hideControlsRunnable)
+        mediaInfoDialog?.dismiss()
         val initialMessage = buildMediaInfoText(null)
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(getString(R.string.player_media_info))
             .setMessage(if (initialMessage.isNotBlank()) initialMessage else getString(R.string.player_info_loading))
             .setPositiveButton(android.R.string.ok, null)
-            .setOnDismissListener { bumpControlsTimeout() }
+            .setOnDismissListener {
+                mediaInfoDialog = null
+                bumpControlsTimeout()
+            }
             .show()
+        mediaInfoDialog = dialog
 
         val taskId = config.taskId.trim()
         if (taskId.isNotEmpty() && EngineHost.port > 0) {
@@ -1525,10 +1532,12 @@ class PlayerActivity : AppCompatActivity() {
                     null
                 }
                 if (infoJson != null && !isFinishing && !isDestroyed) {
-                    val updated = buildMediaInfoText(infoJson)
                     runOnUiThread {
-                        if (dialog.isShowing && updated.isNotBlank()) {
-                            dialog.setMessage(updated)
+                        if (!isFinishing && !isDestroyed && dialog.isShowing) {
+                            val updated = buildMediaInfoText(infoJson)
+                            if (updated.isNotBlank()) {
+                                dialog.setMessage(updated)
+                            }
                         }
                     }
                 }
@@ -2110,6 +2119,8 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        mediaInfoDialog?.dismiss()
+        mediaInfoDialog = null
         if (activeRef?.get() === this) {
             activeRef = null
         }
